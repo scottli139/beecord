@@ -85,7 +85,7 @@ static int read_exact(BZFILE *bz, void *buffer, size_t count) {
 }
 
 static int skip_bytes(BZFILE *bz, unsigned long long count) {
-  char buffer[1024 * 1024];
+  char buffer[8192];
   while (count > 0) {
     size_t chunk = count < sizeof(buffer) ? (size_t)count : sizeof(buffer);
     if (read_exact(bz, buffer, chunk) != 1) {
@@ -142,10 +142,16 @@ static int write_file(BZFILE *bz, const char *target, unsigned long long size,
     set_error(error, error_size, "cannot create archive file");
     return -1;
   }
-  char buffer[1024 * 1024];
+  const size_t buffer_size = 1024 * 1024;
+  char *buffer = malloc(buffer_size);
+  if (buffer == NULL) {
+    close(fd);
+    set_error(error, error_size, "cannot allocate extraction buffer");
+    return -1;
+  }
   int result = 0;
   while (size > 0) {
-    size_t chunk = size < sizeof(buffer) ? (size_t)size : sizeof(buffer);
+    size_t chunk = size < buffer_size ? (size_t)size : buffer_size;
     if (read_exact(bz, buffer, chunk) != 1) {
       set_error(error, error_size, "truncated archive file");
       result = -1;
@@ -175,6 +181,7 @@ static int write_file(BZFILE *bz, const char *target, unsigned long long size,
     set_error(error, error_size, "cannot close archive file");
     result = -1;
   }
+  free(buffer);
   return result;
 }
 

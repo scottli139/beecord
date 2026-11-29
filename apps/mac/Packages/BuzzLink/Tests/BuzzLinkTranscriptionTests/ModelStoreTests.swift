@@ -158,6 +158,56 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertNil(installed)
     }
 
+    func testFullResponseDownloadReplacesPartialFile() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("model-full-response-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            RangeURLProtocol.storage.remove(url: "https://example.com/model.tar.bz2")
+            try? FileManager.default.removeItem(at: root)
+        }
+        let archive = Data((0..<12).map { UInt8($0) })
+        let files = ["encoder.onnx": Data("encoder".utf8)]
+        let model = makeModel(archive: archive, files: files)
+        RangeURLProtocol.storage.register(data: archive, url: model.archive.urls[0], ignoreRange: true)
+        let partial = root.appendingPathComponent("models/.partial/test-model/model.tar.bz2")
+        try FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try archive.prefix(4).write(to: partial)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RangeURLProtocol.self]
+        let store = ModelStore(
+            rootURL: root.appendingPathComponent("models"),
+            session: URLSession(configuration: config),
+            chunkSize: 4,
+            extractor: makeExtractor(files: files),
+            availableCapacity: { 1_000_000_000 }
+        )
+
+        let installation = try await store.install(model: model)
+        XCTAssertEqual(try Data(contentsOf: installation.fileURL("encoder.onnx")), files["encoder.onnx"])
+        XCTAssertEqual(RangeURLProtocol.storage.ranges(), ["bytes=4-7"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+    }
+
+    func testImportRawSingleFileModel() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("model-raw-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let raw = Data("raw-model".utf8)
+        var model = makeModel(archive: raw, files: ["silero_vad.onnx": raw])
+        model.archive.filename = "silero_vad.onnx"
+        let source = root.appendingPathComponent("silero_vad.onnx")
+        try raw.write(to: source)
+        let store = ModelStore(
+            rootURL: root.appendingPathComponent("models"),
+            availableCapacity: { 1_000_000_000 }
+        )
+
+        let installation = try await store.importArchive(from: source, model: model)
+        XCTAssertEqual(try Data(contentsOf: installation.fileURL("silero_vad.onnx")), raw)
+        try await store.validateInstallation(installation)
+    }
+
     func testChecksumMismatchRejectsArchive() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("model-checksum-\(UUID().uuidString)", isDirectory: true)
@@ -191,11 +241,13 @@ final class ModelStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let model = makeModel(archive: Data("archive".utf8), files: ["encoder.onnx": Data("encoder".utf8)])
+        let modelRoot = root.appendingPathComponent("models")
         let store = ModelStore(
-            rootURL: root.appendingPathComponent("models"),
+            rootURL: modelRoot,
             extractor: makeExtractor(files: ["encoder.onnx": Data("encoder".utf8)]),
             availableCapacity: { 0 }
         )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: modelRoot.path))
 
         do {
             _ = try await store.install(model: model)
@@ -205,6 +257,7 @@ final class ModelStoreTests: XCTestCase {
                 return XCTFail("实际错误：\(error)")
             }
         }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: modelRoot.path), "容量检查前必须创建模型根目录")
     }
 }
 
@@ -220,6 +273,29 @@ final class ArchiveExtractorTests: XCTestCase {
         try ArchiveExtractor.extract(archive: archive, to: root.appendingPathComponent("extracted"))
         let file = root.appendingPathComponent("extracted/root/encoder.onnx")
         XCTAssertEqual(try Data(contentsOf: file), Data("model-data".utf8))
+    }
+
+    func testExtractsLargeFileOnConcurrencyThread() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("archive-large-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let payload = Data(repeating: 0xAB, count: 2 * 1024 * 1024)
+        let sourceDirectory = root.appendingPathComponent("source", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        try payload.write(to: sourceDirectory.appendingPathComponent("large.bin"))
+        let archive = root.appendingPathComponent("large.tar.bz2")
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tar.arguments = ["--format=ustar", "-cjf", archive.path, "-C", sourceDirectory.path, "large.bin"]
+        try tar.run()
+        tar.waitUntilExit()
+        XCTAssertEqual(tar.terminationStatus, 0)
+
+        let destination = root.appendingPathComponent("extracted", isDirectory: true)
+        try await Task.detached {
+            try ArchiveExtractor.extract(archive: archive, to: destination)
+        }.value
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("large.bin")), payload)
     }
 
     func testRejectsTarPathTraversal() throws {
@@ -242,11 +318,13 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
         private var requestedRanges: [String] = []
         private var pauseRange: String?
         private var pauseHandler: (() -> Void)?
+        private var ignoreRange = false
 
-        func register(data: Data, url: URL, pauseRange: String? = nil, onPause: (() -> Void)? = nil) {
+        func register(data: Data, url: URL, pauseRange: String? = nil, ignoreRange: Bool = false, onPause: (() -> Void)? = nil) {
             lock.withLock {
                 dataByURL[url.absoluteString] = data
                 self.pauseRange = pauseRange
+                self.ignoreRange = ignoreRange
                 pauseHandler = onPause
             }
         }
@@ -257,7 +335,12 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
                 requestedRanges.removeAll()
                 pauseRange = nil
                 pauseHandler = nil
+                ignoreRange = false
             }
+        }
+
+        func ignoresRange() -> Bool {
+            lock.withLock { ignoreRange }
         }
 
         func shouldPause(range: String) -> Bool {
@@ -304,7 +387,8 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        let payload = data.subdata(in: start..<(end + 1))
+        let ignoresRange = Self.storage.ignoresRange()
+        let payload = ignoresRange ? data : data.subdata(in: start..<(end + 1))
         if Self.storage.shouldPause(range: range) {
             paused = true
             Self.storage.handlePause()
@@ -312,9 +396,11 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
         }
         let response = HTTPURLResponse(
             url: request.url!,
-            statusCode: 206,
+            statusCode: ignoresRange ? 200 : 206,
             httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Range": "bytes \(start)-\(end)/\(data.count)"]
+            headerFields: ignoresRange
+                ? ["Content-Length": "\(data.count)"]
+                : ["Content-Range": "bytes \(start)-\(end)/\(data.count)"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: payload)

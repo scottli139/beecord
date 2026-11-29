@@ -181,6 +181,7 @@ public actor ModelStore {
     }
 
     private func checkCapacity(for model: ModelDefinition) throws {
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
         let extractedSize = model.files.reduce(Int64(0)) { $0 + $1.sizeBytes }
         let required = model.archive.sizeBytes + extractedSize + 100 * 1024 * 1024
         let available = try availableCapacity()
@@ -238,21 +239,17 @@ public actor ModelStore {
     ) async throws {
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fileManager = FileManager.default
+        let existingSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
+        var offset = existingSize
         if !fileManager.fileExists(atPath: destination.path) {
             guard fileManager.createFile(atPath: destination.path, contents: nil) else {
                 throw ModelStoreError.downloadFailed("无法创建 partial 文件")
             }
-        }
-        var handle = try FileHandle(forWritingTo: destination)
-        defer { try? handle.close() }
-        var offset = Int64(try handle.seekToEnd())
-        if offset > expected.sizeBytes {
-            try handle.close()
+        } else if offset > expected.sizeBytes {
             try fileManager.removeItem(at: destination)
             guard fileManager.createFile(atPath: destination.path, contents: nil) else {
                 throw ModelStoreError.downloadFailed("无法重建 partial 文件")
             }
-            handle = try FileHandle(forWritingTo: destination)
             offset = 0
         }
         progress(Double(offset) / Double(expected.sizeBytes) * 0.7)
@@ -262,10 +259,29 @@ public actor ModelStore {
             let end = min(offset + Int64(chunkSize) - 1, expected.sizeBytes - 1)
             var request = URLRequest(url: url)
             request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 30
             request.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
-            let (data, response) = try await session.data(for: request)
+            let (temporaryURL, response) = try await session.download(for: request)
+            defer { try? fileManager.removeItem(at: temporaryURL) }
             guard let http = response as? HTTPURLResponse else {
                 throw ModelStoreError.invalidResponse("不是 HTTP 响应")
+            }
+            if http.statusCode == 200 {
+                let size = (try fileManager.attributesOfItem(atPath: temporaryURL.path)[.size] as? Int64) ?? -1
+                guard size == expected.sizeBytes else {
+                    throw ModelStoreError.invalidResponse("完整响应长度不匹配：期望 \(expected.sizeBytes)，实际 \(size)")
+                }
+                let replacement = destination.appendingPathExtension("complete")
+                try? fileManager.removeItem(at: replacement)
+                try fileManager.copyItem(at: temporaryURL, to: replacement)
+                if fileManager.fileExists(atPath: destination.path) {
+                    _ = try fileManager.replaceItemAt(destination, withItemAt: replacement)
+                } else {
+                    try fileManager.moveItem(at: replacement, to: destination)
+                }
+                offset = expected.sizeBytes
+                progress(0.7)
+                return
             }
             if http.statusCode == 416, offset == expected.sizeBytes {
                 break
@@ -291,10 +307,13 @@ public actor ModelStore {
             guard rangeStart == offset, total == expected.sizeBytes else {
                 throw ModelStoreError.invalidResponse("Content-Range 与请求不一致：\(contentRange)")
             }
+            let data = try Data(contentsOf: temporaryURL)
             let expectedCount = end - offset + 1
             guard Int64(data.count) == expectedCount else {
                 throw ModelStoreError.invalidResponse("分块长度不匹配：期望 \(expectedCount)，实际 \(data.count)")
             }
+            let handle = try FileHandle(forWritingTo: destination)
+            defer { try? handle.close() }
             try handle.seek(toOffset: UInt64(offset))
             try handle.write(contentsOf: data)
             try handle.synchronize()
@@ -311,7 +330,19 @@ public actor ModelStore {
     ) throws -> ModelInstallation {
         progress(0.72)
         let extracted = staging.appendingPathComponent("extracted", isDirectory: true)
-        try extractor(archiveURL, extracted)
+        do {
+            try extractor(archiveURL, extracted)
+        } catch {
+            guard model.files.count == 1,
+                  model.files[0].sizeBytes == model.archive.sizeBytes,
+                  model.files[0].sha256 == model.archive.sha256 else {
+                throw error
+            }
+            try? FileManager.default.removeItem(at: extracted)
+            let rawFile = extracted.appendingPathComponent(model.files[0].path)
+            try FileManager.default.createDirectory(at: rawFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: archiveURL, to: rawFile)
+        }
         progress(0.82)
         let payload = staging.appendingPathComponent("payload", isDirectory: true)
         try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
