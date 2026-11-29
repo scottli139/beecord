@@ -60,6 +60,7 @@ final class LibraryViewModel {
     let transcriptionController: TranscriptionController
     private(set) var transcriptionState: TranscriptionState = .idle
     private let transcriptionCoordinator = TranscriptionCoordinator()
+    private var transcriptionTask: Task<Void, Never>?
     private var transcriptionGenerations: [String: UUID] = [:]
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "library")
 
@@ -127,7 +128,10 @@ final class LibraryViewModel {
 
     func select(_ id: String) {
         if selectedID != id {
-            Task { await cancelTranscription() }
+            if let previousID = selectedID {
+                transcriptionGenerations.removeValue(forKey: previousID)
+                Task { await cancelTranscription(recordingID: previousID) }
+            }
         }
         selectedID = id
         Task { await preparePlayer() }
@@ -291,9 +295,11 @@ final class LibraryViewModel {
         let generation = UUID()
         transcriptionGenerations[id] = generation
         transcriptionState = .preparing
-        Task {
+        transcriptionTask?.cancel()
+        let task = Task {
             do {
                 let provider = try await transcriptionController.makeProvider()
+                try Task.checkCancellation()
                 let directory = store.libraryURL.appendingPathComponent(id, isDirectory: true)
                 let audioURL = directory.appendingPathComponent("audio.m4a")
                 let request = TranscriptionRequest(
@@ -309,18 +315,33 @@ final class LibraryViewModel {
                 }
             } catch {
                 guard transcriptionGenerations[id] == generation else { return }
-                transcriptionState = .failed(error.localizedDescription)
+                if error is CancellationError {
+                    transcriptionState = .cancelled
+                } else {
+                    transcriptionState = .failed(error.localizedDescription)
+                }
             }
         }
+        transcriptionTask = task
     }
 
-    func cancelTranscription() async {
+    func cancelTranscription(recordingID: String? = nil) async {
+        if let recordingID {
+            transcriptionGenerations.removeValue(forKey: recordingID)
+        } else if let selectedID {
+            transcriptionGenerations.removeValue(forKey: selectedID)
+        }
+        transcriptionTask?.cancel()
+        transcriptionTask = nil
         await transcriptionCoordinator.cancelAll()
-        switch transcriptionState {
-        case .preparing, .running:
-            transcriptionState = .cancelled
-        default:
-            break
+        let affectsCurrentSelection = recordingID == nil || selectedID == recordingID
+        if affectsCurrentSelection {
+            switch transcriptionState {
+            case .preparing, .running:
+                transcriptionState = .cancelled
+            default:
+                break
+            }
         }
     }
 
