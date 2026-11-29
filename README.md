@@ -11,7 +11,7 @@ Open-source AI voice recorder: watch-form firmware + local-first companion apps.
 - **BuzzLink** — a small, documented BLE file-sync protocol (frame magic `BE EC`) used
   between device and apps.
 - **Beecord Studio** — macOS companion app: browse & download recordings, playback,
-  on-device transcription (whisper.cpp), optional cloud-AI summaries via
+  on-device transcription (provider-neutral; FireRedASR2-AED candidate), optional cloud-AI summaries via
   OpenAI-compatible endpoints (Kimi, DeepSeek, ...).
 
 > Status: early development (firmware M0 skeleton done). Docs: [BuzzLink protocol spec](docs/BUZZLINK.md) ·
@@ -22,7 +22,7 @@ Open-source AI voice recorder: watch-form firmware + local-first companion apps.
 
 Beecord 是开源的 AI 录音手表项目：基于微雪 ESP32-S3-Touch-AMOLED-2.06 开发板的固件
 + 本地优先的 macOS 客户端（Beecord Studio）。设备本地录音存 TF 卡，经 BuzzLink
-协议（BLE）同步到电脑；支持本地 whisper 转写，以及可选的云端 AI 摘要/纪要
+协议（BLE）同步到电脑；支持 provider 中立的本地转写（FireRedASR2-AED 候选），以及可选的云端 AI 摘要/纪要
 （OpenAI 兼容端点，内容出域需显式开启）。项目处于早期开发阶段。
 
 ## Design previews

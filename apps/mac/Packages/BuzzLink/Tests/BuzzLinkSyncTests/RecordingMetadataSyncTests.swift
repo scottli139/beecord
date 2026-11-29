@@ -88,7 +88,7 @@ final class RecordingMetadataSyncTests: XCTestCase {
         guard let modernMeta = metas.first(where: { $0.source.recordingID == recordingID1 }) else {
             return XCTFail("缺少新格式录音")
         }
-        XCTAssertEqual(modernMeta.schemaVersion, 2)
+        XCTAssertEqual(modernMeta.schemaVersion, 3)
         XCTAssertEqual(modernMeta.recordedAt, Date(timeIntervalSince1970: 1_795_345_941))
         XCTAssertEqual(modernMeta.recordedAtUtcOffsetMin, 480)
         XCTAssertEqual(modernMeta.recordedAtSource, .device)
@@ -115,7 +115,7 @@ final class RecordingMetadataSyncTests: XCTestCase {
         let date = Date(timeIntervalSince1970: 1_795_345_941)
         meta.applyManualRecordedAt(date, utcOffsetMin: 480)
         XCTAssertEqual(meta.title, "用户标题")
-        XCTAssertEqual(meta.schemaVersion, 2)
+        XCTAssertEqual(meta.schemaVersion, 3)
         XCTAssertEqual(meta.sourceKeys, keys)
         XCTAssertEqual(meta.recordedAt, date)
         XCTAssertEqual(meta.recordedAtUtcOffsetMin, 480)
