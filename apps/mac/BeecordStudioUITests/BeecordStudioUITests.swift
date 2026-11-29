@@ -41,6 +41,7 @@ final class BeecordStudioUITests: XCTestCase {
         let restoredSettings = app.windows["settings"]
         if restoredSettings.exists {
             restoredSettings.buttons["_XCUI:CloseWindow"].click()
+            XCTAssertTrue(restoredSettings.waitForNonExistence(timeout: 5))
         }
         ensureSidebarVisible()
     }
@@ -294,10 +295,17 @@ final class BeecordStudioUITests: XCTestCase {
                       "本地 Provider 未安装模型时应引导下载")
         let useCloud = element("library.transcript.useCloudButton")
         XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
-        useCloud.click()
-        let consent = app.alerts["允许将录音上传到云端转写？"]
-        XCTAssertTrue(consent.waitForExistence(timeout: 5))
-        consent.buttons["取消"].click()
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        let scroll = element("library.detailScrollView")
+        scroll.swipeUp()
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
+        wait(for: [hittable], timeout: 5)
+        useCloud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let cancelConsent = element("library.transcript.cloudConsent.cancel")
+        XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
+        XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)
+        cancelConsent.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 5),
                       "取消云端同意后应保留本地 Provider")
     }
