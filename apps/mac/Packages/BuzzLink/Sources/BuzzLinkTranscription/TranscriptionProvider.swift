@@ -57,6 +57,7 @@ public struct TranscriptionRequest: Sendable, Equatable {
     public let inputFingerprint: String
     public var languageHint: String?
     public var options: Options
+    public var workDirectoryURL: URL?
 
     public init(
         id: UUID = UUID(),
@@ -65,7 +66,8 @@ public struct TranscriptionRequest: Sendable, Equatable {
         durationMs: UInt32,
         inputFingerprint: String,
         languageHint: String? = nil,
-        options: Options = Options()
+        options: Options = Options(),
+        workDirectoryURL: URL? = nil
     ) {
         self.id = id
         self.recordingID = recordingID
@@ -74,6 +76,7 @@ public struct TranscriptionRequest: Sendable, Equatable {
         self.inputFingerprint = inputFingerprint
         self.languageHint = languageHint
         self.options = options
+        self.workDirectoryURL = workDirectoryURL
     }
 }
 
