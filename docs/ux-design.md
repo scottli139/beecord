@@ -4,7 +4,7 @@
 > （浏览器直接打开）。评估通过后按本文档落 SwiftUI 实现。
 > 本文档聚焦信息架构、关键流程与状态处理。
 > 2026-10-16：原型 v0.2 补充空态、未选择态与蓝牙不可用面罩；新增状态已评审确认。
-> 2026-11-30：原型 v0.6 增加本地／云端 Provider、模型下载与校验、转写进度／取消、失败重试和云端出域确认；本节待评审，评审前不实现正式 UI。
+> 2026-11-30：原型 v0.6 增加本地／云端 Provider、模型下载与校验、转写进度／取消、失败重试和云端出域确认；已评审通过并完成正式 UI 实现。
 
 ## 1. 设计原则
 
@@ -115,7 +115,7 @@
 - 纪要：转写就绪后【生成纪要】→ 流式输出；未配置 AI 端点 → 引导卡片跳设置；纪要只读标准化转写文档。
 - AI 服务预设：Kimi / DeepSeek / Qwen（通义千文）+ 自定义 OpenAI 兼容端点；不提供代理/自定义 header，保持配置面简洁；
 - 导出：转写 txt/md，纪要 md；一键复制。
-- AX：`library.transcript.{state,downloadButton,startButton,cancelButton}`；设置页使用稳定 Provider／模型管理标识。
+- AX：`library.transcript.{downloadButton,startButton,cancelButton,resumeButton,retryButton}`；设置页使用稳定 Provider／模型管理标识。
 
 ### 3.5 协议控制台（开发者模式）
 

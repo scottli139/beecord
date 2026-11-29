@@ -210,7 +210,7 @@ struct LibraryView: View {
 
             if item.transcode == .ready {
                 VStack(alignment: .leading, spacing: 0) {
-                    DetailTabsView()
+                    DetailTabsView(viewModel: viewModel)
                         .padding(DesignTokens.Space.s4)
                 }
                 .cardStyle()

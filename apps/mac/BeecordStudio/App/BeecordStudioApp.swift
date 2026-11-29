@@ -67,6 +67,7 @@ struct BeecordStudioApp: App {
     @State private var settingsModel: SettingsModel
     @State private var deviceViewModel: DeviceViewModel
     @State private var libraryViewModel: LibraryViewModel
+    @State private var transcriptionController: TranscriptionController
     @State private var consoleViewModel: ConsoleViewModel
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
@@ -77,16 +78,19 @@ struct BeecordStudioApp: App {
         LaunchTrace.mark("app.init")
         let appModel = AppModel()
         let settingsModel = SettingsModel()
+        let transcriptionController = TranscriptionController(settings: settingsModel)
         let deviceViewModel = DeviceViewModel(
             appModel: appModel,
             settings: settingsModel
         )
         self._appModel = State(wrappedValue: appModel)
         self._settingsModel = State(wrappedValue: settingsModel)
+        self._transcriptionController = State(wrappedValue: transcriptionController)
         self._deviceViewModel = State(wrappedValue: deviceViewModel)
         self._libraryViewModel = State(wrappedValue: LibraryViewModel(
             appModel: appModel,
-            settings: settingsModel
+            settings: settingsModel,
+            transcriptionController: transcriptionController
         ))
         self._consoleViewModel = State(wrappedValue: ConsoleViewModel(
             appModel: appModel,
@@ -147,7 +151,10 @@ struct BeecordStudioApp: App {
         }
         // 显式设置窗（替代自动 Settings 场景；同 id 幂等聚焦，不叠窗）
         Window("设置", id: "settings") {
-            SettingsView(settingsModel: settingsModel) { _ in
+            SettingsView(
+                settingsModel: settingsModel,
+                transcriptionController: transcriptionController
+            ) { _ in
                 rebuildDeviceStackForTransportChange()
             }
         }

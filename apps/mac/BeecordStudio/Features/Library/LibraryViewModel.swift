@@ -1,6 +1,8 @@
 import AppKit
 import BuzzLinkAudio
 import BuzzLinkSync
+import BuzzLinkTranscription
+import CryptoKit
 import Foundation
 import os
 
@@ -19,6 +21,15 @@ final class LibraryViewModel {
         case running
         case failed(String)
         case ready
+    }
+
+    enum TranscriptionState: Equatable {
+        case idle
+        case preparing
+        case running(progress: TranscriptionProgress, segments: [TranscriptSegment])
+        case completed(TranscriptDocument)
+        case failed(String)
+        case cancelled
     }
 
     /// 录音条目（meta + 转码态）
@@ -46,6 +57,12 @@ final class LibraryViewModel {
     private let store: FileLibraryStore
     private let catalog: LibraryCatalog
     private let transcoder = Transcoder()
+    let transcriptionController: TranscriptionController
+    private(set) var transcriptionState: TranscriptionState = .idle
+    private let transcriptionCoordinator = TranscriptionCoordinator()
+    private var transcriptionTask: Task<Void, Never>?
+    private var transcriptionRecordingID: String?
+    private var transcriptionGenerations: [String: UUID] = [:]
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "library")
 
     /// 流消费句柄：nonisolated，deinit 直接取消（@Observable 不允许 nonisolated 可变存储）
@@ -56,11 +73,12 @@ final class LibraryViewModel {
     /// 每次重新入库都换代，阻止同 ID 的旧转码回写新录音。
     private var transcodeGenerations: [String: UUID] = [:]
 
-    init(appModel: AppModel, settings: SettingsModel) {
+    init(appModel: AppModel, settings: SettingsModel, transcriptionController: TranscriptionController? = nil) {
         self.appModel = appModel
         self.libraryRoot = LibraryRootResolver.resolve(settings: settings, appModel: appModel)
         self.store = FileLibraryStore(rootURL: libraryRoot)
         self.catalog = LibraryCatalog(store: store)
+        self.transcriptionController = transcriptionController ?? TranscriptionController(settings: settings)
 
         catalogConsumption.add(Task { [weak self] in
             guard let self else { return }
@@ -110,8 +128,15 @@ final class LibraryViewModel {
     // MARK: - 意图方法
 
     func select(_ id: String) {
+        if selectedID != id {
+            if let previousID = selectedID {
+                transcriptionGenerations.removeValue(forKey: previousID)
+                Task { await cancelTranscription(recordingID: previousID) }
+            }
+        }
         selectedID = id
         Task { await preparePlayer() }
+        Task { await loadTranscription(id: id) }
     }
 
     // MARK: - 播放器意图
@@ -231,6 +256,8 @@ final class LibraryViewModel {
         // 标记取消：在飞/排队转码结果不再回写（转码自身会自然收敛）
         cancelledIDs.insert(id)
         transcodeGenerations.removeValue(forKey: id)
+        transcriptionGenerations.removeValue(forKey: id)
+        if selectedID == id { Task { await cancelTranscription() } }
         transcodeQueue.removeAll { $0 == id }
         Task {
             try? store.deleteRecording(id: id)
@@ -262,6 +289,138 @@ final class LibraryViewModel {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    // MARK: - 转写
+
+    func startTranscription(id: String) {
+        guard let item = items.first(where: { $0.id == id }), item.transcode == .ready else { return }
+        let generation = UUID()
+        transcriptionGenerations[id] = generation
+        transcriptionState = .preparing
+        transcriptionTask?.cancel()
+        transcriptionRecordingID = id
+        transcriptionController.transcriptionDidStart()
+        let task = Task {
+            defer { transcriptionController.transcriptionDidEnd() }
+            do {
+                let provider = try await transcriptionController.makeProvider()
+                try Task.checkCancellation()
+                let directory = store.libraryURL.appendingPathComponent(id, isDirectory: true)
+                let audioURL = directory.appendingPathComponent("audio.m4a")
+                let request = TranscriptionRequest(
+                    recordingID: id,
+                    audioURL: audioURL,
+                    durationMs: item.meta.durationMs,
+                    inputFingerprint: try Self.audioFingerprint(audioURL),
+                    languageHint: transcriptionController.settings.transcriptionLanguage == "auto" ? nil : transcriptionController.settings.transcriptionLanguage,
+                    workDirectoryURL: directory
+                )
+                try Task.checkCancellation()
+                await transcriptionCoordinator.run(provider: provider, request: request) { [weak self] event in
+                    await self?.handleTranscription(event, id: id, generation: generation)
+                }
+            } catch {
+                guard transcriptionGenerations[id] == generation else { return }
+                if error is CancellationError {
+                    transcriptionState = .cancelled
+                } else {
+                    transcriptionState = .failed(error.localizedDescription)
+                }
+            }
+        }
+        transcriptionTask = task
+    }
+
+    func cancelTranscription(recordingID: String? = nil) async {
+        if let recordingID {
+            transcriptionGenerations.removeValue(forKey: recordingID)
+        } else if let selectedID {
+            transcriptionGenerations.removeValue(forKey: selectedID)
+        }
+        if recordingID == nil || transcriptionRecordingID == recordingID {
+            transcriptionTask?.cancel()
+            transcriptionTask = nil
+            transcriptionRecordingID = nil
+            await transcriptionCoordinator.cancelAll()
+        }
+        let affectsCurrentSelection = recordingID == nil || selectedID == recordingID
+        if affectsCurrentSelection {
+            switch transcriptionState {
+            case .preparing, .running:
+                transcriptionState = .cancelled
+            default:
+                break
+            }
+        }
+    }
+
+    func retryTranscription(id: String) {
+        startTranscription(id: id)
+    }
+
+    private func loadTranscription(id: String) async {
+        guard let meta = items.first(where: { $0.id == id })?.meta,
+              let reference = meta.transcription else {
+            transcriptionState = .idle
+            return
+        }
+        let directory = store.libraryURL.appendingPathComponent(id, isDirectory: true)
+        do {
+            let document = try TranscriptStore(directoryURL: directory).read()
+            transcriptionState = .completed(document)
+        } catch {
+            transcriptionState = .idle
+        }
+    }
+
+    private func handleTranscription(_ event: TranscriptionEvent, id: String, generation: UUID) async {
+        guard transcriptionGenerations[id] == generation else { return }
+        switch event {
+        case .progress(let progress):
+            var segments: [TranscriptSegment] = []
+            if case .running(_, let existing) = transcriptionState { segments = existing }
+            transcriptionState = .running(progress: progress, segments: segments)
+        case .segment(let segment):
+            var segments: [TranscriptSegment] = []
+            if case .running(_, let existing) = transcriptionState {
+                segments = existing
+            } else if case .completed(let document) = transcriptionState {
+                segments = document.segments
+            }
+            segments.append(segment)
+            let progress = TranscriptionProgress(
+                requestID: UUID(),
+                processedDurationMs: segment.endMs,
+                totalDurationMs: items.first(where: { $0.id == id })?.meta.durationMs ?? segment.endMs,
+                segmentCount: segments.count
+            )
+            transcriptionState = .running(progress: progress, segments: segments)
+        case .completed(let document):
+            let directory = store.libraryURL.appendingPathComponent(id, isDirectory: true)
+            do {
+                try TranscriptStore(directoryURL: directory).write(document, overwrite: true)
+                guard var meta = items.first(where: { $0.id == id })?.meta else { return }
+                meta.applyTranscription(document, transcriptFile: "transcript.json")
+                try store.updateMeta(meta)
+                await catalog.applyLocalUpdate(meta)
+                transcriptionState = .completed(document)
+            } catch {
+                transcriptionState = .failed(error.localizedDescription)
+            }
+        case .failed(let error):
+            transcriptionState = .failed(error.localizedDescription)
+        }
+    }
+
+    private static func audioFingerprint(_ url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            hash.update(data: chunk)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     // MARK: - catalog 变更消费
 
     private func applyCatalogChange(_ change: LibraryCatalog.Change) async {
@@ -269,6 +428,10 @@ final class LibraryViewModel {
         case .added(let meta):
             // added 是新的入库生命周期：解除旧删除标记，并隔离同 ID 的在飞旧任务。
             cancelledIDs.remove(meta.id)
+            transcriptionGenerations.removeValue(forKey: meta.id)
+            if transcriptionRecordingID == meta.id {
+                Task { await cancelTranscription(recordingID: meta.id) }
+            }
             transcodeGenerations[meta.id] = UUID()
             transcodeQueue.removeAll { $0 == meta.id }
             items.removeAll { $0.id == meta.id }

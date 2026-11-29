@@ -13,7 +13,13 @@ final class BeecordStudioUITests: XCTestCase {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("studio-shell-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        app.launchArguments = ["-resetSettings", "-libraryRoot", root.path, "-uiTestWindow"]
+        app.launchArguments = [
+            "-resetSettings",
+            "-libraryRoot", root.path,
+            "-modelRoot", root.appendingPathComponent("Models", isDirectory: true).path,
+            "-transcriptionProvider", "local",
+            "-uiTestWindow"
+        ]
     }
 
     /// 启动并保障主窗口存在 + 侧栏可见。
@@ -32,6 +38,11 @@ final class BeecordStudioUITests: XCTestCase {
             _ = element("sidebar.navItem.devices").waitForExistence(timeout: 5)
         }
         diag("after-window-recovery")
+        let restoredSettings = app.windows["settings"]
+        if restoredSettings.exists {
+            restoredSettings.buttons["_XCUI:CloseWindow"].click()
+            XCTAssertTrue(restoredSettings.waitForNonExistence(timeout: 5))
+        }
         ensureSidebarVisible()
     }
 
@@ -131,9 +142,9 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("settings.aiFeature.todo").exists)
         XCTAssertTrue(element("settings.aiFeature.translate").exists)
         XCTAssertTrue(element("settings.aiTestButton").exists)
-        XCTAssertTrue(element("settings.whisper.model").exists)
-        XCTAssertTrue(element("settings.whisper.manageButton").exists)
-        XCTAssertTrue(element("settings.whisper.language").exists)
+        XCTAssertTrue(element("settings.transcription.provider").exists)
+        XCTAssertTrue(element("settings.transcription.modelStatus").exists)
+        XCTAssertTrue(element("settings.transcription.language").exists)
         XCTAssertTrue(element("settings.about.version").exists)
         XCTAssertTrue(element("settings.about.protocolVersion").exists)
         XCTAssertTrue(element("settings.about.license").exists)
@@ -236,7 +247,84 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("sidebar.settingsButton").isHittable, "设置按钮应始终可见可点击")
     }
 
-    // MARK: - 7. 开发者模式门控控制台
+    // MARK: - 7. 本地模型状态与云端上传同意
+
+    func testCloudTranscriptionRequiresExplicitConsent() throws {
+        guard let rootIndex = app.launchArguments.firstIndex(of: "-libraryRoot"),
+              app.launchArguments.indices.contains(rootIndex + 1) else {
+            XCTFail("缺少测试库根参数")
+            return
+        }
+        let root = URL(fileURLWithPath: app.launchArguments[rootIndex + 1], isDirectory: true)
+        let id = "REC_TRANSCRIPTION_CONSENT"
+        let recordingURL = root.appendingPathComponent("Library/\(id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: recordingURL, withIntermediateDirectories: true)
+        let meta: [String: Any] = [
+            "schemaVersion": 3,
+            "id": id,
+            "title": "云端转写同意验收",
+            "source": [
+                "fileID": id, "deviceName": "测试设备",
+                "deviceModel": "BCD", "fwVersion": "1.0"
+            ],
+            "durationMs": 10_000,
+            "sizeBytes": 0,
+            "crc16": 0,
+            "format": "ogg-opus",
+            "sampleRate": 16_000,
+            "channels": 1,
+            "importedAt": "2026-11-30T09:00:00Z",
+            "audio": ["ogg": "audio.ogg", "m4a": "audio.m4a"],
+            "transcribe": ["status": "none"],
+            "summary": ["status": "none"]
+        ]
+        try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys])
+            .write(to: recordingURL.appendingPathComponent("meta.json"))
+        for filename in ["audio.ogg", "audio.m4a"] {
+            XCTAssertTrue(FileManager.default.createFile(
+                atPath: recordingURL.appendingPathComponent(filename).path, contents: Data()
+            ))
+        }
+
+        launchWithSidebar()
+        element("sidebar.navItem.library").click()
+        let row = element("library.recordingTable.row.\(id)")
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.click()
+        XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),
+                      "本地 Provider 未安装模型时应引导下载")
+        let useCloud = element("library.transcript.useCloudButton")
+        XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        let scroll = element("library.detailScrollView")
+        scroll.swipeUp()
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
+        wait(for: [hittable], timeout: 5)
+        useCloud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let cancelConsent = element("library.transcript.cloudConsent.cancel")
+        XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
+        XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)
+        cancelConsent.click()
+        XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 5),
+                      "取消云端同意后应保留本地 Provider")
+    }
+
+    func testTranscriptionSettingsExposeCloudConfiguration() throws {
+        launchWithSidebar()
+        openSettings()
+        let provider = element("settings.transcription.provider")
+        XCTAssertTrue(provider.waitForExistence(timeout: 5))
+        provider.click()
+        let cloudItem = app.menuItems["云端 · OpenAI 兼容音频转写"]
+        XCTAssertTrue(cloudItem.waitForExistence(timeout: 3))
+        cloudItem.click()
+        XCTAssertTrue(element("settings.transcription.cloudBaseURL").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.transcription.cloudAPIKey").exists)
+        XCTAssertTrue(element("settings.transcription.cloudModel").exists)
+    }
+
+    // MARK: - 8. 开发者模式门控控制台
 
     func testDeveloperModeRevealsConsole() throws {
         launchWithSidebar()

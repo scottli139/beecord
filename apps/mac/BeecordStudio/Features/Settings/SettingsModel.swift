@@ -21,6 +21,11 @@ final class SettingsModel {
         static let aiFeatureMeeting = "settings.aiFeature.meeting"
         static let aiFeatureTodo = "settings.aiFeature.todo"
         static let aiFeatureTranslate = "settings.aiFeature.translate"
+        static let transcriptionProvider = "settings.transcription.provider"
+        static let transcriptionLanguage = "settings.transcription.language"
+        static let transcriptionCloudBaseURL = "settings.transcription.cloud.baseURL"
+        static let transcriptionCloudModel = "settings.transcription.cloud.model"
+        static let transcriptionCloudAPIKey = "settings.transcription.cloud.apiKey"
     }
 
     // MARK: - 通用
@@ -47,12 +52,21 @@ final class SettingsModel {
     var aiFeatureTodo: Bool { didSet { Self.store(aiFeatureTodo, forKey: Keys.aiFeatureTodo) } }
     var aiFeatureTranslate: Bool { didSet { Self.store(aiFeatureTranslate, forKey: Keys.aiFeatureTranslate) } }
 
+    // MARK: - 转写
+
+    var transcriptionProviderRaw: String { didSet { Self.store(transcriptionProviderRaw, forKey: Keys.transcriptionProvider) } }
+    var transcriptionLanguage: String { didSet { Self.store(transcriptionLanguage, forKey: Keys.transcriptionLanguage) } }
+    var transcriptionCloudBaseURL: String { didSet { Self.store(transcriptionCloudBaseURL, forKey: Keys.transcriptionCloudBaseURL) } }
+    var transcriptionCloudModel: String { didSet { Self.store(transcriptionCloudModel, forKey: Keys.transcriptionCloudModel) } }
+    private(set) var transcriptionAPIKey = ""
+
     /// AI API Key（内存态；持久化走 KeychainStore，不落 UserDefaults）。
     private(set) var apiKey = ""
 
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "settings")
     private let keychainService = "com.beeuc.beecord.studio.ai"
     private let keychainAccount = "apikey"
+    private let transcriptionKeychainAccount = "transcription-apikey"
 
     init() {
         let defaults = UserDefaults.standard
@@ -68,6 +82,13 @@ final class SettingsModel {
         aiFeatureMeeting = defaults.object(forKey: Keys.aiFeatureMeeting) as? Bool ?? true
         aiFeatureTodo = defaults.object(forKey: Keys.aiFeatureTodo) as? Bool ?? true
         aiFeatureTranslate = defaults.object(forKey: Keys.aiFeatureTranslate) as? Bool ?? false
+        transcriptionProviderRaw = LaunchOptions.transcriptionProviderOverride
+            ?? defaults.string(forKey: Keys.transcriptionProvider)
+            ?? TranscriptionProviderKind.local.rawValue
+        transcriptionLanguage = defaults.string(forKey: Keys.transcriptionLanguage) ?? "auto"
+        transcriptionCloudBaseURL = defaults.string(forKey: Keys.transcriptionCloudBaseURL) ?? ""
+        transcriptionCloudModel = defaults.string(forKey: Keys.transcriptionCloudModel) ?? ""
+        transcriptionAPIKey = (try? KeychainStore.read(service: keychainService, account: transcriptionKeychainAccount)) ?? ""
         apiKey = (try? KeychainStore.read(service: keychainService, account: keychainAccount)) ?? ""
     }
 
@@ -80,6 +101,27 @@ final class SettingsModel {
             // 切换预设自动带出 baseURL + model（可再改）
             aiBaseURL = newValue.defaultBaseURL
             aiModel = newValue.defaultModel
+        }
+    }
+
+    var transcriptionProvider: TranscriptionProviderKind {
+        get { TranscriptionProviderKind(rawValue: transcriptionProviderRaw) ?? .local }
+        set { transcriptionProviderRaw = newValue.rawValue }
+    }
+
+    func setTranscriptionProvider(_ provider: TranscriptionProviderKind) {
+        transcriptionProvider = provider
+    }
+
+    func setTranscriptionLanguage(_ value: String) { transcriptionLanguage = value }
+    func setTranscriptionCloudBaseURL(_ value: String) { transcriptionCloudBaseURL = value }
+    func setTranscriptionCloudModel(_ value: String) { transcriptionCloudModel = value }
+    func setTranscriptionAPIKey(_ value: String) {
+        transcriptionAPIKey = value
+        do {
+            try KeychainStore.write(value, service: keychainService, account: transcriptionKeychainAccount)
+        } catch {
+            logger.error("转写 API Key 写入 Keychain 失败：\(error.localizedDescription)")
         }
     }
 
@@ -110,6 +152,20 @@ final class SettingsModel {
 
     private nonisolated static func store(_ value: Any?, forKey key: String) {
         UserDefaults.standard.set(value, forKey: key)
+    }
+}
+
+enum TranscriptionProviderKind: String, CaseIterable, Identifiable {
+    case local
+    case cloud
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .local: "本地 · FireRedASR2-AED"
+        case .cloud: "云端 · OpenAI 兼容音频转写"
+        }
     }
 }
 

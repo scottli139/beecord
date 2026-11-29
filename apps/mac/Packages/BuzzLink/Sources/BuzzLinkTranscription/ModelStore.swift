@@ -78,6 +78,7 @@ public actor ModelStore {
         model: ModelDefinition,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> ModelInstallation {
+        try Task.checkCancellation()
         try validate(model)
         if let existing = try installation(for: model) {
             try? FileManager.default.removeItem(at: partialURL(for: model))
@@ -99,6 +100,7 @@ public actor ModelStore {
         model: ModelDefinition,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> ModelInstallation {
+        try Task.checkCancellation()
         try validate(model)
         if let existing = try installation(for: model) {
             try? FileManager.default.removeItem(at: partialURL(for: model))
@@ -202,6 +204,7 @@ public actor ModelStore {
     ) async throws {
         var lastError: Error = ModelStoreError.downloadFailed("没有可用下载地址")
         for (index, url) in model.archive.urls.enumerated() {
+            try Task.checkCancellation()
             do {
                 try await downloadOneURL(url, expected: model.archive, to: destination, progress: progress)
                 try verifySHA256(of: destination, expected: model.archive.sha256)
@@ -212,6 +215,9 @@ public actor ModelStore {
                     try? FileManager.default.removeItem(at: destination)
                 }
             } catch {
+                if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw CancellationError()
+                }
                 lastError = error
             }
             if index + 1 < model.archive.urls.count {
@@ -252,6 +258,7 @@ public actor ModelStore {
         progress(Double(offset) / Double(expected.sizeBytes) * 0.7)
 
         while offset < expected.sizeBytes {
+            try Task.checkCancellation()
             let end = min(offset + Int64(chunkSize) - 1, expected.sizeBytes - 1)
             var request = URLRequest(url: url)
             request.cachePolicy = .reloadIgnoringLocalCacheData

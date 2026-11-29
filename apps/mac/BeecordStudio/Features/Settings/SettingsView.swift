@@ -8,14 +8,11 @@ import SwiftUI
 /// 字段真实持久化：AppStorage（key 前缀 `settings.`）+ API Key 走 Keychain。
 struct SettingsView: View {
     @Bindable var settingsModel: SettingsModel
+    var transcriptionController: TranscriptionController
     /// 连接方式变化通知；默认空实现保证 Preview 与独立测试无需装配应用级重建逻辑。
     var onTransportModeChange: (TransportMode) -> Void = { _ in }
 
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "settings")
-
-    // 转写组为 P1 占位（整组 disabled），暂用视图本地态。
-    @State private var whisperModel = 0
-    @State private var whisperLanguage = 0
 
     var body: some View {
         Form {
@@ -153,31 +150,113 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 转写（P1 占位，整组 disabled）
+    // MARK: - 转写
 
     private var transcriptionSection: some View {
         Section("转写") {
-            Picker("模型", selection: $whisperModel) {
-                Text("ggml-small").tag(0)
-                Text("ggml-base").tag(1)
-                Text("ggml-tiny").tag(2)
-            }
-            .accessibilityIdentifier("settings.whisper.model")
-            HStack {
-                Spacer()
-                Button("管理模型…") {
-                    // P1（T9）打开模型管理
+            Picker("Provider", selection: Binding(
+                get: { settingsModel.transcriptionProvider },
+                set: { settingsModel.setTranscriptionProvider($0) }
+            )) {
+                ForEach(TranscriptionProviderKind.allCases) { provider in
+                    Text(provider.displayName).tag(provider)
                 }
-                .accessibilityIdentifier("settings.whisper.manageButton")
             }
-            Picker("语言", selection: $whisperLanguage) {
-                Text("自动检测").tag(0)
-                Text("中文").tag(1)
-                Text("English").tag(2)
+            .accessibilityIdentifier("settings.transcription.provider")
+
+            if settingsModel.transcriptionProvider == .local {
+                LabeledContent("模型") {
+                    Text(modelStatusText)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .accessibilityIdentifier("settings.transcription.modelStatus")
+                }
+                LabeledContent("资源") {
+                    Text("约 1.24GB · 峰值内存约 1.4GB · Apple silicon")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                }
+                HStack {
+                    Button("下载模型") {
+                        Task { await transcriptionController.downloadModels() }
+                    }
+                    .disabled(transcriptionController.isBusy)
+                    .accessibilityIdentifier("settings.transcription.downloadButton")
+                    Button("导入离线包…") {
+                        importModelArchive()
+                    }
+                    .disabled(transcriptionController.isBusy)
+                    .accessibilityIdentifier("settings.transcription.importButton")
+                    Button("删除模型") {
+                        Task { await transcriptionController.deleteModels() }
+                    }
+                    .disabled(transcriptionController.isBusy || transcriptionController.modelState != .ready || transcriptionController.activeTranscriptionCount > 0)
+                    .help(transcriptionController.activeTranscriptionCount > 0 ? "请先取消正在进行的转写" : "删除本地模型")
+                    .accessibilityIdentifier("settings.transcription.deleteButton")
+                }
+                if case .downloading(let progress) = transcriptionController.modelState {
+                    HStack {
+                        ProgressView(value: progress)
+                            .accessibilityIdentifier("settings.transcription.downloadProgress")
+                        Button("暂停") {
+                            transcriptionController.pauseDownload()
+                        }
+                        .accessibilityIdentifier("settings.transcription.pauseDownloadButton")
+                    }
+                }
+            } else {
+                LabeledContent("Base URL") {
+                    TextField("", text: Binding(
+                        get: { settingsModel.transcriptionCloudBaseURL },
+                        set: { settingsModel.setTranscriptionCloudBaseURL($0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 320)
+                    .accessibilityIdentifier("settings.transcription.cloudBaseURL")
+                }
+                LabeledContent("API Key") {
+                    SecureField("", text: Binding(
+                        get: { settingsModel.transcriptionAPIKey },
+                        set: { settingsModel.setTranscriptionAPIKey($0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 320)
+                    .accessibilityIdentifier("settings.transcription.cloudAPIKey")
+                }
+                LabeledContent("模型") {
+                    TextField("", text: Binding(
+                        get: { settingsModel.transcriptionCloudModel },
+                        set: { settingsModel.setTranscriptionCloudModel($0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 320)
+                    .accessibilityIdentifier("settings.transcription.cloudModel")
+                }
+                Text("云端转写会上传完整录音；本地失败不会自动上传。")
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             }
-            .accessibilityIdentifier("settings.whisper.language")
+
+            Picker("语言", selection: Binding(
+                get: { settingsModel.transcriptionLanguage },
+                set: { settingsModel.setTranscriptionLanguage($0) }
+            )) {
+                Text("自动检测").tag("auto")
+                Text("中文").tag("zh")
+                Text("English").tag("en")
+            }
+            .accessibilityIdentifier("settings.transcription.language")
         }
-        .disabled(true)
+    }
+
+    private var modelStatusText: String {
+        switch transcriptionController.modelState {
+        case .unknown: "检查中…"
+        case .notInstalled: "未下载"
+        case .downloading(let progress): "下载中 \(Int(progress * 100))%"
+        case .verifying: "校验中…"
+        case .ready: "已就绪"
+        case .failed(let message): "失败：\(message)"
+        }
     }
 
     // MARK: - 关于
@@ -209,6 +288,16 @@ struct SettingsView: View {
 
     // MARK: - 动作
 
+    private func importModelArchive() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "选择 FireRedASR2-AED 模型归档"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await transcriptionController.importModel(from: url) }
+    }
+
     private func chooseDownloadDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -226,10 +315,18 @@ struct SettingsView: View {
 }
 
 #Preview("浅色") {
-    SettingsView(settingsModel: SettingsModel())
+    let settings = SettingsModel()
+    return SettingsView(
+        settingsModel: settings,
+        transcriptionController: TranscriptionController(settings: settings)
+    )
 }
 
 #Preview("深色") {
-    SettingsView(settingsModel: SettingsModel())
-        .preferredColorScheme(.dark)
+    let settings = SettingsModel()
+    return SettingsView(
+        settingsModel: settings,
+        transcriptionController: TranscriptionController(settings: settings)
+    )
+    .preferredColorScheme(.dark)
 }
