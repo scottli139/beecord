@@ -43,6 +43,38 @@
         "recommendedMaxSpeechSeconds": 20,
         "upstreamMaxSpeechSeconds": 60
       }
+    },
+    {
+      "id": "silero-vad-2026-11-23",
+      "displayName": "Silero VAD",
+      "providerID": "silero",
+      "revision": "2026-11-23",
+      "license": "MIT",
+      "archive": {
+        "filename": "silero_vad.onnx",
+        "sizeBytes": 643854,
+        "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+        "urls": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+        ]
+      },
+      "files": [
+        {
+          "path": "silero_vad.onnx",
+          "sizeBytes": 643854,
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+        }
+      ],
+      "runtime": {
+        "sherpaOnnxVersion": "2.0.3",
+        "sampleRate": 16000,
+        "channels": 1,
+        "bitsPerSample": 16,
+        "featureDim": 0,
+        "decodingMethod": "vad",
+        "recommendedMaxSpeechSeconds": 20,
+        "upstreamMaxSpeechSeconds": 20
+      }
     }
   ]
 }

@@ -47,4 +47,6 @@ clang++ -std=c++17 -O2 -Wall -Wextra -Werror \
   -o "${build_dir}/libbeecord_asr.dylib"
 
 install_name_tool -id @rpath/libbeecord_asr.dylib "${build_dir}/libbeecord_asr.dylib"
+cp "${lib_dir}/libsherpa-onnx-c-api.dylib" "${build_dir}/"
+cp "${lib_dir}/libonnxruntime.dylib" "${build_dir}/"
 file "${build_dir}/beecord-asr" "${build_dir}/libbeecord_asr.dylib"

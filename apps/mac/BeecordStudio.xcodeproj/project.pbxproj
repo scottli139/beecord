@@ -15,6 +15,7 @@
 		5EED000000000000000002D0 /* BuzzLinkSimCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002D1 /* BuzzLinkSimCore */; };
 		5EED000000000000000002D2 /* BuzzLinkCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002D3 /* BuzzLinkCore */; };
 		5EED000000000000000002E0 /* BuzzLinkAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002E1 /* BuzzLinkAudio */; };
+		5EED000000000000000002F1 /* BuzzLinkTranscription in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002F0 /* BuzzLinkTranscription */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,6 +61,7 @@
 				5EED00000000000000000173 /* BuzzLink in Frameworks */,
 				5EED000000000000000002C0 /* BuzzLinkSync in Frameworks */,
 				5EED000000000000000002E0 /* BuzzLinkAudio in Frameworks */,
+				5EED000000000000000002F1 /* BuzzLinkTranscription in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -111,9 +113,11 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5EED000000000000000001C1 /* Build configuration list for PBXNativeTarget "BeecordStudio" */;
 			buildPhases = (
+				5EED00000000000000000500 /* Build Beecord ASR Runtime */,
 				5EED00000000000000000140 /* Sources */,
 				5EED00000000000000000150 /* Frameworks */,
 				5EED00000000000000000160 /* Resources */,
+				5EED00000000000000000501 /* Embed Beecord ASR Runtime */,
 			);
 			buildRules = (
 			);
@@ -128,6 +132,7 @@
 				5EED00000000000000000183 /* BuzzLink */,
 				5EED000000000000000002C1 /* BuzzLinkSync */,
 				5EED000000000000000002E1 /* BuzzLinkAudio */,
+				5EED000000000000000002F0 /* BuzzLinkTranscription */,
 			);
 			productName = BeecordStudio;
 			productReference = 5EED00000000000000000120 /* BeecordStudio.app */;
@@ -250,6 +255,41 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5EED00000000000000000500 /* Build Beecord ASR Runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			name = "Build Beecord ASR Runtime";
+			outputFileListPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\ncd \"$SRCROOT/../..\"\nSHERPA_RUNTIME_DIR=\"${SHERPA_RUNTIME_DIR:-}\" tools/asr-bridge/build.sh\n";
+			showEnvVarsInLog = 0;
+		};
+		5EED00000000000000000501 /* Embed Beecord ASR Runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			name = "Embed Beecord ASR Runtime";
+			outputFileListPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nSRC=\"$SRCROOT/../../tools/asr-bridge/build\"\nDEST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DEST\"\nfor lib in libbeecord_asr.dylib libsherpa-onnx-c-api.dylib libonnxruntime.dylib; do\n  cp \"$SRC/$lib\" \"$DEST/$lib\"\n  codesign --force --sign - \"$DEST/$lib\" || true\ndone\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5EED00000000000000000140 /* Sources */ = {
@@ -407,6 +447,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				CODE_SIGN_ENTITLEMENTS = BeecordStudio/BeecordStudio.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
@@ -423,6 +464,12 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.beeuc.beecord.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-L$(SRCROOT)/../../tools/asr-bridge/build",
+					"-lbeecord_asr",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../../tools/asr-bridge/include/beecord_asr.h";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -432,6 +479,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				CODE_SIGN_ENTITLEMENTS = BeecordStudio/BeecordStudio.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
@@ -448,6 +496,12 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.beeuc.beecord.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-L$(SRCROOT)/../../tools/asr-bridge/build",
+					"-lbeecord_asr",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../../tools/asr-bridge/include/beecord_asr.h";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -635,6 +689,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5EED00000000000000000190 /* XCLocalSwiftPackageReference "Packages/BuzzLink" */;
 			productName = BuzzLinkAudio;
+		};
+		5EED000000000000000002F0 /* BuzzLinkTranscription */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5EED00000000000000000190 /* XCLocalSwiftPackageReference "Packages/BuzzLink" */;
+			productName = BuzzLinkTranscription;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

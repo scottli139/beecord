@@ -164,7 +164,10 @@ public struct LocalPipelineProvider: TranscriptionProvider {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let checkpoint = try checkpointStore.load(
+                    let activeCheckpointStore = TranscriptionCheckpointStore(
+                        directoryURL: request.workDirectoryURL ?? checkpointStore.directoryURL
+                    )
+                    let checkpoint = try activeCheckpointStore.load(
                         inputFingerprint: request.inputFingerprint,
                         pipelineVersion: provenance.pipelineVersion
                     )
@@ -204,7 +207,7 @@ public struct LocalPipelineProvider: TranscriptionProvider {
                             totalDurationMs: request.durationMs,
                             segmentCount: segments.count
                         )))
-                        try checkpointStore.save(LocalTranscriptionCheckpoint(
+                        try activeCheckpointStore.save(LocalTranscriptionCheckpoint(
                             inputFingerprint: request.inputFingerprint,
                             pipelineVersion: provenance.pipelineVersion,
                             segments: segments,
