@@ -104,12 +104,17 @@ extension MainWindow {
 private func previewMainWindow() -> some View {
     let appModel = AppModel()
     let settingsModel = SettingsModel()
+    let transcriptionController = TranscriptionController(settings: settingsModel)
     let deviceViewModel = DeviceViewModel(appModel: appModel, settings: settingsModel)
     return MainWindow(
         appModel: appModel,
         settingsModel: settingsModel,
         deviceViewModel: deviceViewModel,
-        libraryViewModel: LibraryViewModel(appModel: appModel, settings: settingsModel),
+        libraryViewModel: LibraryViewModel(
+            appModel: appModel,
+            settings: settingsModel,
+            transcriptionController: transcriptionController
+        ),
         consoleViewModel: ConsoleViewModel(appModel: appModel, deviceViewModel: deviceViewModel)
     )
 }

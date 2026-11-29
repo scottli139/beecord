@@ -34,7 +34,7 @@ clang++ -std=c++17 -O2 -Wall -Wextra -Werror \
   -I "${root}/include" -I "${root}/vendor" \
   "${root}/src/beecord_asr.cpp" "${root}/src/beecord_asr_cli.cpp" \
   -L "${lib_dir}" -lsherpa-onnx-c-api \
-  -Wl,-rpath,"${lib_dir}" \
+  -Wl,-rpath,@loader_path -Wl,-rpath,@executable_path/../Frameworks \
   -o "${build_dir}/beecord-asr"
 
 clang++ -std=c++17 -O2 -Wall -Wextra -Werror \
@@ -43,7 +43,7 @@ clang++ -std=c++17 -O2 -Wall -Wextra -Werror \
   -dynamiclib \
   "${root}/src/beecord_asr.cpp" \
   -L "${lib_dir}" -lsherpa-onnx-c-api \
-  -Wl,-rpath,"${lib_dir}" \
+  -Wl,-rpath,@loader_path -Wl,-rpath,@executable_path/../Frameworks \
   -o "${build_dir}/libbeecord_asr.dylib"
 
 install_name_tool -id @rpath/libbeecord_asr.dylib "${build_dir}/libbeecord_asr.dylib"
