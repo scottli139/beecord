@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "BuzzLinkTranscription", targets: ["BuzzLinkTranscription"])
     ],
     targets: [
+        .target(name: "CArchive"),
         .target(name: "BuzzLinkCore"),
         .target(
             name: "BuzzLinkSimCore",
@@ -28,7 +29,9 @@ let package = Package(
             dependencies: ["BuzzLink", "BuzzLinkCore", "BuzzLinkTranscription"]
         ),
         .target(
-            name: "BuzzLinkTranscription"
+            name: "BuzzLinkTranscription",
+            dependencies: ["CArchive"],
+            resources: [.process("Resources")]
         ),
         // 测试支撑（不进 products）：进程内 Sim 对端传输与进度收集器，供各测试 target 复用
         .target(

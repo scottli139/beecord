@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "fireredasr2-aed-int8-2026-02-26",
+      "displayName": "FireRedASR2-AED Chinese/English INT8",
+      "providerID": "fireredasr2-aed",
+      "revision": "2026-02-26",
+      "license": "Apache-2.0",
+      "archive": {
+        "filename": "sherpa-onnx-fire-red-asr2-zh_en-int8-2026-02-26.tar.bz2",
+        "sizeBytes": 838589068,
+        "sha256": "43015b3f1643a5688b4821e8ed323473d38b798c4ec291471fe00df1bcfc4f1c",
+        "urls": [
+          "https://github.com/scottli139/beecord-models/releases/download/beecord-models-2026.02.26/sherpa-onnx-fire-red-asr2-zh_en-int8-2026-02-26.tar.bz2",
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-fire-red-asr2-zh_en-int8-2026-02-26.tar.bz2"
+        ]
+      },
+      "files": [
+        {
+          "path": "encoder.int8.onnx",
+          "sizeBytes": 817286833,
+          "sha256": "54048d66b6e8f3c80ea7ce95efe794587b0fd81d7271651d0decd3803852ae82"
+        },
+        {
+          "path": "decoder.int8.onnx",
+          "sizeBytes": 417291928,
+          "sha256": "b840ce7196ae4a14d05ae84bbf56082b6b61ccec5610fda907dddbcea37354ff"
+        },
+        {
+          "path": "tokens.txt",
+          "sizeBytes": 79172,
+          "sha256": "1bc613de2112d257e61a349c3e72d1b1a9cf19c33d3ca954197ad2171e5ea07b"
+        }
+      ],
+      "runtime": {
+        "sherpaOnnxVersion": "2.0.3",
+        "sampleRate": 16000,
+        "channels": 1,
+        "bitsPerSample": 16,
+        "featureDim": 80,
+        "decodingMethod": "greedy_search",
+        "recommendedMaxSpeechSeconds": 20,
+        "upstreamMaxSpeechSeconds": 60
+      }
+    }
+  ]
+}

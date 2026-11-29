@@ -1,0 +1,5 @@
+module CArchive [system] {
+  header "archive_extract.h"
+  link "bz2"
+  export *
+}
