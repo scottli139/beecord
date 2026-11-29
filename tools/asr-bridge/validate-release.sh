@@ -33,9 +33,17 @@ else
   lib_dir="$(dirname "${lib}")"
 fi
 
-ffmpeg -y -loglevel error \
-  -i "${work_dir}/extracted/${model_dir##*/}/test_wavs/0.wav" \
-  -ar 16000 -ac 1 -f s16le "${work_dir}/sample-0.pcm"
+python3 - "${work_dir}/extracted/${model_dir##*/}/test_wavs/0.wav" "${work_dir}/sample-0.pcm" <<'PY'
+import sys
+import wave
+
+with wave.open(sys.argv[1], "rb") as source:
+    if source.getnchannels() != 1 or source.getsampwidth() != 2 or source.getframerate() != 16000:
+        raise SystemExit("official sample must be 16 kHz mono PCM16")
+    payload = source.readframes(source.getnframes())
+with open(sys.argv[2], "wb") as destination:
+    destination.write(payload)
+PY
 DYLD_LIBRARY_PATH="${lib_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}" \
   "${root}/build/beecord-asr" \
   "${work_dir}/extracted/${model_dir##*/}/encoder.int8.onnx" \
