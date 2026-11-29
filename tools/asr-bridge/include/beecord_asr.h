@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 typedef struct BeecordASR BeecordASR;
+typedef struct BeecordVAD BeecordVAD;
 
 BeecordASR *beecord_asr_create(const char *encoder,
                                const char *decoder,
@@ -26,6 +27,28 @@ int beecord_asr_decode_pcm16(BeecordASR *asr,
 
 void beecord_asr_free_text(char *text);
 void beecord_asr_destroy(BeecordASR *asr);
+
+BeecordVAD *beecord_vad_create(const char *model,
+                               int32_t threads,
+                               char *error,
+                               size_t error_size);
+
+int beecord_vad_accept_pcm16(BeecordVAD *vad,
+                             const int16_t *samples,
+                             size_t sample_count,
+                             char *error,
+                             size_t error_size);
+
+int beecord_vad_next_segment(BeecordVAD *vad,
+                             float **samples,
+                             size_t *sample_count,
+                             int64_t *start_sample,
+                             char *error,
+                             size_t error_size);
+
+void beecord_vad_free_samples(float *samples);
+int beecord_vad_flush(BeecordVAD *vad, char *error, size_t error_size);
+void beecord_vad_destroy(BeecordVAD *vad);
 
 #ifdef __cplusplus
 }

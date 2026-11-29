@@ -2,13 +2,19 @@
 
 #include <cstdio>
 #include <cstring>
+#include <limits.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "sherpa-onnx/c-api/c-api.h"
 
 struct BeecordASR {
   const SherpaOnnxOfflineRecognizer *recognizer = nullptr;
+};
+
+struct BeecordVAD {
+  const SherpaOnnxVoiceActivityDetector *vad = nullptr;
 };
 
 namespace {
@@ -106,4 +112,109 @@ extern "C" void beecord_asr_destroy(BeecordASR *asr) {
   }
   SherpaOnnxDestroyOfflineRecognizer(asr->recognizer);
   delete asr;
+}
+
+extern "C" BeecordVAD *beecord_vad_create(const char *model,
+                                          int32_t threads,
+                                          char *error,
+                                          size_t error_size) {
+  if (model == nullptr || threads <= 0) {
+    set_error(error, error_size, "invalid VAD arguments");
+    return nullptr;
+  }
+  SherpaOnnxVadModelConfig config;
+  std::memset(&config, 0, sizeof(config));
+  config.silero_vad.model = model;
+  config.silero_vad.threshold = 0.5f;
+  config.silero_vad.min_silence_duration = 0.5f;
+  config.silero_vad.min_speech_duration = 0.25f;
+  config.silero_vad.max_speech_duration = 20.0f;
+  config.silero_vad.window_size = 512;
+  config.sample_rate = 16000;
+  config.num_threads = threads;
+  config.provider = "cpu";
+  const SherpaOnnxVoiceActivityDetector *vad =
+      SherpaOnnxCreateVoiceActivityDetector(&config, 30.0f);
+  if (vad == nullptr) {
+    set_error(error, error_size, "failed to create Silero VAD");
+    return nullptr;
+  }
+  return new BeecordVAD{vad};
+}
+
+extern "C" int beecord_vad_accept_pcm16(BeecordVAD *vad,
+                                         const int16_t *samples,
+                                         size_t sample_count,
+                                         char *error,
+                                         size_t error_size) {
+  if (vad == nullptr || samples == nullptr || sample_count == 0 ||
+      sample_count > (size_t)INT32_MAX) {
+    set_error(error, error_size, "invalid VAD input");
+    return -1;
+  }
+  std::unique_ptr<float[]> converted(new float[sample_count]);
+  for (size_t i = 0; i < sample_count; ++i) {
+    converted[i] = static_cast<float>(samples[i]) / 32768.0f;
+  }
+  SherpaOnnxVoiceActivityDetectorAcceptWaveform(
+      vad->vad, converted.get(), static_cast<int32_t>(sample_count));
+  return 0;
+}
+
+extern "C" int beecord_vad_next_segment(BeecordVAD *vad,
+                                         float **samples,
+                                         size_t *sample_count,
+                                         int64_t *start_sample,
+                                         char *error,
+                                         size_t error_size) {
+  if (vad == nullptr || samples == nullptr || sample_count == nullptr ||
+      start_sample == nullptr) {
+    set_error(error, error_size, "invalid VAD output pointers");
+    return -1;
+  }
+  *samples = nullptr;
+  *sample_count = 0;
+  *start_sample = 0;
+  if (SherpaOnnxVoiceActivityDetectorEmpty(vad->vad)) {
+    return 1;
+  }
+  const SherpaOnnxSpeechSegment *segment =
+      SherpaOnnxVoiceActivityDetectorFront(vad->vad);
+  if (segment == nullptr || segment->start < 0 || segment->n <= 0) {
+    set_error(error, error_size, "invalid VAD segment");
+    SherpaOnnxDestroySpeechSegment(segment);
+    SherpaOnnxVoiceActivityDetectorPop(vad->vad);
+    return -1;
+  }
+  float *copy = new float[(size_t)segment->n];
+  std::memcpy(copy, segment->samples, sizeof(float) * (size_t)segment->n);
+  *samples = copy;
+  *sample_count = (size_t)segment->n;
+  *start_sample = segment->start;
+  SherpaOnnxDestroySpeechSegment(segment);
+  SherpaOnnxVoiceActivityDetectorPop(vad->vad);
+  return 0;
+}
+
+extern "C" void beecord_vad_free_samples(float *samples) {
+  delete[] samples;
+}
+
+extern "C" int beecord_vad_flush(BeecordVAD *vad,
+                                 char *error,
+                                 size_t error_size) {
+  if (vad == nullptr) {
+    set_error(error, error_size, "VAD is null");
+    return -1;
+  }
+  SherpaOnnxVoiceActivityDetectorFlush(vad->vad);
+  return 0;
+}
+
+extern "C" void beecord_vad_destroy(BeecordVAD *vad) {
+  if (vad == nullptr) {
+    return;
+  }
+  SherpaOnnxDestroyVoiceActivityDetector(vad->vad);
+  delete vad;
 }

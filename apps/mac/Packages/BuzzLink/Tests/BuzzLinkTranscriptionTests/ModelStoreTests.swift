@@ -53,8 +53,9 @@ final class ModelStoreTests: XCTestCase {
 
     func testBundledCatalogLoadsFireRedModel() throws {
         let catalog = try ModelCatalog.load()
-        XCTAssertEqual(catalog.models.count, 1)
+        XCTAssertEqual(catalog.models.count, 2)
         XCTAssertEqual(try catalog.model(id: "fireredasr2-aed-int8-2026-02-26").archive.sizeBytes, 838_589_068)
+        XCTAssertEqual(try catalog.model(id: "silero-vad-2026-11-23").archive.sizeBytes, 643_854)
     }
 
     func testImportArchivePublishesAndValidates() async throws {
