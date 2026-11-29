@@ -181,6 +181,7 @@ public actor ModelStore {
     }
 
     private func checkCapacity(for model: ModelDefinition) throws {
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
         let extractedSize = model.files.reduce(Int64(0)) { $0 + $1.sizeBytes }
         let required = model.archive.sizeBytes + extractedSize + 100 * 1024 * 1024
         let available = try availableCapacity()

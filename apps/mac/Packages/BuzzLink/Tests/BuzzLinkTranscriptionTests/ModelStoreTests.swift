@@ -191,11 +191,13 @@ final class ModelStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let model = makeModel(archive: Data("archive".utf8), files: ["encoder.onnx": Data("encoder".utf8)])
+        let modelRoot = root.appendingPathComponent("models")
         let store = ModelStore(
-            rootURL: root.appendingPathComponent("models"),
+            rootURL: modelRoot,
             extractor: makeExtractor(files: ["encoder.onnx": Data("encoder".utf8)]),
             availableCapacity: { 0 }
         )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: modelRoot.path))
 
         do {
             _ = try await store.install(model: model)
@@ -205,6 +207,7 @@ final class ModelStoreTests: XCTestCase {
                 return XCTFail("实际错误：\(error)")
             }
         }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: modelRoot.path), "容量检查前必须创建模型根目录")
     }
 }
 
