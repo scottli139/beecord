@@ -1,4 +1,5 @@
 import BuzzLink
+import BuzzLinkTranscription
 import Foundation
 
 public enum RecordingTimeSource: String, Codable, Sendable, Equatable {
@@ -15,7 +16,7 @@ public enum RecordingTimeSource: String, Codable, Sendable, Equatable {
 public struct RecordingMeta: Codable, Sendable, Equatable {
 
     /// 当前 schema 版本
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     public var schemaVersion: Int
     /// recording-id（库内目录名；入库时由 LibraryStore 分配覆写）
@@ -41,6 +42,7 @@ public struct RecordingMeta: Codable, Sendable, Equatable {
     public var audio: AudioFiles
     public var transcribe: PipelineStatus
     public var summary: PipelineStatus
+    public var transcription: TranscriptionMetadata?
 
     /// 来源设备
     public struct Source: Codable, Sendable, Equatable {
@@ -92,6 +94,25 @@ public struct RecordingMeta: Codable, Sendable, Equatable {
         }
     }
 
+    public struct TranscriptionMetadata: Codable, Sendable, Equatable {
+        public var provenance: TranscriptDocument.Provenance
+        public var inputFingerprint: String
+        public var transcriptFile: String
+        public var createdAt: Date
+
+        public init(
+            provenance: TranscriptDocument.Provenance,
+            inputFingerprint: String,
+            transcriptFile: String,
+            createdAt: Date
+        ) {
+            self.provenance = provenance
+            self.inputFingerprint = inputFingerprint
+            self.transcriptFile = transcriptFile
+            self.createdAt = createdAt
+        }
+    }
+
     public init(
         schemaVersion: Int,
         id: String,
@@ -110,7 +131,8 @@ public struct RecordingMeta: Codable, Sendable, Equatable {
         summary: PipelineStatus,
         recordedAtUtcOffsetMin: Int? = nil,
         recordedAtSource: RecordingTimeSource? = nil,
-        recordingTimeQuality: BuzzLinkTimeQuality? = nil
+        recordingTimeQuality: BuzzLinkTimeQuality? = nil,
+        transcription: TranscriptionMetadata? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -130,6 +152,7 @@ public struct RecordingMeta: Codable, Sendable, Equatable {
         self.audio = audio
         self.transcribe = transcribe
         self.summary = summary
+        self.transcription = transcription
     }
 
     /// 旧格式文件名兜底：支持 REC_YYYYMMDD_HHMMSS、扩展名和同秒 _XXXX 后缀。
@@ -193,6 +216,20 @@ public struct RecordingMeta: Codable, Sendable, Equatable {
             deviceID: source.deviceID,
             deviceName: source.deviceName
         )
+    }
+
+    public mutating func applyTranscription(
+        _ document: TranscriptDocument,
+        transcriptFile: String
+    ) {
+        schemaVersion = Self.currentSchemaVersion
+        transcription = TranscriptionMetadata(
+            provenance: document.provenance,
+            inputFingerprint: document.inputFingerprint,
+            transcriptFile: transcriptFile,
+            createdAt: document.createdAt
+        )
+        transcribe = PipelineStatus(status: "done")
     }
 
     /// 人工时间只改本地展示元数据；保持标题、来源键和音频身份不变。

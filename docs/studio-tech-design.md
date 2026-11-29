@@ -1,7 +1,8 @@
 # Beecord Studio 技术设计（macOS）
 
 > 状态：**v1.6（2026-11-22，实施中）**：接入 BuzzLink v0.3 录音逻辑身份与起录元数据；
-> `meta.json` schema 2，recordingID 去重、旧来源键兼容、原始 UTC 偏移显示；历史时间未知/内联手动编辑
+> `meta.json` schema 3，recordingID 去重、旧来源键兼容、原始 UTC 偏移显示、provider 中立转写契约；
+> 历史时间未知/内联手动编辑
 > 经原型评审后落地（`RecordingTimeCard`，人工值不写回设备）。包测试 234 用例通过。
 > v1.5（2026-10-18）：T7 已交付——协议控制台全量（`FrameTapTransport` 旁听装饰器、
 > `FrameLogBuffer` 环形缓冲、`BuzzLinkClient.sendRaw`、ConsoleViewModel/ConsoleView 全量 UI）、
@@ -36,7 +37,7 @@
 | 阶段 | 内容 |
 |---|---|
 | **P0** | 扫描/连接/设备信息、文件列表/勾选下载/自动同步、CRC 校验、录音库管理、播放器（波形/倍速）、协议控制台、AX 可测（UITests 主流程） |
-| **P1** | whisper.cpp 本地转写、AI 纪要（Kimi/DeepSeek/Qwen/自定义 OpenAI 兼容）、导出 m4a/wav、英文 i18n |
+| **P1** | provider 中立本地转写（FireRedASR2-AED 候选、whisper.cpp 后续）、AI 纪要（Kimi/DeepSeek/Qwen/自定义 OpenAI 兼容）、导出 m4a/wav、英文 i18n |
 | 非目标 | iOS/iPadOS 版、iCloud 同步、实时转写、多设备并发连接、公证分发（notarization） |
 
 关键事实：音频链 spike（原 P0 风险 S1）**已提前完成并验证**，结论见 §5.1——最大技术不确定性已消除。
@@ -79,7 +80,7 @@ apps/mac/
                                      #   进程内设备源；库流 4 用例 T6、控制台流 4 用例 T7 新增，共 17）
 ```
 
-- **零三方依赖（P0）**；P1 仅引入 whisper.cpp（官方 SwiftPM 源码集成）。
+- **零三方依赖（P0）**；P1 转写契约保持零三方依赖，具体推理 provider 与模型另行评审引入。
 - 并发模型：BLE 回调 → `AsyncStream`；UI 层 `@Observable`；下载/转写任务结构化并发。
 - Sandbox 开启：`com.apple.security.device.bluetooth`、`com.apple.security.network.client`、
   `files.user-selected.read-write`（导出/模型目录选择）。Sim 同样开 Sandbox。
@@ -235,7 +236,7 @@ Application Support/Beecord/
 │   └── summary.md           # P1
 ├── Library/.catalog.json    # T6，目录 manifest（各目录 meta mtime，增量刷新用）
 ├── Library/.partial/        # 下载中
-└── models/whisper/          # P1，ggml 模型
+└── models/<provider>/       # P1，按 provider／revision 管理
 ```
 
 `recording-id` 安全化规则与 §5.2 LibraryStore 一致（新记录使用逻辑 recordingID，旧记录使用
@@ -246,9 +247,14 @@ Application Support/Beecord/
 入库优先采用 FILE_INFO/LIST 的显式起录 UTC 毫秒和原始偏移，文件名解析只作旧格式兜底；
 `importedAt` 仅表示入库时间。新录音按 `rid:<recordingID>` 去重，旧录音兼容键见 BUZZLINK §8.5。
 
+**schema 3 / P1 转写契约**：新增可选 `transcription`，记录 provider、模型与 revision、运行时、
+管线版本、输入指纹、`transcript.json` 相对路径和生成时间。schema 2 没有该字段仍可解码；
+现有 `transcribe.status` 继续作为兼容状态字段。转写文档使用独立 schema 1，包含分段、可选词级
+时间戳／置信度／说话人、来源和输入指纹；写入采用原子替换，显式覆盖时保留历史版本。
+
 历史时间手动修正使用详情页独立 `RecordingTimeCard`：未知态明确显示“未知”并单独显示导入时间；
 内联 DatePicker 保存到分钟，`applyManualRecordedAt` 将 `recordedAtSource=manual`、保存当前 UTC 偏移、
-清除设备时间质量并升级 schema 2。标题和逻辑来源键不变，不写回设备；后续同步与转码回填不得覆盖
+清除设备时间质量并升级 schema 3。标题和逻辑来源键不变，不写回设备；后续同步与转码回填不得覆盖
 人工值。AX 与三态交互以 ux-design §3.3 v0.6 为准。
 
 **T6 落地**（2026-10-17）：`LibraryCatalog`（actor）已随库页交付——启动全量扫描对账 +
@@ -302,8 +308,17 @@ API key 存 Keychain（`kSecAttrAccessibleAfterFirstUnlock` + `ThisDeviceOnly`�
 
 ### 5.6 TranscribeEngine（P1）
 
-whisper.cpp（SwiftPM 集成，Metal 加速）；模型 `ggml-base`/`ggml-small` 在设置页显式下载
-（SHA256 校验、断点续传）；产物 `transcript.json`（segments: start/end/text）；进度回调供 UI。
+provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性、进度、分段、完成和失败事件；
+`TranscriptionCoordinator` 以代际令牌过滤迟到结果，取消后不得再投递事件。首批实现为纯 Foundation
+契约与 mock，不下载模型、不依赖具体推理运行时。
+
+- 本地候选：FireRedASR2-AED INT8，经 sherpa-onnx C API 调用；macOS spike 通过后再接原生 bridge。
+- 后续本地 provider：whisper.cpp，复用同一契约。
+- 后续云端 provider：OpenAI 兼容音频转写端点，独立于 AI 纪要的 `/chat/completions` 配置。
+- `TranscriptDocument` schema 1：`segments[{startMs,endMs,text}]`，可选 words／confidence／speaker；
+  provenance 记录 provider、model、revision、runtime 和 pipeline 版本。
+- 产物 `transcript.json` 原子写入；显式重新转写时把旧版本移入 `History/`。
+- 本地失败不自动上传云端；云端上传必须由用户显式开启。
 
 ## 6. AX 与可测试性（落地 DESIGN_SYSTEM §4）
 
@@ -344,7 +359,7 @@ P1 随后：T9 转写、T10 AI 纪要、T11 导出扩展、T12 i18n。
 | 风险 | 对策 |
 |---|---|
 | BLE 吞吐有限（经验值 10-30 KB/s；T5 跨机实测已闭环（2026-10-16）：Mac Central ↔ iPhone Sim ≈ **39.8 KB/s**，1h 录音约 20MB → 同步 ≈9 min） | 进度诚实展示 + 自动同步后台化；固件侧后续调 MTU/连接间隔/2M PHY |
-| whisper 模型体积（base ≈142MB） | 设置页显式下载 + 进度 + 校验；不内置 |
+| 本地模型体积与内存（FireRed AED INT8 约 1.24GB；whisper small 约 461MB） | 设置页显式下载 + 进度 + 校验；不内置；按 provider 显示资源门槛 |
 | ad-hoc 分发的用户信任门槛（Gatekeeper 未签名提示） | README 构建指引；后续若有付费开发者账号再公证 |
 | Sandbox 下 CBPeripheralManager（Sim） | 已验证（T3）：macOS 沙盒外设广播可用；新发现：**同机 Central 无法发现本机 Peripheral**（实测），对策 = loopback TCP 同机通道 + Sim 双平台跨机（TESTING.md §4） |
 | 超长录音内存占用 | 波形/导出分块流式，禁止整段 PCM 驻留 |

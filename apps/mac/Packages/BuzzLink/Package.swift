@@ -9,7 +9,8 @@ let package = Package(
         .library(name: "BuzzLinkSimCore", targets: ["BuzzLinkSimCore"]),
         .library(name: "BuzzLink", targets: ["BuzzLink"]),
         .library(name: "BuzzLinkSync", targets: ["BuzzLinkSync"]),
-        .library(name: "BuzzLinkAudio", targets: ["BuzzLinkAudio"])
+        .library(name: "BuzzLinkAudio", targets: ["BuzzLinkAudio"]),
+        .library(name: "BuzzLinkTranscription", targets: ["BuzzLinkTranscription"])
     ],
     targets: [
         .target(name: "BuzzLinkCore"),
@@ -24,7 +25,10 @@ let package = Package(
         // 同步引擎（录音库写入 + 自动同步/队列/进度/重连；纯 Foundation，无 UI 依赖）
         .target(
             name: "BuzzLinkSync",
-            dependencies: ["BuzzLink", "BuzzLinkCore"]
+            dependencies: ["BuzzLink", "BuzzLinkCore", "BuzzLinkTranscription"]
+        ),
+        .target(
+            name: "BuzzLinkTranscription"
         ),
         // 测试支撑（不进 products）：进程内 Sim 对端传输与进度收集器，供各测试 target 复用
         .target(
@@ -35,6 +39,10 @@ let package = Package(
         .target(
             name: "BuzzLinkAudio",
             dependencies: ["BuzzLinkCore"]
+        ),
+        .testTarget(
+            name: "BuzzLinkTranscriptionTests",
+            dependencies: ["BuzzLinkTranscription"]
         ),
         .testTarget(
             name: "BuzzLinkAudioTests",
