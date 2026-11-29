@@ -1,0 +1,23 @@
+name: asr-bridge
+
+on:
+  pull_request:
+    paths:
+      - "tools/asr-bridge/**"
+      - "apps/mac/Packages/BuzzLink/Sources/CArchive/**"
+      - "apps/mac/Packages/BuzzLink/Sources/BuzzLinkTranscription/ModelCatalog.swift"
+      - "apps/mac/Packages/BuzzLink/Sources/BuzzLinkTranscription/ModelStore.swift"
+      - ".github/workflows/asr-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate real model archive and native bridge
+        run: tools/asr-bridge/validate-release.sh
