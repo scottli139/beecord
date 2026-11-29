@@ -16,6 +16,7 @@ final class TranscriptionController {
 
     private(set) var modelState: ModelState = .unknown
     private(set) var isBusy = false
+    private(set) var activeTranscriptionCount = 0
 
     let settings: SettingsModel
     let modelStore: ModelStore
@@ -99,7 +100,7 @@ final class TranscriptionController {
     }
 
     func deleteModels() async {
-        guard !isBusy else { return }
+        guard !isBusy, activeTranscriptionCount == 0 else { return }
         isBusy = true
         defer { isBusy = false }
         do {
@@ -131,6 +132,14 @@ final class TranscriptionController {
         } catch {
             modelState = .failed(error.localizedDescription)
         }
+    }
+
+    func transcriptionDidStart() {
+        activeTranscriptionCount += 1
+    }
+
+    func transcriptionDidEnd() {
+        activeTranscriptionCount = max(0, activeTranscriptionCount - 1)
     }
 
     func makeProvider() async throws -> any TranscriptionProvider {

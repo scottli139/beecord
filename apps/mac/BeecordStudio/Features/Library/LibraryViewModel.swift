@@ -298,7 +298,9 @@ final class LibraryViewModel {
         transcriptionState = .preparing
         transcriptionTask?.cancel()
         transcriptionRecordingID = id
+        transcriptionController.transcriptionDidStart()
         let task = Task {
+            defer { transcriptionController.transcriptionDidEnd() }
             do {
                 let provider = try await transcriptionController.makeProvider()
                 try Task.checkCancellation()

@@ -189,7 +189,8 @@ struct SettingsView: View {
                     Button("删除模型") {
                         Task { await transcriptionController.deleteModels() }
                     }
-                    .disabled(transcriptionController.isBusy || transcriptionController.modelState != .ready)
+                    .disabled(transcriptionController.isBusy || transcriptionController.modelState != .ready || transcriptionController.activeTranscriptionCount > 0)
+                    .help(transcriptionController.activeTranscriptionCount > 0 ? "请先取消正在进行的转写" : "删除本地模型")
                     .accessibilityIdentifier("settings.transcription.deleteButton")
                 }
                 if case .downloading(let progress) = transcriptionController.modelState {
