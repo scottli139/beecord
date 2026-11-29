@@ -32,6 +32,10 @@ final class BeecordStudioUITests: XCTestCase {
             _ = element("sidebar.navItem.devices").waitForExistence(timeout: 5)
         }
         diag("after-window-recovery")
+        let restoredSettings = app.windows["settings"]
+        if restoredSettings.exists {
+            restoredSettings.buttons["_XCUI:CloseWindow"].click()
+        }
         ensureSidebarVisible()
     }
 
