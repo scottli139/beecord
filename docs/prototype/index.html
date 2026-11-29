@@ -272,7 +272,7 @@
   <div class="titlebar">
     <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
     <span>Beecord Studio</span>
-    <span class="proto">交互原型 v0.5（2026-10-18，已评审定稿）· 数据均为演示 mock</span>
+    <span class="proto">交互原型 v0.6（2026-11-29，转写方案待评审）· 数据均为演示 mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
@@ -288,6 +288,13 @@
         <option value="console">协议控制台 · 已连接（含评审控件）</option>
         <option value="console-disconnected">控制台 · 未连接（发送区禁用）</option>
         <option value="console-syncing">控制台 · 同步中（发送区禁用·拍板A）</option>
+        <option value="transcript-model-missing">转写 · 模型未安装</option>
+        <option value="transcript-downloading">转写 · 模型下载中</option>
+        <option value="transcript-ready">转写 · 模型就绪</option>
+        <option value="transcript-running">转写 · 转写中 / 可取消</option>
+        <option value="transcript-failed">转写 · 校验失败 / 重试</option>
+        <option value="transcript-cloud-consent">转写 · 云端出域确认</option>
+        <option value="settings-transcription">设置 · Provider 与模型管理</option>
       </select>
     </label>
     <span class="proto-note">发现设备列表为 P1（多设备）功能；P0 为连接即扫描一体</span>
@@ -449,11 +456,7 @@
                   <div data-tab="summary">AI 纪要</div>
                 </div>
                 <div id="tab-transcript">
-                  <!-- P0-5 占位态终稿：转写为 P1（T9），按钮 disabled -->
-                  <div class="empty">
-                    <div>尚未转写（本地 whisper，内容不出本机）</div>
-                    <button class="primary" disabled title="P1 可用（T9 本地转写）">开始转写</button>
-                  </div>
+                  <div id="transcript-state" data-ax="library.transcript.state"></div>
                 </div>
                 <div id="tab-summary" style="display:none">
                   <!-- P0-5 占位态终稿：纪要为 P1（T10），按钮 disabled -->
@@ -560,9 +563,18 @@
           </div>
         </div>
         <div class="card">
-          <h3>转写（本地 whisper.cpp）</h3>
-          <div class="form-row"><label>模型</label><select><option>whisper-small（推荐 461MB）</option><option>whisper-base 142MB</option><option>whisper-tiny 75MB</option></select><button class="sm">管理模型…</button></div>
+          <h3>转写</h3>
+          <div class="form-row"><label>Provider</label>
+            <select id="tr-provider"><option value="local">本地 · FireRedASR2-AED</option><option value="cloud">云端 · OpenAI 兼容音频转写</option></select>
+            <span class="note" id="tr-provider-note">默认本地，录音内容不出本机</span>
+          </div>
+          <div class="form-row"><label>模型</label>
+            <span class="note" id="tr-model-status">FireRedASR2-AED INT8 · 未下载</span>
+            <button class="sm" id="btn-tr-manage">管理模型…</button>
+          </div>
+          <div class="form-row"><label>资源</label><span class="note">模型约 1.24GB · 峰值内存约 1.4GB · 支持 Apple silicon</span></div>
           <div class="form-row"><label>语言</label><select><option>自动检测</option><option>中文</option><option>English</option></select></div>
+          <div class="form-row"><label>云端转写</label><span class="note">仅在明确选择云端 Provider 后上传录音；失败不会自动从本地上传。</span></div>
         </div>
         <div class="card">
           <h3>关于</h3>
@@ -578,6 +590,16 @@
         <div class="alert-btns">
           <button class="danger" id="btn-del-confirm">删除</button>
           <button class="focused" id="btn-del-cancel">取消</button>
+        </div>
+      </div>
+    </div>
+    <div class="alert-mask" id="tr-cloud-mask" style="display:none">
+      <div class="alert-box">
+        <div class="at">允许将录音上传到云端转写？</div>
+        <div class="am">「<span id="tr-cloud-name"></span>」的完整音频将发送到你配置的 OpenAI 兼容端点。云端 Provider 可能保留数据；本地模型不会自动作为回退。</div>
+        <div class="alert-btns">
+          <button class="danger" id="btn-tr-cloud-confirm">允许上传</button>
+          <button class="focused" id="btn-tr-cloud-cancel">取消</button>
         </div>
       </div>
     </div>
@@ -632,7 +654,7 @@ const $ = id => document.getElementById(id);
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
   clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2200); }
 const fmtT = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(Math.floor(s%60)).padStart(2,"0")}`;
-const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-actions-a","library-actions-b","library-actions-c","bluetooth-off","console","console-disconnected","console-syncing"]);
+const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-actions-a","library-actions-b","library-actions-c","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
 $("prototype-scenario").value=SCENARIO;
@@ -786,6 +808,46 @@ function renderLib(){
   });
   renderLibraryState();
 }
+function renderTranscriptState(r){
+  const state=SCENARIO.startsWith("transcript-")?SCENARIO:"normal";
+  let html="";
+  if(state==="transcript-model-missing"){
+    html=`<div class="empty"><div>尚未安装本地转写模型</div><div class="note">FireRedASR2-AED INT8 · 约 1.24GB · 下载后内容不出本机</div><div class="state-actions"><button class="primary" data-ax="library.transcript.downloadButton" onclick="trDownload()">下载模型</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
+  }else if(state==="transcript-downloading"){
+    html=`<div class="empty"><div>正在下载 FireRedASR2-AED…</div><div class="note">523MB / 1.24GB · 42% · 可稍后继续</div><div class="meter"><i style="width:42%"></i></div><div class="state-actions"><button class="sm" onclick="trCancel()">暂停下载</button></div></div>`;
+  }else if(state==="transcript-ready"){
+    html=`<div class="empty"><div>FireRedASR2-AED 已就绪</div><div class="note">本地处理 · 内容不出本机 · 预计 1 分钟音频约需 20–30 秒</div><div class="state-actions"><button class="primary" data-ax="library.transcript.startButton" onclick="trStart()">开始转写</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
+  }else if(state==="transcript-running"){
+    html=`<div class="empty"><div>正在本地转写…</div><div class="note">已处理 00:23 / 00:54 · 42% · 不会上传音频</div><div class="meter"><i style="width:42%"></i></div><div class="state-actions"><button class="sm" data-ax="library.transcript.cancelButton" onclick="trCancel()">取消转写</button></div></div>`;
+  }else if(state==="transcript-failed"){
+    html=`<div class="empty"><div><span class="err">模型校验失败</span></div><div class="note">下载文件与清单不一致，已保留旧模型。可重新下载或改用云端。</div><div class="state-actions"><button class="primary" onclick="trRetry()">重新下载</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
+  }else if(state==="transcript-cloud-consent"){
+    html=`<div class="empty"><div>云端转写将上传完整录音</div><div class="note">发送前会再次确认；本地失败不会自动上传。</div><div class="state-actions"><button class="primary" onclick="trCloud()">继续…</button><button class="sm" onclick="showView('settings')">更改 Provider</button></div></div>`;
+  }else if(r.tr==="done"){
+    html=`<div class="note" style="margin-bottom:8px">FireRedASR2-AED · 本地转写 · 模型 2026-02-26</div><div class="tr-line"><span class="ts">00:00</span><span>好，那我们开始今天的周会。</span></div><div class="tr-line"><span class="ts">00:04</span><span>首先是协议进展，BLE 文件同步已经全链路跑通。</span></div><div class="tr-line"><span class="ts">00:09</span><span>下载速率稳定在 52KB/s，CRC 校验全部通过。</span></div>`;
+  }else if(r.tr==="running"){
+    html=`<div class="empty"><div>正在本地转写…</div><div class="note">已处理 00:12 / ${fmtT(r.dur)}</div><div class="meter"><i style="width:35%"></i></div></div>`;
+  }else{
+    html=`<div class="empty"><div>尚未转写</div><div class="note">默认使用本地 FireRedASR2-AED，内容不出本机。</div><div class="state-actions"><button class="primary" onclick="trDownload()">下载模型并转写</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
+  }
+  $("transcript-state").innerHTML=html;
+}
+function trDownload(){ toast("原型演示：开始下载 FireRedASR2-AED（1.24GB）"); }
+function trStart(){ toast("原型演示：开始本地转写"); }
+function trCancel(){ toast("原型演示：已取消，已完成分段保留"); }
+function trRetry(){ toast("原型演示：重新下载并校验模型"); }
+function trCloud(){
+  const r=S.lib[S.curLib];
+  $("tr-cloud-name").textContent=r?r.t:"当前录音";
+  $("tr-cloud-mask").style.display="flex";
+}
+$("btn-tr-cloud-cancel").onclick=()=>{ $("tr-cloud-mask").style.display="none"; };
+$("btn-tr-cloud-confirm").onclick=()=>{ $("tr-cloud-mask").style.display="none"; toast("原型演示：已允许上传到云端 Provider"); };
+$("tr-provider").onchange=e=>{
+  $("tr-provider-note").textContent=e.target.value==="local"?"默认本地，录音内容不出本机":"云端转写将上传录音，需逐次确认";
+  $("tr-model-status").textContent=e.target.value==="local"?"FireRedASR2-AED INT8 · 未下载":"云端模型 · 由 Provider 配置";
+};
+$("btn-tr-manage").onclick=()=>toast("原型演示：打开模型管理（下载 / 校验 / 删除 / 导入）");
 function selectLib(i){
   if(!S.lib[i]){ S.curLib=null; renderLib(); return; }
   S.curLib=i; renderLib();
@@ -800,6 +862,7 @@ function selectLib(i){
     $("btn-edit-recorded-at").textContent=r.manualTime?"修改":"设置时间";
   }
   $("lib-tabs-card").style.display="";
+  renderTranscriptState(r);
   const ready=r.tc==="ready";
   $("player").style.display=ready?"":"none";
   const blocked=$("player-blocked");
@@ -1324,6 +1387,13 @@ function applyScenario(){
     if((new URLSearchParams(location.search).get("menu"))==="exp"){
       setTimeout(()=>{const m=document.querySelector("#op-row .menu-anchor .menu");if(m)m.classList.add("show");},300);
     }
+  }else if(SCENARIO.startsWith("transcript-")){
+    S.lib=[{t:"周会同步 10-13",m:"10-13 16:50 · 0:54",dur:54,tc:"ready",tr:"none"}];
+    renderLib(); showView("library"); selectLib(0);
+    if(SCENARIO==="transcript-cloud-consent") setTimeout(trCloud,200);
+  }else if(SCENARIO==="settings-transcription"){
+    showView("settings");
+    setTimeout(()=>{ const main=document.querySelector(".main"); if(main) main.scrollTop=520; },100);
   }else if(SCENARIO==="bluetooth-off"){
     showView("device"); showDeviceStage("none");
     $("bluetooth-overlay").style.display="flex";
