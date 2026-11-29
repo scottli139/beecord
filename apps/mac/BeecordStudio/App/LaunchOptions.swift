@@ -21,6 +21,8 @@ enum LaunchOptions {
     static let uiTestWindow = arguments.contains("-uiTestWindow")
 
     static let libraryRoot: String? = value(for: "-libraryRoot")
+    static let modelRoot: String? = value(for: "-modelRoot")
+    static let transcriptionProviderOverride: String? = value(for: "-transcriptionProvider")
 
     /// -consoleExportPath <path>：控制台导出直写该路径、跳过 NSSavePanel
     /// （UITest 断言导出 JSON；T7 Phase B 测试友好注入，同 -libraryRoot 模式）。

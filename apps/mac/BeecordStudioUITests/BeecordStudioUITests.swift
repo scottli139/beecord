@@ -13,7 +13,13 @@ final class BeecordStudioUITests: XCTestCase {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("studio-shell-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        app.launchArguments = ["-resetSettings", "-libraryRoot", root.path, "-uiTestWindow"]
+        app.launchArguments = [
+            "-resetSettings",
+            "-libraryRoot", root.path,
+            "-modelRoot", root.appendingPathComponent("Models", isDirectory: true).path,
+            "-transcriptionProvider", "local",
+            "-uiTestWindow"
+        ]
     }
 
     /// 启动并保障主窗口存在 + 侧栏可见。

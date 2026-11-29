@@ -155,7 +155,6 @@ struct DetailTabsView: View {
                 .padding(.vertical, DesignTokens.Space.s6)
             }
         }
-        .accessibilityIdentifier("library.transcript.state")
     }
 
     private var idleContent: some View {

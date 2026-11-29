@@ -26,8 +26,15 @@ final class TranscriptionController {
 
     init(settings: SettingsModel, rootURL: URL? = nil) {
         self.settings = settings
-        let base = rootURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Beecord/Models", isDirectory: true)
+        let base: URL
+        if let rootURL {
+            base = rootURL
+        } else if let modelRoot = LaunchOptions.modelRoot {
+            base = URL(fileURLWithPath: modelRoot, isDirectory: true)
+        } else {
+            base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Beecord/Models", isDirectory: true)
+        }
         self.modelStore = ModelStore(rootURL: base)
         Task { await refresh() }
     }

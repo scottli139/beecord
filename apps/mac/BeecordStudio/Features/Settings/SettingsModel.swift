@@ -82,7 +82,9 @@ final class SettingsModel {
         aiFeatureMeeting = defaults.object(forKey: Keys.aiFeatureMeeting) as? Bool ?? true
         aiFeatureTodo = defaults.object(forKey: Keys.aiFeatureTodo) as? Bool ?? true
         aiFeatureTranslate = defaults.object(forKey: Keys.aiFeatureTranslate) as? Bool ?? false
-        transcriptionProviderRaw = defaults.string(forKey: Keys.transcriptionProvider) ?? TranscriptionProviderKind.local.rawValue
+        transcriptionProviderRaw = LaunchOptions.transcriptionProviderOverride
+            ?? defaults.string(forKey: Keys.transcriptionProvider)
+            ?? TranscriptionProviderKind.local.rawValue
         transcriptionLanguage = defaults.string(forKey: Keys.transcriptionLanguage) ?? "auto"
         transcriptionCloudBaseURL = defaults.string(forKey: Keys.transcriptionCloudBaseURL) ?? ""
         transcriptionCloudModel = defaults.string(forKey: Keys.transcriptionCloudModel) ?? ""

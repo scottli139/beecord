@@ -115,7 +115,7 @@
 - 纪要：转写就绪后【生成纪要】→ 流式输出；未配置 AI 端点 → 引导卡片跳设置；纪要只读标准化转写文档。
 - AI 服务预设：Kimi / DeepSeek / Qwen（通义千文）+ 自定义 OpenAI 兼容端点；不提供代理/自定义 header，保持配置面简洁；
 - 导出：转写 txt/md，纪要 md；一键复制。
-- AX：`library.transcript.{state,downloadButton,startButton,cancelButton}`；设置页使用稳定 Provider／模型管理标识。
+- AX：`library.transcript.{downloadButton,startButton,cancelButton,resumeButton,retryButton}`；设置页使用稳定 Provider／模型管理标识。
 
 ### 3.5 协议控制台（开发者模式）
 
