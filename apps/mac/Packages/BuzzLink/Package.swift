@@ -45,7 +45,8 @@ let package = Package(
         ),
         .testTarget(
             name: "BuzzLinkTranscriptionTests",
-            dependencies: ["BuzzLinkTranscription"]
+            dependencies: ["BuzzLinkTranscription"],
+            resources: [.process("Fixtures")]
         ),
         .testTarget(
             name: "BuzzLinkAudioTests",
