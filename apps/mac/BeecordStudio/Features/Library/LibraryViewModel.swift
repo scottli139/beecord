@@ -312,6 +312,7 @@ final class LibraryViewModel {
                     languageHint: transcriptionController.settings.transcriptionLanguage == "auto" ? nil : transcriptionController.settings.transcriptionLanguage,
                     workDirectoryURL: directory
                 )
+                try Task.checkCancellation()
                 await transcriptionCoordinator.run(provider: provider, request: request) { [weak self] event in
                     await self?.handleTranscription(event, id: id, generation: generation)
                 }
