@@ -20,6 +20,7 @@ final class TranscriptionController {
     let settings: SettingsModel
     let modelStore: ModelStore
     private var catalog: ModelCatalog?
+    private var downloadTask: Task<Void, Never>?
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "transcription")
 
     init(settings: SettingsModel, rootURL: URL? = nil) {
@@ -50,8 +51,24 @@ final class TranscriptionController {
 
     func downloadModels() async {
         guard !isBusy else { return }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performDownload()
+        }
+        downloadTask = task
+        await task.value
+    }
+
+    func pauseDownload() {
+        downloadTask?.cancel()
+    }
+
+    private func performDownload() async {
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            downloadTask = nil
+        }
         do {
             let loaded = try ModelCatalog.load()
             catalog = loaded
@@ -59,13 +76,22 @@ final class TranscriptionController {
             let silero = try loaded.model(id: "silero-vad-2026-11-23")
             modelState = .downloading(0)
             _ = try await modelStore.install(model: fireRed) { [weak self] progress in
-                Task { @MainActor in self?.modelState = .downloading(progress * 0.9) }
+                Task { @MainActor in
+                    guard let self, self.isBusy else { return }
+                    self.modelState = .downloading(progress * 0.9)
+                }
             }
             modelState = .verifying
             _ = try await modelStore.install(model: silero) { [weak self] progress in
-                Task { @MainActor in self?.modelState = .downloading(0.9 + progress * 0.1) }
+                Task { @MainActor in
+                    guard let self, self.isBusy else { return }
+                    self.modelState = .downloading(0.9 + progress * 0.1)
+                }
             }
             modelState = .ready
+        } catch is CancellationError {
+            modelState = .notInstalled
+            logger.notice("模型下载已暂停，partial 文件保留用于续传")
         } catch {
             modelState = .failed(error.localizedDescription)
             logger.error("模型下载失败：\(error.localizedDescription)")

@@ -309,16 +309,19 @@ API key 存 Keychain（`kSecAttrAccessibleAfterFirstUnlock` + `ThisDeviceOnly`�
 ### 5.6 TranscribeEngine（P1）
 
 provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性、进度、分段、完成和失败事件；
-`TranscriptionCoordinator` 以代际令牌过滤迟到结果，取消后不得再投递事件。首批实现为纯 Foundation
-契约与 mock，不下载模型、不依赖具体推理运行时。
+`TranscriptionCoordinator` 以代际令牌过滤迟到结果，取消后不得再投递事件。
 
-- 本地候选：FireRedASR2-AED INT8，经 sherpa-onnx C API 调用；macOS spike 通过后再接原生 bridge。
-- 后续本地 provider：whisper.cpp，复用同一契约。
-- 后续云端 provider：OpenAI 兼容音频转写端点，独立于 AI 纪要的 `/chat/completions` 配置。
+- 本地 Provider：FireRedASR2-AED INT8，经 sherpa-onnx 2.0.3 C API 与 Silero VAD 调用；Universal 2
+  运行时随 app 嵌入，模型按需从 `scottli139/beecord-models` Release 下载，支持 Range 续传、SHA256
+  校验、暂停／继续、离线导入和安全解压。
+- 云端 Provider：OpenAI 兼容 `/audio/transcriptions`，支持 multipart 上传、长音频切分、时间戳偏移和
+  独立 Keychain 凭据；与 AI 纪要的 `/chat/completions` 配置分离。
 - `TranscriptDocument` schema 1：`segments[{startMs,endMs,text}]`，可选 words／confidence／speaker；
   provenance 记录 provider、model、revision、runtime 和 pipeline 版本。
 - 产物 `transcript.json` 原子写入；显式重新转写时把旧版本移入 `History/`。
-- 本地失败不自动上传云端；云端上传必须由用户显式开启。
+- 本地失败不自动上传云端；云端上传必须由用户逐次确认，取消后不改变当前 Provider。
+- 设置页与详情页状态由 `TranscriptionController`／`LibraryViewModel` 驱动；切换录音或删除录音时
+  取消在飞任务，迟到结果不得覆盖新录音。
 
 ## 6. AX 与可测试性（落地 DESIGN_SYSTEM §4）
 

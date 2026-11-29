@@ -117,6 +117,47 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
     }
 
+    func testCancelledDownloadKeepsPartialForResume() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("model-cancel-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            RangeURLProtocol.storage.remove(url: "https://example.com/model.tar.bz2")
+            try? FileManager.default.removeItem(at: root)
+        }
+        let archive = Data((0..<12).map { UInt8($0) })
+        let files = ["encoder.onnx": Data("encoder".utf8)]
+        let model = makeModel(archive: archive, files: files)
+        let paused = expectation(description: "second range request paused")
+        RangeURLProtocol.storage.register(
+            data: archive,
+            url: model.archive.urls[0],
+            pauseRange: "bytes=4-7",
+            onPause: { paused.fulfill() }
+        )
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RangeURLProtocol.self]
+        let store = ModelStore(
+            rootURL: root.appendingPathComponent("models"),
+            session: URLSession(configuration: config),
+            chunkSize: 4,
+            extractor: makeExtractor(files: files),
+            availableCapacity: { 1_000_000_000 }
+        )
+
+        let task = Task { try await store.install(model: model) }
+        await fulfillment(of: [paused], timeout: 5)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("期望取消中断下载")
+        } catch is CancellationError {
+        }
+        let partial = root.appendingPathComponent("models/.partial/test-model/model.tar.bz2")
+        XCTAssertEqual(try Data(contentsOf: partial), archive.prefix(4))
+        let installed = try await store.installation(for: model)
+        XCTAssertNil(installed)
+    }
+
     func testChecksumMismatchRejectsArchive() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("model-checksum-\(UUID().uuidString)", isDirectory: true)
@@ -199,16 +240,32 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
         private let lock = NSLock()
         private var dataByURL: [String: Data] = [:]
         private var requestedRanges: [String] = []
+        private var pauseRange: String?
+        private var pauseHandler: (() -> Void)?
 
-        func register(data: Data, url: URL) {
-            lock.withLock { dataByURL[url.absoluteString] = data }
+        func register(data: Data, url: URL, pauseRange: String? = nil, onPause: (() -> Void)? = nil) {
+            lock.withLock {
+                dataByURL[url.absoluteString] = data
+                self.pauseRange = pauseRange
+                pauseHandler = onPause
+            }
         }
 
         func remove(url: String) {
             lock.withLock {
                 dataByURL.removeValue(forKey: url)
                 requestedRanges.removeAll()
+                pauseRange = nil
+                pauseHandler = nil
             }
+        }
+
+        func shouldPause(range: String) -> Bool {
+            lock.withLock { pauseRange == range }
+        }
+
+        func handlePause() {
+            lock.withLock { pauseHandler?() }
         }
 
         func ranges() -> [String] {
@@ -228,6 +285,7 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static let storage = Storage()
+    private var paused = false
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -247,6 +305,11 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         let payload = data.subdata(in: start..<(end + 1))
+        if Self.storage.shouldPause(range: range) {
+            paused = true
+            Self.storage.handlePause()
+            return
+        }
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 206,
@@ -258,5 +321,10 @@ private final class RangeURLProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        if paused {
+            paused = false
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+        }
+    }
 }

@@ -13,6 +13,7 @@ struct DetailTabsView: View {
     @State private var selection: Tab = .transcript
     @State private var hovered: Tab?
     @State private var showingCloudConsent = false
+    @State private var useCloudAfterConsent = false
 
     var viewModel: LibraryViewModel
 
@@ -45,10 +46,16 @@ struct DetailTabsView: View {
         .accessibilityIdentifier("library.detailTabs")
         .alert("允许将录音上传到云端转写？", isPresented: $showingCloudConsent) {
             Button("允许上传", role: .destructive) {
+                if useCloudAfterConsent {
+                    viewModel.transcriptionController.settings.setTranscriptionProvider(.cloud)
+                    useCloudAfterConsent = false
+                }
                 startTranscription()
             }
             .accessibilityIdentifier("library.transcript.cloudConsent.allow")
-            Button("取消", role: .cancel) {}
+            Button("取消", role: .cancel) {
+                useCloudAfterConsent = false
+            }
             .accessibilityIdentifier("library.transcript.cloudConsent.cancel")
         } message: {
             Text("完整音频将发送到你配置的 OpenAI 兼容端点。云端 Provider 可能保留数据；本地模型不会自动作为回退。")
@@ -148,31 +155,72 @@ struct DetailTabsView: View {
                 .padding(.vertical, DesignTokens.Space.s6)
             }
         }
+        .accessibilityIdentifier("library.transcript.state")
     }
 
     private var idleContent: some View {
-        VStack(spacing: DesignTokens.Space.s3) {
+        Group {
             if viewModel.transcriptionController.settings.transcriptionProvider == .local,
-               viewModel.transcriptionController.modelState != .ready {
-                Text("尚未安装本地转写模型")
-                Text("FireRedASR2-AED INT8 · 约 1.24GB · 下载后内容不出本机")
-                    .font(DesignTokens.FontToken.caption)
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                Button("下载模型") {
-                    Task { await viewModel.transcriptionController.downloadModels() }
+               case .downloading(let progress) = viewModel.transcriptionController.modelState {
+                VStack(spacing: DesignTokens.Space.s3) {
+                    Text("正在下载 FireRedASR2-AED…")
+                    ProgressView(value: progress)
+                        .accessibilityIdentifier("library.transcript.downloadProgress")
+                    Text("已下载 \(Int(progress * 100))% · 可暂停后继续")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    Button("暂停下载") {
+                        viewModel.transcriptionController.pauseDownload()
+                    }
+                    .accessibilityIdentifier("library.transcript.pauseDownloadButton")
                 }
-                .accessibilityIdentifier("library.transcript.downloadButton")
-            } else {
-                Text("转写内容只保存在此 Mac")
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                Button("开始转写") {
-                    if viewModel.transcriptionController.settings.transcriptionProvider == .cloud {
-                        showingCloudConsent = true
-                    } else {
-                        startTranscription()
+            } else if viewModel.transcriptionController.settings.transcriptionProvider == .local,
+                      viewModel.transcriptionController.modelState != .ready {
+                VStack(spacing: DesignTokens.Space.s3) {
+                    Text("尚未安装本地转写模型")
+                    Text("FireRedASR2-AED INT8 · 约 1.24GB · 下载后内容不出本机")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    HStack(spacing: DesignTokens.Space.s2) {
+                        Button("下载模型") {
+                            Task { await viewModel.transcriptionController.downloadModels() }
+                        }
+                        .disabled(viewModel.transcriptionController.isBusy)
+                        .accessibilityIdentifier("library.transcript.downloadButton")
+                        Button("使用云端…") {
+                            useCloudAfterConsent = true
+                            showingCloudConsent = true
+                        }
+                        .accessibilityIdentifier("library.transcript.useCloudButton")
                     }
                 }
-                .accessibilityIdentifier("library.transcript.startButton")
+            } else if viewModel.transcriptionController.settings.transcriptionProvider == .local {
+                VStack(spacing: DesignTokens.Space.s3) {
+                    Text("FireRedASR2-AED 已就绪")
+                    Text("本地处理 · 内容不出本机")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    HStack(spacing: DesignTokens.Space.s2) {
+                        Button("开始转写") {
+                            startTranscription()
+                        }
+                        .accessibilityIdentifier("library.transcript.startButton")
+                        Button("使用云端…") {
+                            useCloudAfterConsent = true
+                            showingCloudConsent = true
+                        }
+                        .accessibilityIdentifier("library.transcript.useCloudButton")
+                    }
+                }
+            } else {
+                VStack(spacing: DesignTokens.Space.s3) {
+                    Text("转写内容只保存在此 Mac")
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    Button("开始转写") {
+                        showingCloudConsent = true
+                    }
+                    .accessibilityIdentifier("library.transcript.startButton")
+                }
             }
         }
         .frame(maxWidth: .infinity)

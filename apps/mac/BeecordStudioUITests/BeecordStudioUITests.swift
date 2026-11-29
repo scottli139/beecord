@@ -282,7 +282,18 @@ final class BeecordStudioUITests: XCTestCase {
         row.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),
                       "本地 Provider 未安装模型时应引导下载")
+        let useCloud = element("library.transcript.useCloudButton")
+        XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
+        useCloud.click()
+        let consent = app.alerts["允许将录音上传到云端转写？"]
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        consent.buttons["取消"].click()
+        XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 5),
+                      "取消云端同意后应保留本地 Provider")
+    }
 
+    func testTranscriptionSettingsExposeCloudConfiguration() throws {
+        launchWithSidebar()
         openSettings()
         let provider = element("settings.transcription.provider")
         XCTAssertTrue(provider.waitForExistence(timeout: 5))
@@ -293,15 +304,6 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("settings.transcription.cloudBaseURL").waitForExistence(timeout: 5))
         XCTAssertTrue(element("settings.transcription.cloudAPIKey").exists)
         XCTAssertTrue(element("settings.transcription.cloudModel").exists)
-        app.typeKey("w", modifierFlags: .command)
-
-        let start = element("library.transcript.startButton")
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.click()
-        let alert = app.alerts["允许将录音上传到云端转写？"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
-        alert.buttons["取消"].click()
-        XCTAssertTrue(start.waitForExistence(timeout: 5), "取消同意后不应开始转写")
     }
 
     // MARK: - 8. 开发者模式门控控制台

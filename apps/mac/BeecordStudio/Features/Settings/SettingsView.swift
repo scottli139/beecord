@@ -193,8 +193,14 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.transcription.deleteButton")
                 }
                 if case .downloading(let progress) = transcriptionController.modelState {
-                    ProgressView(value: progress)
-                        .accessibilityIdentifier("settings.transcription.downloadProgress")
+                    HStack {
+                        ProgressView(value: progress)
+                            .accessibilityIdentifier("settings.transcription.downloadProgress")
+                        Button("暂停") {
+                            transcriptionController.pauseDownload()
+                        }
+                        .accessibilityIdentifier("settings.transcription.pauseDownloadButton")
+                    }
                 }
             } else {
                 LabeledContent("Base URL") {
