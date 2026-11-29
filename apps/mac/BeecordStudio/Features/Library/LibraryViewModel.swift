@@ -61,6 +61,7 @@ final class LibraryViewModel {
     private(set) var transcriptionState: TranscriptionState = .idle
     private let transcriptionCoordinator = TranscriptionCoordinator()
     private var transcriptionTask: Task<Void, Never>?
+    private var transcriptionRecordingID: String?
     private var transcriptionGenerations: [String: UUID] = [:]
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "library")
 
@@ -296,6 +297,7 @@ final class LibraryViewModel {
         transcriptionGenerations[id] = generation
         transcriptionState = .preparing
         transcriptionTask?.cancel()
+        transcriptionRecordingID = id
         let task = Task {
             do {
                 let provider = try await transcriptionController.makeProvider()
@@ -331,9 +333,12 @@ final class LibraryViewModel {
         } else if let selectedID {
             transcriptionGenerations.removeValue(forKey: selectedID)
         }
-        transcriptionTask?.cancel()
-        transcriptionTask = nil
-        await transcriptionCoordinator.cancelAll()
+        if recordingID == nil || transcriptionRecordingID == recordingID {
+            transcriptionTask?.cancel()
+            transcriptionTask = nil
+            transcriptionRecordingID = nil
+            await transcriptionCoordinator.cancelAll()
+        }
         let affectsCurrentSelection = recordingID == nil || selectedID == recordingID
         if affectsCurrentSelection {
             switch transcriptionState {
@@ -420,6 +425,10 @@ final class LibraryViewModel {
         case .added(let meta):
             // added 是新的入库生命周期：解除旧删除标记，并隔离同 ID 的在飞旧任务。
             cancelledIDs.remove(meta.id)
+            transcriptionGenerations.removeValue(forKey: meta.id)
+            if transcriptionRecordingID == meta.id {
+                Task { await cancelTranscription(recordingID: meta.id) }
+            }
             transcodeGenerations[meta.id] = UUID()
             transcodeQueue.removeAll { $0 == meta.id }
             items.removeAll { $0.id == meta.id }
