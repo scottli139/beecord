@@ -189,14 +189,15 @@ final class LibraryViewModel {
             return
         }
         if loadedPlayerID == item.id, playerProgress.duration > 0 { return }
-        playerPreparationTask?.cancel()
+        let previous = playerPreparationTask
         waveformTask?.cancel()
         loadedPlayerID = nil
         waveform = []
         let itemID = item.id
         let m4aURL = store.libraryURL.appendingPathComponent(itemID).appendingPathComponent("audio.m4a")
         playerPreparationTask = Task { [weak self] in
-            guard let self else { return }
+            await previous?.value
+            guard let self, !Task.isCancelled, self.selectedID == itemID else { return }
             let engine = self.ensureEngine()
             await engine.load(url: m4aURL)
             guard !Task.isCancelled, self.selectedID == itemID else { return }
@@ -210,15 +211,16 @@ final class LibraryViewModel {
     }
 
     private func stopPlayer() {
-        playerPreparationTask?.cancel()
-        playerPreparationTask = nil
+        let previous = playerPreparationTask
         waveformTask?.cancel()
         waveformTask = nil
         loadedPlayerID = nil
         waveform = []
-        Task {
-            await playerEngine?.stop()
-            playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
+        playerPreparationTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            await self.playerEngine?.stop()
+            self.playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
         }
     }
 
