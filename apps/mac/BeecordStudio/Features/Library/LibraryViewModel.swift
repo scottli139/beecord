@@ -128,9 +128,6 @@ final class LibraryViewModel {
     // MARK: - 意图方法
 
     func select(_ id: String) {
-        #if DEBUG
-        print("UITEST-SELECT \(id)")
-        #endif
         if selectedID != id {
             if let previousID = selectedID {
                 transcriptionGenerations.removeValue(forKey: previousID)
