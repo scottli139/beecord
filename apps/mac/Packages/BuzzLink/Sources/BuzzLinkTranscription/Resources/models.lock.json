@@ -77,6 +77,39 @@
         "recommendedMaxSpeechSeconds": 20,
         "upstreamMaxSpeechSeconds": 20
       }
+    },
+    {
+      "id": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8",
+      "displayName": "Chinese/English Punctuation (INT8)",
+      "providerID": "sherpa-onnx-punctuation",
+      "revision": "2024-04-12",
+      "license": "Apache-2.0",
+      "archive": {
+        "filename": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2",
+        "sizeBytes": 64717756,
+        "sha256": "c0d5aa5f8eeb686032345e180bedf39319dc2e0556781c6264bcadba8328a6e1",
+        "urls": [
+          "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2",
+          "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2"
+        ]
+      },
+      "files": [
+        {
+          "path": "model.int8.onnx",
+          "sizeBytes": 75519198,
+          "sha256": "65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1"
+        }
+      ],
+      "runtime": {
+        "sherpaOnnxVersion": "2.0.3",
+        "sampleRate": 16000,
+        "channels": 1,
+        "bitsPerSample": 16,
+        "featureDim": 0,
+        "decodingMethod": "offline-punctuation",
+        "recommendedMaxSpeechSeconds": 60,
+        "upstreamMaxSpeechSeconds": 60
+      }
     }
   ]
 }

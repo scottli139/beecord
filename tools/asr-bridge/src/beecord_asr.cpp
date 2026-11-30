@@ -17,6 +17,10 @@ struct BeecordVAD {
   const SherpaOnnxVoiceActivityDetector *vad = nullptr;
 };
 
+struct BeecordPunctuation {
+  const SherpaOnnxOfflinePunctuation *punctuation = nullptr;
+};
+
 namespace {
 
 void set_error(char *error, size_t error_size, const char *message) {
@@ -112,6 +116,56 @@ extern "C" void beecord_asr_destroy(BeecordASR *asr) {
   }
   SherpaOnnxDestroyOfflineRecognizer(asr->recognizer);
   delete asr;
+}
+
+extern "C" BeecordPunctuation *beecord_punctuation_create(const char *model,
+                                                          char *error,
+                                                          size_t error_size) {
+  if (model == nullptr) {
+    set_error(error, error_size, "invalid punctuation model");
+    return nullptr;
+  }
+  SherpaOnnxOfflinePunctuationConfig config;
+  std::memset(&config, 0, sizeof(config));
+  config.model.ct_transformer = model;
+  config.model.num_threads = 1;
+  config.model.provider = "cpu";
+  const SherpaOnnxOfflinePunctuation *punctuation =
+      SherpaOnnxCreateOfflinePunctuation(&config);
+  if (punctuation == nullptr) {
+    set_error(error, error_size, "failed to create punctuation processor");
+    return nullptr;
+  }
+  return new BeecordPunctuation{punctuation};
+}
+
+extern "C" const char *beecord_punctuation_add(BeecordPunctuation *punctuation,
+                                               const char *text,
+                                               char *error,
+                                               size_t error_size) {
+  if (punctuation == nullptr || text == nullptr) {
+    set_error(error, error_size, "invalid punctuation arguments");
+    return nullptr;
+  }
+  const char *result = SherpaOfflinePunctuationAddPunct(punctuation->punctuation, text);
+  if (result == nullptr) {
+    set_error(error, error_size, "failed to add punctuation");
+  }
+  return result;
+}
+
+extern "C" void beecord_punctuation_free_text(const char *text) {
+  if (text != nullptr) {
+    SherpaOfflinePunctuationFreeText(text);
+  }
+}
+
+extern "C" void beecord_punctuation_destroy(BeecordPunctuation *punctuation) {
+  if (punctuation == nullptr) {
+    return;
+  }
+  SherpaOnnxDestroyOfflinePunctuation(punctuation->punctuation);
+  delete punctuation;
 }
 
 extern "C" BeecordVAD *beecord_vad_create(const char *model,

@@ -572,7 +572,7 @@
             <span class="note" id="tr-model-status">FireRedASR2-AED INT8 · 未下载</span>
             <button class="sm" id="btn-tr-manage">管理模型…</button>
           </div>
-          <div class="form-row"><label>资源</label><span class="note">模型约 1.24GB · 峰值内存约 1.4GB · 支持 Apple silicon</span></div>
+          <div class="form-row"><label>资源</label><span class="note">模型约 1.31GB · 峰值内存约 1.5GB · 支持 Apple silicon</span></div>
           <div class="form-row"><label>语言</label><select><option>自动检测</option><option>中文</option><option>English</option></select></div>
           <div class="form-row"><label>云端转写</label><span class="note">仅在明确选择云端 Provider 后上传录音；失败不会自动从本地上传。</span></div>
         </div>
@@ -812,9 +812,9 @@ function renderTranscriptState(r){
   const state=SCENARIO.startsWith("transcript-")?SCENARIO:"normal";
   let html="";
   if(state==="transcript-model-missing"){
-    html=`<div class="empty"><div>尚未安装本地转写模型</div><div class="note">FireRedASR2-AED INT8 · 约 1.24GB · 下载后内容不出本机</div><div class="state-actions"><button class="primary" data-ax="library.transcript.downloadButton" onclick="trDownload()">下载模型</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
+    html=`<div class="empty"><div>尚未安装本地转写模型</div><div class="note">FireRedASR2-AED INT8 · 约 1.31GB · 下载后内容不出本机</div><div class="state-actions"><button class="primary" data-ax="library.transcript.downloadButton" onclick="trDownload()">下载模型</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
   }else if(state==="transcript-downloading"){
-    html=`<div class="empty"><div>正在下载 FireRedASR2-AED…</div><div class="note">523MB / 1.24GB · 42% · 可稍后继续</div><div class="meter"><i style="width:42%"></i></div><div class="state-actions"><button class="sm" onclick="trCancel()">暂停下载</button></div></div>`;
+    html=`<div class="empty"><div>正在下载 FireRedASR2-AED…</div><div class="note">523MB / 1.31GB · 42% · 可稍后继续</div><div class="meter"><i style="width:42%"></i></div><div class="state-actions"><button class="sm" onclick="trCancel()">暂停下载</button></div></div>`;
   }else if(state==="transcript-ready"){
     html=`<div class="empty"><div>FireRedASR2-AED 已就绪</div><div class="note">本地处理 · 内容不出本机 · 预计 1 分钟音频约需 20–30 秒</div><div class="state-actions"><button class="primary" data-ax="library.transcript.startButton" onclick="trStart()">开始转写</button><button class="sm" onclick="trCloud()">使用云端…</button></div></div>`;
   }else if(state==="transcript-running"){
@@ -832,7 +832,7 @@ function renderTranscriptState(r){
   }
   $("transcript-state").innerHTML=html;
 }
-function trDownload(){ toast("原型演示：开始下载 FireRedASR2-AED（1.24GB）"); }
+function trDownload(){ toast("原型演示：开始下载 FireRedASR2-AED（1.31GB）"); }
 function trStart(){ toast("原型演示：开始本地转写"); }
 function trCancel(){ toast("原型演示：已取消，已完成分段保留"); }
 function trRetry(){ toast("原型演示：重新下载并校验模型"); }
