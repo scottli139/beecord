@@ -39,6 +39,12 @@ final class DeviceSyncUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    private func expandMetadata() {
+        let disclosure = app.disclosureTriangles["library.metadataDisclosure"]
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 15))
+        disclosure.click()
+    }
+
     /// 有界等待元素满足谓词（XCTNSPredicateExpectation 求值：元素缺失/消失不抛快照错误）
     @discardableResult
     private func waitForElement(_ identifier: String, predicate: NSPredicate, timeout: TimeInterval = 30) -> Bool {
@@ -404,10 +410,13 @@ final class DeviceSyncUITests: XCTestCase {
         // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.m4a", timeout: 5), "导出菜单含 m4a")
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.wav", timeout: 5), "导出菜单含 wav")
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.ogg", timeout: 5), "导出菜单含 ogg（原始）")
-        element("library.exportMenuItem.m4a").click()
+        let m4aItem = app.menuItems["library.exportMenuItem.m4a"]
+        let wavItem = app.menuItems["library.exportMenuItem.wav"]
+        let oggItem = app.menuItems["library.exportMenuItem.ogg"]
+        XCTAssertTrue(m4aItem.waitForExistence(timeout: 5), "导出菜单含 m4a")
+        XCTAssertTrue(wavItem.waitForExistence(timeout: 5), "导出菜单含 wav")
+        XCTAssertTrue(oggItem.waitForExistence(timeout: 5), "导出菜单含 ogg（原始）")
+        m4aItem.click()
         // NSSavePanel 的 AX 形态是 AXWindow + subrole=AXDialog——XCUITest 按 subrole
         // 归类为 .dialog，不进 app.windows（CI run 39046000493 谓词打满 10s 实录）；
         // 点击后 app 长时间不 idle（等待 app idle 5.5s）即面板已模态弹出。
@@ -428,6 +437,14 @@ final class DeviceSyncUITests: XCTestCase {
         let first = Self.sampleIDs[0]
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15))
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.timeLabel",
+                predicate: NSPredicate(format: "label != %@", "0:00 / 0:00"),
+                timeout: 15
+            ),
+            "播放器音频加载完成"
+        )
 
         element("library.player.playButton").click()
         XCTAssertTrue(
@@ -616,8 +633,7 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        XCTAssertTrue(waitForExistence("library.metadataDisclosure", timeout: 15))
-        element("library.metadataDisclosure").click()
+        expandMetadata()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value == %@", "未知"),
@@ -662,8 +678,7 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        XCTAssertTrue(waitForExistence("library.metadataDisclosure", timeout: 15))
-        element("library.metadataDisclosure").click()
+        expandMetadata()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),
