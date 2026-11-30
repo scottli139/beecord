@@ -1,4 +1,4 @@
-import BuzzLinkAudio
+@testable import BuzzLinkAudio
 import XCTest
 
 /// WaveformExtractor：转码产物 → 600 列 min/max、缓存命中一致性。
@@ -34,6 +34,10 @@ final class WaveformExtractorTests: XCTestCase {
         // 缓存命中：同参数二次提取返回同值（mtime 不变 → 不重算）
         let cached = try await WaveformExtractor.peaks(m4aURL: m4a)
         XCTAssertEqual(cached, peaks)
+        let cacheURL = m4a.deletingLastPathComponent().appendingPathComponent(WaveformPyramid.cacheFileName)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheURL.path), "应写入二进制金字塔缓存")
+        WaveformExtractor.invalidate(m4aURL: m4a)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cacheURL.path), "失效 API 应移除金字塔缓存")
     }
 }
 
