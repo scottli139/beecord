@@ -212,7 +212,6 @@ struct DSHoverRow<Content: View>: View {
                 .strokeBorder(border, lineWidth: 1)
         )
         .onHover { isHovered = $0 }
-        .contentShape(Rectangle())
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
