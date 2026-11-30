@@ -166,11 +166,11 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 |---|---|---|
 | 侧栏导航项 | h28，r6；active：accent 15% 底 + accent 字；hover：`fill.hover` 底（active 优先） | `sidebar.navItem.devices` / `.library` / `.console` |
 | 侧栏脚标行 | 状态点 8 + 12px 状态文字（截断）+ 右侧设置齿轮（13px，次色，hover `fill.hover` 底 r6）；card2 底 r6；齿轮=打开标准 Settings 窗口 | `sidebar.deviceStatus`、`sidebar.settingsButton` |
-| 主按钮 | h28，r6，accent 填充白字（`.borderedProminent`）；disabled 系统灰化（§2.2） | `device.downloadButton` |
-| 次按钮 | h28，r6，1px 边框白底（`.bordered`）；disabled 系统灰化（§2.2） | `device.refreshButton` |
+| 主按钮 | h32，r7，accent 填充白字（`.borderedProminent`）；disabled 系统灰化（§2.2） | `device.downloadButton` |
+| 次按钮 | h32，r7，1px 边框白底（`.bordered`）；disabled 系统灰化（§2.2） | `device.refreshButton` |
 | 危险按钮 | 红字；确认对话框内才允许红填充 | `library.deleteButton` |
 | 小按钮 | h24，12px 字 | `library.exportButton` |
-| 下拉按钮（Menu） | 触发钮 = 次按钮样式 h28 + 系统下拉箭头（Menu 系统控件自带 hover/展开）；菜单：13px 左对齐、行高 6px 10px、分隔线 1px 4px 边距；破坏性项红字置底（分隔线上）。**适用范围：仅纯 Button 菜单项**——菜单弹层内 Toggle 的 AX id 不透传（Button 可；TESTING §4 固化），多选/复合控件用内联展开面板 | 触发钮 `library.exportButton`；菜单项 `library.exportMenuItem.{m4a,wav,ogg}` |
+| 下拉按钮（Menu） | 触发钮 = 次按钮样式 h32 + 系统下拉箭头（Menu 系统控件自带 hover/展开）；菜单：13px 左对齐、行高 6px 10px、分隔线 1px 4px 边距；破坏性项红字置底（分隔线上）。**适用范围：仅纯 Button 菜单项**——菜单弹层内 Toggle 的 AX id 不透传（Button 可；TESTING.md §4 固化），多选/复合控件用内联展开面板 | 触发钮 `library.exportButton`；菜单项 `library.exportMenuItem.{m4a,wav,ogg}` |
 | 内联展开多选面板 | 触发钮（工具行 small 级，标题带选中数"（N）▾"）→ 面板内联过滤行下方展开：网格 3 列、行距 2px、面板卡 s3 内边距；**完成钮内联过滤行**（触发钮旁——`Text+Spacer+尾部按钮` 标题行结构尾部钮在 CI 测试窗 AX 缺席，run 39102093567）；勾选态即 AX value | 触发钮 `console.typeFilter`；面板 `console.typeFilter.panel`；项 `console.typeFilter.item.{TYPE}`；完成 `console.typeFilter.done` |
 | 工具行控件 | **辅助/过滤/发送类工具行统一 `.controlSize(.small)`**（h24 级）；文字 `toolRow`（12/400）；等宽输入用 `toolRowMono`；间距 s2；主操作类按钮（发送/确认）允许 `.borderedProminent` 提级但**尺寸仍 small**。**例外（不算工具行，保持 regular 默认）**：内容主操作（设备页【下载所选】、走带播放钮、空态卡主按钮、设置行控件） | 过滤行/操作行/发送行（`console.*`、`library.exportButton.*`、`device.selectAllCheckbox` 等） |
 | 开关 / 复选 | 系统控件，不改样式 | `settings.autoSyncToggle`、`device.selectAllCheckbox` |
@@ -179,7 +179,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 状态徽标 | 12px 文字：未下载 secondary（R10） / 下载中 accent / ✓已校验 success / 失败 danger | `device.fileTable.row.{fileName}.status` |
 | 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress`（AXValue 0-1） |
 | 标签页 | **下划线页签**：accent 2px 下划线 + active 字重加重（2026-10-17 评审修订，替换 `.segmented`；设备页无标签页） | `library.detailTabs` |
-| 播放器 | 波形 h80；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；走带按钮 h36；倍速菜单 1/1.5/2；±15s | `library.player.playButton`、`.progressSlider` |
+| 播放器 | 波形 h80；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；走带按钮与滑块 h32；倍速菜单 1/1.5/2；±15s | `library.player.playButton`、`.progressSlider` |
 | Toast | 底部居中胶囊，12px，2s（错误 3s） | `common.toast` |
 | 空态 | 图标 40 + 标题 15/600 + 说明 13 + 主按钮 | `{page}.emptyState` |
 | 设置行 | 左标签右控件，行距 12 | `settings.aiProviderPicker` 等 |
@@ -215,34 +215,30 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ### 2.2 交互状态（Mac）
 
-原则：**原生控件的交互状态全部委托 macOS 系统行为**——`.borderedProminent` / `.bordered` /
-开关 / 复选 / 分段 / 菜单自带按压反馈、禁用灰化与 focus ring，HIG 下按钮无 hover 背景变化；
-**自绘控件**（`.plain` 实现的侧栏导航项、脚标齿轮等）系统不提供任何状态反馈，必须按下表
-自补 hover。
+原则：**原生控件的交互状态委托 macOS 系统行为**——开关 / 复选 / 分段 / 菜单自带按压反馈、禁用灰化与 focus ring。DS 按钮为保证 24/32pt 精确高度使用自绘视觉样式，由组件补齐 hover、pressed 与 disabled；其他自绘控件也必须按下表自补 hover。
 
 | 组件 | hover | pressed | disabled | focus |
 |---|---|---|---|---|
-| 主/次/危险/小按钮（原生样式） | 系统（无变化） | 系统按压反馈 | 系统灰化 | 系统 focus ring |
+| DS 主/次/危险/小按钮 | primary 92% 底；secondary/destructive `fill.hover` 底；ghost `fill.hover` 底 | primary 82% 底 | 45% 透明度 | Button 键盘焦点 |
 | 侧栏导航项（自绘） | `fill.hover` 底（active 优先，互斥） | 不规定 | — | 系统 focus ring |
 | 脚标设置齿轮（自绘） | `fill.hover` 底 r6 | 不规定 | — | 系统 focus ring |
 
 - `fill.hover` = labelColor 5%（深浅色自适应，§1.1）；hover 瞬时生效，不加动画。
-- web 原型按钮的 hover/disabled 表现（#f2f2f5、primary hover #0066d6、disabled 45% 透明度）
-  是 web 平台惯例，**Mac 端不复刻**；原型中自绘控件的 hover（侧栏项、齿轮）则必须复刻。
+- web 原型按钮的具体 hover 色值（#f2f2f5、primary hover #0060d6）不在 Mac 端复刻；DS 按钮与自绘控件统一使用本规范的语义色和透明度令牌。
 
 ### 2.3 Mac DS 功能组件（v1.17）
 
-页面不得直接写按钮、字段、徽章、行、面板、Tab、走带和转写列表的几何／颜色／状态；统一使用下列组件。组件只负责视觉与交互，不持有业务状态。同一行的按钮、菜单、复选、滑块与输入框必须使用同一高度令牌（工具行 24、常规 28、表单 32），不得依赖系统控件默认高度。
+页面不得直接写按钮、字段、徽章、行、面板、Tab、走带和转写列表的几何／颜色／状态；统一使用下列组件。组件只负责视觉与交互，不持有业务状态。同一行的按钮、菜单、复选、滑块与输入框必须使用同一高度令牌（工具行 24、常规 32、表单 32），不得依赖系统控件默认高度。
 
 | 组件 | 规格 | 替代范围 |
 |---|---|---|
-| `DSButton` | primary/secondary/ghost/destructive；regular h28、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
+| `DSButton` | primary/secondary/ghost/destructive；regular h32、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
 | `DSFieldRow` | 标签列 92，控件列最大 360，字段 h32；帮助／错误文本 11，间距 4 | 设置与时间编辑字段 |
 | `DSBadge` | neutral/accent/success/warning/danger；10px，r5，padding 7×2，语义色 12% 底 | 列表与状态徽标 |
-| `DSHoverRow` | h58，r8，padding 10×12；hover 5% 底；selected accent 12% 底 + 1px accent 边；无阴影 | 录音列表行 |
+| `DSHoverRow` | h58，r8，padding 10×12；hover 5% 底；selected accent 12% 底 + 1px accent 边 + 1pt 外环 | 录音列表行 |
 | `DSPanel` | r12，1px separator，surface.card，padding 16；不叠加阴影 | 详情与设置卡片 |
-| `DSTabs` | 下划线 2px accent，active 13/600，非 active 13/400；高度 36 | 详情 Tab |
-| `DSTransport` | 播放／±15s／倍速／进度／时间；主播放 h32，控件 h28，时间 tabular | 播放器走带 |
+| `DSTabs` | 下划线 2px accent，active 13/600，非 active 13/400；高度 32 | 详情 Tab |
+| `DSTransport` | 播放／±15s／倍速／进度／时间；控件统一 h32，时间 tabular | 播放器走带 |
 | `DSTranscriptList` | 正文最大宽 920，时间列 48，行距 10；时间与正文首行基线对齐；懒加载；由页面提供一个滚动容器 | 转写分段列表 |
 
 **录音详情布局**：标题 17/600 与录制时间同一行；播放器紧凑卡片固定；Tab 固定；正文区为唯一纵向滚动区。来源／大小／格式收进次级信息区，时间说明默认折叠，仅未知时间或手动修正时显示。页面高度优先保证“标题 → 播放器 → Tab → 正文”同屏，元数据不得把正文推到首屏之外。

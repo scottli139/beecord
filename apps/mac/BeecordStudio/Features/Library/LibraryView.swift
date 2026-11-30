@@ -209,7 +209,6 @@ private struct LibraryRowView: View {
         DSHoverRow(
             isSelected: isSelected,
             accessibilityID: "library.recordingTable.row.\(item.id)",
-            accessibilityLabel: "\(item.meta.title), \(metaLine), \(transcodeBadgeText), \(transcribeBadgeText)",
             action: onSelect
         ) {
             HStack(alignment: .center, spacing: DesignTokens.Space.s2) {

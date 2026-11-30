@@ -35,6 +35,7 @@ struct DSButton: View {
             Text(title)
                 .font(DesignTokens.FontToken.control)
                 .foregroundStyle(foreground)
+                .padding(.horizontal, DesignTokens.Space.s3)
                 .frame(maxWidth: .infinity)
                 .frame(height: size.height)
         }
@@ -52,16 +53,47 @@ struct DSButton: View {
         }
     }
 
-    private var buttonStyle: some PrimitiveButtonStyle {
+    private var buttonStyle: some ButtonStyle {
+        DSVisualButtonStyle(style: style)
+    }
+}
+
+private struct DSVisualButtonStyle: ButtonStyle {
+    let style: DSButtonStyle
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(background(isPressed: configuration.isPressed))
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(border, lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .opacity(isEnabled ? 1 : DesignTokens.Metrics.disabledAlpha)
+    }
+
+    private func background(isPressed: Bool) -> Color {
         switch style {
         case .primary:
-            AnyPrimitiveButtonStyle(style: .borderedProminent)
+            return DesignTokens.ColorToken.accent.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
         case .secondary:
-            AnyPrimitiveButtonStyle(style: .bordered)
+            return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.surfaceCard
         case .ghost:
-            AnyPrimitiveButtonStyle(style: .plain)
+            return isHovered ? DesignTokens.ColorToken.fillHover : .clear
         case .destructive:
-            AnyPrimitiveButtonStyle(style: .bordered)
+            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : DesignTokens.ColorToken.surfaceCard
+        }
+    }
+
+    private var border: Color {
+        switch style {
+        case .primary, .ghost: .clear
+        case .secondary: DesignTokens.ColorToken.separator
+        case .destructive: DesignTokens.ColorToken.stateDanger.opacity(0.4)
         }
     }
 }
@@ -108,23 +140,6 @@ private final class MenuActionTarget: NSObject {
     @objc func runAction() {
         action()
     }
-}
-
-private struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
-    let style: ButtonStyle
-
-    func makeBody(configuration: PrimitiveButtonStyle.Configuration) -> some View {
-        switch style {
-        case .borderedProminent:
-            BorderedProminentButtonStyle().makeBody(configuration: configuration)
-        case .bordered:
-            BorderedButtonStyle().makeBody(configuration: configuration)
-        case .plain:
-            PlainButtonStyle().makeBody(configuration: configuration)
-        }
-    }
-
-    enum ButtonStyle { case borderedProminent, bordered, plain }
 }
 
 enum DSBadgeKind {
@@ -190,7 +205,6 @@ struct DSPanel<Content: View>: View {
 struct DSHoverRow<Content: View>: View {
     let isSelected: Bool
     var accessibilityID: String? = nil
-    let accessibilityLabel: String
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -199,10 +213,8 @@ struct DSHoverRow<Content: View>: View {
     var body: some View {
         Button(action: action) {
             content
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, DesignTokens.Space.s3)
                 .padding(.vertical, DesignTokens.Space.s3 - 2)
-                .frame(minHeight: DesignTokens.Metrics.rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -211,8 +223,12 @@ struct DSHoverRow<Content: View>: View {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(border, lineWidth: 1)
         )
+        .shadow(
+            color: isSelected ? DesignTokens.ColorToken.accent.opacity(0.3) : .clear,
+            radius: 1
+        )
         .onHover { isHovered = $0 }
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
 
@@ -415,7 +431,7 @@ struct DSIcon: View {
                     .textFieldStyle(.roundedBorder)
             }
         }
-        DSHoverRow(isSelected: true, accessibilityLabel: "录音列表行", action: {}) {
+        DSHoverRow(isSelected: true, action: {}) {
             Text("录音列表行")
         }
     }

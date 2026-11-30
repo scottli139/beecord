@@ -65,7 +65,7 @@ enum DesignTokens {
 
     /// DS 组件几何（Harness DSN 同源密度）。
     enum Metrics {
-        static let buttonHeight: CGFloat = 28
+        static let buttonHeight: CGFloat = 32
         static let smallButtonHeight: CGFloat = 24
         static let formHeight: CGFloat = 32
         static let fieldHeight: CGFloat = 32
@@ -77,8 +77,8 @@ enum DesignTokens {
         static let navigationHeight: CGFloat = 28
         static let statusDotSize: CGFloat = 8
         static let rowHeight: CGFloat = 58
-        static let tabsHeight: CGFloat = 36
-        static let transportHeight: CGFloat = 36
+        static let tabsHeight: CGFloat = 32
+        static let transportHeight: CGFloat = 32
         static let fieldLabelWidth: CGFloat = 92
         static let fieldControlWidth: CGFloat = 360
         static let badgeRadius: CGFloat = 5

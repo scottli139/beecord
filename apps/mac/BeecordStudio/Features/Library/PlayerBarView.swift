@@ -32,7 +32,7 @@ struct PlayerBarView: View {
                 in: 0...1
             )
             .frame(minWidth: 80)
-            .frame(height: DesignTokens.Metrics.buttonHeight)
+            .frame(height: DesignTokens.Metrics.transportHeight)
             .accessibilityIdentifier("library.player.progressSlider")
             Text("\(positionText) / \(durationText)")
                 .font(DesignTokens.FontToken.digit)
