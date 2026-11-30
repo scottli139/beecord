@@ -73,12 +73,6 @@ final class BeecordStudioUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func recordingRowButton(_ id: String) -> XCUIElement {
-        app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH %@", "library.recordingTable.row.\(id).")
-        ).firstMatch
-    }
-
     /// 打开设置窗。原实现 typeKey(⌘,) 在本机失效（canary 对照实验：注入的
     /// 键事件全程未到达应用事件循环，macOS 26.5 + XCTest 环境问题，应用侧
     /// 无法接不存在的事件）；改用应用菜单"设置…"AX 点击——与真实用户
@@ -235,7 +229,7 @@ final class BeecordStudioUITests: XCTestCase {
 
         launchWithSidebar()
         element("sidebar.navItem.library").click()
-        let row = recordingRowButton("REC_LAYOUT_00")
+        let row = element("library.recordingTable.row.REC_LAYOUT_00")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "预置录音应出现在列表")
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
@@ -294,7 +288,7 @@ final class BeecordStudioUITests: XCTestCase {
 
         launchWithSidebar()
         element("sidebar.navItem.library").click()
-        let row = recordingRowButton(id)
+        let row = element("library.recordingTable.row.\(id)")
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),

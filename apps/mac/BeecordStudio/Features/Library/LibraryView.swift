@@ -205,12 +205,10 @@ private struct LibraryRowView: View {
     let transcriptionState: LibraryViewModel.TranscriptionState?
     let onSelect: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
-        DSHoverRow(
-            isSelected: isSelected,
-            accessibilityID: "library.recordingTable.row.\(item.id)",
-            action: onSelect
-        ) {
+        Button(action: onSelect) {
             HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     Text(item.meta.title)
@@ -232,7 +230,26 @@ private struct LibraryRowView: View {
                             accessibilityID: "library.recordingTable.row.\(item.id).transcribeBadge")
                 }
             }
+            .padding(.horizontal, DesignTokens.Space.s3)
+            .padding(.vertical, DesignTokens.Space.s3 - 2)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .background(
+            isSelected ? DesignTokens.ColorToken.accentSoft : (isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.surfaceCard),
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(
+                    isSelected ? DesignTokens.ColorToken.accent : (isHovered ? DesignTokens.ColorToken.accent.opacity(DesignTokens.Opacity.borderMuted) : DesignTokens.ColorToken.separator.opacity(0.6)),
+                    lineWidth: 1
+                )
+        )
+        .shadow(color: isSelected ? DesignTokens.ColorToken.accent.opacity(0.3) : .clear, radius: 1)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.recordingTable.row.\(item.id)")
     }
 
     private var metaLine: String {
