@@ -206,7 +206,11 @@ private struct LibraryRowView: View {
     let onSelect: () -> Void
 
     var body: some View {
-        DSHoverRow(isSelected: isSelected, action: onSelect) {
+        DSHoverRow(
+            isSelected: isSelected,
+            accessibilityID: "library.recordingTable.row.\(item.id)",
+            action: onSelect
+        ) {
             HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     Text(item.meta.title)
@@ -229,8 +233,6 @@ private struct LibraryRowView: View {
                 }
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("library.recordingTable.row.\(item.id)")
     }
 
     private var metaLine: String {

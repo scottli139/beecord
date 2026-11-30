@@ -169,6 +169,7 @@ struct RecordingDetailView: View {
             }
         }
         .font(DesignTokens.FontToken.control)
+        .accessibilityIdentifier("library.metadataDisclosure")
         .padding(DesignTokens.Space.s3)
         .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
         .overlay(

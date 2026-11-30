@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum DSButtonStyle {
@@ -62,6 +63,50 @@ struct DSButton: View {
         case .destructive:
             AnyPrimitiveButtonStyle(style: .bordered)
         }
+    }
+}
+
+struct DSMenuItem {
+    let title: String
+    let accessibilityID: String
+    let action: () -> Void
+}
+
+struct DSMenuButton: View {
+    let title: String
+    let items: [DSMenuItem]
+    var style: DSButtonStyle = .secondary
+    var accessibilityID: String
+
+    var body: some View {
+        DSButton(title: title, style: style, accessibilityID: accessibilityID) {
+            let menu = NSMenu()
+            var targets: [MenuActionTarget] = []
+            for item in items {
+                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                let target = MenuActionTarget(action: item.action)
+                targets.append(target)
+                menuItem.target = target
+                menuItem.action = #selector(MenuActionTarget.runAction)
+                menuItem.identifier = NSUserInterfaceItemIdentifier(rawValue: item.accessibilityID)
+                menu.addItem(menuItem)
+            }
+            withExtendedLifetime(targets) {
+                menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            }
+        }
+    }
+}
+
+private final class MenuActionTarget: NSObject {
+    private let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    @objc func runAction() {
+        action()
     }
 }
 
@@ -144,6 +189,7 @@ struct DSPanel<Content: View>: View {
 
 struct DSHoverRow<Content: View>: View {
     let isSelected: Bool
+    var accessibilityID: String? = nil
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -159,6 +205,8 @@ struct DSHoverRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(accessibilityID ?? "")
         .background(background, in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
@@ -195,6 +243,7 @@ struct DSFieldRow<Content: View>: View {
                     .frame(width: DesignTokens.Metrics.fieldLabelWidth, alignment: .leading)
                 content
                     .frame(maxWidth: DesignTokens.Metrics.fieldControlWidth, alignment: .leading)
+                    .accessibilityLabel(title)
                 Spacer(minLength: 0)
             }
             if let help {
