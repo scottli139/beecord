@@ -231,7 +231,7 @@ final class BeecordStudioUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         let row = element("library.recordingTable.row.REC_LAYOUT_00")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "预置录音应出现在列表")
-        XCTAssertTrue(element("library.recordingTable.row.REC_LAYOUT_00.transcribeBadge").label.contains("已转写"))
+        XCTAssertTrue(row.label.contains("已转写"), "已完成转写的列表行应显示已转写状态")
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
         let headerBefore = element("library.pageHeader").frame
