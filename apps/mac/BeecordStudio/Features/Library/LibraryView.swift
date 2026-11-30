@@ -114,6 +114,7 @@ struct LibraryView: View {
                         LibraryRowView(
                             item: item,
                             isSelected: viewModel.selectedID == item.id,
+                            transcriptionState: viewModel.selectedID == item.id ? viewModel.transcriptionState : nil,
                             onSelect: { viewModel.select(item.id) }
                         )
                     }
@@ -346,6 +347,7 @@ struct LibraryView: View {
 private struct LibraryRowView: View {
     let item: LibraryViewModel.Item
     let isSelected: Bool
+    let transcriptionState: LibraryViewModel.TranscriptionState?
     let onSelect: () -> Void
 
     @State private var isHovered = false
@@ -374,12 +376,12 @@ private struct LibraryRowView: View {
                         .background(transcodeBadgeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
                         .foregroundStyle(transcodeBadgeColor)
                         .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcodeBadge")
-                    Text("未转写")
+                    Text(transcribeBadgeText)
                         .font(.system(size: 10))
                         .padding(.horizontal, DesignTokens.Space.s1 + 2)
                         .padding(.vertical, 1)
-                        .background(Color(.secondaryLabelColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .background(transcribeBadgeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
+                        .foregroundStyle(transcribeBadgeColor)
                         .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcribeBadge")
                 }
             }
@@ -417,6 +419,41 @@ private struct LibraryRowView: View {
             return f.string(from: d)
         } ?? "未知时间"
         return "\(date) · \(FileTableView.durationText(item.meta.durationMs))"
+    }
+
+    private var transcribeBadgeText: String {
+        if let transcriptionState {
+            switch transcriptionState {
+            case .preparing: return "准备中"
+            case .running: return "转写中"
+            case .completed: return "已转写"
+            case .failed: return "转写失败"
+            case .idle, .cancelled: break
+            }
+        }
+        switch item.meta.transcribe.status {
+        case "done": return "已转写"
+        case "running": return "转写中"
+        case "failed": return "转写失败"
+        default: return "未转写"
+        }
+    }
+
+    private var transcribeBadgeColor: Color {
+        if let transcriptionState {
+            switch transcriptionState {
+            case .preparing, .running: return Color.accentColor
+            case .completed: return DesignTokens.ColorToken.stateSuccess
+            case .failed: return DesignTokens.ColorToken.stateDanger
+            case .idle, .cancelled: break
+            }
+        }
+        switch item.meta.transcribe.status {
+        case "done": return DesignTokens.ColorToken.stateSuccess
+        case "running": return Color.accentColor
+        case "failed": return DesignTokens.ColorToken.stateDanger
+        default: return DesignTokens.ColorToken.textSecondary
+        }
     }
 
     private var transcodeBadgeText: String {
