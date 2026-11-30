@@ -465,7 +465,7 @@ final class LibraryViewModel {
         if needsTranscode, !cancelledIDs.contains(meta.id) {
             let state = items.first(where: { $0.id == meta.id })?.transcode ?? .pending
             if state == .pending { enqueueTranscode(id: meta.id) }
-        } else if selectedID == meta.id, meta.audio.m4a != nil {
+        } else if selectedID == meta.id, meta.audio.m4a != nil, playerProgress.duration == 0 {
             Task { await preparePlayer() }
         }
     }

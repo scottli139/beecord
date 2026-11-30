@@ -39,12 +39,6 @@ final class DeviceSyncUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func expandMetadata() {
-        let disclosure = app.disclosureTriangles["library.metadataDisclosure"]
-        XCTAssertTrue(disclosure.waitForExistence(timeout: 15))
-        disclosure.click()
-    }
-
     /// 有界等待元素满足谓词（XCTNSPredicateExpectation 求值：元素缺失/消失不抛快照错误）
     @discardableResult
     private func waitForElement(_ identifier: String, predicate: NSPredicate, timeout: TimeInterval = 30) -> Bool {
@@ -633,7 +627,6 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        expandMetadata()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value == %@", "未知"),
@@ -678,7 +671,6 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        expandMetadata()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),

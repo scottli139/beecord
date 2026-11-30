@@ -36,6 +36,8 @@ struct RecordingDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DesignTokens.ColorToken.surfaceCard2)
+        .onAppear { showsMetadata = expandsMetadataByDefault }
+        .onChange(of: item.id) { _, _ in showsMetadata = expandsMetadataByDefault }
     }
 
     private var header: some View {
@@ -176,6 +178,10 @@ struct RecordingDetailView: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
                 .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
         )
+    }
+
+    private var expandsMetadataByDefault: Bool {
+        item.meta.recordedAt == nil || item.meta.recordedAtSource == .manual
     }
 
     private var headerMeta: String {
