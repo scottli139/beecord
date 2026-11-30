@@ -36,6 +36,12 @@ final class AccessibilityAuditUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    private func recordingRowButton(_ id: String) -> XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "library.recordingTable.row.\(id).")
+        ).firstMatch
+    }
+
     @discardableResult
     private func waitForExistence(_ identifier: String, timeout: TimeInterval = 15) -> Bool {
         element(identifier).waitForExistence(timeout: timeout)
@@ -335,7 +341,7 @@ final class AccessibilityAuditUITests: XCTestCase {
             timeout: 60
         )
         XCTAssertTrue(m4aReady, "首行转码就绪")
-        app.buttons["library.recordingTable.row.\(first)"].click()
+        recordingRowButton(first).click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         try audit("library-player")
     }
