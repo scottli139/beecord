@@ -36,6 +36,8 @@ struct RecordingDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DesignTokens.ColorToken.surfaceCard2)
+        .onAppear { showsMetadata = expandsMetadataByDefault }
+        .onChange(of: item.id) { _, _ in showsMetadata = expandsMetadataByDefault }
     }
 
     private var header: some View {
@@ -81,12 +83,23 @@ struct RecordingDetailView: View {
         DSPanel {
             VStack(spacing: DesignTokens.Space.s2) {
                 WaveformView(
-                    columns: viewModel.waveform,
+                    pyramid: viewModel.waveformPyramid,
+                    viewport: viewModel.waveformViewport,
+                    position: viewModel.playerProgress.position,
                     progress: viewModel.playerProgress.fraction,
+                    isPlaying: viewModel.playerProgress.isPlaying,
+                    rate: Double(viewModel.playerRate),
                     durationText: FileTableView.durationText(item.meta.durationMs),
-                    onSeek: { fraction in
-                        Task { await viewModel.seek(fraction: fraction) }
-                    }
+                    onSeekTime: { time in Task { await viewModel.seek(to: time) } },
+                    onZoom: { factor, fraction in
+                        viewModel.zoomWaveform(by: factor, anchorFraction: fraction)
+                    },
+                    onSetRange: { start, end in
+                        viewModel.setWaveformRange(start, end)
+                    },
+                    onOverviewCenter: { viewModel.centerWaveformOverview(at: $0) },
+                    onReset: { viewModel.resetWaveformViewport() },
+                    onFollowToggle: { viewModel.setWaveformFollowsPlayhead($0) }
                 )
                 PlayerBarView(
                     isPlaying: viewModel.playerProgress.isPlaying,
@@ -176,6 +189,10 @@ struct RecordingDetailView: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
                 .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
         )
+    }
+
+    private var expandsMetadataByDefault: Bool {
+        item.meta.recordedAt == nil || item.meta.recordedAtSource == .manual
     }
 
     private var headerMeta: String {

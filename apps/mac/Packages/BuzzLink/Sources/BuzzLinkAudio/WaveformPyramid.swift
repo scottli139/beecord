@@ -44,6 +44,10 @@ public struct WaveformPyramid: Sendable, Equatable {
         levels.first?.columns ?? []
     }
 
+    public var cacheKey: String {
+        "\(sourceSize)-\(sourceModifiedAt)-\(frameCount)-\(duration)"
+    }
+
     public func columns(timeRange: ClosedRange<Double>, targetCount: Int) -> [WaveformExtractor.Column] {
         guard targetCount > 0, !levels.isEmpty,
               timeRange.lowerBound.isFinite, timeRange.upperBound.isFinite else { return [] }

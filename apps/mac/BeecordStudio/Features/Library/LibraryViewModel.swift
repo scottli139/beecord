@@ -46,7 +46,12 @@ final class LibraryViewModel {
     // MARK: - 播放器（Phase C：仅 m4a 已就绪条目）
     private(set) var playerState: PlayerEngine.State = .idle
     private(set) var playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
-    private(set) var waveform: [WaveformExtractor.Column] = []
+    private(set) var waveformPyramid: WaveformPyramid?
+    private(set) var waveformViewport = WaveformViewport(duration: 0)
+    private var waveformTask: Task<Void, Never>?
+    private var playerPreparationTask: Task<Void, Never>?
+    private var loadedPlayerID: String?
+    private var playerSelectionGeneration = UUID()
     private(set) var playerRate: Float = 1
     private var playerEngine: PlayerEngine?
     nonisolated private let playerConsumption = ConsumptionHandle()
@@ -135,7 +140,7 @@ final class LibraryViewModel {
             }
         }
         selectedID = id
-        Task { await preparePlayer() }
+        preparePlayer()
         Task { await loadTranscription(id: id) }
     }
 
@@ -158,7 +163,36 @@ final class LibraryViewModel {
 
     func seek(fraction: Double) async {
         guard playerProgress.duration > 0 else { return }
-        await playerEngine?.seek(to: fraction * playerProgress.duration)
+        await seek(to: fraction * playerProgress.duration)
+    }
+
+    func seek(to seconds: TimeInterval) async {
+        guard playerProgress.duration > 0, seconds.isFinite else { return }
+        await playerEngine?.seek(to: min(max(seconds, 0), playerProgress.duration))
+    }
+
+    func zoomWaveform(by factor: Double, anchorFraction: Double = 0.5) {
+        let anchor = waveformViewport.normalizedTime(for: anchorFraction)
+        waveformViewport.zoom(by: factor, anchor: anchor)
+    }
+
+    func setWaveformRange(_ start: Double, _ end: Double) {
+        waveformViewport.setRange(start, end)
+        waveformViewport.setFollowsPlayhead(false)
+    }
+
+    func centerWaveformOverview(at fraction: Double) {
+        waveformViewport.centerOverview(at: fraction)
+        waveformViewport.setFollowsPlayhead(false)
+    }
+
+    func resetWaveformViewport() {
+        waveformViewport.reset()
+        waveformViewport.setFollowsPlayhead(true)
+    }
+
+    func setWaveformFollowsPlayhead(_ enabled: Bool) {
+        waveformViewport.setFollowsPlayhead(enabled)
     }
 
     private func ensureEngine() -> PlayerEngine {
@@ -177,38 +211,75 @@ final class LibraryViewModel {
     private func applyPlayerProgress(_ progress: PlayerEngine.Progress) async {
         playerProgress = progress
         playerState = progress.isPlaying ? .playing : (progress.duration > 0 ? .paused : .idle)
+        if progress.isPlaying {
+            waveformViewport.centerPlayhead(progress.position, anchorFraction: 0.4)
+        } else {
+            waveformViewport.updatePlayhead(progress.position)
+        }
     }
 
     /// 选中项转码就绪则加载音频与波形；否则停止。
-    private func preparePlayer() async {
+    private func preparePlayer() {
         guard let item = selectedItem, item.transcode == .ready else {
             stopPlayer()
             return
         }
-        let engine = ensureEngine()
-        let m4aURL = store.libraryURL.appendingPathComponent(item.id).appendingPathComponent("audio.m4a")
-        await engine.load(url: m4aURL)
-        // 波形（缓存命中即返；失败不阻塞播放）
-        waveform = []
-        Task {
-            let peaks = try? await WaveformExtractor.peaks(m4aURL: m4aURL)
-            if selectedID == item.id {
-                waveform = peaks ?? []
+        if loadedPlayerID == item.id, playerProgress.duration > 0 { return }
+        let previous = playerPreparationTask
+        let generation = UUID()
+        playerSelectionGeneration = generation
+        waveformTask?.cancel()
+        waveformPyramid = nil
+        waveformViewport = WaveformViewport(duration: 0)
+        loadedPlayerID = nil
+        let itemID = item.id
+        let m4aURL = store.libraryURL.appendingPathComponent(itemID).appendingPathComponent("audio.m4a")
+        playerPreparationTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled,
+                  self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
+            let engine = self.ensureEngine()
+            await engine.load(url: m4aURL)
+            guard !Task.isCancelled,
+                  self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
+            self.loadedPlayerID = itemID
+            self.waveformTask = Task { [weak self] in
+                do {
+                    let pyramid = try await WaveformExtractor.pyramid(m4aURL: m4aURL)
+                    try Task.checkCancellation()
+                    guard let self, self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
+                    self.waveformPyramid = pyramid
+                    var viewport = WaveformViewport(duration: pyramid.duration)
+                    if pyramid.duration > 180 {
+                        viewport.setRange(0, 90)
+                    }
+                    self.waveformViewport = viewport
+                } catch {
+                    guard !Task.isCancelled else { return }
+                }
             }
         }
     }
 
     private func stopPlayer() {
-        Task {
-            await playerEngine?.stop()
-            playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
-            waveform = []
+        let previous = playerPreparationTask
+        playerSelectionGeneration = UUID()
+        waveformTask?.cancel()
+        waveformTask = nil
+        loadedPlayerID = nil
+        waveformPyramid = nil
+        waveformViewport = WaveformViewport(duration: 0)
+        playerPreparationTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            await self.playerEngine?.stop()
+            self.playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
         }
     }
 
     func selectRecent() {
         if let first = sortedItems.first {
-            selectedID = first.id
+            select(first.id)
         }
     }
 
@@ -465,8 +536,8 @@ final class LibraryViewModel {
         if needsTranscode, !cancelledIDs.contains(meta.id) {
             let state = items.first(where: { $0.id == meta.id })?.transcode ?? .pending
             if state == .pending { enqueueTranscode(id: meta.id) }
-        } else if selectedID == meta.id, meta.audio.m4a != nil {
-            Task { await preparePlayer() }
+        } else if selectedID == meta.id, meta.audio.m4a != nil, playerProgress.duration == 0 {
+            preparePlayer()
         }
     }
 

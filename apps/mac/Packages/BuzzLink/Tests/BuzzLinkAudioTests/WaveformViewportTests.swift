@@ -54,6 +54,21 @@ final class WaveformViewportTests: XCTestCase {
         XCTAssertEqual(viewport.fraction(for: 1_979) ?? -1, 0.1, accuracy: 0.000_001)
     }
 
+    func testCenterPlayheadKeepsAnchorAndClamps() {
+        var viewport = WaveformViewport(duration: 7_200)
+        viewport.setRange(1_000, 1_090)
+        XCTAssertTrue(viewport.centerPlayhead(1_030, anchorFraction: 0.4))
+        XCTAssertEqual(viewport.start, 994)
+        XCTAssertEqual(viewport.end, 1_084)
+        XCTAssertEqual(viewport.fraction(for: 1_030) ?? -1, 0.4, accuracy: 0.000_001)
+
+        viewport.centerPlayhead(0, anchorFraction: 0.4)
+        XCTAssertEqual(viewport.start, 0)
+        viewport.centerPlayhead(7_200, anchorFraction: 0.4)
+        XCTAssertEqual(viewport.start, 7_110)
+        XCTAssertEqual(viewport.end, 7_200)
+    }
+
     func testFollowCanBeDisabledAndBoundaryDoesNotMove() {
         var viewport = WaveformViewport(duration: 7_200)
         viewport.setRange(7_110, 7_200)

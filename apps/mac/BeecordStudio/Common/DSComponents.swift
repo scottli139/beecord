@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 enum DSButtonStyle {
@@ -111,34 +110,26 @@ struct DSMenuButton: View {
     var accessibilityID: String
 
     var body: some View {
-        DSButton(title: title, style: style, accessibilityID: accessibilityID) {
-            let menu = NSMenu()
-            var targets: [MenuActionTarget] = []
-            for item in items {
-                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-                let target = MenuActionTarget(action: item.action)
-                targets.append(target)
-                menuItem.target = target
-                menuItem.action = #selector(MenuActionTarget.runAction)
-                menuItem.identifier = NSUserInterfaceItemIdentifier(rawValue: item.accessibilityID)
-                menu.addItem(menuItem)
+        Menu {
+            ForEach(items.indices, id: \.self) { index in
+                Button(items[index].title) {
+                    items[index].action()
+                }
+                .accessibilityIdentifier(items[index].accessibilityID)
             }
-            withExtendedLifetime(targets) {
-                menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-            }
+        } label: {
+            Text(title)
+                .font(DesignTokens.FontToken.control)
+                .foregroundStyle(style == .primary ? .white : DesignTokens.ColorToken.textPrimary)
+                .padding(.horizontal, DesignTokens.Space.s3)
+                .frame(height: DesignTokens.Metrics.buttonHeight)
+                .contentShape(Rectangle())
         }
-    }
-}
-
-private final class MenuActionTarget: NSObject {
-    private let action: () -> Void
-
-    init(action: @escaping () -> Void) {
-        self.action = action
-    }
-
-    @objc func runAction() {
-        action()
+        .menuStyle(.borderedButton)
+        .fixedSize()
+        .frame(height: DesignTokens.Metrics.buttonHeight)
+        .accessibilityIdentifier(accessibilityID)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

@@ -78,6 +78,15 @@ public struct WaveformViewport: Sendable, Equatable {
         return abs(start - previous) > 0.000_001
     }
 
+    public mutating func centerPlayhead(_ time: Double, anchorFraction: Double = 0.4) -> Bool {
+        guard duration > 0, followsPlayhead, span > 0, span < duration,
+              time.isFinite, anchorFraction.isFinite else { return false }
+        let anchor = min(max(anchorFraction, 0), 1)
+        let previous = start
+        moveStart(time - span * anchor)
+        return abs(start - previous) > 0.000_001
+    }
+
     private mutating func moveStart(_ proposedStart: Double) {
         let currentSpan = span
         let nextStart = min(max(proposedStart, 0), duration - currentSpan)
