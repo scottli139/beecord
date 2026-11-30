@@ -46,6 +46,10 @@ final class DeviceSyncUITests: XCTestCase {
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
+    private func text(_ element: XCUIElement) -> String {
+        (element.value as? String) ?? element.label
+    }
+
     /// 行状态徽标文本等待（R4：状态为可读文本；SwiftUI StaticText 文本在 AXValue）
     @discardableResult
     private func waitForStatus(_ id: String, equal text: String, timeout: TimeInterval = 30) -> Bool {
@@ -627,10 +631,17 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        element("library.detailScrollView").swipeUp()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器就绪")
+        if !element("library.recordedAt.value").exists {
+            element("library.metadataDisclosure").click()
+        }
+        XCTAssertTrue(waitForExistence("library.recordedAt.value", timeout: 10), "录制时间字段出现")
+        let recordedAtText = element("library.recordedAt.value")
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
-            predicate: NSPredicate(format: "value == %@", "未知"),
+            predicate: NSPredicate { _, _ in
+                self.text(recordedAtText) == "未知"
+            },
             timeout: 15
         ))
         XCTAssertTrue(waitForExistence("library.importedAt.value", timeout: 5))
@@ -641,14 +652,16 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForExistence("library.recordedAt.timeField", timeout: 5))
         element("library.recordedAt.cancelButton").click()
         XCTAssertTrue(waitForDisappearance("library.recordedAt.editor", timeout: 5))
-        XCTAssertEqual(element("library.recordedAt.value").value as? String, "未知")
+        XCTAssertEqual(text(recordedAtText), "未知")
 
         element("library.recordedAt.editButton").click()
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
         element("library.recordedAt.saveButton").click()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
-            predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),
+            predicate: NSPredicate { _, _ in
+                self.text(recordedAtText).contains("（手动）")
+            },
             timeout: 15
         ))
         let persisted = waitForElement(
