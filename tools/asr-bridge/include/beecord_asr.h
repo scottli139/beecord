@@ -10,6 +10,7 @@ extern "C" {
 
 typedef struct BeecordASR BeecordASR;
 typedef struct BeecordVAD BeecordVAD;
+typedef struct BeecordPunctuation BeecordPunctuation;
 
 BeecordASR *beecord_asr_create(const char *encoder,
                                const char *decoder,
@@ -27,6 +28,18 @@ int beecord_asr_decode_pcm16(BeecordASR *asr,
 
 void beecord_asr_free_text(char *text);
 void beecord_asr_destroy(BeecordASR *asr);
+
+BeecordPunctuation *beecord_punctuation_create(const char *model,
+                                               char *error,
+                                               size_t error_size);
+
+const char *beecord_punctuation_add(BeecordPunctuation *punctuation,
+                                    const char *text,
+                                    char *error,
+                                    size_t error_size);
+
+void beecord_punctuation_free_text(const char *text);
+void beecord_punctuation_destroy(BeecordPunctuation *punctuation);
 
 BeecordVAD *beecord_vad_create(const char *model,
                                int32_t threads,

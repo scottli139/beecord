@@ -45,9 +45,11 @@ final class TranscriptionController {
             catalog = loaded
             let fireRed = try loaded.model(id: "fireredasr2-aed-int8-2026-02-26")
             let silero = try loaded.model(id: "silero-vad-2026-11-23")
+            let punctuation = try loaded.model(id: "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8")
             let fireRedInstallation = try await modelStore.installation(for: fireRed)
             let sileroInstallation = try await modelStore.installation(for: silero)
-            if fireRedInstallation != nil, sileroInstallation != nil {
+            let punctuationInstallation = try await modelStore.installation(for: punctuation)
+            if fireRedInstallation != nil, sileroInstallation != nil, punctuationInstallation != nil {
                 modelState = .ready
             } else {
                 modelState = .notInstalled
@@ -82,6 +84,7 @@ final class TranscriptionController {
             catalog = loaded
             let fireRed = try loaded.model(id: "fireredasr2-aed-int8-2026-02-26")
             let silero = try loaded.model(id: "silero-vad-2026-11-23")
+            let punctuation = try loaded.model(id: "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8")
             modelState = .downloading(0)
             _ = try await modelStore.install(model: fireRed) { [weak self] progress in
                 Task { @MainActor in
@@ -93,7 +96,14 @@ final class TranscriptionController {
             _ = try await modelStore.install(model: silero) { [weak self] progress in
                 Task { @MainActor in
                     guard let self, self.isBusy else { return }
-                    self.modelState = .downloading(0.9 + progress * 0.1)
+                    self.modelState = .downloading(0.9 + progress * 0.05)
+                }
+            }
+            modelState = .verifying
+            _ = try await modelStore.install(model: punctuation) { [weak self] progress in
+                Task { @MainActor in
+                    guard let self, self.isBusy else { return }
+                    self.modelState = .downloading(0.95 + progress * 0.05)
                 }
             }
             modelState = .ready
@@ -114,6 +124,10 @@ final class TranscriptionController {
             let loaded = try ModelCatalog.load()
             try await modelStore.delete(modelID: "fireredasr2-aed-int8-2026-02-26", revision: "2026-02-26")
             try await modelStore.delete(modelID: "silero-vad-2026-11-23", revision: "2026-11-23")
+            try await modelStore.delete(
+                modelID: "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8",
+                revision: "2024-04-12"
+            )
             catalog = loaded
             modelState = .notInstalled
         } catch {
@@ -130,11 +144,13 @@ final class TranscriptionController {
             catalog = loaded
             let fireRed = try loaded.model(id: "fireredasr2-aed-int8-2026-02-26")
             let silero = try loaded.model(id: "silero-vad-2026-11-23")
+            let punctuation = try loaded.model(id: "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8")
             let started = url.startAccessingSecurityScopedResource()
             defer { if started { url.stopAccessingSecurityScopedResource() } }
             modelState = .verifying
             _ = try await modelStore.importArchive(from: url, model: fireRed)
             _ = try await modelStore.install(model: silero)
+            _ = try await modelStore.install(model: punctuation)
             modelState = .ready
         } catch {
             modelState = .failed(error.localizedDescription)

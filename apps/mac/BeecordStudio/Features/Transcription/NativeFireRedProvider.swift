@@ -3,9 +3,10 @@ import Foundation
 
 final class NativeFireRedDecoder: ASRDecoding, @unchecked Sendable {
     private let recognizer: OpaquePointer
+    private let punctuation: OpaquePointer
     private let queue = DispatchQueue(label: "com.beeuc.beecord.firered-decoder", qos: .userInitiated)
 
-    init(model: ModelInstallation, threads: Int32 = 2) throws {
+    init(model: ModelInstallation, punctuationModelURL: URL, threads: Int32 = 2) throws {
         var error = [CChar](repeating: 0, count: 1024)
         let pointer = model.fileURL("encoder.int8.onnx").path.withCString { encoder in
             model.fileURL("decoder.int8.onnx").path.withCString { decoder in
@@ -17,10 +18,19 @@ final class NativeFireRedDecoder: ASRDecoding, @unchecked Sendable {
         guard let pointer else {
             throw TranscriptionError.modelLoadFailed(Self.message(error))
         }
+        let punctuationPointer = punctuationModelURL.path.withCString {
+            beecord_punctuation_create($0, &error, error.count)
+        }
+        guard let punctuationPointer else {
+            beecord_asr_destroy(pointer)
+            throw TranscriptionError.modelLoadFailed(Self.message(error))
+        }
         recognizer = pointer
+        punctuation = punctuationPointer
     }
 
     deinit {
+        beecord_punctuation_destroy(punctuation)
         beecord_asr_destroy(recognizer)
     }
 
@@ -53,8 +63,20 @@ final class NativeFireRedDecoder: ASRDecoding, @unchecked Sendable {
                     return
                 }
                 defer { beecord_asr_free_text(text) }
-                let result = String(
+                let rawResult = String(
                     decoding: UnsafeBufferPointer(start: text, count: Int(strlen(text))).map { UInt8(bitPattern: $0) },
+                    as: UTF8.self
+                )
+                let punctuated = rawResult.withCString { input in
+                    beecord_punctuation_add(self.punctuation, input, &error, error.count)
+                }
+                guard let punctuated else {
+                    continuation.resume(throwing: TranscriptionError.inferenceFailed(Self.message(error)))
+                    return
+                }
+                defer { beecord_punctuation_free_text(punctuated) }
+                let result = String(
+                    decoding: UnsafeBufferPointer(start: punctuated, count: Int(strlen(punctuated))).map { UInt8(bitPattern: $0) },
                     as: UTF8.self
                 )
                 continuation.resume(returning: result)
@@ -171,9 +193,15 @@ enum FireRedLocalProvider {
         }
         let fireRed = try resolvedCatalog.model(id: "fireredasr2-aed-int8-2026-02-26")
         let silero = try resolvedCatalog.model(id: "silero-vad-2026-11-23")
+        let punctuation = try resolvedCatalog.model(id: "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8")
         let fireRedInstallation = try await modelStore.install(model: fireRed)
         let sileroInstallation = try await modelStore.install(model: silero)
-        let decoder = try NativeFireRedDecoder(model: fireRedInstallation, threads: threads)
+        let punctuationInstallation = try await modelStore.install(model: punctuation)
+        let decoder = try NativeFireRedDecoder(
+            model: fireRedInstallation,
+            punctuationModelURL: punctuationInstallation.fileURL("model.int8.onnx"),
+            threads: threads
+        )
         let segmenter = SileroSpeechSegmenter(
             modelURL: sileroInstallation.fileURL("silero_vad.onnx"),
             threads: 1
@@ -197,7 +225,7 @@ enum FireRedLocalProvider {
                 modelID: fireRed.id,
                 modelRevision: fireRed.revision,
                 runtimeVersion: "sherpa-onnx 2.0.3",
-                pipelineVersion: "beecord-local-v1"
+                pipelineVersion: "beecord-local-v2"
             )
         )
     }

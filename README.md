@@ -22,7 +22,7 @@ Open-source AI voice recorder: watch-form firmware + local-first companion apps.
 
 Beecord 是开源的 AI 录音手表项目：基于微雪 ESP32-S3-Touch-AMOLED-2.06 开发板的固件
 + 本地优先的 macOS 客户端（Beecord Studio）。设备本地录音存 TF 卡，经 BuzzLink
-协议（BLE）同步到电脑；支持 provider 中立的本地转写（FireRedASR2-AED INT8，按需下载约 1.24GB 模型）、
+协议（BLE）同步到电脑；支持 provider 中立的本地转写（FireRedASR2-AED INT8 + 自动标点恢复，按需下载约 1.31GB 模型）、
 OpenAI 兼容云端音频转写，以及可选的云端 AI 摘要/纪要（内容出域需逐次显式确认）。项目处于早期开发阶段。
 
 ## Design previews

@@ -311,9 +311,9 @@ API key 存 Keychain（`kSecAttrAccessibleAfterFirstUnlock` + `ThisDeviceOnly`�
 provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性、进度、分段、完成和失败事件；
 `TranscriptionCoordinator` 以代际令牌过滤迟到结果，取消后不得再投递事件。
 
-- 本地 Provider：FireRedASR2-AED INT8，经 sherpa-onnx 2.0.3 C API 与 Silero VAD 调用；Universal 2
-  运行时随 app 嵌入，模型按需从 `scottli139/beecord-models` Release 下载，支持 Range 续传、SHA256
-  校验、暂停／继续、离线导入和安全解压。
+- 本地 Provider：FireRedASR2-AED INT8，经 sherpa-onnx 2.0.3 C API 与 Silero VAD 调用；ASR 后接
+  CT-Transformer INT8 中英文标点恢复。Universal 2 运行时随 app 嵌入，模型按需下载，支持 Range 续传、
+  HTTP 200 完整响应、镜像回退、SHA256 校验、暂停／继续、离线导入和安全解压。
 - 云端 Provider：OpenAI 兼容 `/audio/transcriptions`，支持 multipart 上传、长音频切分、时间戳偏移和
   独立 Keychain 凭据；与 AI 纪要的 `/chat/completions` 配置分离。
 - `TranscriptDocument` schema 1：`segments[{startMs,endMs,text}]`，可选 words／confidence／speaker；
@@ -362,7 +362,7 @@ P1 随后：T9 转写、T10 AI 纪要、T11 导出扩展、T12 i18n。
 | 风险 | 对策 |
 |---|---|
 | BLE 吞吐有限（经验值 10-30 KB/s；T5 跨机实测已闭环（2026-10-16）：Mac Central ↔ iPhone Sim ≈ **39.8 KB/s**，1h 录音约 20MB → 同步 ≈9 min） | 进度诚实展示 + 自动同步后台化；固件侧后续调 MTU/连接间隔/2M PHY |
-| 本地模型体积与内存（FireRed AED INT8 约 1.24GB；whisper small 约 461MB） | 设置页显式下载 + 进度 + 校验；不内置；按 provider 显示资源门槛 |
+| 本地模型体积与内存（FireRed AED INT8 + 标点恢复约 1.31GB；whisper small 约 461MB） | 设置页显式下载 + 进度 + 校验；不内置；按 provider 显示资源门槛 |
 | ad-hoc 分发的用户信任门槛（Gatekeeper 未签名提示） | README 构建指引；后续若有付费开发者账号再公证 |
 | Sandbox 下 CBPeripheralManager（Sim） | 已验证（T3）：macOS 沙盒外设广播可用；新发现：**同机 Central 无法发现本机 Peripheral**（实测），对策 = loopback TCP 同机通道 + Sim 双平台跨机（TESTING.md §4） |
 | 超长录音内存占用 | 波形/导出分块流式，禁止整段 PCM 驻留 |

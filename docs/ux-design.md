@@ -107,15 +107,15 @@
 ### 3.4 转写与 AI 纪要
 
 - 转写 Provider 默认本地 FireRedASR2-AED；后续可切 whisper.cpp 或 OpenAI 兼容云端音频转写。
-- 设置页分别显示 Provider、模型版本、磁盘占用、下载／校验状态和资源门槛；模型约 1.24GB、峰值内存约 1.4GB。
+- 设置页分别显示 Provider、模型版本、磁盘占用、下载／校验状态和资源门槛；模型约 1.31GB、峰值内存约 1.5GB。
 - 模型未安装时详情页显示“下载模型”和“使用云端…”；下载显示真实字节进度，可暂停／继续。
-- 模型就绪后显示“开始转写”；转写中按已处理音频时长显示进度，可取消并保留已完成分段。
+- 模型就绪后显示“开始转写”；转写中按已处理音频时长显示进度，可取消并保留已完成分段；已完成文档可“重新转写”。
 - 校验失败不覆盖旧模型，提供重新下载；空间不足时在下载前拒绝并显示所需空间。
 - 云端转写必须逐次确认完整音频上传、Endpoint 和数据保留说明；本地失败不自动上传，也不自动回退云端。
 - 纪要：转写就绪后【生成纪要】→ 流式输出；未配置 AI 端点 → 引导卡片跳设置；纪要只读标准化转写文档。
 - AI 服务预设：Kimi / DeepSeek / Qwen（通义千文）+ 自定义 OpenAI 兼容端点；不提供代理/自定义 header，保持配置面简洁；
 - 导出：转写 txt/md，纪要 md；一键复制。
-- AX：`library.transcript.{downloadButton,startButton,cancelButton,resumeButton,retryButton}`；设置页使用稳定 Provider／模型管理标识。
+- AX：`library.transcript.{downloadButton,startButton,cancelButton,resumeButton,retryButton,restartButton}`；设置页使用稳定 Provider／模型管理标识。
 
 ### 3.5 协议控制台（开发者模式）
 

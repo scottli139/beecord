@@ -130,6 +130,10 @@ struct DetailTabsView: View {
                     } else {
                         segmentList(document.segments)
                     }
+                    Button("重新转写") {
+                        startTranscription()
+                    }
+                    .accessibilityIdentifier("library.transcript.restartButton")
                 }
             case .failed(let message):
                 VStack(spacing: DesignTokens.Space.s3) {
@@ -177,7 +181,7 @@ struct DetailTabsView: View {
                       viewModel.transcriptionController.modelState != .ready {
                 VStack(spacing: DesignTokens.Space.s3) {
                     Text("尚未安装本地转写模型")
-                    Text("FireRedASR2-AED INT8 · 约 1.24GB · 下载后内容不出本机")
+                    Text("FireRedASR2-AED INT8 + 标点恢复 · 约 1.31GB · 下载后内容不出本机")
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     HStack(spacing: DesignTokens.Space.s2) {

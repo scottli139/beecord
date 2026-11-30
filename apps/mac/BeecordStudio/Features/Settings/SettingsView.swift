@@ -171,7 +171,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.transcription.modelStatus")
                 }
                 LabeledContent("资源") {
-                    Text("约 1.24GB · 峰值内存约 1.4GB · Apple silicon")
+                    Text("约 1.31GB · 峰值内存约 1.5GB · Apple silicon")
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 }

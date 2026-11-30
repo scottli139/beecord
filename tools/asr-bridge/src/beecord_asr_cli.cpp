@@ -9,10 +9,10 @@
 #include <vector>
 
 int main(int argc, char *argv[]) {
-  if (argc != 6) {
+  if (argc != 6 && argc != 7) {
     std::fprintf(stderr,
                  "usage: %s <encoder.onnx> <decoder.onnx> <tokens.txt> "
-                 "<threads> <audio-s16le-16k-mono.pcm>\n",
+                 "<threads> <audio-s16le-16k-mono.pcm> [punctuation.onnx]\n",
                  argv[0]);
     return 2;
   }
@@ -46,7 +46,30 @@ int main(int argc, char *argv[]) {
     beecord_asr_destroy(asr);
     return 1;
   }
-  std::printf("%s\n", text);
+  if (argc == 7) {
+    BeecordPunctuation *punctuation =
+        beecord_punctuation_create(argv[6], error, sizeof(error));
+    if (punctuation == nullptr) {
+      std::fprintf(stderr, "%s\n", error);
+      beecord_asr_free_text(text);
+      beecord_asr_destroy(asr);
+      return 1;
+    }
+    const char *punctuated =
+        beecord_punctuation_add(punctuation, text, error, sizeof(error));
+    if (punctuated == nullptr) {
+      std::fprintf(stderr, "%s\n", error);
+      beecord_punctuation_destroy(punctuation);
+      beecord_asr_free_text(text);
+      beecord_asr_destroy(asr);
+      return 1;
+    }
+    std::printf("%s\n", punctuated);
+    beecord_punctuation_free_text(punctuated);
+    beecord_punctuation_destroy(punctuation);
+  } else {
+    std::printf("%s\n", text);
+  }
   beecord_asr_free_text(text);
   beecord_asr_destroy(asr);
   return 0;
