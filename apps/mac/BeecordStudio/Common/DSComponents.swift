@@ -213,7 +213,6 @@ struct DSHoverRow<Content: View>: View {
         )
         .onHover { isHovered = $0 }
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
