@@ -234,7 +234,7 @@ final class BeecordStudioUITests: XCTestCase {
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
         let headerBefore = element("library.pageHeader").frame
-        row.click()
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(element("library.player.playButton").waitForExistence(timeout: 10))
 
         let windowAfter = app.windows["main"].frame
@@ -290,7 +290,7 @@ final class BeecordStudioUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         let row = element("library.recordingTable.row.\(id)")
         XCTAssertTrue(row.waitForExistence(timeout: 15))
-        row.click()
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),
                       "本地 Provider 未安装模型时应引导下载")
         let useCloud = element("library.transcript.useCloudButton")

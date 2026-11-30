@@ -335,7 +335,9 @@ final class AccessibilityAuditUITests: XCTestCase {
             timeout: 60
         )
         XCTAssertTrue(m4aReady, "首行转码就绪")
-        element("library.recordingTable.row.\(first)").click()
+        element("library.recordingTable.row.\(first)")
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .tap()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         try audit("library-player")
     }
