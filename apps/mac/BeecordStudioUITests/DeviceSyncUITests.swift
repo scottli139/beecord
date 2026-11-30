@@ -627,6 +627,7 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
+        element("library.detailScrollView").swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value == %@", "未知"),
@@ -671,6 +672,7 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
+        element("library.detailScrollView").swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),

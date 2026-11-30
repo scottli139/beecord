@@ -301,7 +301,7 @@ final class BeecordStudioUITests: XCTestCase {
         scroll.swipeUp()
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
         wait(for: [hittable], timeout: 5)
-        useCloud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        useCloud.click()
         let cancelConsent = element("library.transcript.cloudConsent.cancel")
         XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
         XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)

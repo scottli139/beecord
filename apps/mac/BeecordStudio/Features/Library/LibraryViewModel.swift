@@ -49,6 +49,9 @@ final class LibraryViewModel {
     private(set) var waveform: [WaveformExtractor.Column] = []
     private(set) var playerRate: Float = 1
     private var playerEngine: PlayerEngine?
+    private var playerPreparationTask: Task<Void, Never>?
+    private var waveformTask: Task<Void, Never>?
+    private var loadedPlayerID: String?
     nonisolated private let playerConsumption = ConsumptionHandle()
 
     let libraryRoot: URL
@@ -135,7 +138,7 @@ final class LibraryViewModel {
             }
         }
         selectedID = id
-        Task { await preparePlayer() }
+        preparePlayer()
         Task { await loadTranscription(id: id) }
     }
 
@@ -180,35 +183,48 @@ final class LibraryViewModel {
     }
 
     /// 选中项转码就绪则加载音频与波形；否则停止。
-    private func preparePlayer() async {
+    private func preparePlayer() {
         guard let item = selectedItem, item.transcode == .ready else {
             stopPlayer()
             return
         }
-        let engine = ensureEngine()
-        let m4aURL = store.libraryURL.appendingPathComponent(item.id).appendingPathComponent("audio.m4a")
-        await engine.load(url: m4aURL)
-        // 波形（缓存命中即返；失败不阻塞播放）
+        if loadedPlayerID == item.id, playerProgress.duration > 0 { return }
+        playerPreparationTask?.cancel()
+        waveformTask?.cancel()
+        loadedPlayerID = nil
         waveform = []
-        Task {
-            let peaks = try? await WaveformExtractor.peaks(m4aURL: m4aURL)
-            if selectedID == item.id {
-                waveform = peaks ?? []
+        let itemID = item.id
+        let m4aURL = store.libraryURL.appendingPathComponent(itemID).appendingPathComponent("audio.m4a")
+        playerPreparationTask = Task { [weak self] in
+            guard let self else { return }
+            let engine = self.ensureEngine()
+            await engine.load(url: m4aURL)
+            guard !Task.isCancelled, self.selectedID == itemID else { return }
+            self.loadedPlayerID = itemID
+            self.waveformTask = Task { [weak self] in
+                let peaks = try? await WaveformExtractor.peaks(m4aURL: m4aURL)
+                guard let self, !Task.isCancelled, self.selectedID == itemID else { return }
+                self.waveform = peaks ?? []
             }
         }
     }
 
     private func stopPlayer() {
+        playerPreparationTask?.cancel()
+        playerPreparationTask = nil
+        waveformTask?.cancel()
+        waveformTask = nil
+        loadedPlayerID = nil
+        waveform = []
         Task {
             await playerEngine?.stop()
             playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
-            waveform = []
         }
     }
 
     func selectRecent() {
         if let first = sortedItems.first {
-            selectedID = first.id
+            select(first.id)
         }
     }
 
@@ -466,7 +482,7 @@ final class LibraryViewModel {
             let state = items.first(where: { $0.id == meta.id })?.transcode ?? .pending
             if state == .pending { enqueueTranscode(id: meta.id) }
         } else if selectedID == meta.id, meta.audio.m4a != nil, playerProgress.duration == 0 {
-            Task { await preparePlayer() }
+            preparePlayer()
         }
     }
 

@@ -123,20 +123,11 @@ struct DSMenuButton: View {
                 .foregroundStyle(style == .primary ? .white : DesignTokens.ColorToken.textPrimary)
                 .padding(.horizontal, DesignTokens.Space.s3)
                 .frame(height: DesignTokens.Metrics.buttonHeight)
-                .background(
-                    style == .primary
-                        ? DesignTokens.ColorToken.accent
-                        : DesignTokens.ColorToken.surfaceCard,
-                    in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(style == .secondary || style == .destructive ? DesignTokens.ColorToken.separator : .clear, lineWidth: 1)
-                }
                 .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.borderedButton)
         .fixedSize()
+        .frame(height: DesignTokens.Metrics.buttonHeight)
         .accessibilityIdentifier(accessibilityID)
         .accessibilityAddTraits(.isButton)
     }
