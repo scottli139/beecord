@@ -335,6 +335,8 @@ final class AccessibilityAuditUITests: XCTestCase {
             timeout: 60
         )
         XCTAssertTrue(m4aReady, "首行转码就绪")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
         element("library.recordingTable.row.\(first)")
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .tap()
