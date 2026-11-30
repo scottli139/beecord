@@ -54,7 +54,7 @@ final class NativeFireRedDecoder: ASRDecoding, @unchecked Sendable {
                 }
                 defer { beecord_asr_free_text(text) }
                 let result = String(
-                    decoding: UnsafeBufferPointer(start: text, count: Int(strlen(text))).map { UInt8($0) },
+                    decoding: UnsafeBufferPointer(start: text, count: Int(strlen(text))).map { UInt8(bitPattern: $0) },
                     as: UTF8.self
                 )
                 continuation.resume(returning: result)
@@ -63,7 +63,7 @@ final class NativeFireRedDecoder: ASRDecoding, @unchecked Sendable {
     }
 
     private static func message(_ buffer: [CChar]) -> String {
-        String(decoding: buffer.prefix { $0 != 0 }.map { UInt8($0) }, as: UTF8.self)
+        String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }
 
@@ -153,7 +153,7 @@ struct SileroSpeechSegmenter: SpeechSegmenting {
     }
 
     private static func message(_ buffer: [CChar]) -> String {
-        String(decoding: buffer.prefix { $0 != 0 }.map { UInt8($0) }, as: UTF8.self)
+        String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }
 
