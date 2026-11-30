@@ -398,7 +398,7 @@ final class DeviceSyncUITests: XCTestCase {
     func testSyncPopulatesLibraryAndSelects() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        app.buttons["library.recordingTable.row.\(first)"].click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         XCTAssertTrue(waitForExistence("library.waveform", timeout: 15), "波形出现")
         // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
@@ -426,7 +426,7 @@ final class DeviceSyncUITests: XCTestCase {
     func testPlayPauseSeekAndSpeed() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        app.buttons["library.recordingTable.row.\(first)"].click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15))
 
         element("library.player.playButton").click()
@@ -497,7 +497,7 @@ final class DeviceSyncUITests: XCTestCase {
     func testDeleteConfirmsAndRemoves() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        app.buttons["library.recordingTable.row.\(first)"].click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情就绪")
 
         // 删除 → 自绘确认对话框出现 → 取消：行与库目录均保留
@@ -537,7 +537,7 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(pollFileExists(m4aURL, timeout: 60), "首次转码生成 audio.m4a")
 
         element("sidebar.navItem.library").click()
-        element("library.recordingTable.row.\(id)").click()
+        app.buttons["library.recordingTable.row.\(id)"].click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "首次详情就绪")
         element("library.deleteButton").click()
         XCTAssertTrue(waitForExistence("common.confirmDialog", timeout: 10))
@@ -615,7 +615,7 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForStatus(id, equal: "✓ 已校验", timeout: 30))
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
-        element("library.recordingTable.row.\(id)").click()
+        app.buttons["library.recordingTable.row.\(id)"].click()
         XCTAssertTrue(waitForExistence("library.metadataDisclosure", timeout: 15))
         element("library.metadataDisclosure").click()
         XCTAssertTrue(waitForElement(
@@ -661,7 +661,7 @@ final class DeviceSyncUITests: XCTestCase {
         ensureSidebarVisible()
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
-        element("library.recordingTable.row.\(id)").click()
+        app.buttons["library.recordingTable.row.\(id)"].click()
         XCTAssertTrue(waitForExistence("library.metadataDisclosure", timeout: 15))
         element("library.metadataDisclosure").click()
         XCTAssertTrue(waitForElement(

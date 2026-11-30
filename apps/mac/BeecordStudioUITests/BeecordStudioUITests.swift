@@ -229,7 +229,7 @@ final class BeecordStudioUITests: XCTestCase {
 
         launchWithSidebar()
         element("sidebar.navItem.library").click()
-        let row = element("library.recordingTable.row.REC_LAYOUT_00")
+        let row = app.buttons["library.recordingTable.row.REC_LAYOUT_00"]
         XCTAssertTrue(row.waitForExistence(timeout: 15), "预置录音应出现在列表")
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
@@ -288,7 +288,7 @@ final class BeecordStudioUITests: XCTestCase {
 
         launchWithSidebar()
         element("sidebar.navItem.library").click()
-        let row = element("library.recordingTable.row.\(id)")
+        let row = app.buttons["library.recordingTable.row.\(id)"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),
