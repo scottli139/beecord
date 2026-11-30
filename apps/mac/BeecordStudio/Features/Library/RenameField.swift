@@ -19,9 +19,8 @@ struct RenameField: View {
     var body: some View {
         TextField("", text: $draft)
             .textFieldStyle(.plain)
-            .font(DesignTokens.FontToken.groupTitle)
+            .font(DesignTokens.FontToken.detailTitle)
             .focused($focused)
-            .onAppear { focused = true }
             .onSubmit { commit() }
             .onKeyPress(.escape) {
                 onCancel()

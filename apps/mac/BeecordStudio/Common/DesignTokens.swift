@@ -24,10 +24,16 @@ enum DesignTokens {
 
     /// 圆角刻度（§1.3）。
     enum Radius {
+        /// radius.xs = 4（徽章／小容器）
+        static let xs: CGFloat = 4
         /// radius.sm = 6（Mac 控件）
         static let sm: CGFloat = 6
+        /// radius.control = 7（DS 按钮／输入框）
+        static let control: CGFloat = 7
         /// radius.md = 10（Mac 卡片）
         static let md: CGFloat = 10
+        /// radius.panel = 12（DS 面板）
+        static let panel: CGFloat = 12
         /// radius.lg = 14
         static let lg: CGFloat = 14
         /// radius.xl = 20（浮层卡片）
@@ -42,16 +48,51 @@ enum DesignTokens {
         static let sidebarMin: CGFloat = 180
         static let sidebarIdeal: CGFloat = 216
         static let sidebarMax: CGFloat = 240
-        /// 窗口默认 1180×680，最小 1140×680。库页两栏布局详情区承载走带/操作行与
-        /// 转写·纪要长文本：最小宽 1140 下详情区 ≈564pt（不截断 + 基本可读），
-        /// 默认宽 1180 略增阅读空间，同时保留桌面边距；
-        /// 最小高 680 保证播放器卡 + Tab 卡纵向同屏，超出详情内容独立滚动。
+        /// 窗口默认 1280×800，最小 1140×680。
         static let windowMinWidth: CGFloat = 1140
         static let windowMinHeight: CGFloat = 680
-        static let windowIdealWidth: CGFloat = 1180
-        static let windowIdealHeight: CGFloat = 680
+        static let windowIdealWidth: CGFloat = 1280
+        static let windowIdealHeight: CGFloat = 800
         /// 空态卡片最小高度（原型 v0.2 `.card.empty-state` min-height 400）。
         static let emptyCardMinHeight: CGFloat = 400
+        /// DS 页面与组件几何。
+        static let listWidth: CGFloat = 280
+        static let settingsWidth: CGFloat = 680
+        static let transcriptMaxWidth: CGFloat = 920
+        static let transcriptTimeWidth: CGFloat = 48
+        static let waveformHeight: CGFloat = 80
+    }
+
+    /// DS 组件几何（Harness DSN 同源密度）。
+    enum Metrics {
+        static let buttonHeight: CGFloat = 28
+        static let smallButtonHeight: CGFloat = 24
+        static let formHeight: CGFloat = 32
+        static let fieldHeight: CGFloat = 32
+        static let iconSize: CGFloat = 16
+        static let iconSmall: CGFloat = 13
+        static let iconButton: CGFloat = 14
+        static let iconLarge: CGFloat = 20
+        static let emptyIcon: CGFloat = 40
+        static let navigationHeight: CGFloat = 28
+        static let statusDotSize: CGFloat = 8
+        static let rowHeight: CGFloat = 58
+        static let tabsHeight: CGFloat = 36
+        static let transportHeight: CGFloat = 36
+        static let fieldLabelWidth: CGFloat = 92
+        static let fieldControlWidth: CGFloat = 360
+        static let badgeRadius: CGFloat = 5
+        static let badgePaddingHorizontal: CGFloat = 7
+        static let badgePaddingVertical: CGFloat = 2
+        static let disabledAlpha: CGFloat = 0.45
+    }
+
+    enum Opacity {
+        static let hover: Double = 0.05
+        static let selected: Double = 0.12
+        static let navigationSelected: Double = 0.15
+        static let badgeTint: Double = 0.12
+        static let borderMuted: Double = 0.4
     }
 
     /// 语义色（§1.1）。surface.card/card2 与 scrim 为双外观显式值，其余用系统语义色。
@@ -84,14 +125,35 @@ enum DesignTokens {
         static let textSecondary = Color(.secondaryLabelColor)
         /// text.tertiary
         static let textTertiary = Color(.tertiaryLabelColor)
+        /// Mac 常规操作色（HIG；品牌琥珀仅用于品牌点）。
+        static let accent = Color.accentColor
+        static let accentText = Color.accentColor
+        static let separator = Color(.separatorColor)
+        static let disabled = Color(.disabledControlTextColor)
+        static let inputBackground = surfaceCard
+        static let inputBorder = separator
+        static let focusRing = Color.accentColor
+        static let accentSoft = accent.opacity(Opacity.selected)
+        static let successSoft = stateSuccess.opacity(Opacity.badgeTint)
+        static let warningSoft = stateWarning.opacity(Opacity.badgeTint)
+        static let dangerSoft = stateDanger.opacity(Opacity.badgeTint)
+        static let neutralSoft = textSecondary.opacity(Opacity.badgeTint)
     }
 
     /// 字体（§1.2：一律系统样式，不写死字体名；等宽为 Menlo）。
     enum FontToken {
         /// 页面标题 22/700
         static let pageTitle = Font.title2.bold()
+        /// 详情标题 17/600
+        static let detailTitle = Font.system(size: 17, weight: .semibold)
+        /// 区块标题 14/600
+        static let sectionTitle = Font.system(size: 14, weight: .semibold)
         /// 分组标题 13/600
         static let groupTitle = Font.headline
+        /// 控件文字 12/400
+        static let control = Font.system(size: 12)
+        /// 指标 20/600
+        static let metric = Font.system(size: 20, weight: .semibold)
         /// 正文 13/400
         static let body = Font.body
         /// 辅助 12/400

@@ -1,6 +1,7 @@
 # Beecord UX 设计系统（Design System）v1.0
 
-> 状态：**v1.16**（2026-11-25：修正“Montserrat 数字天然等宽”的错误假设——源字体实际是比例数字；
+> 状态：**v1.17（2026-11-30：Mac DS 功能组件化）**：新增 `DSButton/DSFieldRow/DSBadge/DSHoverRow/DSPanel/DSTabs/DSTransport/DSTranscriptList`，统一组件尺寸与状态；录音详情改为固定标题／播放器／Tab + 单正文滚动，元数据与时间说明收进次级信息区。波形多级视窗优化另立待办，不在本轮改变绘制算法。
+> v1.16**（2026-11-25：修正“Montserrat 数字天然等宽”的错误假设——源字体实际是比例数字；
 > num56/num64 必须在生成后统一 `0–9` 的 advance 并将字形在固定位宽内居中，避免表盘时间与录音计时
 > 随数字变化左右移动；字号、字形、冒号、颜色和基线不变。）
 > v1.15（2026-11-25：表盘大时间统一为 **HH:MM:SS / display 64**——时、分、秒及两个冒号
@@ -228,6 +229,33 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 - `fill.hover` = labelColor 5%（深浅色自适应，§1.1）；hover 瞬时生效，不加动画。
 - web 原型按钮的 hover/disabled 表现（#f2f2f5、primary hover #0066d6、disabled 45% 透明度）
   是 web 平台惯例，**Mac 端不复刻**；原型中自绘控件的 hover（侧栏项、齿轮）则必须复刻。
+
+### 2.3 Mac DS 功能组件（v1.17）
+
+页面不得直接写按钮、字段、徽章、行、面板、Tab、走带和转写列表的几何／颜色／状态；统一使用下列组件。组件只负责视觉与交互，不持有业务状态。同一行的按钮、菜单、复选、滑块与输入框必须使用同一高度令牌（工具行 24、常规 28、表单 32），不得依赖系统控件默认高度。
+
+| 组件 | 规格 | 替代范围 |
+|---|---|---|
+| `DSButton` | primary/secondary/ghost/destructive；regular h28、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
+| `DSFieldRow` | 标签列 92，控件列最大 360，字段 h32；帮助／错误文本 11，间距 4 | 设置与时间编辑字段 |
+| `DSBadge` | neutral/accent/success/warning/danger；10px，r5，padding 7×2，语义色 12% 底 | 列表与状态徽标 |
+| `DSHoverRow` | h58，r8，padding 10×12；hover 5% 底；selected accent 12% 底 + 1px accent 边；无阴影 | 录音列表行 |
+| `DSPanel` | r12，1px separator，surface.card，padding 16；不叠加阴影 | 详情与设置卡片 |
+| `DSTabs` | 下划线 2px accent，active 13/600，非 active 13/400；高度 36 | 详情 Tab |
+| `DSTransport` | 播放／±15s／倍速／进度／时间；主播放 h32，控件 h28，时间 tabular | 播放器走带 |
+| `DSTranscriptList` | 正文最大宽 920，时间列 48，行距 10；时间与正文首行基线对齐；懒加载；由页面提供一个滚动容器 | 转写分段列表 |
+
+**录音详情布局**：标题 17/600 与录制时间同一行；播放器紧凑卡片固定；Tab 固定；正文区为唯一纵向滚动区。来源／大小／格式收进次级信息区，时间说明默认折叠，仅未知时间或手动修正时显示。页面高度优先保证“标题 → 播放器 → Tab → 正文”同屏，元数据不得把正文推到首屏之外。
+
+### 2.4 波形视窗优化待办（不在 DS 重构首轮实施）
+
+当前 600 列全览在长音频上单柱时间跨度过大，播放头变化感弱。后续独立实现：
+
+- 多级 min/max 金字塔缓存，保留原始 -60～0 dBFS 映射，不逐文件归一化。
+- 按 `timeRange + zoom + width` 聚合，只绘制可视条与少量 overscan，绘制复杂度 O(width)。
+- 总览、缩放、平移、回到总览与播放头自动跟随共用统一时间—像素映射。
+- 静态波形与播放指示分层，播放进度刷新不触发全量重算。
+- 解码与聚合离主线程；补键盘/AX 调节、减少动态效果与 2 小时音频性能验收。
 
 ## 3. 手表组件规范（固件 / LVGL 9.5）
 

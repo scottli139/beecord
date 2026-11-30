@@ -158,6 +158,7 @@ struct BeecordStudioApp: App {
                 rebuildDeviceStackForTransportChange()
             }
         }
+        .defaultSize(width: DesignTokens.Layout.settingsWidth, height: 720)
         .windowResizability(.contentSize)
     }
 }

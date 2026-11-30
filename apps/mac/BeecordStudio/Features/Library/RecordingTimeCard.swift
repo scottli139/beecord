@@ -44,17 +44,18 @@ struct RecordingTimeCard: View {
                 HStack(spacing: DesignTokens.Space.s2) {
                     DatePicker("录制日期", selection: $draft, displayedComponents: .date)
                         .labelsHidden()
+                        .frame(height: DesignTokens.Metrics.formHeight)
                         .accessibilityLabel("录制日期")
                         .accessibilityIdentifier("library.recordedAt.dateField")
                     DatePicker("录制时间", selection: $draft, displayedComponents: .hourAndMinute)
                         .labelsHidden()
+                        .frame(height: DesignTokens.Metrics.formHeight)
                         .accessibilityLabel("录制时间")
                         .accessibilityIdentifier("library.recordedAt.timeField")
-                    Button("保存", action: onSave)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("library.recordedAt.saveButton")
-                    Button("取消", action: onCancel)
-                        .accessibilityIdentifier("library.recordedAt.cancelButton")
+                    DSButton(title: "保存", style: .primary, size: .form, accessibilityID: "library.recordedAt.saveButton", action: onSave)
+                        .fixedSize()
+                    DSButton(title: "取消", style: .secondary, size: .form, accessibilityID: "library.recordedAt.cancelButton", action: onCancel)
+                        .fixedSize()
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("library.recordedAt.editor")
@@ -63,8 +64,6 @@ struct RecordingTimeCard: View {
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             }
         }
-        .padding(DesignTokens.Space.s4)
-        .cardStyle()
     }
 
     private var recordedAtText: String {

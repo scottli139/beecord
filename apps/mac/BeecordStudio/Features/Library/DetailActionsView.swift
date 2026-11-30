@@ -23,20 +23,28 @@ struct DetailActionsView: View {
                 Button("导出 ogg（原始）") { runExport(format: "ogg") }
                     .accessibilityIdentifier("library.exportMenuItem.ogg")
             } label: {
-                Text("导出")
+                Text("导出 ▾")
+                    .font(DesignTokens.FontToken.control)
+                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+                    .frame(height: DesignTokens.Metrics.buttonHeight)
+                    .padding(.horizontal, DesignTokens.Space.s3)
+                    .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                            .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
             }
-            .controlSize(.small)
+            .menuStyle(.automatic)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .accessibilityIdentifier("library.exportButton")
             .accessibilityAddTraits(.isButton)
-            Button("显示于 Finder", action: onReveal)
+            DSButton(title: "显示于 Finder", style: .secondary, accessibilityID: "library.revealInFinderButton", action: onReveal)
                 .fixedSize()
-                .controlSize(.small)
-                .accessibilityIdentifier("library.revealInFinderButton")
             Spacer()
-            Button("删除", action: onDelete)
+            DSButton(title: "删除", style: .destructive, accessibilityID: "library.deleteButton", action: onDelete)
                 .fixedSize()
-                .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-                .accessibilityIdentifier("library.deleteButton")
         }
     }
 

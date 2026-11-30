@@ -29,8 +29,8 @@ struct ConsoleView: View {
                     sendArea
                     logCard
                 }
-                .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
-                .padding(.vertical, DesignTokens.Layout.mainPaddingVertical)
+                .padding(.horizontal, DesignTokens.Space.s5)
+                .padding(.vertical, DesignTokens.Space.s4)
             }
         }
     }
@@ -42,12 +42,12 @@ struct ConsoleView: View {
             Text("协议控制台")
                 .font(DesignTokens.FontToken.pageTitle)
             Text("开发者模式 · BuzzLink 帧日志与原始命令（可导出为固件测试向量）")
-                .font(DesignTokens.FontToken.body)
+                .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
-        .padding(.vertical, DesignTokens.Layout.mainPaddingVertical)
+        .padding(.horizontal, DesignTokens.Space.s5)
+        .padding(.vertical, DesignTokens.Space.s4)
     }
 
     // MARK: - 工具行（4 预置 + Spacer + 导出）
@@ -55,21 +55,17 @@ struct ConsoleView: View {
     private var toolbarRow: some View {
         HStack(spacing: DesignTokens.Space.s2) {
             ForEach(ConsoleViewModel.Preset.allCases, id: \.rawValue) { preset in
-                Button(preset.title) {
+                DSButton(title: preset.title, style: .secondary, size: .small, isEnabled: viewModel.sendGate == nil,
+                         accessibilityID: "console.presetButton.\(preset.rawValue)") {
                     viewModel.send(preset)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(viewModel.sendGate != nil)
-                .accessibilityIdentifier("console.presetButton.\(preset.rawValue)")
+                .fixedSize()
             }
             Spacer()
-            Button("导出向量") {
+            DSButton(title: "导出向量", style: .secondary, size: .small, accessibilityID: "console.exportButton") {
                 viewModel.export()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("console.exportButton")
+            .fixedSize()
         }
     }
 
@@ -87,6 +83,7 @@ struct ConsoleView: View {
             }
             .pickerStyle(.segmented)
             .controlSize(.small)
+            .frame(height: DesignTokens.Metrics.smallButtonHeight)
             .labelsHidden()
             .frame(width: 200)
             .accessibilityIdentifier("console.directionFilter")
@@ -94,37 +91,33 @@ struct ConsoleView: View {
             // type 多选：内联展开面板——菜单弹层的 Toggle AX id 不透传（本机实测）、
             // popover 内容对 AX 遍历不可见（本机实测仅 1 窗口），内联内容在窗口
             // 主视图树 id 稳定可达（同 segmented 项方案；CI run 39098188609 label 查询教训）。
-            Button(viewModel.hasTypeFilter ? "类型（\(viewModel.typeFilter.count)）▾" : "类型 ▾") {
+            DSButton(title: viewModel.hasTypeFilter ? "类型（\(viewModel.typeFilter.count)）▾" : "类型 ▾",
+                     style: .secondary, size: .small, accessibilityID: "console.typeFilter") {
                 typePanelShown.toggle()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("console.typeFilter")
+            .fixedSize()
             if typePanelShown {
                 // 完成钮放过滤行（触发钮旁）：面板标题行右端按钮在 1024 测试窗下
                 // AX 缺席（CI run 39102093567 实录），同排内联后稳定可达。
-                Button("完成") {
+                DSButton(title: "完成", style: .secondary, size: .small, accessibilityID: "console.typeFilter.done") {
                     typePanelShown = false
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("console.typeFilter.done")
+                .fixedSize()
             }
 
             TextField("文本过滤（payload/注释）", text: textBinding)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
+                .frame(height: DesignTokens.Metrics.smallButtonHeight)
                 .frame(maxWidth: 220)
                 .font(DesignTokens.FontToken.caption)
                 .accessibilityIdentifier("console.filterField")
                 .accessibilityLabel("过滤")
 
-            Button("清除") {
+            DSButton(title: "清除", style: .secondary, size: .small, accessibilityID: "console.clearButton") {
                 viewModel.clear()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("console.clearButton")
+            .fixedSize()
             Spacer()
         }
     }
@@ -147,12 +140,17 @@ struct ConsoleView: View {
                     Toggle(ConsoleViewModel.typeName(type), isOn: typePanelBinding(type))
                         .toggleStyle(.checkbox)
                         .controlSize(.small)
+                        .frame(height: DesignTokens.Metrics.smallButtonHeight)
                         .accessibilityIdentifier("console.typeFilter.item.\(ConsoleViewModel.typeName(type))")
                 }
             }
         }
         .padding(DesignTokens.Space.s3)
-        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 8))
+        .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
+                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+        )
         .accessibilityIdentifier("console.typeFilter.panel")
     }
 
@@ -192,19 +190,19 @@ struct ConsoleView: View {
                           text: $hexInput)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
+                    .frame(height: DesignTokens.Metrics.smallButtonHeight)
                     .font(DesignTokens.FontToken.toolRowMono)
                     .disabled(viewModel.sendGate != nil)
                     .focused($hexFieldFocused)
                     .onSubmit(sendHex)
                     .accessibilityIdentifier("console.hexField")
                     .accessibilityLabel("自定义命令")
-                Button("发送") {
+                DSButton(title: "发送", style: .primary, size: .small,
+                         isEnabled: viewModel.sendGate == nil && !hexInput.trimmingCharacters(in: .whitespaces).isEmpty,
+                         accessibilityID: "console.sendButton") {
                     sendHex()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(viewModel.sendGate != nil || hexInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityIdentifier("console.sendButton")
+                .fixedSize()
             }
         }
     }

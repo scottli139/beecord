@@ -22,7 +22,7 @@ struct SettingsView: View {
             aboutSection
         }
         .formStyle(.grouped)
-        .frame(width: 640)
+        .frame(width: DesignTokens.Layout.settingsWidth)
     }
 
     // MARK: - 通用
@@ -43,18 +43,17 @@ struct SettingsView: View {
             }
             .accessibilityIdentifier("settings.transportPicker")
             .accessibilityAddTraits(.isButton)
-            LabeledContent("下载目录") {
+            DSFieldRow(title: "下载目录") {
                 HStack(spacing: DesignTokens.Space.s2) {
                     Text(settingsModel.downloadDir.isEmpty ? "未选择" : settingsModel.downloadDir)
                         .foregroundStyle(settingsModel.downloadDir.isEmpty ? DesignTokens.ColorToken.textSecondary : DesignTokens.ColorToken.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .frame(maxWidth: 320, alignment: .trailing)
                         .accessibilityIdentifier("settings.downloadDir")
-                    Button("选择…") {
+                    DSButton(title: "选择…", style: .secondary, accessibilityID: "settings.downloadDir.chooseButton") {
                         chooseDownloadDirectory()
                     }
-                    .accessibilityIdentifier("settings.downloadDir.chooseButton")
+                    .fixedSize()
                 }
             }
             Toggle("自动同步", isOn: Binding(
@@ -87,31 +86,28 @@ struct SettingsView: View {
             }
             .accessibilityIdentifier("settings.aiProviderPicker")
             .accessibilityAddTraits(.isButton)
-            LabeledContent("Base URL") {
+            DSFieldRow(title: "Base URL") {
                 TextField("", text: Binding(
                     get: { settingsModel.aiBaseURL },
                     set: { settingsModel.setAIBaseURL($0) }
                 ))
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 320)
                 .accessibilityIdentifier("settings.aiBaseURL")
             }
-            LabeledContent("API Key") {
+            DSFieldRow(title: "API Key") {
                 SecureField("", text: Binding(
                     get: { settingsModel.apiKey },
                     set: { settingsModel.setAPIKey($0) }
                 ))
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 320)
                 .accessibilityIdentifier("settings.aiAPIKey")
             }
-            LabeledContent("模型") {
+            DSFieldRow(title: "模型") {
                 TextField("", text: Binding(
                     get: { settingsModel.aiModel },
                     set: { settingsModel.setAIModel($0) }
                 ))
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 320)
                 .accessibilityIdentifier("settings.aiModel")
             }
             Section {
@@ -140,12 +136,9 @@ struct SettingsView: View {
             }
             HStack {
                 Spacer()
-                Button("测试连接") {
-                    // P1（T10）接入真实连通性测试
-                }
-                .disabled(true)
-                .help("P1 可用")
-                .accessibilityIdentifier("settings.aiTestButton")
+                DSButton(title: "测试连接", style: .secondary, isEnabled: false, accessibilityID: "settings.aiTestButton") {}
+                    .fixedSize()
+                    .help("P1 可用")
             }
         }
     }
@@ -165,70 +158,68 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings.transcription.provider")
 
             if settingsModel.transcriptionProvider == .local {
-                LabeledContent("模型") {
+                DSFieldRow(title: "模型") {
                     Text(modelStatusText)
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                         .accessibilityIdentifier("settings.transcription.modelStatus")
                 }
-                LabeledContent("资源") {
+                DSFieldRow(title: "资源", help: "模型按需下载，内容不出本机") {
                     Text("约 1.31GB · 峰值内存约 1.5GB · Apple silicon")
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 }
-                HStack {
-                    Button("下载模型") {
+                HStack(spacing: DesignTokens.Space.s2) {
+                    DSButton(title: "下载模型", style: .primary, isEnabled: !transcriptionController.isBusy,
+                             accessibilityID: "settings.transcription.downloadButton") {
                         Task { await transcriptionController.downloadModels() }
                     }
-                    .disabled(transcriptionController.isBusy)
-                    .accessibilityIdentifier("settings.transcription.downloadButton")
-                    Button("导入离线包…") {
+                    .fixedSize()
+                    DSButton(title: "导入离线包…", style: .secondary, isEnabled: !transcriptionController.isBusy,
+                             accessibilityID: "settings.transcription.importButton") {
                         importModelArchive()
                     }
-                    .disabled(transcriptionController.isBusy)
-                    .accessibilityIdentifier("settings.transcription.importButton")
-                    Button("删除模型") {
+                    .fixedSize()
+                    DSButton(title: "删除模型", style: .destructive,
+                             isEnabled: !transcriptionController.isBusy && transcriptionController.modelState == .ready && transcriptionController.activeTranscriptionCount == 0,
+                             accessibilityID: "settings.transcription.deleteButton") {
                         Task { await transcriptionController.deleteModels() }
                     }
-                    .disabled(transcriptionController.isBusy || transcriptionController.modelState != .ready || transcriptionController.activeTranscriptionCount > 0)
+                    .fixedSize()
                     .help(transcriptionController.activeTranscriptionCount > 0 ? "请先取消正在进行的转写" : "删除本地模型")
-                    .accessibilityIdentifier("settings.transcription.deleteButton")
                 }
                 if case .downloading(let progress) = transcriptionController.modelState {
                     HStack {
                         ProgressView(value: progress)
                             .accessibilityIdentifier("settings.transcription.downloadProgress")
-                        Button("暂停") {
+                        DSButton(title: "暂停", style: .secondary, accessibilityID: "settings.transcription.pauseDownloadButton") {
                             transcriptionController.pauseDownload()
                         }
-                        .accessibilityIdentifier("settings.transcription.pauseDownloadButton")
+                        .fixedSize()
                     }
                 }
             } else {
-                LabeledContent("Base URL") {
+                DSFieldRow(title: "Base URL") {
                     TextField("", text: Binding(
                         get: { settingsModel.transcriptionCloudBaseURL },
                         set: { settingsModel.setTranscriptionCloudBaseURL($0) }
                     ))
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 320)
                     .accessibilityIdentifier("settings.transcription.cloudBaseURL")
                 }
-                LabeledContent("API Key") {
+                DSFieldRow(title: "API Key") {
                     SecureField("", text: Binding(
                         get: { settingsModel.transcriptionAPIKey },
                         set: { settingsModel.setTranscriptionAPIKey($0) }
                     ))
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 320)
                     .accessibilityIdentifier("settings.transcription.cloudAPIKey")
                 }
-                LabeledContent("模型") {
+                DSFieldRow(title: "模型") {
                     TextField("", text: Binding(
                         get: { settingsModel.transcriptionCloudModel },
                         set: { settingsModel.setTranscriptionCloudModel($0) }
                     ))
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 320)
                     .accessibilityIdentifier("settings.transcription.cloudModel")
                 }
                 Text("云端转写会上传完整录音；本地失败不会自动上传。")
@@ -263,12 +254,18 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section("关于") {
-            LabeledContent("版本", value: appVersion)
-                .accessibilityIdentifier("settings.about.version")
-            LabeledContent("协议", value: "BuzzLink \(protocolVersion)")
-                .accessibilityIdentifier("settings.about.protocolVersion")
-            LabeledContent("许可证", value: "Apache-2.0")
-                .accessibilityIdentifier("settings.about.license")
+            DSFieldRow(title: "版本") {
+                Text(appVersion)
+                    .accessibilityIdentifier("settings.about.version")
+            }
+            DSFieldRow(title: "协议") {
+                Text("BuzzLink \(protocolVersion)")
+                    .accessibilityIdentifier("settings.about.protocolVersion")
+            }
+            DSFieldRow(title: "许可证") {
+                Text("Apache-2.0")
+                    .accessibilityIdentifier("settings.about.license")
+            }
             Text("本地优先：录音与转写默认留在本机，仅在设备同步时经你许可传输。")
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)

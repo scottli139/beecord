@@ -42,19 +42,19 @@ struct LibraryView: View {
             Text("录音库")
                 .font(DesignTokens.FontToken.pageTitle)
             Text("已同步录音的播放、转写与 AI 纪要（全部本地保存）")
-                .font(DesignTokens.FontToken.body)
+                .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
-        .padding(.vertical, DesignTokens.Layout.mainPaddingVertical)
+        .padding(.horizontal, DesignTokens.Space.s5)
+        .padding(.vertical, DesignTokens.Space.s4)
         .accessibilityIdentifier("library.pageHeader")
     }
 
     // MARK: - 空态（原型 library-empty：卡片 + 聚簇 +【前往设备同步】）
 
     private var libraryEmptyState: some View {
-        VStack(spacing: 0) {
+        DSPanel {
             VStack(spacing: DesignTokens.Space.s3) {
                 EmptyStateView(
                     systemImage: "waveform",
@@ -63,17 +63,14 @@ struct LibraryView: View {
                     accessibilityID: "library.emptyState",
                     contentPadding: 0
                 )
-                Button("前往设备同步") {
+                DSButton(title: "前往设备同步", style: .primary, accessibilityID: "library.goToDeviceButton") {
                     appModel.selectPage(.device)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("library.goToDeviceButton")
+                .fixedSize()
             }
-            .padding(DesignTokens.Space.s8)
             .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.emptyCardMinHeight)
-            .cardStyle()
         }
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+        .padding(.horizontal, DesignTokens.Space.s5)
     }
 
     // MARK: - 两栏内容
@@ -82,15 +79,21 @@ struct LibraryView: View {
         HStack(alignment: .top, spacing: DesignTokens.Space.s4) {
             recordingList
             Divider()
-            ScrollView {
-                detailArea
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.bottom, DesignTokens.Layout.mainPaddingVertical)
+            Group {
+                if viewModel.selectedID == nil {
+                    ScrollView {
+                        detailArea
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .padding(DesignTokens.Space.s4)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    detailArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("library.detailScrollView")
         }
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+        .padding(.horizontal, DesignTokens.Space.s5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -104,7 +107,7 @@ struct LibraryView: View {
                 Text("按录制时间 新→旧")
                     .accessibilityIdentifier("library.sortHint")
             }
-            .font(DesignTokens.FontToken.caption)
+            .font(DesignTokens.FontToken.control)
             .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             .padding(.horizontal, DesignTokens.Space.s2)
 
@@ -114,6 +117,7 @@ struct LibraryView: View {
                         LibraryRowView(
                             item: item,
                             isSelected: viewModel.selectedID == item.id,
+                            transcriptionState: viewModel.selectedID == item.id ? viewModel.transcriptionState : nil,
                             onSelect: { viewModel.select(item.id) }
                         )
                     }
@@ -122,7 +126,7 @@ struct LibraryView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("library.recordingTable")
         }
-        .frame(width: 280)
+        .frame(width: DesignTokens.Layout.listWidth)
         .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -130,7 +134,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var detailArea: some View {
         if viewModel.selectedID == nil {
-            VStack(spacing: 0) {
+            DSPanel {
                 VStack(spacing: DesignTokens.Space.s3) {
                     EmptyStateView(
                         systemImage: "list.bullet",
@@ -139,162 +143,22 @@ struct LibraryView: View {
                         accessibilityID: "library.noSelection",
                         contentPadding: 0
                     )
-                    Button("选择最近录音") {
+                    DSButton(title: "选择最近录音", style: .primary, accessibilityID: "library.selectRecentButton") {
                         viewModel.selectRecent()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("library.selectRecentButton")
+                    .fixedSize()
                 }
-                .padding(DesignTokens.Space.s8)
                 .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.emptyCardMinHeight)
-                .cardStyle()
             }
         } else if let item = viewModel.selectedItem {
-            detailCard(item)
-        }
-    }
-
-    // MARK: - 详情（Phase C：已就绪=真实播放器区；未就绪保持占位）
-
-    private func detailCard(_ item: LibraryViewModel.Item) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.s4) {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
-                RenameField(
-                    initial: item.meta.title,
-                    onCommit: { viewModel.rename(id: item.id, title: $0) },
-                    onCancel: {}
-                )
-                metaRows(item)
-
-                switch item.transcode {
-                case .ready:
-                    playerSection(item)
-                default:
-                    playerPlaceholder(item)
-                }
-
-                DetailActionsView(
-                    itemID: item.id,
-                    directoryURL: viewModel.libraryRoot
-                        .appendingPathComponent("Library")
-                        .appendingPathComponent(item.id, isDirectory: true),
-                    onDelete: { deleteTarget = item },
-                    onReveal: { viewModel.revealInFinder(id: item.id) },
-                    onExported: { result in
-                        switch result {
-                        case .success:
-                            appModel.showToast(ToastMessage(kind: .info, text: "已导出"))
-                        case .failure(let error):
-                            appModel.showToast(ToastMessage(kind: .error, text: "导出失败：\(error.localizedDescription)"))
-                        }
-                    }
-                )
-            }
-            .padding(DesignTokens.Space.s4)
-            .cardStyle()
-
-            RecordingTimeCard(
-                meta: item.meta,
-                isEditing: editingRecordedAtID == item.id,
-                draft: $recordedAtDraft,
-                onEdit: {
-                    recordedAtDraft = item.meta.recordedAt ?? Date()
-                    editingRecordedAtID = item.id
-                },
-                onSave: {
-                    viewModel.updateRecordedAt(id: item.id, date: recordedAtDraft)
-                    editingRecordedAtID = nil
-                },
-                onCancel: { editingRecordedAtID = nil }
+            RecordingDetailView(
+                item: item,
+                viewModel: viewModel,
+                appModel: appModel,
+                deleteTarget: $deleteTarget,
+                editingRecordedAtID: $editingRecordedAtID,
+                recordedAtDraft: $recordedAtDraft
             )
-
-            if item.transcode == .ready {
-                VStack(alignment: .leading, spacing: 0) {
-                    DetailTabsView(viewModel: viewModel)
-                        .padding(DesignTokens.Space.s4)
-                }
-                .cardStyle()
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// 播放器区（仅转码就绪：波形 + 走带）
-    private func playerSection(_ item: LibraryViewModel.Item) -> some View {
-        VStack(spacing: DesignTokens.Space.s3) {
-            WaveformView(
-                columns: viewModel.waveform,
-                progress: viewModel.playerProgress.fraction,
-                durationText: FileTableView.durationText(item.meta.durationMs),
-                onSeek: { fraction in
-                    Task { await viewModel.seek(fraction: fraction) }
-                }
-            )
-            PlayerBarView(
-                isPlaying: viewModel.playerProgress.isPlaying,
-                fraction: viewModel.playerProgress.fraction,
-                positionText: Self.timeText(viewModel.playerProgress.position),
-                durationText: Self.timeText(viewModel.playerProgress.duration),
-                rate: viewModel.playerRate,
-                onTogglePlay: { Task { await viewModel.togglePlay() } },
-                onSkipBack: { Task { await viewModel.skip(by: -15) } },
-                onSkipForward: { Task { await viewModel.skip(by: 15) } },
-                onCycleRate: { Task { await viewModel.cycleRate() } },
-                onSeek: { fraction in
-                    Task { await viewModel.seek(fraction: fraction) }
-                }
-            )
-        }
-    }
-
-    private func metaRows(_ item: LibraryViewModel.Item) -> some View {
-        let meta = item.meta
-        return VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-            LabeledContent("来源", value: meta.source.deviceName.isEmpty ? "—" : meta.source.deviceName)
-            LabeledContent("时长", value: FileTableView.durationText(meta.durationMs))
-            LabeledContent("大小", value: ByteCountFormatter.string(fromByteCount: Int64(meta.sizeBytes), countStyle: .binary))
-            LabeledContent("格式", value: "\(meta.format) · \(meta.sampleRate / 1000) kHz")
-        }
-        .font(DesignTokens.FontToken.callout)
-        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-    }
-
-    /// 转码未完成占位（原型 P0-2 联动；ready 后由 Phase C 播放器替换）
-    @ViewBuilder
-    private func playerPlaceholder(_ item: LibraryViewModel.Item) -> some View {
-        switch item.transcode {
-        case .ready:
-            VStack(spacing: DesignTokens.Space.s2) {
-                Image(systemName: "play.circle")
-                    .font(.system(size: 28))
-                Text("转码完成，播放器随 Phase C 交付")
-                    .font(DesignTokens.FontToken.callout)
-            }
-            .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, DesignTokens.Space.s8)
-        case .running, .pending:
-            HStack(spacing: DesignTokens.Space.s2) {
-                ProgressView().controlSize(.small)
-                Text(item.transcode == .running ? "转码中，稍后即可播放…" : "排队等待转码…")
-            }
-            .font(DesignTokens.FontToken.callout)
-            .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, DesignTokens.Space.s8)
-        case .failed(let message):
-            HStack(spacing: DesignTokens.Space.s2) {
-                Image(systemName: "exclamationmark.circle.fill")
-                Text("转码失败：\(message)")
-                Button("重试") {
-                    viewModel.retryTranscode(id: item.id)
-                }
-                .accessibilityIdentifier("library.retryTranscodeButton")
-            }
-            .font(DesignTokens.FontToken.callout)
-            .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, DesignTokens.Space.s8)
         }
     }
 
@@ -305,39 +169,31 @@ struct LibraryView: View {
             DesignTokens.ColorToken.scrim
                 .ignoresSafeArea()
                 .onTapGesture { deleteTarget = nil }
-            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
-                Text("删除该录音？")
-                    .font(DesignTokens.FontToken.groupTitle)
-                Text("「\(item.meta.title)」将从录音库移除，未导出的原件将无法恢复。")
-                    .font(DesignTokens.FontToken.callout)
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                HStack(spacing: DesignTokens.Space.s2) {
-                    Spacer()
-                    Button("删除") {
-                        deleteTarget = nil
-                        viewModel.deleteRecording(id: item.id)
+            DSPanel(padding: DesignTokens.Space.s5) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
+                    Text("删除该录音？")
+                        .font(DesignTokens.FontToken.sectionTitle)
+                    Text("「\(item.meta.title)」将从录音库移除，未导出的原件将无法恢复。")
+                        .font(DesignTokens.FontToken.control)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    HStack(spacing: DesignTokens.Space.s2) {
+                        Spacer()
+                        DSButton(title: "删除", style: .destructive, accessibilityID: "library.deleteConfirmButton") {
+                            deleteTarget = nil
+                            viewModel.deleteRecording(id: item.id)
+                        }
+                        .fixedSize()
+                        DSButton(title: "取消", style: .primary, accessibilityID: "library.deleteCancelButton") {
+                            deleteTarget = nil
+                        }
+                        .fixedSize()
                     }
-                    .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("library.deleteConfirmButton")
-                    Button("取消") {
-                        deleteTarget = nil
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("library.deleteCancelButton")
                 }
+                .frame(width: 380)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("common.confirmDialog")
             }
-            .padding(DesignTokens.Space.s5)
-            .frame(width: 380)
-            .cardStyle()
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("common.confirmDialog")
         }
-    }
-
-    private static func timeText(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
 }
@@ -346,13 +202,12 @@ struct LibraryView: View {
 private struct LibraryRowView: View {
     let item: LibraryViewModel.Item
     let isSelected: Bool
+    let transcriptionState: LibraryViewModel.TranscriptionState?
     let onSelect: () -> Void
 
-    @State private var isHovered = false
-
     var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .top, spacing: DesignTokens.Space.s2) {
+        DSHoverRow(isSelected: isSelected, action: onSelect) {
+            HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     Text(item.meta.title)
                         .font(DesignTokens.FontToken.groupTitle)
@@ -367,40 +222,13 @@ private struct LibraryRowView: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: DesignTokens.Space.s1) {
-                    Text(transcodeBadgeText)
-                        .font(.system(size: 10))
-                        .padding(.horizontal, DesignTokens.Space.s1 + 2)
-                        .padding(.vertical, 1)
-                        .background(transcodeBadgeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(transcodeBadgeColor)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcodeBadge")
-                    Text("未转写")
-                        .font(.system(size: 10))
-                        .padding(.horizontal, DesignTokens.Space.s1 + 2)
-                        .padding(.vertical, 1)
-                        .background(Color(.secondaryLabelColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcribeBadge")
+                    DSBadge(text: transcodeBadgeText, kind: transcodeBadgeKind,
+                            accessibilityID: "library.recordingTable.row.\(item.id).transcodeBadge")
+                    DSBadge(text: transcribeBadgeText, kind: transcribeBadgeKind,
+                            accessibilityID: "library.recordingTable.row.\(item.id).transcribeBadge")
                 }
             }
-            .padding(.horizontal, DesignTokens.Space.s3)
-            .padding(.vertical, DesignTokens.Space.s3 - 2)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(
-                    isSelected ? Color.accentColor : (isHovered ? Color.accentColor.opacity(0.4) : DesignTokens.ColorToken.surfaceCard2),
-                    lineWidth: 1
-                )
-        )
-        .shadow(
-            color: isSelected ? Color.accentColor.opacity(0.3) : .clear,
-            radius: 1
-        )
-        .onHover { isHovered = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("library.recordingTable.row.\(item.id)")
     }
@@ -421,19 +249,54 @@ private struct LibraryRowView: View {
 
     private var transcodeBadgeText: String {
         switch item.transcode {
-        case .ready: return "已就绪"
-        case .running: return "转码中"
-        case .pending: return "待转码"
-        case .failed: return "转码失败"
+        case .ready: "已就绪"
+        case .running: "转码中"
+        case .pending: "待转码"
+        case .failed: "转码失败"
         }
     }
 
-    private var transcodeBadgeColor: Color {
+    private var transcodeBadgeKind: DSBadgeKind {
         switch item.transcode {
-        case .ready: return DesignTokens.ColorToken.stateSuccess
-        case .running: return Color.accentColor
-        case .pending: return DesignTokens.ColorToken.textSecondary
-        case .failed: return DesignTokens.ColorToken.stateDanger
+        case .ready: .success
+        case .running: .accent
+        case .pending: .neutral
+        case .failed: .danger
+        }
+    }
+
+    private var transcribeBadgeText: String {
+        if let transcriptionState {
+            switch transcriptionState {
+            case .preparing: return "准备中"
+            case .running: return "转写中"
+            case .completed: return "已转写"
+            case .failed: return "转写失败"
+            case .idle, .cancelled: break
+            }
+        }
+        switch item.meta.transcribe.status {
+        case "done": return "已转写"
+        case "running": return "转写中"
+        case "failed": return "转写失败"
+        default: return "未转写"
+        }
+    }
+
+    private var transcribeBadgeKind: DSBadgeKind {
+        if let transcriptionState {
+            switch transcriptionState {
+            case .preparing, .running: return .accent
+            case .completed: return .success
+            case .failed: return .danger
+            case .idle, .cancelled: break
+            }
+        }
+        switch item.meta.transcribe.status {
+        case "done": return .success
+        case "running": return .accent
+        case "failed": return .danger
+        default: return .neutral
         }
     }
 }
