@@ -208,33 +208,32 @@ private struct LibraryRowView: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                    Text(item.meta.title)
-                        .font(DesignTokens.FontToken.groupTitle)
-                        .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).title")
-                    Text(metaLine)
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).meta")
-                }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: DesignTokens.Space.s1) {
-                    DSBadge(text: transcodeBadgeText, kind: transcodeBadgeKind,
-                            accessibilityID: "library.recordingTable.row.\(item.id).transcodeBadge")
-                    DSBadge(text: transcribeBadgeText, kind: transcribeBadgeKind,
-                            accessibilityID: "library.recordingTable.row.\(item.id).transcribeBadge")
-                }
+        HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                Text(item.meta.title)
+                    .font(DesignTokens.FontToken.groupTitle)
+                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityIdentifier("library.recordingTable.row.\(item.id).title")
+                Text(metaLine)
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    .accessibilityIdentifier("library.recordingTable.row.\(item.id).meta")
             }
-            .padding(.horizontal, DesignTokens.Space.s3)
-            .padding(.vertical, DesignTokens.Space.s3 - 2)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: DesignTokens.Space.s1) {
+                DSBadge(text: transcodeBadgeText, kind: transcodeBadgeKind,
+                        accessibilityID: "library.recordingTable.row.\(item.id).transcodeBadge")
+                DSBadge(text: transcribeBadgeText, kind: transcribeBadgeKind,
+                        accessibilityID: "library.recordingTable.row.\(item.id).transcribeBadge")
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, DesignTokens.Space.s3)
+        .padding(.vertical, DesignTokens.Space.s3 - 2)
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect() }
+        .accessibilityAction { onSelect() }
         .background(
             isSelected ? DesignTokens.ColorToken.accentSoft : (isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.surfaceCard),
             in: RoundedRectangle(cornerRadius: 8)
@@ -249,6 +248,7 @@ private struct LibraryRowView: View {
         .shadow(color: isSelected ? DesignTokens.ColorToken.accent.opacity(0.3) : .clear, radius: 1)
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("library.recordingTable.row.\(item.id)")
     }
 
