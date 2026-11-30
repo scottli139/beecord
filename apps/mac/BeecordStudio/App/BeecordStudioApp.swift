@@ -20,9 +20,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 监视器在应用事件派发内拦截真实键盘 ⌘, 直接 openWindow；XCTest 的键盘
     /// 注入在本机不到达事件循环，因此 UI 测试统一走应用菜单的 AX 路径）。
     private var settingsKeyMonitor: Any?
+    private var windowKeyObserver: NSObjectProtocol?
 
     /// 注入 openWindow（App body 每次求值写入；监视器回调经此打开设置窗）。
     func applicationDidFinishLaunching(_ notification: Notification) {
+        windowKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" }) else { return }
+                window.initialFirstResponder = window.contentView
+                window.makeFirstResponder(window.contentView)
+            }
+        }
         settingsKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
             [weak self] event in
             guard let self,

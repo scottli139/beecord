@@ -257,10 +257,10 @@ struct DSFieldRow<Content: View>: View {
                     .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .frame(width: DesignTokens.Metrics.fieldLabelWidth, alignment: .leading)
+                Spacer(minLength: DesignTokens.Space.s3)
                 content
-                    .frame(maxWidth: DesignTokens.Metrics.fieldControlWidth, alignment: .leading)
+                    .frame(maxWidth: DesignTokens.Metrics.fieldControlWidth, alignment: .trailing)
                     .accessibilityLabel(title)
-                Spacer(minLength: 0)
             }
             if let help {
                 Text(help)

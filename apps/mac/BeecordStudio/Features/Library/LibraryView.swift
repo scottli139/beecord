@@ -189,10 +189,10 @@ struct LibraryView: View {
                         .fixedSize()
                     }
                 }
-                .frame(width: 380)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("common.confirmDialog")
             }
+            .frame(width: 380)
         }
     }
 
