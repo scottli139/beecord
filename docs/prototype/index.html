@@ -166,6 +166,20 @@
   .wave{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 2px}
   .wave i{flex:1;background:rgba(10,132,255,.35);border-radius:1px;min-height:3px}
   .wave i.played{background:var(--accent)}
+  .wave-viewport{display:none;margin:2px 0 4px}
+  .wave-viewport.active{display:block}
+  .wave-range-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums;margin-bottom:4px}
+  .wave-stage{position:relative;height:80px;cursor:grab;touch-action:none;user-select:none;border-radius:6px;background:rgba(10,132,255,.035)}
+  .wave-stage.dragging{cursor:grabbing}
+  .wave-stage canvas,.wave-overview canvas{display:block;width:100%;height:100%}
+  .wave-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--accent);box-shadow:0 0 0 1px rgba(255,255,255,.55);pointer-events:none;display:none}
+  .wave-overview{position:relative;height:28px;margin-top:6px;cursor:pointer;touch-action:none;user-select:none;border-radius:4px;background:rgba(10,132,255,.05)}
+  .wave-window{position:absolute;top:0;bottom:0;background:rgba(10,132,255,.12);border:1px solid var(--accent);border-radius:4px;pointer-events:none}
+  .wave-tools{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:var(--text2)}
+  .wave-tools button{font-size:11px;padding:3px 8px;border-radius:5px}
+  .wave-tools .wave-range{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text3)}
+  .wave-tools .follow.on{background:rgba(10,132,255,.12);border-color:rgba(10,132,255,.4);color:var(--accent)}
+  .wave-tip{font-size:11px;color:var(--text3);margin-top:6px}
   .pc{display:flex;align-items:center;gap:14px}
   .pc button{border-radius:16px}
   .pc .time{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
@@ -272,7 +286,7 @@
   <div class="titlebar">
     <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
     <span>Beecord Studio</span>
-    <span class="proto">交互原型 v0.6（2026-11-29，转写方案待评审）· 数据均为演示 mock</span>
+    <span class="proto">交互原型 v0.7（2026-11-30，长音频波形视口已评审）· 数据均为演示 mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
@@ -284,6 +298,7 @@
         <option value="library-actions-a">录音库 · 操作行 方案A（导出合并·已定案）</option>
         <option value="library-actions-b">录音库 · 操作行 方案B（⋯ 收纳·未采纳）</option>
         <option value="library-actions-c">录音库 · 操作行 方案C（图标钮·未采纳）</option>
+        <option value="library-waveform-viewport">录音库 · 长音频波形视口（缩放/平移/跟随）</option>
         <option value="bluetooth-off">蓝牙不可用</option>
         <option value="console">协议控制台 · 已连接（含评审控件）</option>
         <option value="console-disconnected">控制台 · 未连接（发送区禁用）</option>
@@ -419,6 +434,23 @@
                 <input class="lib-title" id="lib-title" value="选择左侧录音查看详情">
                 <div class="player" id="player" style="display:none;margin-top:10px">
                   <div class="wave" id="wave"></div>
+                  <div class="wave-viewport" id="wave-viewport">
+                    <div class="wave-range-labels"><span id="wave-range-start">00:00</span><span id="wave-range-end">00:00</span></div>
+                    <div class="wave-stage" id="wave-stage" title="拖动平移 · 滚轮缩放 · 点击跳转">
+                      <canvas id="wave-canvas"></canvas><div class="wave-playhead" id="wave-playhead"></div>
+                    </div>
+                    <div class="wave-overview" id="wave-overview" title="点击或拖动选择视口">
+                      <canvas id="wave-overview-canvas"></canvas><div class="wave-window" id="wave-window"></div>
+                    </div>
+                    <div class="wave-tools">
+                      <button id="wave-zoom-out" title="缩小">−</button>
+                      <button id="wave-zoom-in" title="放大">+</button>
+                      <button id="wave-reset">总览</button>
+                      <button class="follow on" id="wave-follow">跟随播放</button>
+                      <span class="wave-range" id="wave-range-text">90 秒视口</span>
+                    </div>
+                    <div class="wave-tip">长音频按可视时间范围聚合；总览仅用于导航，不再承担细节显示。</div>
+                  </div>
                   <div class="pc">
                     <button class="sm" id="btn-back15">−15s</button>
                     <button class="primary" id="btn-play" style="width:64px">播放</button>
@@ -653,8 +685,12 @@ const S = {
 const $ = id => document.getElementById(id);
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
   clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2200); }
-const fmtT = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(Math.floor(s%60)).padStart(2,"0")}`;
-const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-actions-a","library-actions-b","library-actions-c","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
+const fmtT = s => {
+  s=Math.max(0,Math.floor(s));
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  return h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+};
+const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-actions-a","library-actions-b","library-actions-c","library-waveform-viewport","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
 $("prototype-scenario").value=SCENARIO;
@@ -875,8 +911,11 @@ function selectLib(i){
     return;
   }
   blocked.style.display="none";
+  const viewport=SCENARIO==="library-waveform-viewport";
+  $("wave").style.display=viewport?"none":"flex";
+  $("wave-viewport").classList.toggle("active",viewport);
   $("pc-time").textContent=`00:00 / ${fmtT(r.dur)}`;
-  genWave(); setProgress(0);
+  genWave(); setProgress(viewport?2012:0);
 }
 // 历史时间修正原型：内联面板；人工值只影响本地元数据，不改标题。
 function setRecordedAtEditor(open){
@@ -902,7 +941,27 @@ function waveHeight(amplitude){
   const db=20*Math.log10(a);
   return Math.max(.03,Math.min(1,(db+60)/60));
 }
+const WAVE={duration:7200,step:.1,peaks:[],start:1980,end:2070,playT:2012,follow:true,bound:false,drag:null};
 function genWave(){
+  if(SCENARIO==="library-waveform-viewport"){
+    $("wave").innerHTML="";
+    if(!WAVE.peaks.length){
+      let seed=20261130;
+      const rand=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
+      for(let i=0;i<WAVE.duration/WAVE.step;i++){
+        const t=i*WAVE.step, local=t%240;
+        const speaking=(local>18&&local<82)||(local>118&&local<188)||(local>214&&local<236);
+        const envelope=speaking?(.18+.72*Math.abs(Math.sin(t*1.71)*Math.sin(t*.37+.8))):.006;
+        const amp=Math.min(.96,envelope*(.72+rand()*.5));
+        WAVE.peaks.push({min:-amp*(.62+rand()*.38),max:amp*(.62+rand()*.38)});
+      }
+    }
+    WAVE.start=1980; WAVE.end=2070; WAVE.playT=2012; WAVE.follow=true;
+    if(!WAVE.bound){ bindWaveformPrototype(); WAVE.bound=true; }
+    setWaveRange(1980,2070,true);
+    requestAnimationFrame(drawWaveform);
+    return;
+  }
   const w=$("wave"); w.innerHTML="";
   for(let i=0;i<72;i++){
     const speech=.003+Math.abs(Math.sin(i*1.7)+Math.sin(i*.53)*1.6)*.012;
@@ -910,11 +969,122 @@ function genWave(){
     const b=document.createElement("i"); b.style.height=(waveHeight(amplitude)*52)+"px"; w.appendChild(b);
   }
 }
+function waveClamp(v,lo,hi){ return Math.max(lo,Math.min(hi,v)); }
+function waveAggregate(start,end){
+  const n=WAVE.peaks.length; if(!n) return [0,0];
+  const from=waveClamp(Math.floor(start/WAVE.step),0,n-1);
+  const to=waveClamp(Math.ceil(end/WAVE.step),from+1,n);
+  let lo=Infinity,hi=-Infinity;
+  for(let i=from;i<to;i++){ lo=Math.min(lo,WAVE.peaks[i].min); hi=Math.max(hi,WAVE.peaks[i].max); }
+  return [lo,hi];
+}
+function wavePrep(canvas,height){
+  const width=Math.max(1,canvas.clientWidth), dpr=window.devicePixelRatio||1;
+  canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+  const ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,width,height);
+  return {ctx,width,height};
+}
+function waveDrawBars(ctx,width,height,start,end,barWidth,gap){
+  const count=Math.max(1,Math.floor((width+gap)/(barWidth+gap))), span=end-start, mid=height/2;
+  for(let i=0;i<count;i++){
+    const t0=start+span*i/count, t1=start+span*(i+1)/count;
+    const [lo,hi]=waveAggregate(t0,t1);
+    const up=waveHeight(hi)*mid, down=waveHeight(Math.abs(lo))*mid;
+    const x=i*(barWidth+gap)+(width-(count*barWidth+(count-1)*gap))/2;
+    ctx.fillStyle=(t0+t1)/2<=WAVE.playT?"#0a84ff":"rgba(10,132,255,.35)";
+    ctx.fillRect(x,mid-up,barWidth,Math.max(1,up+down));
+  }
+}
+function drawWaveform(){
+  if(SCENARIO!=="library-waveform-viewport") return;
+  const stage=wavePrep($("wave-canvas"),80);
+  waveDrawBars(stage.ctx,stage.width,80,WAVE.start,WAVE.end,3,2);
+  const x=(WAVE.playT-WAVE.start)/(WAVE.end-WAVE.start)*stage.width;
+  const head=$("wave-playhead");
+  head.style.display=x>=0&&x<=stage.width?"block":"none"; head.style.left=x+"px";
+  const overview=wavePrep($("wave-overview-canvas"),28);
+  waveDrawBars(overview.ctx,overview.width,28,0,WAVE.duration,1,1);
+  $("wave-window").style.left=(WAVE.start/WAVE.duration*100)+"%";
+  $("wave-window").style.width=((WAVE.end-WAVE.start)/WAVE.duration*100)+"%";
+  $("wave-range-start").textContent=fmtT(WAVE.start);
+  $("wave-range-end").textContent=fmtT(WAVE.end);
+  $("wave-range-text").textContent=`${Math.round(WAVE.end-WAVE.start)} 秒视口`;
+}
+function setWaveRange(start,end,follow=true){
+  const span=waveClamp(end-start,5,WAVE.duration);
+  start=waveClamp(start,0,WAVE.duration-span); end=start+span;
+  WAVE.start=start; WAVE.end=end; WAVE.follow=follow;
+  $("wave-follow").classList.toggle("on",follow);
+  drawWaveform();
+}
+function zoomWave(factor,anchor=WAVE.playT){
+  const span=WAVE.end-WAVE.start, next=waveClamp(span*factor,5,WAVE.duration);
+  const ratio=waveClamp((anchor-WAVE.start)/span,0,1);
+  setWaveRange(anchor-next*ratio,anchor+next*(1-ratio),WAVE.follow);
+}
+function waveTimeAt(e,el){
+  const r=el.getBoundingClientRect();
+  return waveClamp((e.clientX-r.left)/r.width,0,1)*(WAVE.end-WAVE.start)+WAVE.start;
+}
+function updateWaveformPlayhead(sec){
+  WAVE.playT=sec;
+  if(WAVE.follow&&(sec<WAVE.start||sec>WAVE.end)){
+    const span=WAVE.end-WAVE.start, margin=span*.1;
+    const start=sec<WAVE.start?sec-margin:sec-span+margin;
+    setWaveRange(start,start+span,true);
+  }
+  drawWaveform();
+}
+function bindWaveformPrototype(){
+  const stage=$("wave-stage"), overview=$("wave-overview");
+  stage.addEventListener("pointerdown",e=>{
+    stage.setPointerCapture(e.pointerId); stage.classList.add("dragging");
+    WAVE.drag={type:"stage",x:e.clientX,start:WAVE.start,end:WAVE.end,moved:false};
+  });
+  stage.addEventListener("pointermove",e=>{
+    if(!WAVE.drag||WAVE.drag.type!=="stage") return;
+    const dx=e.clientX-WAVE.drag.x;
+    if(Math.abs(dx)>3) WAVE.drag.moved=true;
+    if(!WAVE.drag.moved) return;
+    const delta=-dx/stage.getBoundingClientRect().width*(WAVE.drag.end-WAVE.drag.start);
+    setWaveRange(WAVE.drag.start+delta,WAVE.drag.end+delta,false);
+  });
+  stage.addEventListener("pointerup",e=>{
+    if(!WAVE.drag||WAVE.drag.type!=="stage") return;
+    if(!WAVE.drag.moved) setProgress(waveTimeAt(e,stage));
+    WAVE.drag=null; stage.classList.remove("dragging");
+  });
+  stage.addEventListener("pointercancel",()=>{ WAVE.drag=null; stage.classList.remove("dragging"); });
+  stage.addEventListener("wheel",e=>{
+    e.preventDefault();
+    const anchor=waveTimeAt(e,stage); zoomWave(e.deltaY>0?1.25:.8,anchor);
+  },{passive:false});
+  overview.addEventListener("pointerdown",e=>{
+    overview.setPointerCapture(e.pointerId);
+    const r=overview.getBoundingClientRect(), center=waveClamp((e.clientX-r.left)/r.width,0,1)*WAVE.duration;
+    const span=WAVE.end-WAVE.start; setWaveRange(center-span/2,center+span/2,false);
+    WAVE.drag={type:"overview"};
+  });
+  overview.addEventListener("pointermove",e=>{
+    if(!WAVE.drag||WAVE.drag.type!=="overview") return;
+    const r=overview.getBoundingClientRect(), center=waveClamp((e.clientX-r.left)/r.width,0,1)*WAVE.duration;
+    const span=WAVE.end-WAVE.start; setWaveRange(center-span/2,center+span/2,false);
+  });
+  overview.addEventListener("pointerup",()=>{ WAVE.drag=null; });
+  overview.addEventListener("pointercancel",()=>{ WAVE.drag=null; });
+  $("wave-zoom-in").onclick=()=>zoomWave(.5);
+  $("wave-zoom-out").onclick=()=>zoomWave(2);
+  $("wave-reset").onclick=()=>setWaveRange(0,WAVE.duration,true);
+  $("wave-follow").onclick=()=>{ WAVE.follow=!WAVE.follow; $("wave-follow").classList.toggle("on",WAVE.follow); };
+  window.addEventListener("resize",()=>requestAnimationFrame(drawWaveform));
+}
 function setProgress(sec){
   const r=S.lib[S.curLib]; S.playT=Math.max(0,Math.min(sec,r.dur));
   const pct=S.playT/r.dur*100;
   $("pc-bar").style.width=pct+"%";
   $("pc-time").textContent=`${fmtT(S.playT)} / ${fmtT(r.dur)}`;
+  if(SCENARIO==="library-waveform-viewport"){ updateWaveformPlayhead(S.playT); return; }
   const bars=$("wave").children, n=Math.floor(pct/100*bars.length);
   for(let i=0;i<bars.length;i++) bars[i].classList.toggle("played",i<n);
 }
@@ -1375,6 +1545,9 @@ function applyScenario(){
       S.lib[0].m="11-22 19:12 · 0:03";
       selectLib(0);
     }
+  }else if(SCENARIO==="library-waveform-viewport"){
+    S.lib=[{t:"两小时产品评审",m:"11-30 09:00 · 2:00:00",dur:7200,tc:"ready",tr:"none"}];
+    renderLib(); showView("library"); selectLib(0);
   }else if(SCENARIO==="library-actions-a"||SCENARIO==="library-actions-b"||SCENARIO==="library-actions-c"){
     // 操作行方案场景（A 已定案 2026-10-17 实现为产品形态；B/C 未采纳，留作历史对照）：
     // NPR 三条 mock + 方案操作行 + 窗口宽模拟控件（默认 1024，URL ?w=1280|1024|900）

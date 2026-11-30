@@ -245,7 +245,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ### 2.4 波形视窗优化待办（不在 DS 重构首轮实施）
 
-当前 600 列全览在长音频上单柱时间跨度过大，播放头变化感弱。后续独立实现：
+当前 600 列全览在长音频上单柱时间跨度过大，播放头变化感弱。交互原型见 `prototype/index.html?state=library-waveform-viewport`，
+默认展示 2 小时录音的 90 秒视口，可缩放、拖动、点击跳转并验证播放头跟随；2026-11-30 评审通过，分阶段实施：
 
 - 多级 min/max 金字塔缓存，保留原始 -60～0 dBFS 映射，不逐文件归一化。
 - 按 `timeRange + zoom + width` 聚合，只绘制可视条与少量 overscan，绘制复杂度 O(width)。
