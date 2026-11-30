@@ -190,6 +190,7 @@ struct DSPanel<Content: View>: View {
 struct DSHoverRow<Content: View>: View {
     let isSelected: Bool
     var accessibilityID: String? = nil
+    let accessibilityLabel: String
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -205,8 +206,6 @@ struct DSHoverRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(accessibilityID ?? "")
         .background(background, in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
@@ -214,6 +213,9 @@ struct DSHoverRow<Content: View>: View {
         )
         .onHover { isHovered = $0 }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID ?? "")
     }
 
     private var background: Color {
@@ -415,7 +417,7 @@ struct DSIcon: View {
                     .textFieldStyle(.roundedBorder)
             }
         }
-        DSHoverRow(isSelected: true, action: {}) {
+        DSHoverRow(isSelected: true, accessibilityLabel: "录音列表行", action: {}) {
             Text("录音列表行")
         }
     }

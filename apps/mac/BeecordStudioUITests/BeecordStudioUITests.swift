@@ -231,6 +231,7 @@ final class BeecordStudioUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         let row = element("library.recordingTable.row.REC_LAYOUT_00")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "预置录音应出现在列表")
+        XCTAssertEqual(row.elementType, .button, "录音行应暴露为单一可点击 Button")
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
         let headerBefore = element("library.pageHeader").frame
