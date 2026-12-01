@@ -175,9 +175,9 @@ struct RecordingDetailView: View {
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 Spacer()
             }
+            .accessibilityIdentifier("library.metadataDisclosure")
         }
         .font(DesignTokens.FontToken.control)
-        .accessibilityIdentifier("library.metadataDisclosure")
         .padding(DesignTokens.Space.s3)
         .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
         .overlay(

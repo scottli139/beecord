@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "buzz_ble_policy.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -35,6 +37,7 @@ typedef enum {
     DEVICE_NOTICE_FORMAT_SAVE_FAILED,
     DEVICE_NOTICE_FORMAT_FAILED,
     DEVICE_NOTICE_BUSY,
+    DEVICE_NOTICE_BLE_BUSY,
 } device_notice_t;
 
 typedef enum {
@@ -65,6 +68,9 @@ typedef struct {
     device_file_t files[DEVICE_MODEL_MAX_FILES];
     bool ble_connected;
     bool ble_subscribed;
+    buzz_ble_state_t ble_state;
+    buzz_ble_mode_t ble_mode;
+    uint16_t ble_window_remaining_s;
     device_transfer_state_t transfer_state;
     char transfer_id[DEVICE_FILE_ID_CAP];
     uint32_t sent_chunks;

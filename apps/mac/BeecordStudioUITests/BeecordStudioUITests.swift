@@ -297,14 +297,12 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-        let scroll = element("library.detailScrollView")
-        scroll.swipeUp()
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
-        wait(for: [hittable], timeout: 5)
+        XCTAssertTrue(XCTWaiter().wait(for: [hittable], timeout: 5) == .completed, "使用云端按钮必须可点击")
         useCloud.click()
-        let cancelConsent = app.buttons["取消"].firstMatch
+        let cancelConsent = element("library.transcript.cloudConsent.cancel")
         XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
-        XCTAssertTrue(app.buttons["允许上传"].firstMatch.exists)
+        XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)
         cancelConsent.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 5),
                       "取消云端同意后应保留本地 Provider")

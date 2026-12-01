@@ -39,9 +39,13 @@ static lv_obj_t *s_sync_progress_row;
 static lv_obj_t *s_sync_progress_label;
 static lv_obj_t *s_sync_percent;
 static lv_obj_t *s_sync_time;
+static lv_obj_t *s_sync_toggle;
+static lv_obj_t *s_sync_toggle_label;
+static lv_obj_t *s_sync_ble_hint;
+static buzz_ble_state_t s_ble_view_state;
 
-static lv_obj_t *s_setting_values[5];
-static lv_obj_t *s_setting_rows[5];
+static lv_obj_t *s_setting_values[6];
+static lv_obj_t *s_setting_rows[6];
 
 void scr_format_duration(uint32_t duration_ms, char *out, size_t cap)
 {
@@ -379,6 +383,16 @@ void scr_list_debug_scroll(int32_t y)
     list_visible_update();
 }
 
+static void ble_toggle_clicked(lv_event_t *event)
+{
+    (void)event;
+    const bool enable = s_ble_view_state == BUZZ_BLE_STATE_OFF ||
+                        s_ble_view_state == BUZZ_BLE_STATE_ERROR;
+    if (buzz_cmds_set_ble(enable) != ESP_OK) {
+        ui_toast_show("操作繁忙，请重试", true);
+    }
+}
+
 void scr_sync_create(lv_obj_t *tile)
 {
     lv_obj_t *page = scr_page_begin(tile);
@@ -391,6 +405,21 @@ void scr_sync_create(lv_obj_t *tile)
     make_kv_row(ble, "状态", "广播中…", &s_sync_state);
     make_kv_row(ble, "对端", "等待 Mac 连接", &s_sync_subscription);
     make_kv_row(ble, "上次对时", "本次启动未对时", &s_sync_time);
+    s_sync_toggle = lv_button_create(ble);
+    lv_obj_set_size(s_sync_toggle, LV_PCT(100), UI_TOUCH_MIN);
+    lv_obj_set_style_margin_top(s_sync_toggle, UI_SPACE_2, 0);
+    lv_obj_set_style_radius(s_sync_toggle, UI_RADIUS_MD, 0);
+    lv_obj_set_style_bg_color(s_sync_toggle, UI_COLOR_CARD2, 0);
+    lv_obj_add_event_cb(s_sync_toggle, ble_toggle_clicked, LV_EVENT_CLICKED, NULL);
+    s_sync_toggle_label = make_text(s_sync_toggle, "开启蓝牙", FONT_BODY_STRONG,
+                                    UI_COLOR_TEXT_PRIMARY);
+    lv_obj_center(s_sync_toggle_label);
+    s_sync_ble_hint = make_text(ble, "开启后 60 秒内可用 Mac 连接", FONT_CAPTION,
+                                UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_width(s_sync_ble_hint, LV_PCT(100));
+    lv_label_set_long_mode(s_sync_ble_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(s_sync_ble_hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_margin_top(s_sync_ble_hint, UI_SPACE_2, 0);
 
     lv_obj_t *files = make_card(page);
     make_card_title(files, "文件同步");
@@ -414,7 +443,7 @@ void scr_sync_create(lv_obj_t *tile)
 
     lv_obj_t *note = make_card(page);
     make_card_title(note, "说明");
-    lv_obj_t *description = make_text(note, "手表侧仅展示状态；用 Mac 端连接并发起同步。",
+    lv_obj_t *description = make_text(note, "按需默认关闭；连接与同步保持，空闲自动关闭。",
                                       FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
     lv_obj_set_width(description, LV_PCT(100));
     lv_label_set_long_mode(description, LV_LABEL_LONG_WRAP);
@@ -422,14 +451,87 @@ void scr_sync_create(lv_obj_t *tile)
 
 void scr_sync_render(const device_snapshot_t *snapshot)
 {
-    lv_label_set_text(s_sync_state, snapshot->ble_connected ? "已连接 Studio" : "广播中…");
-    lv_obj_set_style_text_color(s_sync_state,
-                                snapshot->ble_connected ? UI_COLOR_SYNC : UI_COLOR_TEXT_PRIMARY, 0);
-    lv_label_set_text(s_sync_subscription,
-                      !snapshot->ble_connected ? "等待 Mac 连接"
-                      : snapshot->ble_subscribed ? "通知已订阅" : "等待通知订阅");
-
     char buf[64];
+    s_ble_view_state = snapshot->ble_state;
+    const bool on_demand = snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND;
+    switch (snapshot->ble_state) {
+    case BUZZ_BLE_STATE_STARTING:
+        lv_label_set_text(s_sync_state, "正在开启…");
+        break;
+    case BUZZ_BLE_STATE_DISCOVERABLE:
+        if (on_demand) {
+            snprintf(buf, sizeof(buf), "可连接 · %us", (unsigned)snapshot->ble_window_remaining_s);
+            lv_label_set_text(s_sync_state, buf);
+        } else {
+            lv_label_set_text(s_sync_state, "广播中…");
+        }
+        break;
+    case BUZZ_BLE_STATE_CONNECTED:
+        lv_label_set_text(s_sync_state, "已连接 Studio");
+        break;
+    case BUZZ_BLE_STATE_STOPPING:
+        lv_label_set_text(s_sync_state, "正在关闭…");
+        break;
+    case BUZZ_BLE_STATE_ERROR:
+        lv_label_set_text(s_sync_state, "操作失败");
+        break;
+    case BUZZ_BLE_STATE_OFF:
+    default:
+        lv_label_set_text(s_sync_state, "已关闭");
+        break;
+    }
+    const lv_color_t state_color = snapshot->ble_state == BUZZ_BLE_STATE_CONNECTED
+                                       ? UI_COLOR_SYNC
+                                   : snapshot->ble_state == BUZZ_BLE_STATE_DISCOVERABLE
+                                       ? UI_COLOR_WARNING
+                                   : snapshot->ble_state == BUZZ_BLE_STATE_ERROR
+                                       ? UI_COLOR_DANGER
+                                       : UI_COLOR_TEXT_PRIMARY;
+    lv_obj_set_style_text_color(s_sync_state, state_color, 0);
+    lv_label_set_text(s_sync_subscription,
+                      snapshot->ble_connected
+                          ? (snapshot->ble_subscribed ? "通知已订阅" : "等待通知订阅")
+                      : snapshot->ble_state == BUZZ_BLE_STATE_DISCOVERABLE
+                          ? "等待 Mac 连接" : "—");
+
+    const char *button = "关闭蓝牙";
+    const char *hint = "常开模式不会自动关闭";
+    if (snapshot->ble_state == BUZZ_BLE_STATE_OFF) {
+        button = "开启蓝牙";
+        hint = on_demand ? "开启后 60 秒内可用 Mac 连接" : "常开模式将持续广播";
+    } else if (snapshot->ble_state == BUZZ_BLE_STATE_ERROR) {
+        button = "重试开启";
+        hint = "请重试；仍失败可重启设备";
+    } else if (snapshot->ble_state == BUZZ_BLE_STATE_STARTING) {
+        button = "正在开启…";
+        hint = "正在启动蓝牙协议栈";
+    } else if (snapshot->ble_state == BUZZ_BLE_STATE_STOPPING) {
+        button = "正在关闭…";
+        hint = "正在断开并关闭蓝牙协议栈";
+    } else if (snapshot->ble_state == BUZZ_BLE_STATE_DISCOVERABLE) {
+        hint = on_demand ? "到期自动关闭；连接后取消计时" : "常开模式：断连后继续广播";
+    } else if (snapshot->transfer_state != DEVICE_TRANSFER_IDLE) {
+        button = "同步中，暂不可关";
+        hint = "同步期间不可关闭蓝牙";
+    } else if (on_demand) {
+        hint = "业务空闲 60 秒后自动关闭";
+    }
+    lv_label_set_text(s_sync_toggle_label, button);
+    lv_label_set_text(s_sync_ble_hint, hint);
+    const bool disable = snapshot->ble_state == BUZZ_BLE_STATE_STARTING ||
+                         snapshot->ble_state == BUZZ_BLE_STATE_STOPPING ||
+                         snapshot->transfer_state != DEVICE_TRANSFER_IDLE;
+    if (disable) {
+        lv_obj_add_state(s_sync_toggle, LV_STATE_DISABLED);
+    } else {
+        lv_obj_clear_state(s_sync_toggle, LV_STATE_DISABLED);
+    }
+    lv_obj_set_style_bg_color(s_sync_toggle,
+                              disable || snapshot->ble_state == BUZZ_BLE_STATE_OFF ||
+                                      snapshot->ble_state == BUZZ_BLE_STATE_ERROR
+                                  ? UI_COLOR_CARD2 : UI_COLOR_SYNC,
+                              0);
+
     if (snapshot->storage_state == DEVICE_STORAGE_MOUNTED) {
         snprintf(buf, sizeof(buf), "%u 条", (unsigned)snapshot->pending_count);
     } else {
@@ -466,6 +568,13 @@ void scr_sync_render(const device_snapshot_t *snapshot)
         lv_label_set_text(s_sync_time, buf);
     } else {
         lv_label_set_text(s_sync_time, "本次启动未对时");
+    }
+}
+
+void scr_sync_debug_click(void)
+{
+    if (s_sync_toggle != NULL) {
+        lv_obj_send_event(s_sync_toggle, LV_EVENT_CLICKED, NULL);
     }
 }
 
@@ -515,8 +624,9 @@ void scr_settings_create(lv_obj_t *tile)
     setting_row(page, 0, "熄屏时间", true, BUZZ_LOCAL_SETTING_SCREEN_OFF);
     setting_row(page, 1, "录音质量", true, BUZZ_LOCAL_SETTING_QUALITY);
     setting_row(page, 2, "提示音", true, BUZZ_LOCAL_SETTING_BEEP);
-    setting_row(page, 3, "对时状态", false, 0);
-    setting_row(page, 4, "关于", false, 0);
+    setting_row(page, 3, "蓝牙模式", true, BUZZ_LOCAL_SETTING_BLE_MODE);
+    setting_row(page, 4, "对时状态", false, 0);
+    setting_row(page, 5, "关于", false, 0);
     lv_obj_t *hint = make_text(page, "质量下次生效 · 下滑返回", FONT_CAPTION,
                                UI_COLOR_TEXT_SECONDARY);
     lv_obj_set_width(hint, LV_PCT(100));
@@ -525,7 +635,7 @@ void scr_settings_create(lv_obj_t *tile)
 
 void scr_settings_debug_click(uint16_t index)
 {
-    if (index < 3u && s_setting_rows[index] != NULL) {
+    if (index < 4u && s_setting_rows[index] != NULL) {
         lv_obj_send_event(s_setting_rows[index], LV_EVENT_CLICKED, NULL);
     }
 }
@@ -542,6 +652,8 @@ void scr_settings_render(const device_snapshot_t *snapshot)
     lv_label_set_text(s_setting_values[1],
                       snapshot->rec_quality == 0u ? "标准 44kbps ›" : "省空间 24kbps ›");
     lv_label_set_text(s_setting_values[2], snapshot->beep_enabled ? "开 ›" : "关 ›");
+    lv_label_set_text(s_setting_values[3],
+                      snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND ? "按需 ›" : "常开 ›");
     if (snapshot->time_set_valid) {
         snprintf(buf, sizeof(buf), "自动 · %02u-%02u %02u:%02u",
                  (unsigned)snapshot->time_month, (unsigned)snapshot->time_day,
@@ -549,7 +661,7 @@ void scr_settings_render(const device_snapshot_t *snapshot)
     } else {
         snprintf(buf, sizeof(buf), "本次启动未对时");
     }
-    lv_label_set_text(s_setting_values[3], buf);
-    snprintf(buf, sizeof(buf), "%s · %s", FW_VERSION, buzz_ble_device_name());
     lv_label_set_text(s_setting_values[4], buf);
+    snprintf(buf, sizeof(buf), "%s · %s", FW_VERSION, buzz_ble_device_name());
+    lv_label_set_text(s_setting_values[5], buf);
 }

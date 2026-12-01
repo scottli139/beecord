@@ -186,9 +186,10 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 
 ## 7. L4 实机验收清单（维护者执行）
 
-板卡到位后、每个里程碑出口前执行：烧录 → 广播可见（服务 UUID）→ Studio 连接 →
-同步 ≥ 3 个不同长度录音（含 >10min）→ CRC 全过 → 断连恢复 → 连续同步 30min 无异常 →
-记录吞吐（KB/s）与失败率到里程碑记录。
+板卡到位后、每个里程碑出口前执行：烧录 → 按需模式确认开机不可见 → 同步页/`ble on` 开启后
+广播可见（服务 UUID）→ Studio 连接 → 同步 ≥ 3 个不同长度录音（含 >10min）→ CRC 全过 →
+活动同步断连恢复 → 空闲 60s 自动完整关闭且 Studio 不自动重连 → 连续启停与同步无异常 →
+记录吞吐（KB/s）、失败率和同场景功耗 A/B 到里程碑记录。
 
 实机联调工具（M4 落地，2026-10-20）：
 
@@ -197,13 +198,15 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
   （三方 CRC 比对 + 落盘 + 吞吐打印，`--abort-after N` 异常路径，`--probe` 下载中并行 PING）；
 - Studio 真 BLE 模式：`defaults write com.beeuc.beecord.studio settings.transportMode ble`
   （缺省 loopback 连 BuzzLinkSim）；实机验证后记得按需切回；
-- 串口 REPL `ble` 命令：设备侧连接态/MTU/订阅态查询；
+- 串口 REPL `ble`：查询按需/常开模式、状态机、协议栈运行标志、窗口和连接态；
+  `ble on|off` 异步执行完整启停，可循环做生命周期与功耗 A/B；
 - 注意 macOS 终端/Studio 各自需已授蓝牙权限；串口脚本须 `dtr=False`（开port复位芯片）。
 
 M5.5 手表快照与真实 BLE 验收补充：
 
-- `ui tile <c> <r>` 跳页、`ui scroll <y>` 验证虚拟列表、`ui set <0-2>` 在 LVGL 任务中触发真实设置行
-  点击事件；`ui format cancel|confirm` 同样触发格式化按钮事件，`model` 只读输出存储/文件/BLE/传输快照。
+- `ui tile <c> <r>` 跳页、`ui scroll <y>` 验证虚拟列表、`ui set <0-3>` 在 LVGL 任务中触发真实设置行
+  点击事件（3=蓝牙模式）；`ui ble` 触发同步页开关，`ui format cancel|confirm` 触发格式化按钮，
+  `model` 只读输出存储/文件/BLE/传输快照。
 - `ui snap` 存 `/sdcard/snap.bmp`，导出前执行 `screen off` 再 `get SNAP.BMP`；未挂载卡时用
   `ui snapusb` 直接输出 Base64 BMP（LVGL 只抓帧，REPL 逐行节流输出）。主机只接受完整 Base64 行，
   并校验 BMP 头与声明长度，缺行必须重试，不得交付不完整截图。

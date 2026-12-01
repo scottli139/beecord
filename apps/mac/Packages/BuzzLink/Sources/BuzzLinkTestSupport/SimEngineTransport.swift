@@ -29,6 +29,7 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
     private let throttleBytesPerSecond: Int?
     /// 入站消息帧按 type 的计数（锁内维护，测试断言用）
     private var frameTypeCounts: [UInt8: Int] = [:]
+    private var connectAttempts = 0
 
     /// 最后接受的 TIME_SET（v0.2 §8.4；透传引擎状态，测试断言用）
     public var lastAcceptedTimeSet: (epochMs: Int64, utcOffsetMin: Int)? {
@@ -63,6 +64,11 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
         lock.withLock { frameTypeCounts }
     }
 
+    /// 实际 connect 调用次数（休眠不得自动重连等回归断言用）
+    public var connectAttemptCount: Int {
+        lock.withLock { connectAttempts }
+    }
+
     /// 运行时更新故障注入配置（测试编排用）
     public func updateFaults(_ mutate: (inout SimFaults) -> Void) {
         lock.withLock { mutate(&engine.faults) }
@@ -75,6 +81,7 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
             parser = BuzzLinkFrameParser()
             reassembler = BuzzLinkMessageReassembler()
             isDisconnected = false
+            connectAttempts += 1
         }
         stateContinuation.yield(.connecting)
         stateContinuation.yield(.ready)

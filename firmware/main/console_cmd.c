@@ -259,9 +259,38 @@ static int cmd_get(int argc, char **argv)
 
 static int cmd_ble(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (argc >= 2) {
+        const bool on = strcmp(argv[1], "on") == 0;
+        const bool off = strcmp(argv[1], "off") == 0;
+        if (!on && !off) {
+            printf("Usage:\n  ble         查询状态\n  ble on|off  异步开启/关闭 BLE\n");
+            return 1;
+        }
+        const esp_err_t ret = buzz_cmds_set_ble(on);
+        if (ret != ESP_OK) {
+            printf("BLE 请求失败: %s\n", esp_err_to_name(ret));
+            return 1;
+        }
+        printf("BLE %s 请求已提交\n", on ? "on" : "off");
+        return 0;
+    }
+    device_snapshot_t snapshot;
+    device_model_snapshot(&snapshot);
+    static const char *const states[] = {
+        [BUZZ_BLE_STATE_OFF] = "off",
+        [BUZZ_BLE_STATE_STARTING] = "starting",
+        [BUZZ_BLE_STATE_DISCOVERABLE] = "discoverable",
+        [BUZZ_BLE_STATE_CONNECTED] = "connected",
+        [BUZZ_BLE_STATE_STOPPING] = "stopping",
+        [BUZZ_BLE_STATE_ERROR] = "error",
+    };
+    const unsigned state = (unsigned)snapshot.ble_state;
     printf("device:   %s\n", buzz_ble_device_name());
+    printf("mode:     %s\n", snapshot.ble_mode == BUZZ_BLE_MODE_ALWAYS_ON ? "always-on" : "on-demand");
+    printf("state:    %s\n", state < sizeof(states) / sizeof(states[0]) && states[state] != NULL
+                               ? states[state] : "unknown");
+    printf("running:  %s\n", buzz_ble_is_running() ? "yes" : "no");
+    printf("window:   %us\n", (unsigned)snapshot.ble_window_remaining_s);
     printf("connected: %s\n", buzz_ble_is_connected() ? "yes" : "no");
     if (buzz_ble_is_connected()) {
         printf("conn_handle: %u\n", (unsigned)buzz_ble_conn_handle());
@@ -558,8 +587,11 @@ esp_err_t console_cmd_start_repl(void)
     esp_console_dev_usb_serial_jtag_config_t dev_cfg =
         ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_console_repl_t *repl = NULL;
-    ESP_RETURN_ON_ERROR(esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl),
-                        TAG, "repl create failed");
+    const esp_err_t repl_ret = esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl);
+    if (repl_ret != ESP_OK) {
+        ESP_LOGE(TAG, "repl create failed: %s", esp_err_to_name(repl_ret));
+        return repl_ret;
+    }
 
     const esp_console_cmd_t rec_cmd = {
         .command = "rec",
@@ -587,8 +619,8 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t ble_cmd = {
         .command = "ble",
-        .help = "BLE 状态（设备名/连接/MTU/订阅）",
-        .hint = NULL,
+        .help = "BLE 状态或异步开关（模式/状态/窗口/连接/MTU/订阅）",
+        .hint = "[on|off]",
         .func = &cmd_ble,
     };
     const esp_console_cmd_t heap_cmd = {

@@ -33,6 +33,9 @@ static void handle_notice(const device_snapshot_t *snapshot)
     case DEVICE_NOTICE_BUSY:
         ui_toast_show("录音或下载中，无法格式化", true);
         break;
+    case DEVICE_NOTICE_BLE_BUSY:
+        ui_toast_show("同步中，完成后才能关闭", true);
+        break;
     default:
         break;
     }

@@ -94,10 +94,14 @@ static int cmd_ui(int argc, char **argv)
         printf("tile %d,%d\n", col, row);
         return 0;
     }
+    if (argc >= 2 && strcmp(argv[1], "ble") == 0) {
+        const ui_msg_t msg = {.src = UI_MSG_SRC_DEBUG, .code = 5, .value = 0};
+        return ui_msg_post(&msg) == ESP_OK ? 0 : 1;
+    }
     if (argc >= 3 && strcmp(argv[1], "set") == 0) {
         const int index = atoi(argv[2]);
-        if (index < 0 || index > 2) {
-            printf("设置项越界：0=熄屏 1=质量 2=提示音\n");
+        if (index < 0 || index > 3) {
+            printf("设置项越界：0=熄屏 1=质量 2=提示音 3=蓝牙模式\n");
             return 1;
         }
         const ui_msg_t msg = {.src = UI_MSG_SRC_DEBUG, .code = 3, .value = index};
@@ -128,10 +132,11 @@ static int cmd_ui(int argc, char **argv)
         printf("Usage:\n  ui snap   截当前屏幕存 /sdcard/snap.bmp（配合 get snap.bmp 导出）\n"
                "  ui snapusb  Base64 BMP console output\n"
                "  ui format cancel|confirm\n"
+               "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"
                "  ui tile <c 0-2> <r 0-1>  调试跳页（r1=设置页）\n"
                "  ui scroll <y>  列表滚动到 Y 坐标（虚拟列表验收）\n"
-               "  ui set <0-2>  触发设置行点击事件（0熄屏/1质量/2提示音）\n");
+               "  ui set <0-3>  触发设置行点击事件（0熄屏/1质量/2提示音/3蓝牙模式）\n");
         return 1;
     }
     if (!ui_is_ready()) {

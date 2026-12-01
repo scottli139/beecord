@@ -1,9 +1,10 @@
-// Beecord BLE 基础设施（M4.1）：NimBLE 初始化、BCD-XXXX 广播、
-// 连接/断开/MTU/订阅事件处理与状态查询接口。
+// Beecord BLE 基础设施：设备身份、可重复的 NimBLE/host/controller 生命周期、
+// BCD-XXXX 广播、连接/断开/MTU/订阅事件与状态查询。
 //
-// 线程模型：buzz_ble_init 在 app_main 上下文调用一次；此后全部回调与事件
-// 在 NimBLE host 任务上下文执行（M4.2 起写路径只推队列、不做文件 I/O）。
-// 状态查询接口供 REPL 任务只读，无锁（单连接 + 事件内更新）。
+// 线程模型：buzz_ble_init 在 app_main 上下文调用一次，只派生设备身份；start/stop
+// 由 buzz 服务任务串行调用。GAP 回调在 NimBLE host 任务执行，只推事件队列；
+// stop 会等待 host 停止并 deinit 控制器，调用方不得是 NimBLE host 任务。
+// 状态查询接口供 UI/REPL 只读，无锁（单连接 + 事件内更新）。
 #pragma once
 
 #include <stdbool.h>
@@ -18,11 +19,19 @@ extern "C" {
 // 未连接时 buzz_ble_conn_handle() 的返回值。
 #define BUZZ_BLE_CONN_HANDLE_NONE 0xffffu
 
-// 初始化 NimBLE 协议栈、注册 BuzzLink GATT 服务并启动广播。
-// 设备名在内部按 BT MAC 派生（BCD-XXXX，BUZZLINK.md §2.2）。
-// 失败返回非 ESP_OK（已记日志）；调用方应降级继续（REPL 照常可用）。
-// 仅在 app_main 上下文调用一次。
+// 派生设备名和 BT MAC 字符串，不启动射频。仅在 app_main 上下文调用一次。
 esp_err_t buzz_ble_init(void);
+
+// 启动 NimBLE、注册 GATT 并启动 host；on_sync 后异步开始广播。
+// 每次 start 成功后必须经 stop 才能再次 start；失败会尽力回收已初始化资源。
+esp_err_t buzz_ble_start(void);
+
+// 停止广播/连接、host、NimBLE 与控制器。可在部分启动或上次停止失败后重试。
+// 同步阻塞，只能在非 NimBLE host 任务上下文调用。
+esp_err_t buzz_ble_stop(void);
+
+// 协议栈或 host 仍占用资源时为 true；OFF 的判定应结合策略状态使用。
+bool buzz_ble_is_running(void);
 
 // 设备名字符串（如 "BCD-A12B"），指向内部静态缓冲，永不为 NULL。
 const char *buzz_ble_device_name(void);
@@ -49,6 +58,8 @@ typedef enum {
     BUZZ_BLE_EVT_DISCONNECT,  // 已断开（查询接口已回落默认值）
     BUZZ_BLE_EVT_MTU,         // ATT MTU 协商完成（新值经 buzz_ble_mtu() 查询）
     BUZZ_BLE_EVT_SUBSCRIBE,   // Notify 订阅态变化（新态经 buzz_ble_notify_subscribed() 查询）
+    BUZZ_BLE_EVT_ADVERTISING, // 广播已成功启动，可进入可发现窗口
+    BUZZ_BLE_EVT_ERROR,       // host reset 或广播启动失败，由策略层转入可重试错误态
 } buzz_ble_evt_t;
 
 // 事件回调：在 NimBLE host 任务上下文同步执行（GAP 事件内）。

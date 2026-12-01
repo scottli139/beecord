@@ -1,7 +1,7 @@
 // Beecord 固件入口（M5.5）。启动顺序：
 // 版本打印 → NVS → settings/sync_marks（NVS）→ TF 卡挂载 → 音频（bsp i2c 随之就绪）
 // → 设置应用（质量/增益/提示音/熄屏）→ PCF85063 RTC（须在 BLE 前，TIME_SET 窗口竞态）
-// → BLE 广播 + buzz_cmds → display/LVGL/UI/按键/录音控制 → 表盘时钟服务（1Hz）
+// → BLE 身份 + buzz_cmds（按持久模式启动射频）→ display/LVGL/UI/按键/录音控制 → 表盘时钟服务（1Hz）
 // → AXP2101 电源轮询（1Hz，须在 UI 后）→ REPL。
 // 各阶段失败降级：音频失败 rec 不可用；BLE 失败仅失能同步；RTC 失败 TIME_SET 报 4999；
 // REPL 始终启动保证可交互。
@@ -87,10 +87,10 @@ void app_main(void)
         ESP_LOGE(TAG, "rtc init failed, TIME_SET unavailable");
     }
 
-    // BLE 失败仅降级（同步功能不可用），不阻断本地服务和 REPL。
+    // 此处只派生 BLE 身份；按需模式保持射频关闭，常开由 buzz_cmds 服务任务启动。
     ret = buzz_ble_init();
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "BLE init failed (%s), sync disabled", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "BLE identity init failed (%s), sync disabled", esp_err_to_name(ret));
     } else {
         ESP_LOGI(TAG, "BLE device: %s", buzz_ble_device_name());
     }
