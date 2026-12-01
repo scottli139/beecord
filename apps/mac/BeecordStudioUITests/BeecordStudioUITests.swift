@@ -230,7 +230,7 @@ final class BeecordStudioUITests: XCTestCase {
                 "channels": 1,
                 "importedAt": String(format: "2026-11-25T09:%02d:00Z", index),
                 "audio": ["ogg": "audio.ogg", "m4a": "audio.m4a"],
-                "transcribe": ["status": "none"],
+                "transcribe": ["status": "done"],
                 "summary": ["status": "none"]
             ]
             try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys])
@@ -247,6 +247,7 @@ final class BeecordStudioUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         let row = element("library.recordingTable.row.REC_LAYOUT_00")
         XCTAssertTrue(row.waitForExistence(timeout: 15), "预置录音应出现在列表")
+        XCTAssertTrue(row.label.contains("已转写"), "已完成转写的列表行应显示已转写状态")
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
         let headerBefore = element("library.pageHeader").frame
