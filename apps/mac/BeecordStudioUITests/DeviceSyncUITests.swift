@@ -632,8 +632,11 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器就绪")
+        let scroll = element("library.detailScrollView")
+        scroll.swipeUp()
         if !element("library.recordedAt.value").exists {
             element("library.metadataDisclosure").click()
+            scroll.swipeUp()
         }
         XCTAssertTrue(waitForExistence("library.recordedAt.value", timeout: 10), "录制时间字段出现")
         let recordedAtText = element("library.recordedAt.value")
@@ -650,12 +653,24 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
         XCTAssertTrue(waitForExistence("library.recordedAt.dateField", timeout: 5))
         XCTAssertTrue(waitForExistence("library.recordedAt.timeField", timeout: 5))
+        scroll.swipeUp()
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.cancelButton",
+            predicate: NSPredicate(format: "hittable == 1"),
+            timeout: 5
+        ), "取消按钮必须可点击")
         element("library.recordedAt.cancelButton").click()
         XCTAssertTrue(waitForDisappearance("library.recordedAt.editor", timeout: 5))
         XCTAssertEqual(text(recordedAtText), "未知")
 
         element("library.recordedAt.editButton").click()
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
+        scroll.swipeUp()
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.saveButton",
+            predicate: NSPredicate(format: "hittable == 1"),
+            timeout: 5
+        ), "保存按钮必须可点击")
         element("library.recordedAt.saveButton").click()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
