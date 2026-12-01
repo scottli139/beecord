@@ -40,6 +40,14 @@ public struct WaveformViewport: Sendable, Equatable {
         end = duration
     }
 
+    public mutating func setSpan(_ requestedSpan: Double, centeredAt time: Double) {
+        guard duration > 0, requestedSpan.isFinite, requestedSpan > 0, time.isFinite else { return }
+        let nextSpan = min(max(requestedSpan, minimumSpan), duration)
+        let center = min(max(time, 0), duration)
+        let nextStart = min(max(center - nextSpan / 2, 0), duration - nextSpan)
+        setRange(nextStart, nextStart + nextSpan)
+    }
+
     public mutating func setFollowsPlayhead(_ enabled: Bool) {
         followsPlayhead = enabled
     }

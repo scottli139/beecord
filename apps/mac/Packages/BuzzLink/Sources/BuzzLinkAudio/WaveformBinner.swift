@@ -1,8 +1,7 @@
 import Foundation
 
-/// 波形渲染层聚合（T6 评审定案）：数据层 600 列不动，渲染按实际宽度自适应聚合为
-/// 目标条数——条宽 3pt + 间隙 2pt（原型 72 根粗条观感；704pt ≈141 根、564pt ≈113 根）。
-/// 聚合规则：每组取 min 的最小值 / max 的最大值（保持 min/max 语义）。
+/// 波形幅值映射与旧版静态柱聚合工具。连续流动播放器只使用 ``normalizedHeight(for:)``；
+/// `barSpec` / `aggregate` 保留给旧版静态波形与兼容测试。
 public enum WaveformBinner {
 
     /// 单列渲染几何（pt）

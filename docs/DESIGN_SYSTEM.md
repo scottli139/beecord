@@ -1,6 +1,7 @@
 # Beecord UX 设计系统（Design System）v1.0
 
-> 状态：**v1.17（2026-11-30：Mac DS 功能组件化）**：新增 `DSButton/DSFieldRow/DSBadge/DSHoverRow/DSPanel/DSTabs/DSTransport/DSTranscriptList`，统一组件尺寸与状态；录音详情改为固定标题／播放器／Tab + 单正文滚动，元数据与时间说明收进次级信息区。波形多级视窗优化另立待办，不在本轮改变绘制算法。
+> 状态：**v1.18（2026-12-01：连续流动波形定案）**：§2.4 改为固定 20ms 绝对时间柱、6 秒居中视口与同步总览播放头；交互原型已评审，色彩按用户反馈沿用设计系统 accent。
+> v1.17（2026-11-30：Mac DS 功能组件化）：新增 `DSButton/DSFieldRow/DSBadge/DSHoverRow/DSPanel/DSTabs/DSTransport/DSTranscriptList`，统一组件尺寸与状态；录音详情改为固定标题／播放器／Tab + 单正文滚动，元数据与时间说明收进次级信息区。波形多级视窗优化另立待办，不在本轮改变绘制算法。
 > v1.16**（2026-11-25：修正“Montserrat 数字天然等宽”的错误假设——源字体实际是比例数字；
 > num56/num64 必须在生成后统一 `0–9` 的 advance 并将字形在固定位宽内居中，避免表盘时间与录音计时
 > 随数字变化左右移动；字号、字形、冒号、颜色和基线不变。）
@@ -179,7 +180,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 状态徽标 | 12px 文字：未下载 secondary（R10） / 下载中 accent / ✓已校验 success / 失败 danger | `device.fileTable.row.{fileName}.status` |
 | 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress`（AXValue 0-1） |
 | 标签页 | **下划线页签**：accent 2px 下划线 + active 字重加重（2026-10-17 评审修订，替换 `.segmented`；设备页无标签页） | `library.detailTabs` |
-| 播放器 | 波形 h80；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；走带按钮与滑块 h32；倍速菜单 1/1.5/2；±15s | `library.player.playButton`、`.progressSlider` |
+| 播放器 | 主波形 h180 + 总览 h36；固定 20ms/柱，默认 6 秒居中视口；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；已播 accent、未播／总览 35% accent；走带按钮与滑块 h32；倍速菜单 1/1.5/2；±15s | `library.player.playButton`、`.progressSlider` |
 | Toast | 底部居中胶囊，12px，2s（错误 3s） | `common.toast` |
 | 空态 | 图标 40 + 标题 15/600 + 说明 13 + 主按钮 | `{page}.emptyState` |
 | 设置行 | 左标签右控件，行距 12 | `settings.aiProviderPicker` 等 |
@@ -243,16 +244,19 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 **录音详情布局**：标题 17/600 与录制时间同一行；播放器紧凑卡片固定；Tab 固定；正文区为唯一纵向滚动区。来源／大小／格式收进次级信息区，时间说明默认折叠，仅未知时间或手动修正时显示。页面高度优先保证“标题 → 播放器 → Tab → 正文”同屏，元数据不得把正文推到首屏之外。
 
-### 2.4 长音频波形视口（已实现）
+### 2.4 连续流动波形（2026-12-01 已评审定案）
 
-播放器使用 10ms min/max 基线与多级金字塔，主波形按 `timeRange + width` 只聚合可视条；总览条仅用于导航。
-长于 3 分钟的录音默认展示前 90 秒，支持锚点缩放、拖动平移、点击跳转、回到总览与播放头越界跟随；
-手动平移后暂停跟随。幅值映射与 3pt/2pt 柱规格保持不变，静态波形与播放头分层绘制。
-播放时播放头锚定视口 40% 位置，波形条按 60fps 插值连续流动；两侧各预取 25% overscan，仅在视口更新时重建聚合条。
+播放器保留 10ms min/max 基线与多级金字塔缓存；录音加载时一次性生成固定 **20ms/柱** 的细节数组和 720 列静态总览。主波形不得按播放视口或宽度重新分桶，逐帧只更新柱子、刻度和播放头的屏幕坐标。
 
-- 金字塔缓存 `waveform-pyramid-v1.bin` 与录音同目录，来源变更或损坏时重建。
-- 解码与聚合离主线程；播放进度刷新不触发全量重算。
+- 主波形固定 20ms 绝对时间网格；切换 28 秒、5 分钟、2 小时录音，柱时长不变。默认细节窗 6 秒，播放头位于 50%；起止边界内容不足时允许播放头离开中心。
+- 主波形、绝对时间刻度与总览播放头共用同一连续显示时钟；播放中以 60Hz `TimelineView` 插值，10Hz 音频进度只用于校正锚点，不触发峰值重算。
+- 缩放范围为 3～10 秒，只改变像素／秒；拖动主波形或总览用于定位播放时间，不再提供独立平移、视口范围框或暂停跟随状态。
+- 总览为静态缩略包络，不承担细节柱时长语义；蓝色竖线表达当前播放位置。
+- 色彩沿用设计系统：已播 accent、未播／总览 35% accent、播放头 accent，不引入参考视频的灰黑配色。主区 h180、总览 h36、时间尺 h28；细柱使用固定柱时长对应的横向步距，上下保留波形留白。
+- 金字塔缓存 `waveform-pyramid-v1.bin` 与录音同目录，来源变更或损坏时重建；解码与加载期聚合离主线程，播放进度刷新不触发全量重算。
 - 2 小时音频 Release 冷构建目标 <10s，热缓存 <100ms，缓存 <16MiB。
+
+已评审原型：`prototype/index.html?state=library-waveform-flow`（`&demo=play` 自动播放）；旧版 `library-waveform-viewport` 仅保留作历史对照。
 
 ## 3. 手表组件规范（固件 / LVGL 9.5）
 

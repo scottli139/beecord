@@ -83,23 +83,18 @@ struct RecordingDetailView: View {
         DSPanel {
             VStack(spacing: DesignTokens.Space.s2) {
                 WaveformView(
-                    pyramid: viewModel.waveformPyramid,
-                    viewport: viewModel.waveformViewport,
+                    duration: viewModel.waveformPyramid?.duration ?? 0,
+                    columns: viewModel.waveformColumns,
+                    overviewColumns: viewModel.waveformOverviewColumns,
+                    span: viewModel.waveformViewport.span,
                     position: viewModel.playerProgress.position,
                     progress: viewModel.playerProgress.fraction,
                     isPlaying: viewModel.playerProgress.isPlaying,
                     rate: Double(viewModel.playerRate),
                     durationText: FileTableView.durationText(item.meta.durationMs),
                     onSeekTime: { time in Task { await viewModel.seek(to: time) } },
-                    onZoom: { factor, fraction in
-                        viewModel.zoomWaveform(by: factor, anchorFraction: fraction)
-                    },
-                    onSetRange: { start, end in
-                        viewModel.setWaveformRange(start, end)
-                    },
-                    onOverviewCenter: { viewModel.centerWaveformOverview(at: $0) },
-                    onReset: { viewModel.resetWaveformViewport() },
-                    onFollowToggle: { viewModel.setWaveformFollowsPlayhead($0) }
+                    onZoom: { factor in viewModel.zoomWaveform(by: factor) },
+                    onReset: { viewModel.resetWaveformViewport() }
                 )
                 PlayerBarView(
                     isPlaying: viewModel.playerProgress.isPlaying,

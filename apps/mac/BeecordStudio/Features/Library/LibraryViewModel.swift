@@ -47,6 +47,8 @@ final class LibraryViewModel {
     private(set) var playerState: PlayerEngine.State = .idle
     private(set) var playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
     private(set) var waveformPyramid: WaveformPyramid?
+    private(set) var waveformColumns: [WaveformExtractor.Column] = []
+    private(set) var waveformOverviewColumns: [WaveformExtractor.Column] = []
     private(set) var waveformViewport = WaveformViewport(duration: 0)
     private var waveformTask: Task<Void, Never>?
     private var playerPreparationTask: Task<Void, Never>?
@@ -171,28 +173,24 @@ final class LibraryViewModel {
         await playerEngine?.seek(to: min(max(seconds, 0), playerProgress.duration))
     }
 
-    func zoomWaveform(by factor: Double, anchorFraction: Double = 0.5) {
-        let anchor = waveformViewport.normalizedTime(for: anchorFraction)
-        waveformViewport.zoom(by: factor, anchor: anchor)
-    }
-
-    func setWaveformRange(_ start: Double, _ end: Double) {
-        waveformViewport.setRange(start, end)
-        waveformViewport.setFollowsPlayhead(false)
-    }
-
-    func centerWaveformOverview(at fraction: Double) {
-        waveformViewport.centerOverview(at: fraction)
-        waveformViewport.setFollowsPlayhead(false)
+    func zoomWaveform(by factor: Double) {
+        let duration = waveformViewport.duration
+        guard duration > 0, factor.isFinite, factor > 0 else { return }
+        let minimum = min(3, duration)
+        let maximum = min(10, duration)
+        setWaveformSpan(min(max(waveformViewport.span * factor, minimum), maximum))
     }
 
     func resetWaveformViewport() {
-        waveformViewport.reset()
-        waveformViewport.setFollowsPlayhead(true)
+        setWaveformSpan(min(6, waveformViewport.duration))
     }
 
-    func setWaveformFollowsPlayhead(_ enabled: Bool) {
-        waveformViewport.setFollowsPlayhead(enabled)
+    private func setWaveformSpan(_ requestedSpan: Double) {
+        let duration = waveformViewport.duration
+        guard duration > 0, requestedSpan.isFinite, requestedSpan > 0 else { return }
+        let nextSpan = min(requestedSpan, duration)
+        let position = min(max(playerProgress.position, 0), duration)
+        waveformViewport.setSpan(nextSpan, centeredAt: position)
     }
 
     private func ensureEngine() -> PlayerEngine {
@@ -211,11 +209,6 @@ final class LibraryViewModel {
     private func applyPlayerProgress(_ progress: PlayerEngine.Progress) async {
         playerProgress = progress
         playerState = progress.isPlaying ? .playing : (progress.duration > 0 ? .paused : .idle)
-        if progress.isPlaying {
-            waveformViewport.centerPlayhead(progress.position, anchorFraction: 0.4)
-        } else {
-            waveformViewport.updatePlayhead(progress.position)
-        }
     }
 
     /// 选中项转码就绪则加载音频与波形；否则停止。
@@ -230,6 +223,8 @@ final class LibraryViewModel {
         playerSelectionGeneration = generation
         waveformTask?.cancel()
         waveformPyramid = nil
+        waveformColumns = []
+        waveformOverviewColumns = []
         waveformViewport = WaveformViewport(duration: 0)
         loadedPlayerID = nil
         let itemID = item.id
@@ -246,13 +241,24 @@ final class LibraryViewModel {
             self.waveformTask = Task { [weak self] in
                 do {
                     let pyramid = try await WaveformExtractor.pyramid(m4aURL: m4aURL)
+                    let presentation = await Task.detached(priority: .userInitiated) {
+                        (
+                            detail: pyramid.fixedTimeColumns(),
+                            overview: pyramid.columns(timeRange: 0...pyramid.duration, targetCount: 720)
+                        )
+                    }.value
                     try Task.checkCancellation()
                     guard let self, self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
                     self.waveformPyramid = pyramid
-                    var viewport = WaveformViewport(duration: pyramid.duration)
-                    if pyramid.duration > 180 {
-                        viewport.setRange(0, 90)
-                    }
+                    self.waveformColumns = presentation.detail
+                    self.waveformOverviewColumns = presentation.overview
+                    var viewport = WaveformViewport(
+                        duration: pyramid.duration,
+                        minimumSpan: min(3, pyramid.duration)
+                    )
+                    let initialSpan = min(6, pyramid.duration)
+                    let position = min(max(self.playerProgress.position, 0), pyramid.duration)
+                    viewport.setSpan(initialSpan, centeredAt: position)
                     self.waveformViewport = viewport
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -268,6 +274,8 @@ final class LibraryViewModel {
         waveformTask = nil
         loadedPlayerID = nil
         waveformPyramid = nil
+        waveformColumns = []
+        waveformOverviewColumns = []
         waveformViewport = WaveformViewport(duration: 0)
         playerPreparationTask = Task { [weak self] in
             await previous?.value

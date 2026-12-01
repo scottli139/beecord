@@ -397,14 +397,22 @@ final class DeviceSyncUITests: XCTestCase {
 
     func testSyncPopulatesLibraryAndShowsDetail() throws {
         try prepareLibraryWithReadyRows()
-        let first = Self.sampleIDs[0]
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         XCTAssertTrue(waitForExistence("library.waveform", timeout: 15), "波形出现")
         XCTAssertTrue(waitForExistence("library.waveform.zoomIn", timeout: 5), "波形缩放控件出现")
         XCTAssertTrue(element("library.waveform.zoomIn").isEnabled)
         XCTAssertTrue(waitForExistence("library.waveform.reset", timeout: 5))
-        XCTAssertTrue(waitForExistence("library.waveform.follow", timeout: 5))
+        XCTAssertTrue(waitForExistence("library.waveform.overview", timeout: 5), "静态总览与播放位置出现")
+        XCTAssertTrue(waitForExistence("library.waveform.rangeText", timeout: 5))
+        XCTAssertTrue(
+            waitForElement(
+                "library.waveform.rangeText",
+                predicate: NSPredicate(format: "value CONTAINS %@", "20 ms/柱"),
+                timeout: 5
+            ),
+            "主波形固定 20ms/柱"
+        )
         // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()

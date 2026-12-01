@@ -60,7 +60,8 @@ enum DesignTokens {
         static let settingsWidth: CGFloat = 680
         static let transcriptMaxWidth: CGFloat = 920
         static let transcriptTimeWidth: CGFloat = 48
-        static let waveformHeight: CGFloat = 80
+        static let waveformHeight: CGFloat = 180
+        static let waveformOverviewHeight: CGFloat = 36
     }
 
     /// DS 组件几何（Harness DSN 同源密度）。

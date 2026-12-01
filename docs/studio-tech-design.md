@@ -1,6 +1,7 @@
 # Beecord Studio 技术设计（macOS）
 
-> 状态：**v1.6（2026-11-22，实施中）**：接入 BuzzLink v0.3 录音逻辑身份与起录元数据；
+> 状态：**v1.7（2026-12-01，实施中）**：播放器改为固定 20ms 绝对时间柱、6 秒居中连续流动视口与同步总览播放头；加载期生成细节/总览峰值，播放中不再动态聚合。
+> v1.6（2026-11-22，实施中）：接入 BuzzLink v0.3 录音逻辑身份与起录元数据；
 > `meta.json` schema 3，recordingID 去重、旧来源键兼容、原始 UTC 偏移显示、provider 中立转写契约；
 > 历史时间未知/内联手动编辑
 > 经原型评审后落地（`RecordingTimeCard`，人工值不写回设备）。包测试 234 用例通过。
@@ -188,10 +189,10 @@ CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行本条与 
    仍记源值 16k，时长误差 <50ms（round-trip 单测锁定）。
 3. **临时产物名**：`tmp-<名>.m4a`（AVAssetWriter 校验扩展名，`.m4a.tmp` 被拒）→ 完成后
    同卷 move 覆盖正式名；崩溃残留 tmp-* 由 catalog 扫描时跳过、转码重跑覆盖。
-4. **波形**：`WaveformExtractor` 分块取 min/max（AVAssetReader，长录音不整段驻留），
-   600 列峰值缓存各目录 `waveform.json`（meta/文件替换时失效重建）；渲染前经
-   `WaveformBinner` 把 600 列自适应聚合为**固定 3pt 条 + 2pt 间隙**，匹配原型密度
-   （窗口宽度变化时条数自适应、条宽恒定）。
+4. **波形**：T6 初版使用 600 列 `waveform.json` + 3pt/2pt 动态聚合；2026-12-01 起改为
+   `WaveformExtractor` 流式生成 10ms min/max 基线与多级金字塔（`waveform-pyramid-v1.bin`），
+   加载期一次性生成固定 **20ms/柱** 细节数组和 720 列静态总览。主波形按绝对时间索引可见柱，
+   播放、缩放和拖动只更新屏幕坐标，不再按视口或录音时长重新分桶。
 
 ### 5.2 SyncEngine
 
