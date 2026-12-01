@@ -15,20 +15,15 @@ struct PlayerBarView: View {
     let onSeek: (Double) -> Void
 
     var body: some View {
-        HStack(spacing: DesignTokens.Space.s3) {  // 原型 14px → 就近刻度 12
-            Button("−15s", action: onSkipBack)
+        HStack(spacing: DesignTokens.Space.s2) {
+            DSButton(title: "−15s", style: .secondary, accessibilityID: "library.player.back15Button", action: onSkipBack)
                 .fixedSize()
-                .accessibilityIdentifier("library.player.back15Button")
-            Button(isPlaying ? "暂停" : "播放", action: onTogglePlay)
-                .buttonStyle(.borderedProminent)
+            DSButton(title: isPlaying ? "暂停" : "播放", style: .primary, accessibilityID: "library.player.playButton", action: onTogglePlay)
                 .frame(width: 64)
-                .accessibilityIdentifier("library.player.playButton")
-            Button("+15s", action: onSkipForward)
+            DSButton(title: "+15s", style: .secondary, accessibilityID: "library.player.fwd15Button", action: onSkipForward)
                 .fixedSize()
-                .accessibilityIdentifier("library.player.fwd15Button")
-            Button(String(format: "%.1f×", rate), action: onCycleRate)
+            DSButton(title: String(format: "%.1f×", rate), style: .secondary, accessibilityID: "library.player.speedButton", action: onCycleRate)
                 .fixedSize()
-                .accessibilityIdentifier("library.player.speedButton")
             Slider(
                 value: Binding(
                     get: { fraction },
@@ -37,6 +32,7 @@ struct PlayerBarView: View {
                 in: 0...1
             )
             .frame(minWidth: 80)
+            .frame(height: DesignTokens.Metrics.transportHeight)
             .accessibilityIdentifier("library.player.progressSlider")
             Text("\(positionText) / \(durationText)")
                 .font(DesignTokens.FontToken.digit)

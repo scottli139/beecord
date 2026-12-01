@@ -33,7 +33,7 @@ struct DeviceView: View {
             Text("设备")
                 .font(DesignTokens.FontToken.pageTitle)
             Text("连接 Beecord 录音设备，同步机内录音")
-                .font(DesignTokens.FontToken.body)
+                .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             Text("当前连接方式：\(viewModel.activeTransportMode.displayName)")
                 .font(DesignTokens.FontToken.caption)
@@ -41,8 +41,8 @@ struct DeviceView: View {
                 .accessibilityIdentifier("device.transportMode.\(viewModel.activeTransportMode.rawValue)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
-        .padding(.vertical, DesignTokens.Layout.mainPaddingVertical)
+        .padding(.horizontal, DesignTokens.Space.s5)
+        .padding(.vertical, DesignTokens.Space.s4)
     }
 
     // MARK: - 未连接：扫描中 / 空态 + 配对引导
@@ -62,7 +62,7 @@ struct DeviceView: View {
 
     /// 未连接空态（原型 `device-empty`：卡片容器 + 内容聚簇居中，主按钮【重新扫描】；卡片顶对齐贴页头，下方留白）。
     private var disconnectedEmptyState: some View {
-        VStack(spacing: 0) {
+        DSPanel {
             VStack(spacing: DesignTokens.Space.s3) {
                 EmptyStateView(
                     systemImage: "applewatch",
@@ -71,18 +71,14 @@ struct DeviceView: View {
                     accessibilityID: "device.emptyState",
                     contentPadding: 0
                 )
-                Button("重新扫描") {
+                DSButton(title: "重新扫描", style: .primary, accessibilityID: "device.scanButton") {
                     viewModel.connectTapped()
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("device.scanButton")
+                .fixedSize()
             }
-            .padding(DesignTokens.Space.s8)
             .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.emptyCardMinHeight)
-            .cardStyle()
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+        .padding(.horizontal, DesignTokens.Space.s5)
     }
 
     // MARK: - 已连接
@@ -95,10 +91,10 @@ struct DeviceView: View {
                     isStorageNearlyFull: viewModel.snapshot.isStorageNearlyFull,
                     onDisconnect: viewModel.disconnectTapped
                 )
-                .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+                .padding(.horizontal, DesignTokens.Space.s5)
             }
             toolbar
-                .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+                .padding(.horizontal, DesignTokens.Space.s5)
             if viewModel.snapshot.rows.isEmpty {
                 EmptyStateView(
                     systemImage: "waveform",
@@ -114,7 +110,7 @@ struct DeviceView: View {
                     onToggle: viewModel.toggleSelection,
                     onRetry: viewModel.retryTapped
                 )
-                .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+                .padding(.horizontal, DesignTokens.Space.s5)
             }
             stateBanner
             if let progress = viewModel.snapshot.progress {
@@ -123,7 +119,7 @@ struct DeviceView: View {
                     isCancelling: viewModel.snapshot.state == .cancelling,
                     onCancel: viewModel.cancelTapped
                 )
-                .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+                .padding(.horizontal, DesignTokens.Space.s5)
                 .padding(.bottom, DesignTokens.Space.s4)
             }
         }
@@ -136,31 +132,27 @@ struct DeviceView: View {
                 set: { _ in viewModel.toggleSelectAll() }
             ))
             .toggleStyle(.checkbox)
-            .controlSize(.small)
+            .controlSize(.regular)
+            .frame(height: DesignTokens.Metrics.buttonHeight)
             .accessibilityIdentifier("device.selectAllCheckbox")
-            Button(viewModel.downloadButtonTitle) {
+            DSButton(title: viewModel.downloadButtonTitle, style: .primary, isEnabled: !viewModel.selectedIDs.isEmpty,
+                     accessibilityID: "device.downloadButton") {
                 viewModel.downloadSelectedTapped()
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(viewModel.selectedIDs.isEmpty)
-            .accessibilityIdentifier("device.downloadButton")
+            .fixedSize()
             Toggle("自动同步", isOn: Binding(
                 get: { viewModel.settings.autoSyncEnabled },
                 set: { viewModel.setAutoSync($0) }
             ))
             .toggleStyle(.checkbox)
-            .controlSize(.small)
+            .controlSize(.regular)
+            .frame(height: DesignTokens.Metrics.buttonHeight)
             .accessibilityIdentifier("device.autoSyncToggle")
             Spacer()
-            Button {
+            DSIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "刷新文件列表",
+                         accessibilityID: "device.refreshButton") {
                 viewModel.refreshTapped()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 14))
             }
-            .controlSize(.small)
-            .accessibilityLabel("刷新文件列表")
-            .accessibilityIdentifier("device.refreshButton")
         }
     }
 
@@ -175,7 +167,7 @@ struct DeviceView: View {
             }
             .font(DesignTokens.FontToken.callout)
             .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-            .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+            .padding(.horizontal, DesignTokens.Space.s5)
         case .reconnecting:
             HStack(spacing: DesignTokens.Space.s2) {
                 ProgressView()
@@ -184,7 +176,7 @@ struct DeviceView: View {
             }
             .font(DesignTokens.FontToken.callout)
             .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
+            .padding(.horizontal, DesignTokens.Space.s5)
         default:
             EmptyView()
         }
@@ -195,7 +187,7 @@ struct DeviceView: View {
     private func bluetoothOverlay(_ reason: DeviceViewModel.PermissionReason) -> some View {
         VStack(spacing: DesignTokens.Space.s3) {
             Image(systemName: "bluetooth")
-                .font(.system(size: 40))
+                .font(.system(size: DesignTokens.Metrics.emptyIcon))
                 .foregroundStyle(DesignTokens.ColorToken.textTertiary)
             Text(reason.title)
                 .font(DesignTokens.FontToken.emptyStateTitle)
@@ -204,15 +196,14 @@ struct DeviceView: View {
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 .multilineTextAlignment(.center)
             HStack(spacing: DesignTokens.Space.s3) {
-                Button("打开系统设置") {
+                DSButton(title: "打开系统设置", style: .primary, accessibilityID: "device.settingsButton") {
                     viewModel.openBluetoothSettings()
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("device.settingsButton")
-                Button("重试") {
+                .fixedSize()
+                DSButton(title: "重试", style: .secondary, accessibilityID: "device.retryButton") {
                     viewModel.connectTapped()
                 }
-                .accessibilityIdentifier("device.retryButton")
+                .fixedSize()
             }
             .padding(.top, DesignTokens.Space.s1)
         }

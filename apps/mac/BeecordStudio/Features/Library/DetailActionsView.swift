@@ -15,28 +15,23 @@ struct DetailActionsView: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.s2) {
-            Menu {
-                Button("导出 m4a") { runExport(format: "m4a") }
-                    .accessibilityIdentifier("library.exportMenuItem.m4a")
-                Button("导出 wav") { runExport(format: "wav") }
-                    .accessibilityIdentifier("library.exportMenuItem.wav")
-                Button("导出 ogg（原始）") { runExport(format: "ogg") }
-                    .accessibilityIdentifier("library.exportMenuItem.ogg")
-            } label: {
-                Text("导出")
-            }
-            .controlSize(.small)
+            DSMenuButton(
+                title: "导出 ▾",
+                items: [
+                    .init(title: "导出 m4a", accessibilityID: "library.exportMenuItem.m4a") { runExport(format: "m4a") },
+                    .init(title: "导出 wav", accessibilityID: "library.exportMenuItem.wav") { runExport(format: "wav") },
+                    .init(title: "导出 ogg（原始）", accessibilityID: "library.exportMenuItem.ogg") { runExport(format: "ogg") }
+                ],
+                accessibilityID: "library.exportButton"
+            )
             .accessibilityIdentifier("library.exportButton")
             .accessibilityAddTraits(.isButton)
-            Button("显示于 Finder", action: onReveal)
+            DSButton(title: "显示于 Finder", style: .secondary, accessibilityID: "library.revealInFinderButton", action: onReveal)
                 .fixedSize()
-                .controlSize(.small)
-                .accessibilityIdentifier("library.revealInFinderButton")
-            Spacer()
-            Button("删除", action: onDelete)
+                .frame(height: DesignTokens.Metrics.transportHeight)
+            DSButton(title: "删除", style: .destructive, accessibilityID: "library.deleteButton", action: onDelete)
                 .fixedSize()
-                .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-                .accessibilityIdentifier("library.deleteButton")
+                .frame(height: DesignTokens.Metrics.transportHeight)
         }
     }
 

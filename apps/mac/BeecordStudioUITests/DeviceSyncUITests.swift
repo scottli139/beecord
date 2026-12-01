@@ -46,6 +46,10 @@ final class DeviceSyncUITests: XCTestCase {
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
+    private func text(_ element: XCUIElement) -> String {
+        (element.value as? String) ?? element.label
+    }
+
     /// 行状态徽标文本等待（R4：状态为可读文本；SwiftUI StaticText 文本在 AXValue）
     @discardableResult
     private func waitForStatus(_ id: String, equal text: String, timeout: TimeInterval = 30) -> Bool {
@@ -395,19 +399,22 @@ final class DeviceSyncUITests: XCTestCase {
         )
     }
 
-    func testSyncPopulatesLibraryAndSelects() throws {
+    func testSyncPopulatesLibraryAndShowsDetail() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         XCTAssertTrue(waitForExistence("library.waveform", timeout: 15), "波形出现")
         // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.m4a", timeout: 5), "导出菜单含 m4a")
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.wav", timeout: 5), "导出菜单含 wav")
-        XCTAssertTrue(waitForExistence("library.exportMenuItem.ogg", timeout: 5), "导出菜单含 ogg（原始）")
-        element("library.exportMenuItem.m4a").click()
+        let m4aItem = app.menuItems["library.exportMenuItem.m4a"]
+        let wavItem = app.menuItems["library.exportMenuItem.wav"]
+        let oggItem = app.menuItems["library.exportMenuItem.ogg"]
+        XCTAssertTrue(m4aItem.waitForExistence(timeout: 5), "导出菜单含 m4a")
+        XCTAssertTrue(wavItem.waitForExistence(timeout: 5), "导出菜单含 wav")
+        XCTAssertTrue(oggItem.waitForExistence(timeout: 5), "导出菜单含 ogg（原始）")
+        m4aItem.click()
         // NSSavePanel 的 AX 形态是 AXWindow + subrole=AXDialog——XCUITest 按 subrole
         // 归类为 .dialog，不进 app.windows（CI run 39046000493 谓词打满 10s 实录）；
         // 点击后 app 长时间不 idle（等待 app idle 5.5s）即面板已模态弹出。
@@ -426,8 +433,16 @@ final class DeviceSyncUITests: XCTestCase {
     func testPlayPauseSeekAndSpeed() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15))
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.timeLabel",
+                predicate: NSPredicate(format: "label != %@", "0:00 / 0:00"),
+                timeout: 15
+            ),
+            "播放器音频加载完成"
+        )
 
         element("library.player.playButton").click()
         XCTAssertTrue(
@@ -497,7 +512,7 @@ final class DeviceSyncUITests: XCTestCase {
     func testDeleteConfirmsAndRemoves() throws {
         try prepareLibraryWithReadyRows()
         let first = Self.sampleIDs[0]
-        element("library.recordingTable.row.\(first)").click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情就绪")
 
         // 删除 → 自绘确认对话框出现 → 取消：行与库目录均保留
@@ -537,7 +552,7 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(pollFileExists(m4aURL, timeout: 60), "首次转码生成 audio.m4a")
 
         element("sidebar.navItem.library").click()
-        element("library.recordingTable.row.\(id)").click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "首次详情就绪")
         element("library.deleteButton").click()
         XCTAssertTrue(waitForExistence("common.confirmDialog", timeout: 10))
@@ -615,10 +630,21 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForStatus(id, equal: "✓ 已校验", timeout: 30))
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
-        element("library.recordingTable.row.\(id)").click()
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器就绪")
+        let scroll = element("library.detailScrollView")
+        scroll.swipeUp()
+        if !element("library.recordedAt.value").exists {
+            element("library.metadataDisclosure").click()
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(waitForExistence("library.recordedAt.value", timeout: 10), "录制时间字段出现")
+        let recordedAtText = element("library.recordedAt.value")
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
-            predicate: NSPredicate(format: "value == %@", "未知"),
+            predicate: NSPredicate { _, _ in
+                self.text(recordedAtText) == "未知"
+            },
             timeout: 15
         ))
         XCTAssertTrue(waitForExistence("library.importedAt.value", timeout: 5))
@@ -627,16 +653,30 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
         XCTAssertTrue(waitForExistence("library.recordedAt.dateField", timeout: 5))
         XCTAssertTrue(waitForExistence("library.recordedAt.timeField", timeout: 5))
+        scroll.swipeUp()
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.cancelButton",
+            predicate: NSPredicate(format: "hittable == 1"),
+            timeout: 5
+        ), "取消按钮必须可点击")
         element("library.recordedAt.cancelButton").click()
         XCTAssertTrue(waitForDisappearance("library.recordedAt.editor", timeout: 5))
-        XCTAssertEqual(element("library.recordedAt.value").value as? String, "未知")
+        XCTAssertEqual(text(recordedAtText), "未知")
 
         element("library.recordedAt.editButton").click()
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
+        scroll.swipeUp()
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.saveButton",
+            predicate: NSPredicate(format: "hittable == 1"),
+            timeout: 5
+        ), "保存按钮必须可点击")
         element("library.recordedAt.saveButton").click()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
-            predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),
+            predicate: NSPredicate { _, _ in
+                self.text(recordedAtText).contains("（手动）")
+            },
             timeout: 15
         ))
         let persisted = waitForElement(
@@ -659,7 +699,8 @@ final class DeviceSyncUITests: XCTestCase {
         ensureSidebarVisible()
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
-        element("library.recordingTable.row.\(id)").click()
+        element("library.selectRecentButton").click()
+        element("library.detailScrollView").swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),

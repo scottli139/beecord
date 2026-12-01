@@ -234,7 +234,7 @@ final class BeecordStudioUITests: XCTestCase {
         let windowBefore = app.windows["main"].frame
         let brandBefore = element("sidebar.brand").frame
         let headerBefore = element("library.pageHeader").frame
-        row.click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(element("library.player.playButton").waitForExistence(timeout: 10))
 
         let windowAfter = app.windows["main"].frame
@@ -290,18 +290,16 @@ final class BeecordStudioUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         let row = element("library.recordingTable.row.\(id)")
         XCTAssertTrue(row.waitForExistence(timeout: 15))
-        row.click()
+        element("library.selectRecentButton").click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 10),
                       "本地 Provider 未安装模型时应引导下载")
         let useCloud = element("library.transcript.useCloudButton")
         XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-        let scroll = element("library.detailScrollView")
-        scroll.swipeUp()
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
-        wait(for: [hittable], timeout: 5)
-        useCloud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(XCTWaiter().wait(for: [hittable], timeout: 5) == .completed, "使用云端按钮必须可点击")
+        useCloud.click()
         let cancelConsent = element("library.transcript.cloudConsent.cancel")
         XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
         XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)

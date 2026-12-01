@@ -78,6 +78,7 @@ private struct FileRowView: View {
             }
             .labelsHidden()
             .toggleStyle(.checkbox)
+            .frame(height: DesignTokens.Metrics.buttonHeight)
             .accessibilityLabel(FileTableView.selectionLabel(row))
             .accessibilityIdentifier("device.fileTable.row.\(row.id).checkbox")
             Text(row.id)
@@ -96,9 +97,9 @@ private struct FileRowView: View {
             statusBadge
                 .frame(width: 112, alignment: .trailing)
         }
-        .frame(height: 28)
+        .frame(height: DesignTokens.Metrics.buttonHeight)
         .padding(.horizontal, DesignTokens.Space.s2)
-        .background(isSelected ? Color.accentColor.opacity(0.06) : Color.clear)
+        .background(isSelected ? DesignTokens.ColorToken.accentSoft : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("device.fileTable.row.\(row.id)")
@@ -108,37 +109,26 @@ private struct FileRowView: View {
     private var statusBadge: some View {
         switch row.status {
         case .notDownloaded:
-            Text("未下载")
-                .font(DesignTokens.FontToken.callout)
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .accessibilityIdentifier("device.fileTable.row.\(row.id).status")
+            DSBadge(text: "未下载", kind: .neutral,
+                    accessibilityID: "device.fileTable.row.\(row.id).status")
         case .downloading(let fraction):
-            Text("下载中 \(Int((fraction * 100).rounded()))%")
-                .font(DesignTokens.FontToken.digit)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityIdentifier("device.fileTable.row.\(row.id).status")
+            DSBadge(text: "下载中 \(Int((fraction * 100).rounded()))%", kind: .accent,
+                    accessibilityID: "device.fileTable.row.\(row.id).status")
         case .verified:
-            Text("✓ 已校验")
-                .font(DesignTokens.FontToken.callout)
-                .foregroundStyle(DesignTokens.ColorToken.stateSuccess)
-                .accessibilityIdentifier("device.fileTable.row.\(row.id).status")
+            DSBadge(text: "✓ 已校验", kind: .success,
+                    accessibilityID: "device.fileTable.row.\(row.id).status")
         case .failed:
             HStack(spacing: DesignTokens.Space.s2) {
-                Text("失败")
-                    .font(DesignTokens.FontToken.callout)
-                    .foregroundStyle(DesignTokens.ColorToken.stateDanger)
-                    .accessibilityIdentifier("device.fileTable.row.\(row.id).status")
-                Button("重试") {
+                DSBadge(text: "失败", kind: .danger,
+                        accessibilityID: "device.fileTable.row.\(row.id).status")
+                DSButton(title: "重试", style: .ghost, accessibilityID: "device.fileTable.row.\(row.id).retryButton") {
                     onRetry()
                 }
-                .font(DesignTokens.FontToken.callout)
-                .accessibilityIdentifier("device.fileTable.row.\(row.id).retryButton")
+                .fixedSize()
             }
         case .incomplete:
-            Text("未完成")
-                .font(DesignTokens.FontToken.callout)
-                .foregroundStyle(DesignTokens.ColorToken.stateWarning)
-                .accessibilityIdentifier("device.fileTable.row.\(row.id).status")
+            DSBadge(text: "未完成", kind: .warning,
+                    accessibilityID: "device.fileTable.row.\(row.id).status")
         }
     }
 }

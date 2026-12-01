@@ -40,7 +40,7 @@ struct WaveformView: View {
                 onSeek(min(max(0, location.x / geometry.size.width), 1))
             }
         }
-        .frame(height: 80) // DESIGN_SYSTEM §2：波形 h80
+        .frame(height: DesignTokens.Layout.waveformHeight) // DESIGN_SYSTEM §2：波形 h80
         .accessibilityElement()
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel("波形，总时长 \(durationText)")

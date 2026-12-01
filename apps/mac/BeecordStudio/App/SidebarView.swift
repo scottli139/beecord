@@ -52,7 +52,7 @@ struct SidebarView: View {
         HStack(spacing: DesignTokens.Space.s2) {
             Image("BrandMark")
                 .resizable()
-                .frame(width: 16, height: 16)
+                .frame(width: DesignTokens.Metrics.iconSize, height: DesignTokens.Metrics.iconSize)
                 .accessibilityHidden(true)
             Text("Beecord Studio")
                 .font(DesignTokens.FontToken.groupTitle)
@@ -70,7 +70,7 @@ struct SidebarView: View {
         HStack(spacing: DesignTokens.Space.s2) {
             Circle()
                 .fill(statusDotColor)
-                .frame(width: 8, height: 8)
+                .frame(width: DesignTokens.Metrics.statusDotSize, height: DesignTokens.Metrics.statusDotSize)
             Text(statusText)
                 .font(DesignTokens.FontToken.callout)
                 .lineLimit(1)
@@ -113,33 +113,13 @@ private struct SidebarItem: View {
     let page: AppModel.Page
     let accessibilityID: String
     @Bindable var appModel: AppModel
-    @State private var isHovering = false
 
     private var isActive: Bool { appModel.selectedPage == page }
 
     var body: some View {
-        Button {
+        DSNavigationRow(title: title, systemImage: icon, isActive: isActive) {
             appModel.selectPage(page)
-        } label: {
-            HStack(spacing: DesignTokens.Space.s2) {
-                Image(systemName: icon)
-                    .font(.system(size: 14))
-                    .frame(width: 16)
-                Text(title)
-                    .font(DesignTokens.FontToken.body)
-                Spacer()
-            }
-            .frame(height: 28)
-            .padding(.horizontal, DesignTokens.Space.s2)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .background(
-            isActive ? Color.accentColor.opacity(0.15) : (isHovering ? DesignTokens.ColorToken.fillHover : .clear),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
-        )
-        .foregroundStyle(isActive ? Color.accentColor : DesignTokens.ColorToken.textPrimary)
-        .onHover { isHovering = $0 }
         .accessibilityIdentifier(accessibilityID)
     }
 }
@@ -147,24 +127,10 @@ private struct SidebarItem: View {
 /// 脚标设置齿轮：自绘控件（.plain），hover 态按 DESIGN_SYSTEM §2.2 自补 fill.hover 底。
 private struct SettingsGearButton: View {
     let action: () -> Void
-    @State private var isHovering = false
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "gear")
-                .font(.system(size: 13))
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .frame(width: 22, height: 20)
-                .background(
-                    isHovering ? DesignTokens.ColorToken.fillHover : .clear,
-                    in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .accessibilityIdentifier("sidebar.settingsButton")
-        .accessibilityLabel("设置")
+        DSIconButton(systemImage: "gear", accessibilityLabel: "设置", style: .ghost,
+                     accessibilityID: "sidebar.settingsButton", action: action)
     }
 }
 

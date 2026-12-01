@@ -8,16 +8,17 @@ struct DeviceInfoCard: View {
     let onDisconnect: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
-            HStack {
-                Text(info.deviceName.isEmpty ? info.model : info.deviceName)
-                    .font(DesignTokens.FontToken.groupTitle)
-                Spacer()
-                Button("断开") {
-                    onDisconnect()
+        DSPanel {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
+                HStack {
+                    Text(info.deviceName.isEmpty ? info.model : info.deviceName)
+                        .font(DesignTokens.FontToken.sectionTitle)
+                    Spacer()
+                    DSButton(title: "断开", style: .destructive, size: .small, accessibilityID: "device.disconnectButton") {
+                        onDisconnect()
+                    }
+                    .fixedSize()
                 }
-                .accessibilityIdentifier("device.disconnectButton")
-            }
             HStack(spacing: DesignTokens.Space.s6) {
                 LabeledContent("型号", value: info.model)
                 LabeledContent("固件", value: info.fwVersion)
@@ -55,13 +56,8 @@ struct DeviceInfoCard: View {
                 .foregroundStyle(DesignTokens.ColorToken.stateWarning)
                 .accessibilityIdentifier("device.storageWarning")
             }
+            }
         }
-        .padding(DesignTokens.Space.s4)
-        .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(.separator, lineWidth: 1)
-        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("device.deviceCard")
     }
