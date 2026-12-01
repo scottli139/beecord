@@ -86,7 +86,7 @@ static void status_bar_create(lv_obj_t *page)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(bar, false);
 
-    // 左：BLE 状态（M5.5 设备模型：连接实心/断开空心）
+    // 左：BLE 状态（关闭灰空心 / 可连接琥珀实心 / 已连接蓝实心 / 错误红空心）
     lv_obj_t *ble = lv_obj_create(bar);
     lv_obj_set_size(ble, 48, UI_STATUS_BAR_H); // 触控目标 ≥48
     lv_obj_set_style_bg_opa(ble, 0, 0);
@@ -300,12 +300,18 @@ void scr_home_render(const device_snapshot_t *snapshot)
                                       : "存储不可用，请检查");
     }
 
-    lv_obj_set_style_bg_color(s_ble_dot, UI_COLOR_SYNC, 0);
-    lv_obj_set_style_bg_opa(s_ble_dot, snapshot->ble_connected ? LV_OPA_COVER : 0, 0);
-    lv_obj_set_style_border_color(s_ble_dot,
-                                  snapshot->ble_connected ? UI_COLOR_SYNC
-                                                          : UI_COLOR_TEXT_SECONDARY,
-                                  0);
+    const bool ble_filled = snapshot->ble_state == BUZZ_BLE_STATE_CONNECTED ||
+                            snapshot->ble_state == BUZZ_BLE_STATE_DISCOVERABLE;
+    const lv_color_t ble_color = snapshot->ble_state == BUZZ_BLE_STATE_CONNECTED
+                                     ? UI_COLOR_SYNC
+                                 : snapshot->ble_state == BUZZ_BLE_STATE_DISCOVERABLE
+                                     ? UI_COLOR_WARNING
+                                 : snapshot->ble_state == BUZZ_BLE_STATE_ERROR
+                                     ? UI_COLOR_DANGER
+                                     : UI_COLOR_TEXT_SECONDARY;
+    lv_obj_set_style_bg_color(s_ble_dot, ble_color, 0);
+    lv_obj_set_style_bg_opa(s_ble_dot, ble_filled ? LV_OPA_COVER : 0, 0);
+    lv_obj_set_style_border_color(s_ble_dot, ble_color, 0);
 
     char duration[16];
     scr_format_duration(buzz_recorder_elapsed_ms(), duration, sizeof(duration));

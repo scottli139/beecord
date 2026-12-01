@@ -62,6 +62,7 @@ static void test_defaults_match_current_behavior(void)
     CHECK(settings_get_u8(SETTINGS_BEEP_ENABLED) == 1u);
     CHECK(settings_get_u8(SETTINGS_BRIGHTNESS) == 100u);
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 10u);
+    CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 0u);
 }
 
 static void test_set_get_roundtrip(void)
@@ -82,12 +83,14 @@ static void test_persist_and_reload(void)
     settings_init(&s_store, NULL);
     settings_set_u8(SETTINGS_REC_QUALITY, 1u);
     settings_set_u8(SETTINGS_SCREEN_OFF_S, 60u);
+    settings_set_u8(SETTINGS_BLE_MODE, 1u);
     // 模拟重启：重新 init + load（同一块后端内存）
     settings_init(&s_store, NULL);
     CHECK(settings_get_u8(SETTINGS_REC_QUALITY) == 0u); // 载入前是默认
     settings_load_all();
     CHECK(settings_get_u8(SETTINGS_REC_QUALITY) == 1u);
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 60u);
+    CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 1u);
     CHECK(settings_get_float(SETTINGS_MIC_GAIN_DB) == 33.0f); // 未写过→默认
 }
 
@@ -160,6 +163,10 @@ static void test_set_u8_out_of_range_rejected(void)
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 10u);
     settings_set_u8(SETTINGS_SCREEN_OFF_S, 30u); // 档位合法
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 30u);
+    settings_set_u8(SETTINGS_BLE_MODE, 2u);
+    CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 0u);
+    settings_set_u8(SETTINGS_BLE_MODE, 1u);
+    CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 1u);
 }
 
 static void test_set_gain_range_and_finite(void)
@@ -194,6 +201,8 @@ static void test_load_garbage_values_rejected(void)
     s_mem[SETTINGS_BRIGHTNESS][0] = 200u;
     s_mem_len[SETTINGS_SCREEN_OFF_S] = 1;
     s_mem[SETTINGS_SCREEN_OFF_S][0] = 99u;
+    s_mem_len[SETTINGS_BLE_MODE] = 1;
+    s_mem[SETTINGS_BLE_MODE][0] = 9u;
     s_mem_len[SETTINGS_MIC_GAIN_DB] = 4;
     const float nan_v = sqrtf(-1.0f);
     memcpy(s_mem[SETTINGS_MIC_GAIN_DB], &nan_v, 4);

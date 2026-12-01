@@ -27,6 +27,7 @@ static const setting_desc_t s_desc[SETTINGS_ID_COUNT] = {
     [SETTINGS_BRIGHTNESS] = { SETTING_T_U8, 100u, 0.0f },
     [SETTINGS_SCREEN_OFF_S] = { SETTING_T_U8, 10u, 0.0f },
     [SETTINGS_TIME_CONTEXT] = { SETTING_T_TIME_CONTEXT, 0u, 0.0f },
+    [SETTINGS_BLE_MODE] = { SETTING_T_U8, 0u, 0.0f },
 };
 
 typedef struct {
@@ -63,6 +64,7 @@ static bool u8_value_valid(settings_id_t id, uint8_t v)
     switch (id) {
     case SETTINGS_REC_QUALITY:
     case SETTINGS_BEEP_ENABLED:
+    case SETTINGS_BLE_MODE:
         return v <= 1u;
     case SETTINGS_BRIGHTNESS:
         return v <= 100u;

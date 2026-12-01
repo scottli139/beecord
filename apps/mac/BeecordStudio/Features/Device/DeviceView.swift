@@ -53,7 +53,7 @@ struct DeviceView: View {
                 .controlSize(.regular)
             Text("正在连接设备…")
                 .font(DesignTokens.FontToken.emptyStateTitle)
-            Text("请确保设备已进入同步模式（三击电源键进入配对）。")
+            Text("请在手表同步页开启蓝牙，并保持在 Mac 附近。")
                 .font(DesignTokens.FontToken.body)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
         }
@@ -67,7 +67,7 @@ struct DeviceView: View {
                 EmptyStateView(
                     systemImage: "applewatch",
                     title: "未发现 Beecord 设备",
-                    message: "确认手表已开机并位于 Mac 附近，然后三击电源键进入配对模式。",
+                    message: "确认手表已开机并位于 Mac 附近；按需模式下，请先在手表同步页开启蓝牙。",
                     accessibilityID: "device.emptyState",
                     contentPadding: 0
                 )

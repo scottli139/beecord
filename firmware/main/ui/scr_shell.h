@@ -24,6 +24,7 @@ void scr_list_render(const device_snapshot_t *snapshot);
 void scr_sync_render(const device_snapshot_t *snapshot);
 void scr_settings_render(const device_snapshot_t *snapshot);
 void scr_list_debug_scroll(int32_t y);
+void scr_sync_debug_click(void);
 void scr_settings_debug_click(uint16_t index);
 
 #ifdef __cplusplus

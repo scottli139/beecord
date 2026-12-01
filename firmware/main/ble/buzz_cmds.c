@@ -10,6 +10,7 @@
 #include "audio/buzz_recorder.h"
 #include "bsp/esp32_s3_touch_amoled_2_06.h" // BSP_SD_MOUNT_POINT
 #include "buzz_ble.h"
+#include "buzz_ble_policy.h"
 #include "buzz_dl.h"
 #include "buzz_gatt.h"
 #include "buzz_sdcard.h"
@@ -43,8 +44,9 @@ static const char *TAG = "buzz_cmds";
 // 入向队列：定长槽位（GATT 单次写 ≤ MTU-3 ≤ 244B），满则丢弃并记日志
 #define BUZZ_CMDS_Q_LEN 8u
 #define BUZZ_CMDS_Q_SLOT 256u
-// 空闲断开（D10）：无任何入向流量的累计秒数
-#define BUZZ_CMDS_IDLE_TIMEOUT_S 60u
+// 空闲只统计业务命令与下载进度；客户端 PING 保活不延长在线时间。
+#define BUZZ_CMDS_IDLE_TIMEOUT_S BUZZ_BLE_POLICY_IDLE_S
+#define BUZZ_CMDS_WINDOW_TIMEOUT_S BUZZ_BLE_POLICY_WINDOW_S
 
 // ---------- 输入队列项 ----------
 
@@ -54,6 +56,7 @@ typedef enum {
     BUZZ_CMDS_ITEM_REFRESH,
     BUZZ_CMDS_ITEM_SETTING,
     BUZZ_CMDS_ITEM_FORMAT,
+    BUZZ_CMDS_ITEM_BLE,
 } buzz_cmds_item_kind_t;
 
 typedef struct {
@@ -68,7 +71,9 @@ typedef struct {
 static buzz_server_t s_server; // 协议服务层实例（内嵌 ~5.5KB 缓冲）
 static QueueHandle_t s_queue;
 static TaskHandle_t s_task;
-static uint32_t s_idle_sec; // 空闲计时（服务任务上下文；入向流量/出向进度复位，D10）
+static uint32_t s_idle_sec; // 业务空闲计时（服务任务上下文；PING 不复位）
+static uint32_t s_window_sec; // 按需可发现/断连重试窗口剩余秒数
+static buzz_ble_policy_t s_ble_policy;
 static EXT_RAM_BSS_ATTR device_snapshot_t s_model_build;
 static EXT_RAM_BSS_ATTR buzz_file_entry_t s_model_files[DEVICE_MODEL_MAX_FILES];
 static atomic_uint s_refresh_queued;
@@ -76,6 +81,9 @@ static bool s_formatting;
 static bool s_reject_storage_io;
 
 static void server_reset(void);
+static void ble_policy_apply(buzz_ble_policy_evt_t event);
+static void ble_policy_change_mode(buzz_ble_mode_t mode);
+static void ble_policy_execute(buzz_ble_policy_action_t action);
 
 static int server_send_glue(void *ctx, const uint8_t *frame, size_t len);
 static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
@@ -199,6 +207,10 @@ static void model_fill_common(void)
 {
     s_model_build.ble_connected = buzz_ble_is_connected();
     s_model_build.ble_subscribed = buzz_ble_notify_subscribed();
+    s_model_build.ble_state = s_ble_policy.state;
+    s_model_build.ble_mode = s_ble_policy.mode;
+    s_model_build.ble_window_remaining_s =
+        (uint16_t)(s_window_sec > UINT16_MAX ? UINT16_MAX : s_window_sec);
     s_model_build.rec_quality = settings_get_u8(SETTINGS_REC_QUALITY);
     s_model_build.beep_enabled = settings_get_u8(SETTINGS_BEEP_ENABLED);
     s_model_build.screen_off_s = settings_get_u8(SETTINGS_SCREEN_OFF_S);
@@ -338,6 +350,14 @@ static void handle_local_setting(buzz_local_setting_t setting)
         beep_set_enabled(next != 0u);
         break;
     }
+    case BUZZ_LOCAL_SETTING_BLE_MODE: {
+        const buzz_ble_mode_t next = settings_get_u8(SETTINGS_BLE_MODE) == 0u
+                                         ? BUZZ_BLE_MODE_ALWAYS_ON
+                                         : BUZZ_BLE_MODE_ON_DEMAND;
+        settings_set_u8(SETTINGS_BLE_MODE, (uint8_t)next);
+        ble_policy_change_mode(next);
+        break;
+    }
     default:
         return;
     }
@@ -346,6 +366,16 @@ static void handle_local_setting(buzz_local_setting_t setting)
     if (!save_ok) {
         publish_notice(DEVICE_NOTICE_SETTING_SAVE_FAILED);
     }
+}
+
+static void handle_local_ble(bool enable)
+{
+    if (!enable && buzz_dl_busy()) {
+        publish_notice(DEVICE_NOTICE_BLE_BUSY);
+        return;
+    }
+    ble_policy_apply(enable ? BUZZ_BLE_POLICY_EVT_REQUEST_ON
+                            : BUZZ_BLE_POLICY_EVT_REQUEST_OFF);
 }
 
 static void handle_local_format(buzz_format_action_t action)
@@ -633,6 +663,7 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                            size_t resp_cap, int *err_code, const char **err_msg)
 {
     (void)ctx;
+    s_idle_sec = 0; // 控制通道属于业务活动；link 通道 PING 不经过这里，不续期。
     char json[BUZZ_SERVER_REQ_CAP + 1u];
     const size_t n = req->length < BUZZ_SERVER_REQ_CAP ? req->length : BUZZ_SERVER_REQ_CAP;
     memcpy(json, req->payload, n);
@@ -690,6 +721,7 @@ static int server_send_glue(void *ctx, const uint8_t *frame, size_t len)
 static int file_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                         size_t resp_cap, int *err_code, const char **err_msg)
 {
+    s_idle_sec = 0;
     if (s_reject_storage_io && req->type == BUZZ_TYPE_DL_BEGIN_REQ) {
         if (resp_cap < 13u) {
             return 0;
@@ -714,6 +746,85 @@ static void server_reset(void)
     }
 }
 
+static void ble_policy_execute(buzz_ble_policy_action_t action)
+{
+    switch (action) {
+    case BUZZ_BLE_POLICY_ACTION_START_RADIO: {
+        esp_err_t ret = ESP_OK;
+        // ERROR 态可能仍有 host/controller 资源，重试开启前先彻底回收。
+        if (buzz_ble_is_running()) {
+            ret = buzz_ble_stop();
+        }
+        if (ret == ESP_OK) {
+            ret = buzz_ble_start();
+        }
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "BLE start failed: %s", esp_err_to_name(ret));
+            ble_policy_apply(BUZZ_BLE_POLICY_EVT_START_FAILED);
+        }
+        break;
+    }
+    case BUZZ_BLE_POLICY_ACTION_STOP_RADIO: {
+        buzz_dl_cancel();
+        server_reset();
+        const esp_err_t ret = buzz_ble_stop();
+        ble_policy_apply(ret == ESP_OK ? BUZZ_BLE_POLICY_EVT_STOPPED
+                                       : BUZZ_BLE_POLICY_EVT_STOP_FAILED);
+        break;
+    }
+    case BUZZ_BLE_POLICY_ACTION_DISCONNECT: {
+        s_idle_sec = 0;
+        const uint16_t conn = buzz_ble_conn_handle();
+        if (conn != BUZZ_BLE_CONN_HANDLE_NONE) {
+            const int rc = ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+            if (rc != 0) {
+                ESP_LOGW(TAG, "idle disconnect rc=%d", rc);
+            }
+        }
+        break;
+    }
+    case BUZZ_BLE_POLICY_ACTION_NONE:
+    default:
+        break;
+    }
+}
+
+static void ble_policy_update_timers(buzz_ble_state_t old_state)
+{
+    s_idle_sec = 0;
+    if (s_ble_policy.state == BUZZ_BLE_STATE_DISCOVERABLE) {
+        if (s_ble_policy.mode == BUZZ_BLE_MODE_ALWAYS_ON) {
+            s_window_sec = 0;
+        } else if (old_state != BUZZ_BLE_STATE_DISCOVERABLE) {
+            s_window_sec = BUZZ_CMDS_WINDOW_TIMEOUT_S;
+        }
+    } else {
+        s_window_sec = 0;
+    }
+}
+
+static void ble_policy_apply(buzz_ble_policy_evt_t event)
+{
+    const buzz_ble_state_t old_state = s_ble_policy.state;
+    const buzz_ble_policy_action_t action = buzz_ble_policy_handle(&s_ble_policy, event);
+    ble_policy_update_timers(old_state);
+    refresh_model(false);
+    ble_policy_execute(action);
+}
+
+static void ble_policy_change_mode(buzz_ble_mode_t mode)
+{
+    const buzz_ble_state_t old_state = s_ble_policy.state;
+    const buzz_ble_policy_action_t action = buzz_ble_policy_set_mode(&s_ble_policy, mode);
+    ble_policy_update_timers(old_state);
+    // 同处于可发现态时切回按需也要开启新窗口；切到常开则立即清零。
+    if (s_ble_policy.state == BUZZ_BLE_STATE_DISCOVERABLE) {
+        s_window_sec = mode == BUZZ_BLE_MODE_ON_DEMAND ? BUZZ_CMDS_WINDOW_TIMEOUT_S : 0u;
+    }
+    refresh_model(false);
+    ble_policy_execute(action);
+}
+
 static void push_info_proactive(void)
 {
     char info[384];
@@ -736,14 +847,15 @@ static void handle_event(buzz_ble_evt_t evt)
 {
     switch (evt) {
     case BUZZ_BLE_EVT_CONNECT:
-        s_idle_sec = 0;
         server_reset();
         ESP_LOGI(TAG, "peer connected, server state reset");
+        ble_policy_apply(BUZZ_BLE_POLICY_EVT_CONNECTED);
         break;
     case BUZZ_BLE_EVT_DISCONNECT:
         buzz_dl_cancel(); // 断连立即作废未完成的传输（§7：全部未完成命令作废）
         server_reset();
         ESP_LOGI(TAG, "peer disconnected, server state reset");
+        ble_policy_apply(BUZZ_BLE_POLICY_EVT_DISCONNECTED);
         break;
     case BUZZ_BLE_EVT_MTU: {
         const uint16_t mtu = buzz_ble_mtu();
@@ -759,6 +871,14 @@ static void handle_event(buzz_ble_evt_t evt)
         if (buzz_ble_notify_subscribed()) {
             push_info_proactive();
         }
+        break;
+    case BUZZ_BLE_EVT_ADVERTISING:
+        ble_policy_apply(BUZZ_BLE_POLICY_EVT_ADVERTISING);
+        break;
+    case BUZZ_BLE_EVT_ERROR:
+        buzz_dl_cancel();
+        server_reset();
+        ble_policy_apply(BUZZ_BLE_POLICY_EVT_START_FAILED);
         break;
     default:
         break;
@@ -831,7 +951,7 @@ esp_err_t buzz_cmds_request_refresh(void)
 
 esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting)
 {
-    if (setting > BUZZ_LOCAL_SETTING_BEEP) {
+    if (setting > BUZZ_LOCAL_SETTING_BLE_MODE) {
         return ESP_ERR_INVALID_ARG;
     }
     return post_local_item(BUZZ_CMDS_ITEM_SETTING, (uint8_t)setting);
@@ -845,6 +965,11 @@ esp_err_t buzz_cmds_format_action(buzz_format_action_t action)
     return post_local_item(BUZZ_CMDS_ITEM_FORMAT, (uint8_t)action);
 }
 
+esp_err_t buzz_cmds_set_ble(bool enabled)
+{
+    return post_local_item(BUZZ_CMDS_ITEM_BLE, enabled ? 1u : 0u);
+}
+
 // ---------- 服务任务 ----------
 
 static void buzz_cmds_task(void *arg)
@@ -853,13 +978,15 @@ static void buzz_cmds_task(void *arg)
     buzz_cmds_item_t item;
     int64_t last_progress_us = 0;
     ESP_LOGI(TAG, "service task started");
+    const buzz_ble_policy_action_t boot_action = buzz_ble_policy_init(
+        &s_ble_policy, (buzz_ble_mode_t)settings_get_u8(SETTINGS_BLE_MODE));
     refresh_model(true);
+    ble_policy_execute(boot_action);
     for (;;) {
         const TickType_t wait =
             buzz_dl_busy() ? pdMS_TO_TICKS(2) : pdMS_TO_TICKS(1000);
         if (xQueueReceive(s_queue, &item, wait) == pdPASS) {
             if (item.kind == BUZZ_CMDS_ITEM_CMD) {
-                s_idle_sec = 0;
                 const bool was_busy = buzz_dl_busy();
                 s_reject_storage_io = item.storage_busy != 0u;
                 const int rc = buzz_server_feed(&s_server, item.data, item.len);
@@ -881,6 +1008,8 @@ static void buzz_cmds_task(void *arg)
                 handle_local_setting((buzz_local_setting_t)item.data[0]);
             } else if (item.kind == BUZZ_CMDS_ITEM_FORMAT) {
                 handle_local_format((buzz_format_action_t)item.data[0]);
+            } else if (item.kind == BUZZ_CMDS_ITEM_BLE) {
+                handle_local_ble(item.data[0] != 0u);
             }
             continue;
         }
@@ -894,19 +1023,26 @@ static void buzz_cmds_task(void *arg)
             }
             continue;
         }
-        if (!buzz_ble_is_connected()) {
+        if (s_ble_policy.mode == BUZZ_BLE_MODE_ON_DEMAND &&
+            s_ble_policy.state == BUZZ_BLE_STATE_DISCOVERABLE) {
+            if (s_window_sec > 0u) {
+                s_window_sec--;
+            }
+            if (s_window_sec == 0u) {
+                ESP_LOGI(TAG, "BLE discovery window expired");
+                ble_policy_apply(BUZZ_BLE_POLICY_EVT_WINDOW_EXPIRED);
+            } else {
+                refresh_model(false); // 同步页倒计时
+            }
+            continue;
+        }
+        if (s_ble_policy.state != BUZZ_BLE_STATE_CONNECTED || !buzz_ble_is_connected()) {
             s_idle_sec = 0;
             continue;
         }
         if (++s_idle_sec >= BUZZ_CMDS_IDLE_TIMEOUT_S) {
-            const uint16_t conn = buzz_ble_conn_handle();
-            ESP_LOGI(TAG, "idle %us, terminate conn=%u", (unsigned)BUZZ_CMDS_IDLE_TIMEOUT_S,
-                     (unsigned)conn);
-            s_idle_sec = 0;
-            const int rc = ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
-            if (rc != 0) {
-                ESP_LOGW(TAG, "gap terminate rc=%d", rc);
-            }
+            ESP_LOGI(TAG, "BLE business idle %us", (unsigned)BUZZ_CMDS_IDLE_TIMEOUT_S);
+            ble_policy_apply(BUZZ_BLE_POLICY_EVT_IDLE_EXPIRED);
         }
     }
 }

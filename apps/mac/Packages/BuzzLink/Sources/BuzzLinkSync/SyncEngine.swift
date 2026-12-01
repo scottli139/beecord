@@ -14,10 +14,11 @@ import os
 /// `.cancelling` 态有界等待（``SyncConfig/cancelConvergenceTimeout``），超时兜底断开并
 /// 自动重连。epoch 代数在取消/断连/新会话时递增，迟到结果与状态迁移据此丢弃。
 ///
-/// 自动重连：仅"曾经 ready 的会话"掉线触发（首连失败不自动重试）；按
-/// ``SyncConfig/reconnectDelays`` 退避，耗尽回 `.idle` 并发 ``SyncEvent/reconnectExhausted``。
-/// 空闲保活：仅 `.ready` 态按 ``SyncConfig/keepaliveInterval`` 发 PING（BUZZLINK §6.1，
-/// 下载/同步期流量即保活）；ping 失败按断连处理（断开 → 自动重连）。
+/// 自动重连：仅活动同步（listing/syncing/cancelling）异常断线触发；空闲 ready/failed
+/// 会话被设备休眠关闭时回 idle 并发 ``SyncEvent/deviceSleeping``，不扫描已关闭的设备。
+/// 活动同步按 ``SyncConfig/reconnectDelays`` 退避，耗尽回 `.idle` 并发 reconnectExhausted。
+/// 空闲保活：仅 `.ready` 态按 ``SyncConfig/keepaliveInterval`` 发 PING；PING 在设备侧
+/// 不算业务活动，不会阻止 60s 休眠；ping 失败按当前是否有活动工作决定是否重连。
 public actor SyncEngine {
 
     /// 状态/行/进度快照流（去重后产出）
@@ -436,6 +437,14 @@ public actor SyncEngine {
 
     private func handleClientState(_ state: BuzzLinkClientState) {
         guard state == .disconnected else { return }
+        let previousState = snapshotValue.state
+        let hasActiveWork: Bool
+        switch previousState {
+        case .listing, .syncing, .cancelling, .reconnecting:
+            hasActiveWork = true
+        case .idle, .connecting, .ready, .failed:
+            hasActiveWork = false
+        }
         epoch &+= 1
         reconnectTask?.cancel()
         sessionTask?.cancel()
@@ -448,8 +457,19 @@ public actor SyncEngine {
             setState(.idle)
             return
         }
-        guard hasEverBeenReady else {
+        guard hasEverBeenReady, hasActiveWork else {
+            let wasIdleSession: Bool
+            switch previousState {
+            case .ready, .failed:
+                wasIdleSession = hasEverBeenReady
+            default:
+                wasIdleSession = false
+            }
+            hasEverBeenReady = false
             setState(.idle)
+            if wasIdleSession {
+                emitEvent(.deviceSleeping)
+            }
             return
         }
         setState(.reconnecting)

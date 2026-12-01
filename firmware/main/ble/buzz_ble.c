@@ -42,22 +42,33 @@ static uint8_t s_own_addr_type = BLE_OWN_ADDR_PUBLIC;
 static uint16_t s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
 static uint16_t s_att_mtu = BLE_ATT_MTU_DFLT; // 23：BLE 默认值
 static bool s_notify_subscribed;
-static buzz_ble_evt_cb_t s_evt_cb; // M4.3：单一订阅方（buzz_cmds）
+static buzz_ble_evt_cb_t s_evt_cb; // 单一订阅方（buzz_cmds）
 static void *s_evt_cb_ctx;
+static bool s_identity_ready;
+static bool s_stack_ready;
+static bool s_host_active;
+static bool s_stopping;
 
 static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg);
 
 // 事件通知（状态变量更新后调用；回调在 host 任务上下文执行）
 static void buzz_ble_emit(buzz_ble_evt_t evt)
 {
-    if (s_evt_cb != NULL) {
+    if (!s_stopping && s_host_active && s_evt_cb != NULL) {
         s_evt_cb(evt, s_evt_cb_ctx);
     }
 }
 
+static void reset_link_state(void)
+{
+    s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
+    s_att_mtu = BLE_ATT_MTU_DFLT;
+    s_notify_subscribed = false;
+}
+
 // 启动可连接非定向广播；ble_gap_adv_start 注册的 gap event 回调即下方
 // buzz_ble_gap_event（sync 回调与连接事件上下文均可安全调用，同 bleprph 模式）。
-static void start_advertising(void)
+static int start_advertising(void)
 {
     struct ble_hs_adv_fields fields;
     struct ble_gap_adv_params adv_params;
@@ -72,7 +83,7 @@ static void start_advertising(void)
     rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) {
         ESP_LOGE(TAG, "adv data set failed rc=%d", rc);
-        return;
+        return rc;
     }
 
     // Scan response：Complete Local Name（"BCD-XXXX" 8 字符，2+8=10B ≤ 31B）。
@@ -83,7 +94,7 @@ static void start_advertising(void)
     rc = ble_gap_adv_rsp_set_fields(&fields);
     if (rc != 0) {
         ESP_LOGE(TAG, "scan rsp data set failed rc=%d", rc);
-        return;
+        return rc;
     }
 
     memset(&adv_params, 0, sizeof(adv_params));
@@ -93,9 +104,19 @@ static void start_advertising(void)
                            buzz_ble_gap_event, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "adv start failed rc=%d", rc);
-        return;
+        return rc;
     }
     ESP_LOGI(TAG, "advertising started, name=%s", s_device_name);
+    return 0;
+}
+
+static void advertise_and_emit(void)
+{
+    if (s_stopping || !s_host_active) {
+        return;
+    }
+    const int rc = start_advertising();
+    buzz_ble_emit(rc == 0 ? BUZZ_BLE_EVT_ADVERTISING : BUZZ_BLE_EVT_ERROR);
 }
 
 // GAP 事件入口（ble_gap_adv_start 注册）。
@@ -110,7 +131,7 @@ static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg)
         if (event->connect.status != 0) {
             ESP_LOGI(TAG, "connection failed status=%d, re-advertise", event->connect.status);
             s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
-            start_advertising();
+            advertise_and_emit();
             break;
         }
         s_conn_handle = event->connect.conn_handle;
@@ -163,7 +184,7 @@ static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg)
         s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
         s_att_mtu = BLE_ATT_MTU_DFLT;
         s_notify_subscribed = false;
-        start_advertising();
+        advertise_and_emit();
         buzz_ble_emit(BUZZ_BLE_EVT_DISCONNECT);
         break;
 
@@ -200,6 +221,8 @@ static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg)
 static void on_reset(int reason)
 {
     ESP_LOGI(TAG, "host reset reason=%d", reason);
+    reset_link_state();
+    buzz_ble_emit(BUZZ_BLE_EVT_ERROR);
 }
 
 static void on_sync(void)
@@ -207,11 +230,13 @@ static void on_sync(void)
     int rc = ble_hs_util_ensure_addr(0);
     if (rc != 0) {
         ESP_LOGE(TAG, "ensure addr failed rc=%d", rc);
+        buzz_ble_emit(BUZZ_BLE_EVT_ERROR);
         return;
     }
     rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
     if (rc != 0) {
         ESP_LOGE(TAG, "infer addr type failed rc=%d", rc);
+        buzz_ble_emit(BUZZ_BLE_EVT_ERROR);
         return;
     }
 
@@ -221,7 +246,7 @@ static void on_sync(void)
         ESP_LOGE(TAG, "set preferred default PHY rc=%d", rc);
     }
 
-    start_advertising();
+    advertise_and_emit();
 }
 
 static void host_task(void *param)
@@ -235,14 +260,27 @@ static void host_task(void *param)
 esp_err_t buzz_ble_init(void)
 {
     uint8_t mac[6];
+    s_identity_ready = false;
     ESP_RETURN_ON_ERROR(esp_read_mac(mac, ESP_MAC_BT), TAG, "read BT MAC failed");
     snprintf(s_device_name, sizeof(s_device_name), DEVICE_NAME_FMT, (unsigned)mac[4],
              (unsigned)mac[5]);
     snprintf(s_device_id, sizeof(s_device_id), "%02X%02X%02X%02X%02X%02X",
              (unsigned)mac[0], (unsigned)mac[1], (unsigned)mac[2],
              (unsigned)mac[3], (unsigned)mac[4], (unsigned)mac[5]);
+    s_identity_ready = true;
+    ESP_LOGI(TAG, "BLE identity ready, device=%s", s_device_name);
+    return ESP_OK;
+}
 
+esp_err_t buzz_ble_start(void)
+{
+    ESP_RETURN_ON_FALSE(s_identity_ready, ESP_ERR_INVALID_STATE, TAG, "BLE identity unavailable");
+    ESP_RETURN_ON_FALSE(!buzz_ble_is_running(), ESP_ERR_INVALID_STATE, TAG,
+                        "BLE stack still running");
+    reset_link_state();
+    s_stopping = false;
     ESP_RETURN_ON_ERROR(nimble_port_init(), TAG, "nimble_port_init failed");
+    s_stack_ready = true;
 
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
@@ -250,23 +288,72 @@ esp_err_t buzz_ble_init(void)
     esp_err_t ret = buzz_gatt_register();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "gatt register failed");
-        nimble_port_deinit();
+        (void)buzz_ble_stop();
         return ret;
     }
 
-    int rc = ble_svc_gap_device_name_set(s_device_name);
+    const int rc = ble_svc_gap_device_name_set(s_device_name);
     if (rc != 0) {
         ESP_LOGE(TAG, "set gap device name rc=%d", rc);
-        nimble_port_deinit();
+        (void)buzz_ble_stop();
         return ESP_FAIL;
     }
 
-    // 不设持久化 store：D7 无配对绑定，CCCD 订阅态由协议栈在连接内 RAM 维护，
-    // 且 ble_store_config_init 在 ESP-IDF NimBLE 中无公开头文件声明。
+    // 无配对绑定与持久化 store；CCCD 订阅态只在本轮连接 RAM 中维护。
+    // host 任务优先级高于 buzz 服务，先标运行再创建，避免极快 on_sync 被误判为停止态。
+    s_host_active = true;
     nimble_port_freertos_init(host_task);
-
-    ESP_LOGI(TAG, "BLE init done, device=%s", s_device_name);
+    ESP_LOGI(TAG, "BLE host started, device=%s", s_device_name);
     return ESP_OK;
+}
+
+esp_err_t buzz_ble_stop(void)
+{
+    if (!buzz_ble_is_running()) {
+        reset_link_state();
+        return ESP_OK;
+    }
+
+    s_stopping = true;
+    esp_err_t result = ESP_OK;
+    if (s_host_active) {
+        if (ble_gap_adv_active()) {
+            const int rc = ble_gap_adv_stop();
+            if (rc != 0) {
+                ESP_LOGW(TAG, "adv stop before host stop rc=%d", rc);
+            }
+        }
+        const int rc = nimble_port_stop();
+        if (rc != 0) {
+            ESP_LOGE(TAG, "nimble_port_stop failed rc=%d", rc);
+            result = ESP_FAIL;
+        } else {
+            s_host_active = false;
+        }
+    }
+
+    // stop 失败时 host 仍可能运行，不能绕过它直接 deinit；下次可重试 stop。
+    if (!s_host_active && s_stack_ready) {
+        const esp_err_t ret = nimble_port_deinit();
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "nimble_port_deinit failed: %s", esp_err_to_name(ret));
+            result = ret;
+        } else {
+            s_stack_ready = false;
+        }
+    }
+
+    s_stopping = false;
+    reset_link_state();
+    if (result == ESP_OK) {
+        ESP_LOGI(TAG, "BLE stack and controller stopped");
+    }
+    return result;
+}
+
+bool buzz_ble_is_running(void)
+{
+    return s_stack_ready || s_host_active;
 }
 
 const char *buzz_ble_device_name(void)

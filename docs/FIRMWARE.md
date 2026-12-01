@@ -7,7 +7,9 @@ M3（编码封装：Opus 定点编码 → Ogg 写卡，8MB PSRAM 启用）、M4�
 NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已完成。M5 已落地
 表盘与录音 UI、按键/提示音、现场保护、设置与同步标记持久化、电源/RTC 和自动对时；
 四页数据接真、设置持久化与存储格式化（M5.5）已完成，通过实机 snapshot、CLI、Studio BLE
-及格式化取消/成功/busy/失败重试验收。下一步 M5.6 端到端收官与稳定性审计。
+及格式化取消/成功/busy/失败重试验收。BLE 按需/常开与完整射频启停已实现，并完成 100+ 次启停、
+自动窗口/空闲休眠和真实下载验证；同步中禁关实机命中、Studio 休眠界面与仪器功耗 A/B 待专项验收。
+下一步 M5.6 端到端收官与稳定性审计。
 
 ## 构建前提
 
@@ -62,7 +64,7 @@ firmware/
 │   ├── audio/                    # ES7210 采集、Opus/Ogg/WAV、录音控制、电平与断电 journal
 │   ├── storage/                  # TF 卡挂载 + file_index 枚举/分页/元数据/流式 CRC
 │   ├── sys/                      # 按键/提示音、settings+sync_marks（NVS）、AXP2101、PCF85063
-│   ├── ble/                      # NimBLE/GATT、协议服务、控制命令（含 TIME_SET）、下载推流
+│   ├── ble/                      # NimBLE 可重复启停、按需策略、GATT、协议服务、TIME_SET、下载推流
 │   └── ui/                       # LVGL 表盘/录音页/浮层、主题字体、熄屏与快照测试
 └── test_host/                    # 宿主单测（详见下节）
 ```
@@ -77,7 +79,8 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   roundtrip、buzz_server、file_index；M5 新增 keyd/beep、rec_meter/journal、settings/
   sync_marks（值域/损坏数据/写失败/LRU）、power（平滑/迟滞/阈值）与 rtc（BCD/闰年/
   epoch/时区/本地窗口）硬件无关用例，另有全量 UI 字体字符门禁；M5.5 增加设备快照/generation、
-  格式化状态转换、0 字节过滤与全量快照索引、sync_marks 清空及持久化失败用例。
+  格式化状态转换、0 字节过滤与全量快照索引、sync_marks 清空及持久化失败用例；BLE 策略覆盖
+  按需窗口、连接/空闲、异常断连重试、启停失败重试、常开与模式切换。
 - 本机除默认 clang 外，可用 `make -C firmware/test_host CC=gcc-16 test` 跑真 GCC；
   macOS 名为 `gcc` 的命令通常是 Apple clang 别名，不能当作 GCC 回归。
 - **会话向量回放**：与 Mac 侧 XCTest 共享同一份 JSON（`buzzlink-vector/1` schema），
@@ -191,7 +194,8 @@ WAV 格式保留并存（`rec start wav`）。
   元数据失败优先保全录音，该文件按旧格式降级，旧 `REC_%04d` 文件仍可枚举与下载。
 - **录控**（`console_cmd`，USB Serial/JTAG 串口 REPL，提示符 `beecord> `）：
   `rec start [ogg|wav]` / `rec stop`、`ls`（含卡容量）、`get <文件> [字节数]`（base64 串口导出，
-  免读卡器取文件，实测 ~46KB/s）、`gain <dB>`（运行期调增益）、`ble`（连接态/MTU/订阅态查询）。
+  免读卡器取文件，实测 ~46KB/s）、`gain <dB>`（运行期调增益）、`ble`（模式/生命周期/窗口/连接/
+  MTU/订阅查询）、`ble on|off`（异步完整启停射频，便于功耗 A/B 与压力回归）。
   按键开录路径先播开始提示音再启动采集（约 430ms 后计时），停止路径先封包关文件再播停止提示音，
   两者均不写入录音；REPL `rec toggle` 走功能键同一控制路径用于回归，`rec start` 是开发直录入口，
   不播放开始提示音。
@@ -211,7 +215,8 @@ WAV 格式保留并存（`rec start wav`）。
 端到端验收通过（扫描/连接/INFO/LIST 翻页/FILE_INFO/下载三方 CRC/ABORT/断连恢复/
 录音互斥）。协议唯一依据 [BUZZLINK.md](BUZZLINK.md)。
 
-- **分层**：`buzz_ble`（NimBLE 初始化/广播/事件）→ `buzz_gatt`（服务表/写回调/notify）→
+- **分层**：`buzz_ble_policy`（硬件无关按需状态机）+ `buzz_ble`（身份、NimBLE/host/controller
+  可重复启停、广播/事件）→ `buzz_gatt`（服务表/写回调/notify）→
   `buzz_server`（**硬件无关**协议服务层：帧重组/分发/分片/ERROR 封装，宿主单测覆盖）→
   `buzz_cmds`（胶合：FreeRTOS 队列 + 服务任务 + 控制通道命令）→ `buzz_dl`（下载状态机 + 推流泵）。
 - **线程模型**：GATT 写回调在 NimBLE host 任务内只把字节推入定长队列（8×260B，满丢弃）；
@@ -220,6 +225,8 @@ WAV 格式保留并存（`rec start wav`）。
 - **广播与发现**：AD = flags + 128-bit Service UUID；Complete Local Name 入 scan response；
   设备名 `BCD-XXXX`（蓝牙 MAC 末 2 字节大写 hex）。单连接（`MAX_CONNECTIONS=1`）、
   无配对绑定、2M PHY preferred、连接后请求 interval 15~30ms/latency 0/timeout 2s。
+  按需模式开机不启动射频，同步页开启 60s 窗口；连接取消窗口，异常断连保留 60s 重连窗口。
+  关闭走 `nimble_port_stop + deinit`，不是仅停广播；常开模式保留原持续广播行为。
 - **MTU 自适应**：MTU 事件后 `set_max_payload(att_mtu-15)`——分片大小与
   `chunkDataLen = min(224, att_mtu-17)` 均随实际协商值（macOS 实测 247）。
 - **推流流控（实测修正）**：`BLE_GAP_EVENT_NOTIFY_TX` 在本 NimBLE 移植于"入队尝试"时
@@ -233,7 +240,8 @@ WAV 格式保留并存（`rec start wav`）。
   ~80s，故 `file_index` 带 RAM CRC 缓存（32 项，key=id+size——录音文件写后不改）；
   产品路径（FILE_INFO 一次→DL_BEGIN 命中）稳态 ~47ms。持久化索引列 M6。
 - **决策落地**（M4_BLE_PLAN D1~D10）：id = 文件名含扩展名（`REC_0014.OGG`）；
-  录音中 DL_BEGIN 回 busy；空闲 60s 主动断开（推流期间按出向进度复位计时）；
+  录音中 DL_BEGIN 回 busy；业务空闲 60s 后按需完整关闭、常开仅断连（控制/文件命令和出向进度
+  复位计时，15s PING 不复位）；下载中拒绝手动关闭，避免因省电中断传输；
   0 字节文件下载合法（totalChunks=0，CRC=0xFFFF）。M5.4 起 INFO 电量取真实 AXP 快照，
   仅未知时 battery=-1；DL_END 完整结束后写入持久化已同步标记。
 - **FILE_DELETE**：v1 未实现，应答 ERROR 帧 `{"code":4003,"message":"delete not supported in v1"}`。

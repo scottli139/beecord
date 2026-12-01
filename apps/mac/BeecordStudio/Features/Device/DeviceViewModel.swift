@@ -303,6 +303,9 @@ final class DeviceViewModel {
         case .disconnected:
             isAutoConnectAttempt = false
             appModel.showToast(ToastMessage(kind: .info, text: "连接已断开，正在自动重连…"))
+        case .deviceSleeping:
+            isAutoConnectAttempt = false
+            appModel.showToast(ToastMessage(kind: .info, text: "设备已休眠；需要时请在手表开启蓝牙后重新连接"))
         case .reconnectExhausted:
             appModel.showToast(ToastMessage(kind: .error, text: "自动重连失败，请检查设备后手动重试"))
         }

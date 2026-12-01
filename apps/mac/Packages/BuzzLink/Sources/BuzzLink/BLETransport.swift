@@ -111,7 +111,7 @@ public final class BLETransport: NSObject, BuzzLinkTransport, @unchecked Sendabl
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
             guard let self, self.connectContinuation != nil else { return }
             self.manager?.stopScan()
-            self.failConnect(.transport("扫描超时（\(timeout)s 内未发现设备）"))
+            self.failConnect(.transport("扫描超时（\(timeout)s 内未发现设备）；按需模式下请先在手表同步页开启蓝牙"))
         }
     }
 

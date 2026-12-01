@@ -1,8 +1,8 @@
 // BuzzLink BLE 命令服务（M4.3）：把 buzz_server 协议服务层接到设备侧——
 // GATT 写 → FreeRTOS 队列 → buzz 服务任务 → server 分发（控制通道 INFO_GET /
 // LIST_REQ / FILE_INFO_REQ / TIME_SET_REQ；FILE_DELETE_REQ 为 P1 占位）→ 响应经
-// buzz_gatt_notify_send 回推。含订阅主动 INFO（§6.1）、MTU 自适应分片上限
-// （D3：att_mtu-15）、空闲 60s 主动断开（D10）。
+// buzz_gatt_notify_send 回推。含订阅主动 INFO（§6.1）、MTU 自适应分片上限、
+// 按需/常开策略与完整射频启停。业务空闲 60s 后按需完整关闭、常开仅断连；PING 不续期。
 //
 // 线程模型（M4_BLE_PLAN §3.2）：
 //   - GATT 写回调 / BLE 事件 = NimBLE host 任务上下文：只拷贝推进队列，绝不做
@@ -13,6 +13,8 @@
 //
 // 文件存储经 file_index（读取回调注入，本模块提供 FATFS/VFS 五件套实现）。
 #pragma once
+
+#include <stdbool.h>
 
 #include "esp_err.h"
 
@@ -29,6 +31,7 @@ typedef enum {
     BUZZ_LOCAL_SETTING_SCREEN_OFF = 0,
     BUZZ_LOCAL_SETTING_QUALITY,
     BUZZ_LOCAL_SETTING_BEEP,
+    BUZZ_LOCAL_SETTING_BLE_MODE,
 } buzz_local_setting_t;
 
 typedef enum {
@@ -40,6 +43,8 @@ typedef enum {
 esp_err_t buzz_cmds_request_refresh(void);
 esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting);
 esp_err_t buzz_cmds_format_action(buzz_format_action_t action);
+// 请求开启/关闭射频；异步在 buzz 服务任务执行，下载中拒绝关闭并反馈。
+esp_err_t buzz_cmds_set_ble(bool enabled);
 
 #ifdef __cplusplus
 }

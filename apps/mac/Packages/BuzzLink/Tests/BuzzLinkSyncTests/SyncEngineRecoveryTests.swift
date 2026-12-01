@@ -154,7 +154,40 @@ final class SyncEngineRecoveryTests: XCTestCase {
         await fixture.engine.disconnect()
     }
 
-    // MARK: - 5. 取消同步：队列停止、行回未下载、无残留、可再下
+    // MARK: - 5. 空闲休眠：回 idle，不自动扫描已关闭的设备
+
+    func testIdleDisconnectSleepsWithoutReconnect() async throws {
+        let fixture = makeSyncFixture(files: [])
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let snapshots = SnapshotCollector()
+        let events = SyncEventCollector()
+        let collectingSnapshots = collectSnapshots(of: fixture.engine, into: snapshots)
+        let collectingEvents = collectEvents(of: fixture.engine, into: events)
+        defer { collectingSnapshots.cancel(); collectingEvents.cancel() }
+
+        await fixture.engine.connect()
+        let ready = await pollUntil(timeout: 5) { await fixture.engine.snapshot.state == .ready }
+        XCTAssertTrue(ready)
+        let attempts = fixture.transport.connectAttemptCount
+
+        fixture.transport.disconnect()
+        let sleeping = await pollUntil(timeout: 5) {
+            await fixture.engine.snapshot.state == .idle
+                && events.values.contains(.deviceSleeping)
+        }
+        XCTAssertTrue(sleeping, "空闲断连应发 deviceSleeping 并回 idle")
+
+        // 退避窗口内状态保持 idle，且没有新的 transport.connect。
+        let unexpectedlyReconnecting = await pollUntil(timeout: 0.6) {
+            await fixture.engine.snapshot.state != .idle
+        }
+        XCTAssertFalse(unexpectedlyReconnecting)
+        XCTAssertEqual(fixture.transport.connectAttemptCount, attempts)
+        XCTAssertFalse(events.values.contains(.disconnected))
+        await fixture.engine.disconnect()
+    }
+
+    // MARK: - 6. 取消同步：队列停止、行回未下载、无残留、可再下
 
     func testCancelSyncStopsQueue() async throws {
         let files = [

@@ -208,9 +208,10 @@ CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行本条与 
   整文件重下）；新记录按 `meta.source.recordingID` 幂等，旧记录按完整设备 ID + fileID，
   并识别历史 deviceName 来源键，重复同步不产生副本；
 - 状态机：`idle / connecting / ready / listing / syncing / cancelling / reconnecting / failed`；
-  自动重连仅"曾 ready 的会话"掉线触发（退避 `[1,2,4,8,10,10,10]`s，耗尽回 idle + 事件），
-  首连失败不自动重试；取消为合作式（client 即时取消 + DL_ABORT），有界收敛 3s；
-  epoch 代数丢弃迟到结果；空闲保活 15s PING（仅 `.ready` 态）；
+  自动重连仅活动同步（listing/syncing/cancelling）异常断线触发（退避 `[1,2,4,8,10,10,10]`s，
+  耗尽回 idle + 事件）；ready/failed 空闲会话被设备休眠关闭时回 idle + deviceSleeping，
+  不自动重连；首连失败不自动重试；取消为合作式（client 即时取消 + DL_ABORT），有界收敛 3s；
+  epoch 代数丢弃迟到结果；空闲保活 15s PING（仅 `.ready` 态，设备侧不据此延迟休眠）；
 - 进度模型：`SyncProgress { completedFiles, totalFiles, currentFileID, fileFraction,
   overallFraction, bytesPerSecond, etaSeconds }`——字节加权整体进度（= UI `device.downloadProgress`
   的 AXValue），5s 滑动窗口速率，节流 100ms 发快照；

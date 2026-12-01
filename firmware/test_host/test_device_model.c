@@ -10,6 +10,9 @@ static void test_snapshot_generation_and_values(void)
     device_model_snapshot(&out);
     CHECK_EQ_INT(out.generation, 0u);
     CHECK_EQ_INT(out.storage_state, DEVICE_STORAGE_UNKNOWN);
+    CHECK_EQ_INT(out.ble_state, BUZZ_BLE_STATE_OFF);
+    CHECK_EQ_INT(out.ble_mode, BUZZ_BLE_MODE_ON_DEMAND);
+    CHECK_EQ_INT(out.ble_window_remaining_s, 0u);
 
     device_snapshot_t *w = device_model_write_begin();
     w->storage_state = DEVICE_STORAGE_MOUNTED;

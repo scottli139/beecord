@@ -21,6 +21,7 @@ static const char *s_keys[SETTINGS_ID_COUNT] = {
     [SETTINGS_BRIGHTNESS] = "brig",
     [SETTINGS_SCREEN_OFF_S] = "scro",
     [SETTINGS_TIME_CONTEXT] = "timectx",
+    [SETTINGS_BLE_MODE] = "blemode",
 };
 
 // settings_id → 是否 float 项（与 settings.c 的类型表保持一致）
@@ -31,6 +32,7 @@ static const bool s_is_float[SETTINGS_ID_COUNT] = {
     [SETTINGS_BRIGHTNESS] = false,
     [SETTINGS_SCREEN_OFF_S] = false,
     [SETTINGS_TIME_CONTEXT] = false,
+    [SETTINGS_BLE_MODE] = false,
 };
 
 static int nvs_load(void *ctx, uint8_t key, void *buf, uint32_t cap)
@@ -128,11 +130,12 @@ esp_err_t settings_esp_init(void)
 void settings_esp_dump(void)
 {
     const settings_time_context_t time = settings_get_time_context();
-    ESP_LOGI(TAG, "rec_quality=%u mic_gain=%.1fdB beep=%u brightness=%u screen_off=%us time_synced=%u utc_offset=%d",
+    ESP_LOGI(TAG, "rec_quality=%u mic_gain=%.1fdB beep=%u brightness=%u screen_off=%us ble_mode=%u time_synced=%u utc_offset=%d",
              (unsigned)settings_get_u8(SETTINGS_REC_QUALITY),
              (double)settings_get_float(SETTINGS_MIC_GAIN_DB),
              (unsigned)settings_get_u8(SETTINGS_BEEP_ENABLED),
              (unsigned)settings_get_u8(SETTINGS_BRIGHTNESS),
              (unsigned)settings_get_u8(SETTINGS_SCREEN_OFF_S),
+             (unsigned)settings_get_u8(SETTINGS_BLE_MODE),
              (unsigned)time.synced, (int)time.utc_offset_min);
 }

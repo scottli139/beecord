@@ -243,6 +243,8 @@ static void msg_pump(lv_timer_t *timer)
                 scr_settings_debug_click((uint16_t)msg.value);
             } else if (msg.code == 4) {
                 scr_format_debug_click(msg.value != 0);
+            } else if (msg.code == 5) {
+                scr_sync_debug_click();
             } else {
                 printf("ui msg: DEBUG code=%d value=%d\n", (int)msg.code, (int)msg.value);
             }
