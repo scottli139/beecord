@@ -302,9 +302,9 @@ final class BeecordStudioUITests: XCTestCase {
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
         wait(for: [hittable], timeout: 5)
         useCloud.click()
-        let cancelConsent = element("library.transcript.cloudConsent.cancel")
+        let cancelConsent = app.buttons["取消"].firstMatch
         XCTAssertTrue(cancelConsent.waitForExistence(timeout: 5), "云端转写前必须明确同意上传")
-        XCTAssertTrue(element("library.transcript.cloudConsent.allow").exists)
+        XCTAssertTrue(app.buttons["允许上传"].firstMatch.exists)
         cancelConsent.click()
         XCTAssertTrue(element("library.transcript.downloadButton").waitForExistence(timeout: 5),
                       "取消云端同意后应保留本地 Provider")
