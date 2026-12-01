@@ -1,6 +1,22 @@
 import AppKit
 import XCTest
 
+@MainActor
+func expandMainWindowForContent(_ app: XCUIApplication) {
+    let window = app.windows["main"]
+    guard window.frame.height < 700 else { return }
+    let button = window.buttons["_XCUI:FullScreenWindow"]
+    XCTAssertTrue(button.exists, "主窗口全屏按钮存在")
+    guard button.exists else { return }
+    let initialHeight = window.frame.height
+    button.click()
+    let expanded = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in window.frame.height > initialHeight + 20 },
+        object: window
+    )
+    XCTAssertTrue(XCTWaiter().wait(for: [expanded], timeout: 10) == .completed, "主窗口进入全屏")
+}
+
 /// App 骨架 UI 测试（TESTING.md §4：AX 树驱动，禁坐标/截图；R1 id 命名）。
 @MainActor
 final class BeecordStudioUITests: XCTestCase {
@@ -297,6 +313,7 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(useCloud.waitForExistence(timeout: 5))
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        expandMainWindowForContent(app)
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: useCloud)
         XCTAssertTrue(XCTWaiter().wait(for: [hittable], timeout: 5) == .completed, "使用云端按钮必须可点击")
         useCloud.click()
