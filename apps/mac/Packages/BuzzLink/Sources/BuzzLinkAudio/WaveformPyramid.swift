@@ -8,6 +8,7 @@ public struct WaveformPyramid: Sendable, Equatable {
 
     public static let cacheFileName = "waveform-pyramid-v1.bin"
     public static let cacheVersion: UInt32 = 1
+    public static let detailColumnDuration: Double = 0.02
     public static let maximumOverviewColumns = 512
     public static let maximumCacheBytes = 64 * 1_024 * 1_024
 
@@ -42,6 +43,38 @@ public struct WaveformPyramid: Sendable, Equatable {
 
     public var baseColumns: [WaveformExtractor.Column] {
         levels.first?.columns ?? []
+    }
+
+    public var cacheKey: String {
+        "\(sourceSize)-\(sourceModifiedAt)-\(frameCount)-\(duration)"
+    }
+
+    public func fixedTimeColumns(stepDuration: Double = detailColumnDuration) -> [WaveformExtractor.Column] {
+        let source = baseColumns
+        guard duration > 0, sampleRate > 0, framesPerBucket > 0,
+              stepDuration.isFinite, stepDuration > 0, !source.isEmpty else { return [] }
+        let requestedCount = ceil(duration / stepDuration)
+        guard requestedCount.isFinite, requestedCount > 0, requestedCount <= Double(Int.max) else { return [] }
+        let sourceBucketDuration = Double(framesPerBucket) / Double(sampleRate)
+        let resultCount = Int(requestedCount)
+        var result: [WaveformExtractor.Column] = []
+        result.reserveCapacity(resultCount)
+        for index in 0..<resultCount {
+            let startTime = Double(index) * stepDuration
+            let endTime = min(startTime + stepDuration, duration)
+            var start = Int(floor(startTime / sourceBucketDuration))
+            var end = Int(ceil(endTime / sourceBucketDuration))
+            start = min(max(start, 0), source.count - 1)
+            end = min(max(end, start + 1), source.count)
+            var lo = Float.greatestFiniteMagnitude
+            var hi = -Float.greatestFiniteMagnitude
+            for cursor in start..<end {
+                lo = min(lo, source[cursor].min)
+                hi = max(hi, source[cursor].max)
+            }
+            result.append(.init(min: lo, max: hi))
+        }
+        return result
     }
 
     public func columns(timeRange: ClosedRange<Double>, targetCount: Int) -> [WaveformExtractor.Column] {

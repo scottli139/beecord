@@ -46,12 +46,16 @@ final class LibraryViewModel {
     // MARK: - 播放器（Phase C：仅 m4a 已就绪条目）
     private(set) var playerState: PlayerEngine.State = .idle
     private(set) var playerProgress = PlayerEngine.Progress(position: 0, duration: 0, fraction: 0, isPlaying: false)
-    private(set) var waveform: [WaveformExtractor.Column] = []
+    private(set) var waveformPyramid: WaveformPyramid?
+    private(set) var waveformColumns: [WaveformExtractor.Column] = []
+    private(set) var waveformOverviewColumns: [WaveformExtractor.Column] = []
+    private(set) var waveformViewport = WaveformViewport(duration: 0)
+    private var waveformTask: Task<Void, Never>?
+    private var playerPreparationTask: Task<Void, Never>?
+    private var loadedPlayerID: String?
+    private var playerSelectionGeneration = UUID()
     private(set) var playerRate: Float = 1
     private var playerEngine: PlayerEngine?
-    private var playerPreparationTask: Task<Void, Never>?
-    private var waveformTask: Task<Void, Never>?
-    private var loadedPlayerID: String?
     nonisolated private let playerConsumption = ConsumptionHandle()
 
     let libraryRoot: URL
@@ -161,7 +165,32 @@ final class LibraryViewModel {
 
     func seek(fraction: Double) async {
         guard playerProgress.duration > 0 else { return }
-        await playerEngine?.seek(to: fraction * playerProgress.duration)
+        await seek(to: fraction * playerProgress.duration)
+    }
+
+    func seek(to seconds: TimeInterval) async {
+        guard playerProgress.duration > 0, seconds.isFinite else { return }
+        await playerEngine?.seek(to: min(max(seconds, 0), playerProgress.duration))
+    }
+
+    func zoomWaveform(by factor: Double) {
+        let duration = waveformViewport.duration
+        guard duration > 0, factor.isFinite, factor > 0 else { return }
+        let minimum = min(3, duration)
+        let maximum = min(10, duration)
+        setWaveformSpan(min(max(waveformViewport.span * factor, minimum), maximum))
+    }
+
+    func resetWaveformViewport() {
+        setWaveformSpan(min(6, waveformViewport.duration))
+    }
+
+    private func setWaveformSpan(_ requestedSpan: Double) {
+        let duration = waveformViewport.duration
+        guard duration > 0, requestedSpan.isFinite, requestedSpan > 0 else { return }
+        let nextSpan = min(requestedSpan, duration)
+        let position = min(max(playerProgress.position, 0), duration)
+        waveformViewport.setSpan(nextSpan, centeredAt: position)
     }
 
     private func ensureEngine() -> PlayerEngine {
@@ -190,32 +219,64 @@ final class LibraryViewModel {
         }
         if loadedPlayerID == item.id, playerProgress.duration > 0 { return }
         let previous = playerPreparationTask
+        let generation = UUID()
+        playerSelectionGeneration = generation
         waveformTask?.cancel()
+        waveformPyramid = nil
+        waveformColumns = []
+        waveformOverviewColumns = []
+        waveformViewport = WaveformViewport(duration: 0)
         loadedPlayerID = nil
-        waveform = []
         let itemID = item.id
         let m4aURL = store.libraryURL.appendingPathComponent(itemID).appendingPathComponent("audio.m4a")
         playerPreparationTask = Task { [weak self] in
             await previous?.value
-            guard let self, !Task.isCancelled, self.selectedID == itemID else { return }
+            guard let self, !Task.isCancelled,
+                  self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
             let engine = self.ensureEngine()
             await engine.load(url: m4aURL)
-            guard !Task.isCancelled, self.selectedID == itemID else { return }
+            guard !Task.isCancelled,
+                  self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
             self.loadedPlayerID = itemID
             self.waveformTask = Task { [weak self] in
-                let peaks = try? await WaveformExtractor.peaks(m4aURL: m4aURL)
-                guard let self, !Task.isCancelled, self.selectedID == itemID else { return }
-                self.waveform = peaks ?? []
+                do {
+                    let pyramid = try await WaveformExtractor.pyramid(m4aURL: m4aURL)
+                    let presentation = await Task.detached(priority: .userInitiated) {
+                        (
+                            detail: pyramid.fixedTimeColumns(),
+                            overview: pyramid.columns(timeRange: 0...pyramid.duration, targetCount: 720)
+                        )
+                    }.value
+                    try Task.checkCancellation()
+                    guard let self, self.playerSelectionGeneration == generation, self.selectedID == itemID else { return }
+                    self.waveformPyramid = pyramid
+                    self.waveformColumns = presentation.detail
+                    self.waveformOverviewColumns = presentation.overview
+                    var viewport = WaveformViewport(
+                        duration: pyramid.duration,
+                        minimumSpan: min(3, pyramid.duration)
+                    )
+                    let initialSpan = min(6, pyramid.duration)
+                    let position = min(max(self.playerProgress.position, 0), pyramid.duration)
+                    viewport.setSpan(initialSpan, centeredAt: position)
+                    self.waveformViewport = viewport
+                } catch {
+                    guard !Task.isCancelled else { return }
+                }
             }
         }
     }
 
     private func stopPlayer() {
         let previous = playerPreparationTask
+        playerSelectionGeneration = UUID()
         waveformTask?.cancel()
         waveformTask = nil
         loadedPlayerID = nil
-        waveform = []
+        waveformPyramid = nil
+        waveformColumns = []
+        waveformOverviewColumns = []
+        waveformViewport = WaveformViewport(duration: 0)
         playerPreparationTask = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled else { return }

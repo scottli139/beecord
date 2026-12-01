@@ -39,6 +39,32 @@ final class WaveformPyramidTests: XCTestCase {
         XCTAssertTrue(pyramid.columns(timeRange: (-Double.infinity)...Double.infinity, targetCount: 7).isEmpty)
     }
 
+    func testFixedTimeColumnsUseStableAbsoluteBuckets() {
+        let base = (0..<10).map { index in
+            WaveformExtractor.Column(min: -Float(index + 1), max: Float(index + 1))
+        }
+        let pyramid = makePyramid(base: base, duration: 0.1)
+
+        let columns = pyramid.fixedTimeColumns()
+
+        XCTAssertEqual(columns.count, 5)
+        XCTAssertEqual(columns.first, .init(min: -2, max: 2))
+        XCTAssertEqual(columns.last, .init(min: -10, max: 10))
+        XCTAssertEqual(columns, pyramid.fixedTimeColumns())
+    }
+
+    func testFixedTimeColumnsKeepDurationAcrossRecordings() {
+        let short = makePyramid(base: syntheticColumns(count: 100), duration: 1)
+        let long = makePyramid(base: syntheticColumns(count: 200), duration: 2)
+
+        let shortColumns = short.fixedTimeColumns()
+        let longColumns = long.fixedTimeColumns()
+
+        XCTAssertEqual(shortColumns.count, 50)
+        XCTAssertEqual(longColumns.count, 100)
+        XCTAssertEqual(Array(longColumns.prefix(shortColumns.count)), shortColumns)
+    }
+
     func testBinaryRoundTripAndTruncatedData() {
         let pyramid = makePyramid(base: syntheticColumns(count: 2_048), duration: 20.48)
         let data = pyramid.encoded()

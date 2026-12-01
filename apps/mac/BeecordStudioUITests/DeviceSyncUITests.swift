@@ -401,10 +401,22 @@ final class DeviceSyncUITests: XCTestCase {
 
     func testSyncPopulatesLibraryAndShowsDetail() throws {
         try prepareLibraryWithReadyRows()
-        let first = Self.sampleIDs[0]
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         XCTAssertTrue(waitForExistence("library.waveform", timeout: 15), "波形出现")
+        XCTAssertTrue(waitForExistence("library.waveform.zoomIn", timeout: 5), "波形缩放控件出现")
+        XCTAssertTrue(element("library.waveform.zoomIn").isEnabled)
+        XCTAssertTrue(waitForExistence("library.waveform.reset", timeout: 5))
+        XCTAssertTrue(waitForExistence("library.waveform.overview", timeout: 5), "静态总览与播放位置出现")
+        XCTAssertTrue(waitForExistence("library.waveform.rangeText", timeout: 5))
+        XCTAssertTrue(
+            waitForElement(
+                "library.waveform.rangeText",
+                predicate: NSPredicate(format: "value CONTAINS %@", "20 ms/柱"),
+                timeout: 5
+            ),
+            "主波形固定 20ms/柱"
+        )
         // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()
@@ -632,6 +644,7 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器就绪")
+        expandMainWindowForContent(app)
         let scroll = element("library.detailScrollView")
         scroll.swipeUp()
         if !element("library.recordedAt.value").exists {
@@ -649,6 +662,11 @@ final class DeviceSyncUITests: XCTestCase {
         ))
         XCTAssertTrue(waitForExistence("library.importedAt.value", timeout: 5))
 
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.editButton",
+            predicate: NSPredicate(format: "hittable == true"),
+            timeout: 5
+        ), "时间编辑按钮必须可点击")
         element("library.recordedAt.editButton").click()
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
         XCTAssertTrue(waitForExistence("library.recordedAt.dateField", timeout: 5))
@@ -656,19 +674,28 @@ final class DeviceSyncUITests: XCTestCase {
         scroll.swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.cancelButton",
-            predicate: NSPredicate(format: "hittable == 1"),
+            predicate: NSPredicate(format: "hittable == true"),
             timeout: 5
         ), "取消按钮必须可点击")
         element("library.recordedAt.cancelButton").click()
         XCTAssertTrue(waitForDisappearance("library.recordedAt.editor", timeout: 5))
         XCTAssertEqual(text(recordedAtText), "未知")
 
+        element("sidebar.navItem.devices").click()
+        element("sidebar.navItem.library").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "返回详情后播放器就绪")
+        scroll.swipeUp()
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.editButton",
+            predicate: NSPredicate(format: "hittable == true"),
+            timeout: 5
+        ), "时间编辑按钮必须可点击")
         element("library.recordedAt.editButton").click()
         XCTAssertTrue(waitForExistence("library.recordedAt.editor", timeout: 5))
         scroll.swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.saveButton",
-            predicate: NSPredicate(format: "hittable == 1"),
+            predicate: NSPredicate(format: "hittable == true"),
             timeout: 5
         ), "保存按钮必须可点击")
         element("library.recordedAt.saveButton").click()
@@ -700,12 +727,18 @@ final class DeviceSyncUITests: XCTestCase {
         element("sidebar.navItem.library").click()
         XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
         element("library.selectRecentButton").click()
-        element("library.detailScrollView").swipeUp()
+        expandMainWindowForContent(app)
+        scroll.swipeUp()
         XCTAssertTrue(waitForElement(
             "library.recordedAt.value",
             predicate: NSPredicate(format: "value CONTAINS %@", "（手动）"),
             timeout: 15
         ), "重启与自动同步后人工时间不被覆盖")
+        XCTAssertTrue(waitForElement(
+            "library.recordedAt.editButton",
+            predicate: NSPredicate(format: "hittable == true"),
+            timeout: 5
+        ), "重启后时间编辑按钮可见")
         XCTAssertEqual(element("library.recordedAt.editButton").label, "修改")
     }
 }

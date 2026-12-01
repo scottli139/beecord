@@ -12,6 +12,18 @@ final class WaveformViewportTests: XCTestCase {
         XCTAssertEqual(viewport.end, 7_200)
     }
 
+    func testSetSpanKeepsFullSpanAtBoundaries() {
+        var viewport = WaveformViewport(duration: 28, minimumSpan: 3)
+        viewport.setSpan(6, centeredAt: 0)
+        XCTAssertEqual(viewport.timeRange, 0...6)
+
+        viewport.setSpan(6, centeredAt: 14)
+        XCTAssertEqual(viewport.timeRange, 11...17)
+
+        viewport.setSpan(6, centeredAt: 28)
+        XCTAssertEqual(viewport.timeRange, 22...28)
+    }
+
     func testZoomPreservesAnchorFraction() {
         var viewport = WaveformViewport(duration: 7_200)
         viewport.setRange(1_980, 2_070)
@@ -52,6 +64,21 @@ final class WaveformViewportTests: XCTestCase {
         XCTAssertEqual(viewport.start, 1_970)
         XCTAssertEqual(viewport.end, 2_060)
         XCTAssertEqual(viewport.fraction(for: 1_979) ?? -1, 0.1, accuracy: 0.000_001)
+    }
+
+    func testCenterPlayheadKeepsAnchorAndClamps() {
+        var viewport = WaveformViewport(duration: 7_200)
+        viewport.setRange(1_000, 1_090)
+        XCTAssertTrue(viewport.centerPlayhead(1_030, anchorFraction: 0.4))
+        XCTAssertEqual(viewport.start, 994)
+        XCTAssertEqual(viewport.end, 1_084)
+        XCTAssertEqual(viewport.fraction(for: 1_030) ?? -1, 0.4, accuracy: 0.000_001)
+
+        _ = viewport.centerPlayhead(0, anchorFraction: 0.4)
+        XCTAssertEqual(viewport.start, 0)
+        _ = viewport.centerPlayhead(7_200, anchorFraction: 0.4)
+        XCTAssertEqual(viewport.start, 7_110)
+        XCTAssertEqual(viewport.end, 7_200)
     }
 
     func testFollowCanBeDisabledAndBoundaryDoesNotMove() {
