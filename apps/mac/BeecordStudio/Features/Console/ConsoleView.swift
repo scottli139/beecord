@@ -38,16 +38,21 @@ struct ConsoleView: View {
     // MARK: - 页头
 
     private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-            Text("协议控制台")
-                .font(DesignTokens.FontToken.pageTitle)
+        VStack(spacing: 0) {
+            HStack(spacing: DesignTokens.Space.s3) {
+                Text("协议控制台")
+                    .font(DesignTokens.FontToken.detailTitle)
+                Spacer()
+            }
+            .padding(.horizontal, DesignTokens.Space.s5)
+            .frame(height: DesignTokens.Layout.libraryTitleBarHeight)
             Text("开发者模式 · BuzzLink 帧日志与原始命令（可导出为固件测试向量）")
                 .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, DesignTokens.Space.s5)
+                .padding(.vertical, DesignTokens.Space.s3)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignTokens.Space.s5)
-        .padding(.vertical, DesignTokens.Space.s4)
     }
 
     // MARK: - 工具行（4 预置 + Spacer + 导出）

@@ -1,6 +1,16 @@
 # Beecord UX 设计系统（Design System）v1.0
 
-> 状态：**v1.18（2026-12-01：连续流动波形定案）**：§2.4 改为固定 20ms 绝对时间柱、6 秒居中视口与同步总览播放头；交互原型已评审，色彩按用户反馈沿用设计系统 accent。
+> 状态：**v1.29（2026-12-03：原生 Slider 与行状态标签定案）**：播放进度使用原生 `Slider` 暴露连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行显式提供标题、时间与当前状态的可读标签。
+> v1.28（2026-12-03：AX 容器几何锚点定案）：带子控件的容器同时保留稳定 id 与真实外框；透明几何锚点承载容器 id，实际控件作为兄弟子元素暴露，避免 id 吞并和 AX frame 退化。视觉布局不变。
+> v1.27（2026-12-03：侧栏光学尺寸微调）：品牌行在原 52pt 内下移 2pt，改为 22＋28＋2；折叠图标 22pt，其余侧栏功能图标 20pt。Logo、8pt 间距、216／72 宽度与业务行为不变，不添加自定义焦点框。
+> v1.26（2026-12-03：侧栏品牌与折叠入口同行定案）：Logo 移入原 52pt 顶栏，折叠按钮始终与 Logo 同行且只属于侧栏；不再进入录音列表。侧栏功能图标统一为 Phosphor Regular 18pt，展开／折叠宽度和业务状态不变。
+> v1.25（2026-12-03：局部波形范围与统一时间映射定案）：局部视窗右上角显示“当前范围／总时长”，不增加播放器高度。波形柱、刻度、播放头、点击与拖动共用 `WaveformViewport`；播放和 ±15s 跳转后跟随到真实可见范围。
+> v1.24（2026-12-02：共享顶栏坐标系与 DS 菜单触发器定案）：窗口仅在统一坐标系绘制一条 52pt 贯通横线，折叠按钮与红绿灯同排；“录音库”与详情标题同为 20pt 左对齐。导出触发器直接复用 DSButton，点击后弹原生 NSMenu，不再给 SwiftUI Menu 补贴样式。转写正文上方只保留固定间距，弹性空间仅用于把元数据推到底部。
+> v1.23（2026-12-02：原生交通灯与窗口级折叠入口定案）：恢复原生红绿灯，折叠按钮紧邻交通灯，收起后顺移到录音列表顶栏。导出／Finder／删除统一 h28、底色与 1pt 描边。
+> v1.22（2026-12-02：原生 Source List 折叠与分隔线几何定案）：导航可收起为 72pt 图标栏，保留设置入口、tooltip、键盘与 AX 标签，折叠只改变布局；三栏顶线与竖向交界以共享几何和自动断言验收。18 个保留场景已逐页渲染检查，旧操作方案与旧波形页面已删除。
+> v1.21（2026-12-02：macOS 原生视觉体系与标题置顶定案）：录音库主流程按用户提供的《Beecord Studio macOS 重设计（标题置顶）》更新；白色平铺主区、原生侧栏材质、无描边列表、分段页签与轻量播放器替代多层卡片。尺寸沿用本文令牌，色彩以系统语义色为准。
+> v1.20（2026-12-02：独立列头与正文优先详情定案）：§2.5 已获用户评审确认，录音库常态场景与生产实现统一使用；历史操作／波形场景仅作对照。
+> v1.18（2026-12-01：连续流动波形定案）：§2.4 改为固定 20ms 绝对时间柱、6 秒居中视口与同步总览播放头；交互原型已评审，色彩按用户反馈沿用设计系统 accent。
 > v1.17（2026-11-30：Mac DS 功能组件化）：新增 `DSButton/DSFieldRow/DSBadge/DSHoverRow/DSPanel/DSTabs/DSTransport/DSTranscriptList`，统一组件尺寸与状态；录音详情改为固定标题／播放器／Tab + 单正文滚动，元数据与时间说明收进次级信息区。波形多级视窗优化另立待办，不在本轮改变绘制算法。
 > v1.16**（2026-11-25：修正“Montserrat 数字天然等宽”的错误假设——源字体实际是比例数字；
 > num56/num64 必须在生成后统一 `0–9` 的 advance 并将字形在固定位宽内居中，避免表盘时间与录音计时
@@ -79,6 +89,9 @@ Mac 端优先用系统语义色（自动适配深浅色）；下表"品牌令牌
 | `surface.bg` | windowBackground | （系统） | **#000000（纯黑省电）** | 页面背景 |
 | `surface.card` | #FFFFFF | #1C1C1E | #1C1C1E | 卡片 |
 | `surface.card2` | #F5F5F7 | #2C2C2E | #2C2C2E | 次级填充 / 轨道 |
+| `separator` | separatorColor（浅色参考 #E5E5EA） | separatorColor | — | 普通发丝分隔线，不承担按钮辨识 |
+| `control.border` | 浅色参考 #C5C5CA | 深色参考 #515259 | — | 按钮／输入框专用描边，比 separator 深一档 |
+| `control.background` | controlBackgroundColor | controlBackgroundColor | — | 原生次按钮与分段选中项底色 |
 | `text.primary` | labelColor | labelColor | #ECECF1 | 正文 |
 | `text.secondary` | secondaryLabel | secondaryLabel | #9A9AA2 | 辅助 |
 | `text.tertiary` | tertiaryLabel | tertiaryLabel | #6E6E73 | 弱提示 |
@@ -126,7 +139,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 ### 1.3 间距与圆角
 
 - 间距刻度（4 的倍数）：`space.1=4 .2=8 .3=12 .4=16 .5=20 .6=24 .8=32`；组件内边距/间距只允许取这几个值。
-- Mac：窗口默认 **1280×800**（最小 **1140×680**）；主区 padding 22×26；侧栏宽 216（可调 180~240）。
+- Mac：窗口默认 **1280×800**（最小 **1140×680**）；主区 padding 22×26；Source List 展开 216，可收起为 72 图标栏。
   尺寸缘由（2026-10-17 修订）：库页两栏布局的详情区承载走带/操作行与**转写·纪要长文本**——
   最小宽 1140 时详情区 ≈564pt（不截断 + 基本可读），理想宽 1280 时 ≈704pt 舒适阅读
   （13" MacBook 逻辑 1440×900 可容）；最小高 680 保播放器卡 + Tab 卡纵向同屏。
@@ -165,13 +178,13 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 | 组件 | 规格 | AX id 示例（见 §4） |
 |---|---|---|
-| 侧栏导航项 | h28，r6；active：accent 15% 底 + accent 字；hover：`fill.hover` 底（active 优先） | `sidebar.navItem.devices` / `.library` / `.console` |
-| 侧栏脚标行 | 状态点 8 + 12px 状态文字（截断）+ 右侧设置齿轮（13px，次色，hover `fill.hover` 底 r6）；card2 底 r6；齿轮=打开标准 Settings 窗口 | `sidebar.deviceStatus`、`sidebar.settingsButton` |
-| 主按钮 | h32，r7，accent 填充白字（`.borderedProminent`）；disabled 系统灰化（§2.2） | `device.downloadButton` |
-| 次按钮 | h32，r7，1px 边框白底（`.bordered`）；disabled 系统灰化（§2.2） | `device.refreshButton` |
+| 侧栏导航项 | h32，r6；active：accent 实底白字；hover：`fill.hover` 底（active 优先）。展开宽 216，可手动收起为 72pt 图标栏；收起后隐藏品牌文字、导航文字与连接状态文字，保留图标和设置齿轮，tooltip／键盘／AX 标签不变 | `sidebar.navItem.devices` / `.library` / `.console` |
+| 侧栏脚标行 | 状态点 8 + 12px 状态文字（截断）+ 右侧设置齿轮（13px，次色，hover `fill.hover` 底 r6）；透明底 + 顶部发丝线；齿轮=打开标准 Settings 窗口 | `sidebar.deviceStatus`、`sidebar.settingsButton` |
+| 主按钮 | h28，r7，accent 填充白字（`.borderedProminent`）；disabled 系统灰化（§2.2） | `device.downloadButton` |
+| 次按钮 | h28，r7，`controlBorder` 0.5～1px 边框 + `controlBackground` 底；disabled 系统灰化。控件描边比普通 separator 深一档，禁止用近乎隐形的分隔线代替按钮边 | `device.refreshButton` |
 | 危险按钮 | 红字；确认对话框内才允许红填充 | `library.deleteButton` |
 | 小按钮 | h24，12px 字 | `library.exportButton` |
-| 下拉按钮（Menu） | 触发钮 = 次按钮样式 h32 + 系统下拉箭头（Menu 系统控件自带 hover/展开）；菜单：13px 左对齐、行高 6px 10px、分隔线 1px 4px 边距；破坏性项红字置底（分隔线上）。**适用范围：仅纯 Button 菜单项**——菜单弹层内 Toggle 的 AX id 不透传（Button 可；TESTING.md §4 固化），多选/复合控件用内联展开面板 | 触发钮 `library.exportButton`；菜单项 `library.exportMenuItem.{m4a,wav,ogg}` |
+| 下拉按钮（Menu） | 触发钮 = 次按钮样式 h28 + SF Symbol 导出图标与下拉箭头；菜单：13px 左对齐、行高 6px 10px、分隔线 1px 4px 边距；破坏性项红字置底（分隔线上）。**适用范围：仅纯 Button 菜单项**——菜单弹层内 Toggle 的 AX id 不透传（Button 可；TESTING.md §4 固化），多选/复合控件用内联展开面板 | 触发钮 `library.exportButton`；菜单项 `library.exportMenuItem.{m4a,wav,ogg}` |
 | 内联展开多选面板 | 触发钮（工具行 small 级，标题带选中数"（N）▾"）→ 面板内联过滤行下方展开：网格 3 列、行距 2px、面板卡 s3 内边距；**完成钮内联过滤行**（触发钮旁——`Text+Spacer+尾部按钮` 标题行结构尾部钮在 CI 测试窗 AX 缺席，run 39102093567）；勾选态即 AX value | 触发钮 `console.typeFilter`；面板 `console.typeFilter.panel`；项 `console.typeFilter.item.{TYPE}`；完成 `console.typeFilter.done` |
 | 工具行控件 | **辅助/过滤/发送类工具行统一 `.controlSize(.small)`**（h24 级）；文字 `toolRow`（12/400）；等宽输入用 `toolRowMono`；间距 s2；主操作类按钮（发送/确认）允许 `.borderedProminent` 提级但**尺寸仍 small**。**例外（不算工具行，保持 regular 默认）**：内容主操作（设备页【下载所选】、走带播放钮、空态卡主按钮、设置行控件） | 过滤行/操作行/发送行（`console.*`、`library.exportButton.*`、`device.selectAllCheckbox` 等） |
 | 开关 / 复选 | 系统控件，不改样式 | `settings.autoSyncToggle`、`device.selectAllCheckbox` |
@@ -179,14 +192,14 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 文件表行 | h28；选中 accent 6% 底；状态右对齐 | `device.fileTable.row.{fileName}` |
 | 状态徽标 | 12px 文字：未下载 secondary（R10） / 下载中 accent / ✓已校验 success / 失败 danger | `device.fileTable.row.{fileName}.status` |
 | 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress`（AXValue 0-1） |
-| 标签页 | **下划线页签**：accent 2px 下划线 + active 字重加重（2026-10-17 评审修订，替换 `.segmented`；设备页无标签页） | `library.detailTabs` |
-| 播放器 | 主波形 h180 + 总览 h36；固定 20ms/柱，默认 6 秒居中视口；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；已播 accent、未播／总览 35% accent；走带按钮与滑块 h32；倍速菜单 1/1.5/2；±15s | `library.player.playButton`、`.progressSlider` |
+| 标签页 | **原生分段样式**：h32，灰底 r6，选项 104×28；active 为 controlBackground 白底 + 主文字 + 轻阴影，非 active 为 secondary；不使用整宽下划线 | `library.detailTabs` |
+| 播放器 | v1.21 起无卡片容器：单层主波形 h96 + 走带 h44 + 2pt 全程进度轨道；固定 20ms/柱，默认 6 秒居中视口；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；已播 accent、未播 88% accent；倍速 1/1.5/2；±15s SF Symbols | `library.player.playButton`、`.progressSlider` |
 | Toast | 底部居中胶囊，12px，2s（错误 3s） | `common.toast` |
 | 空态 | 图标 40 + 标题 15/600 + 说明 13 + 主按钮 | `{page}.emptyState` |
 | 设置行 | 左标签右控件，行距 12 | `settings.aiProviderPicker` 等 |
 | 控制台行 | Menlo 12；方向符号 →（上行）←（下行）；行点击展开 hex | `console.logTable` |
 | 权限面罩 | 全局面罩：图标 40 + 标题 15/600 + 说明 13 + 主按钮（跳系统设置）+ 次按钮（重试） | `common.permissionOverlay`（蓝牙实例 `device.bluetoothOverlay`） |
-| 库列表行 | 列表列宽 280；行 r8、padding 10×12、卡底 1px 边框；标题 13/600 单行截断；meta 11 secondary（日期·时长，R10）；**右列双徽标两行**（10px，右对齐：上行转码态、下行转写态）；选中：accent 1px 边 + 外环 1px（r8）；hover：accent 40% 边（选中优先，§2.2） | `library.recordingTable.row.{id}` / `.title` / `.meta` / `.transcodeBadge` / `.transcribeBadge` |
+| 库列表行 | 列表列宽 280；行 h60、r6、padding 10×12；标题 13/600 单行截断；meta 11 secondary。未选中透明底 + 发丝行分隔，无卡片描边；选中 accent 实底白字；hover `fill.hover`。就绪时只显示转写状态，已转写为绿色小图标 + secondary 文字；转码未就绪保留文字状态 | `library.recordingTable.row.{id}` / `.title` / `.meta` / `.transcodeBadge` / `.transcribeBadge` |
 | 确认对话框（自绘） | NSAlert 语义：图标? 无；标题 14/600；描述 12 secondary；按钮右对齐——破坏性动词红字（"删除"）+ **取消默认聚焦**（accent 3px 聚焦环）；遮罩 rgba(0,0,0,.16) | `common.confirmDialog`（按钮 `library.deleteConfirmButton` / `library.deleteCancelButton`） |
 
 ### 2.1 页面骨架与布局规则（Mac / SwiftUI）
@@ -216,7 +229,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ### 2.2 交互状态（Mac）
 
-原则：**原生控件的交互状态委托 macOS 系统行为**——开关 / 复选 / 分段 / 菜单自带按压反馈、禁用灰化与 focus ring。DS 按钮为保证 24/32pt 精确高度使用自绘视觉样式，由组件补齐 hover、pressed 与 disabled；其他自绘控件也必须按下表自补 hover。
+原则：**原生控件的交互状态委托 macOS 系统行为**——开关 / 复选 / 分段 / 菜单自带按压反馈、禁用灰化与 focus ring。DS 按钮为保证 24/28/32pt 精确高度使用自绘视觉样式，由组件补齐 hover、pressed 与 disabled；其他自绘控件也必须按下表自补 hover。
 
 | 组件 | hover | pressed | disabled | focus |
 |---|---|---|---|---|
@@ -229,34 +242,56 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ### 2.3 Mac DS 功能组件（v1.17）
 
-页面不得直接写按钮、字段、徽章、行、面板、Tab、走带和转写列表的几何／颜色／状态；统一使用下列组件。组件只负责视觉与交互，不持有业务状态。同一行的按钮、菜单、复选、滑块与输入框必须使用同一高度令牌（工具行 24、常规 32、表单 32），不得依赖系统控件默认高度。
+页面不得直接写按钮、字段、徽章、行、面板、Tab、走带和转写列表的几何／颜色／状态；统一使用下列组件。组件只负责视觉与交互，不持有业务状态。同一行的按钮、菜单、复选、滑块与输入框必须使用同一高度令牌（工具行 24、常规 28、表单 32），不得依赖系统控件默认高度。页面只使用语义／组件令牌；原始色值不得散落，普通分隔线与控件描边分别取 `separator` 和 `controlBorder`。
 
 | 组件 | 规格 | 替代范围 |
 |---|---|---|
-| `DSButton` | primary/secondary/ghost/destructive；regular h32、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
+| `DSButton` | primary/secondary/ghost/destructive；regular h28、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
 | `DSFieldRow` | 标签列 92，控件列最大 360，字段 h32；帮助／错误文本 11，间距 4 | 设置与时间编辑字段 |
-| `DSBadge` | neutral/accent/success/warning/danger；10px，r5，padding 7×2，语义色 12% 底 | 列表与状态徽标 |
-| `DSHoverRow` | h58，r8，padding 10×12；hover 5% 底；selected accent 12% 底 + 1px accent 边 + 1pt 外环 | 录音列表行 |
-| `DSPanel` | r12，1px separator，surface.card，padding 16；不叠加阴影 | 详情与设置卡片 |
-| `DSTabs` | 下划线 2px accent，active 13/600，非 active 13/400；高度 32 | 详情 Tab |
-| `DSTransport` | 播放／±15s／倍速／进度／时间；控件统一 h32，时间 tabular | 播放器走带 |
+| `DSBadge` | neutral/accent/success/warning/danger；10px，r5，padding 7×2，语义色 12% 底；不用于录音库已转写状态的大面积绿底 | 设备列表与状态徽标 |
+| `DSHoverRow` | h60，r6，padding 10×12；hover 5% 底；selected accent 实底白字，无描边和阴影 | 录音列表行 |
+| `DSPanel` | r12，1px separator，surface.card，padding 16；不叠加阴影；录音详情正文／播放器不再使用 | 设备与设置卡片 |
+| `DSTabs` | h32 灰底分段，选项 104×28；active 白底主文字 + 轻阴影，非 active secondary | 详情 Tab |
+| `DSTransport` | 播放／±15s／倍速／2pt 进度／时间；播放钮 44 圆形，其余常规 h28，时间 tabular | 播放器走带 |
 | `DSTranscriptList` | 正文最大宽 920，时间列 48，行距 10；时间与正文首行基线对齐；懒加载；由页面提供一个滚动容器 | 转写分段列表 |
 
-**录音详情布局**：标题 17/600 与录制时间同一行；播放器紧凑卡片固定；Tab 固定；正文区为唯一纵向滚动区。来源／大小／格式收进次级信息区，时间说明默认折叠，仅未知时间或手动修正时显示。页面高度优先保证“标题 → 播放器 → Tab → 正文”同屏，元数据不得把正文推到首屏之外。
+**录音详情布局**：标题 17/600 与操作共用 h52 顶栏；播放器无卡片容器；Tab 为左对齐分段控件；正文区为唯一纵向滚动区。来源／大小／格式收进次级信息区，时间说明默认折叠，仅未知时间或手动修正时展开。页面高度优先保证“标题 → 播放器 → Tab → 正文”同屏，元数据不得把正文推到首屏之外。
 
 ### 2.4 连续流动波形（2026-12-01 已评审定案）
 
 播放器保留 10ms min/max 基线与多级金字塔缓存；录音加载时一次性生成固定 **20ms/柱** 的细节数组和 720 列静态总览。主波形不得按播放视口或宽度重新分桶，逐帧只更新柱子、刻度和播放头的屏幕坐标。
 
 - 主波形固定 20ms 绝对时间网格；切换 28 秒、5 分钟、2 小时录音，柱时长不变。默认细节窗 6 秒，播放头位于 50%；起止边界内容不足时允许播放头离开中心。
-- 主波形、绝对时间刻度与总览播放头共用同一连续显示时钟；播放中以 60Hz `TimelineView` 插值，10Hz 音频进度只用于校正锚点，不触发峰值重算。
-- 缩放范围为 3～10 秒，只改变像素／秒；拖动主波形或总览用于定位播放时间，不再提供独立平移、视口范围框或暂停跟随状态。
-- 总览为静态缩略包络，不承担细节柱时长语义；蓝色竖线表达当前播放位置。
-- 色彩沿用设计系统：已播 accent、未播／总览 35% accent、播放头 accent，不引入参考视频的灰黑配色。主区 h180、总览 h36、时间尺 h28；细柱使用固定柱时长对应的横向步距，上下保留波形留白。
+- 主波形与绝对时间刻度共用同一连续显示时钟；播放中以 60Hz `TimelineView` 插值，10Hz 音频进度按同一居中规则校正 `WaveformViewport`，不触发峰值重算。
+- 缩放范围为 3～10 秒，只改变像素／秒；波形柱、刻度、播放头、点击与拖动统一使用 `fraction(for:)`／`normalizedTime(for:)` 换算，不再各自维护窗口公式。刻度按可见跨度和可用宽度选择 1／2／5 序列间隔，短录音使用小数秒，避免重叠或重复文字。滚轮监听不得拦截点击／拖动命中。
+- 加载期仍保留静态总览数据供算法与缓存兼容；界面不恢复独立总览。局部视窗右上角显示 `当前范围／总时长`（如 `0:00–0:06 / 1:35`），播放与 ±15s 跳转后同步更新，不额外占用垂直高度。
+- 色彩沿用设计系统：已播 accent、未播 88% accent、播放头 accent。v1.21 主区 h96、时间尺区域 h18，不画背景框和刻度竖线；细柱使用固定柱时长对应的横向步距，上下保留波形留白。
 - 金字塔缓存 `waveform-pyramid-v1.bin` 与录音同目录，来源变更或损坏时重建；解码与加载期聚合离主线程，播放进度刷新不触发全量重算。
 - 2 小时音频 Release 冷构建目标 <10s，热缓存 <100ms，缓存 <16MiB。
 
-已评审原型：`prototype/index.html?state=library-waveform-flow`（`&demo=play` 自动播放）；旧版 `library-waveform-viewport` 仅保留作历史对照。
+现行交互已并入 `prototype/index.html?state=library-detail-compact` 的可播放主波形；独立旧波形场景已删除，不再保留失效入口。
+
+### 2.5 录音库 macOS 原生布局（v1.22 已定案）
+
+> 布局以用户提供的《Beecord Studio macOS 重设计（标题置顶）》为准；名称、数量、时长与波形均为示例，不得硬编码。常态原型与生产 UI 同步更新；旧操作方案与旧波形页面已删除。
+
+**目标**：转写与 AI 纪要是详情页主体。主区使用白色平铺分栏和发丝分隔线表达结构，不再把列表行、播放器、正文与元数据重复包成描边卡片。
+
+- **标题置顶**：沿用系统窗口交通灯与侧栏，不绘制假交通灯。录音库使用隐藏标题栏的原生窗口，内容忽略顶部 container 安全区并显式保留原生窗口按钮；窗口级折叠入口紧邻交通灯。中列 h52 顶栏左对齐显示“录音库”，右列同高顶栏放可编辑录音标题及操作。两栏标题各自从顶部开始，以底部分隔线衔接内容；窗口不再显示重复的“Beecord Studio”详情标题。
+- **左右独立列**：左列固定 280pt，顶栏下方 h40 次工具行显示“N 条录音”和排序规则；列表独占剩余高度。右列从顶部开始，竖向只保留一条列分隔线，主区无额外外边距和灰色标题底。
+- **平铺列表**：行高 60，标题 13/600、meta 11 secondary；未选中行无卡片底色和描边，以发丝线分隔。选中行使用 accent 实底白字、r6；hover 使用 `fill.hover`。就绪行只显示转写状态，已转写用绿色小图标 + secondary 文字，不用大面积绿色底；转码未就绪时保留对应文字状态。
+- **详情层级**：标题与操作共用 h52 顶栏；标题下方显示一条真实录制时间、时长与来源摘要。导出为带 `square.and.arrow.up` 的 secondary 下拉，Finder 为同级 secondary，删除为红色 trash 图标按钮。三者统一 h28、`controlBackground` 与 1pt `controlBorder`；菜单的底色与描边放在 Menu 外层，避免 borderless menu style 吞掉 label 内背景。
+- **轻量播放器**：不使用卡片背景或描边。单层主波形 h96，无底色、无外框、无刻度竖线；只保留时间文字、细播放头与真实波形。走带使用 ±15s SF Symbols、44pt 圆形主播放钮、倍速与右侧等宽时间；全程进度为 2pt 发丝轨道并保留拖动与 AXValue。播放、跳转、缩放和倍速逻辑不变。
+- **正文优先**：Tab 改为左对齐 h32 分段控件，不再使用整宽下划线。转写／纪要是唯一正文滚动区，无卡片边框；空态以波形图标、标题、说明和操作聚簇居中。次级录音信息无独立卡片，使用顶部分隔线，短内容时落在正文底部，长内容时随正文滚动。
+- **原生色彩**：主区 `windowBackground`/白色，侧栏使用系统 sidebar material；文字使用 label/secondaryLabel/tertiaryLabel，分隔线使用 separatorColor，常规操作使用系统 Accent Color。危险操作仅使用系统红；状态文字仍用 secondary，成功图标使用语义绿。深浅色均由语义色适配，不新增平行主题。
+- **Source List 折叠与品牌头**：开关在展开 216pt 与收起 **72pt** 之间切换，单一按钮实例始终位于侧栏并与 Logo 同行，不再进入录音列表。原 52pt 顶栏内部使用 22pt 系统红绿灯安全区＋28pt 品牌行＋2pt 底间距，品牌行光学中心由 34pt 调整为 36pt，贯通横线位置不变。展开时 Logo 20pt、应用名 13pt Semibold、按钮 28×28pt，右边距 16pt；收起时隐藏应用名，Logo 20pt＋8pt 间距＋按钮 28pt 在 72pt 内居中。列表标题不再为按钮预留 52pt。侧栏折叠、设备、录音库、控制台和设置分别使用 Phosphor `SidebarSimple`／`Watch`／`Waveform`／`Terminal`／`GearSix` 的 Regular SVG，统一 256 ViewBox 和模板色，折叠图标 22pt，其余功能图标 20pt（1× 下同 px）；点击区域不变，选中只改变背景与前景色。品牌 Logo 与系统红绿灯不替换。按钮保留 tooltip、中文 AX 名称与 ⌃⌘S，不绘制自定义蓝色焦点框；折叠不得重建页面、播放器、转写或同步状态。原型可用 `&nav=closed` 复现。
+- **分隔线几何**：三栏顶栏统一 h52，左／中／右底边 `maxY` 必须相同；侧栏右缘、列表左缘与中栏顶栏左缘共用同一 x，列表右缘、详情左缘与右栏顶栏左缘共用同一 x。竖线跨顶栏与正文交界不得断线、双线或错位。详情播放器与元数据的横向分隔线统一左右 20pt 内缩。展开与 72pt 收起均需自动几何断言 + 读图。
+- **验收**：以浅色 1280×800 和 1140×680 实拍对照参考图，检查标题栏、分栏、行选中、按钮、分段控件、正文高度及元数据；深色只检查语义色回归。AX 全绿不能替代截图验收。
+
+**v1.27 实现实拍（隔离样本库）**：
+
+![展开侧栏的实际实现](images/studio-sidebar-expanded.png)
+![折叠侧栏的实际实现](images/studio-sidebar-collapsed.png)
 
 ## 3. 手表组件规范（固件 / LVGL 9.5）
 
@@ -302,6 +337,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 - **R2 稳定 id**：动态列表行用**稳定业务 id**（如文件名），禁止用行索引。
 - **R3 标签**：图标按钮必须有中文动词短语 `accessibilityLabel`（"连接设备"、"下载所选"）。
 - **R4 值**：进度/开关/滑块暴露 `AXValue`（0-1 / bool）；状态徽标为可读静态文本（测试可断言）。
+  自绘进度轨道不得只提供视觉外观：优先使用原生 `Slider` 保证 `AXSlider` 与连续数值；macOS 26 可隐藏圆钮，
+  旧系统保留原生外观。录音行的 AX label 必须包含当前播放／转码／转写状态，不只包含标题。
 - **R5 自定义绘制**（波形、电平）：包一层 `accessibilityElement`，暴露 label + value（如播放进度 0-1）。
 - **R6 真控件**：行内操作必须是真实 button，不靠双击/手势等隐式交互。
 - **R7 键盘可达**：Full Keyboard Access 下所有功能可操作；快捷键：⌘1/2/3 切侧栏页、⌘D 下载所选、
@@ -312,6 +349,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
   （同族陷阱：列表行 `children: .contain` 合并）。规则：容器 id 与其内部元素的 id 必须
   互斥分配——两态视图把各自 id 挂到对应分支上（如 `console.logTable` 挂非空分支的
   logList、`console.emptyState` 挂空态分支），不要把父 id 罩在带子 id 的子树上。
+  若容器 id 还必须保留真实外框，使用透明 `Color.clear` 几何锚点单独承载 id／label，实际控件
+  作为兄弟子元素暴露；否则 AX frame 可能退化为子内容并集（52pt 顶栏变 28pt、216pt 侧栏变 200pt）。
 - **R10 语义色对比度政策**（2026-10-18，T8 Accessibility Audit 收口定案）：① **Mac 系统
   语义色 = 平台基准**：`text.secondary` 等系统语义色浅色实测 3.44:1（WCAG AA 4.5 未达）
   但与 Apple 自家 app 同水平，深色实测 5.3~6.0 达标——**不为过审计改调色值、不引入

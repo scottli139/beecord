@@ -130,7 +130,8 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
    发现的问题记录为 GitHub issue（附脚本与断言输出）。
 
 **P0 流程必须 100% AX 可驱动**（DESIGN_SYSTEM §4.2 验收项）：扫描 → 连接 → 列表 →
-勾选/全选下载 → 进度 → CRC 校验通过 → 库内出现 → 播放 → 暂停 → 导出 → 设置读写。
+勾选/全选下载 → 进度 → CRC 校验通过 → 库内出现 → 播放 → 暂停 → 自然播完后不切换录音直接重播 →
+导出 → 设置读写。
 
 ## 4.5 布局视觉自检（截图自检，布局/样式改动必做）
 
@@ -149,12 +150,28 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 2. `open -a <DerivedData 下的 BeecordStudio.app>` → 等目标状态稳定
    （空态需等自动连接失败回落，约 15s）→ AppleScript 取窗口框
    （AX 里进程名**有空格**）：
-   `osascript -e 'tell application "System Events" to tell process "Beecord Studio" to get {position, size} of window 1'`
+   `osascript -e 'tell application "System Events" to tell process "BeecordStudio" to get {position, size} of window 1'`
    → `screencapture -Rx,y,w,h -o /tmp/shot.png` → ReadMediaFile 检查。
 3. 原型对照：headless Chrome 截同场景（场景值见原型页面右上角场景选择器）：
    `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --screenshot=/tmp/proto.png --window-size=1280,800 "file://$PWD/docs/prototype/index.html?state=<场景>"`
-4. 对比结论连同门禁结果一并汇报；用户要求时展示截图。
-5. **动态态（hover）验证**：静态截图覆盖不了指针悬停态。方法——同一命令链内
+4. **v1.27 几何与折叠**：录音库展开、`&nav=closed` 收起两张原型均须对照真实 App。品牌头仍为
+   52pt，纵向为 22pt 红绿灯安全区＋28pt Logo／折叠按钮行＋2pt 底间距；容器 id 的 AX frame
+   也必须等于实际外框，不能把子内容高度／宽度误当顶栏或侧栏尺寸。透明几何锚点只承载容器 id，
+   实际按钮仍作为兄弟子元素暴露。按钮只有单一实例且
+   两种状态下都完整落在侧栏内，列表标题始终只保留 20pt 左缩进。逐张读图检查 Logo 与按钮垂直居中、
+   唯一贯通横线、材质背景，以及侧栏／设置 Phosphor Regular 图标：折叠 22pt，其余 20pt。连续切换至少 5 次，核对
+   当前录音、导航选中项和列表滚动位置不变，并分别验证按钮、⌃⌘S、Tooltip 与 AX 名称；
+   不添加自定义蓝色焦点框，也不再要求该项焦点环视觉验收。
+   “录音库”与详情标题须同为 20pt 左对齐；转写正文顶部不得被弹性 Spacer 推下。
+   导出／Finder／删除须同为 h28、controlBackground 与 1pt controlBorder；导出还须点击验证
+   NSMenu 三项可见，并至少验收一个菜单项能打开对应保存面板。AX 全绿不能替代截图。
+   局部波形须显示“当前范围／总时长”；初始范围、±15s 后的非零范围、点击／拖动 seek 后的时间标签
+   必须一致。用 95 秒样本确认初始 `0:00–0:06 / 1:35`，跳转到 15 秒后为 `0:12–0:18 / 1:35`，
+   不把局部视窗误改为完整波形，也不通过硬编码末刻度掩盖范围问题。真实鼠标可用 `cliclick` 先移动
+   再点击，以 `dd`／移动／`du` 验证拖动，并滚轮验证缩放；只做 AX `click at` 不能覆盖自绘手势。
+   滚轮监听层若参与命中测试，会拦截 Canvas 手势，必须同时做一次真实鼠标验收。
+5. 对比结论连同门禁结果一并汇报；用户要求时展示截图。
+6. **动态态（hover）验证**：静态截图覆盖不了指针悬停态。方法——同一命令链内
    `open -a` 置前目标 app（screencapture 抓的是坐标处**顶层窗口**，命令间隙终端可能被
    重新置前导致误拍，2026-10-16 实录一例）→ 合成事件触发 hover
    （`CGWarpMouseCursorPosition` 不产生追踪区域事件，必须用

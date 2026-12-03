@@ -209,6 +209,8 @@ final class LibraryViewModel {
     private func applyPlayerProgress(_ progress: PlayerEngine.Progress) async {
         playerProgress = progress
         playerState = progress.isPlaying ? .playing : (progress.duration > 0 ? .paused : .idle)
+        let position = min(max(progress.position, 0), waveformViewport.duration)
+        _ = waveformViewport.centerPlayhead(position, anchorFraction: 0.5)
     }
 
     /// 选中项转码就绪则加载音频与波形；否则停止。

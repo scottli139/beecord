@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 播放走带（prototype v0.3）：±15s / 播放暂停 / 倍速循环 / 进度 / 时间（等宽数字）。
-/// 全控件 `.fixedSize()` 防截断（评审修复：窄详情区下被压成 "-1…"/"0:03…"）。
+/// 轻量走带：SF Symbols ±15s、圆形播放钮、倍速、2pt 全程进度与等宽时间。
 struct PlayerBarView: View {
     let isPlaying: Bool
     let fraction: Double
@@ -14,31 +13,51 @@ struct PlayerBarView: View {
     let onCycleRate: () -> Void
     let onSeek: (Double) -> Void
 
+    @State private var isPlayHovered = false
+
     var body: some View {
-        HStack(spacing: DesignTokens.Space.s2) {
-            DSButton(title: "−15s", style: .secondary, accessibilityID: "library.player.back15Button", action: onSkipBack)
-                .fixedSize()
-            DSButton(title: isPlaying ? "暂停" : "播放", style: .primary, accessibilityID: "library.player.playButton", action: onTogglePlay)
-                .frame(width: 64)
-            DSButton(title: "+15s", style: .secondary, accessibilityID: "library.player.fwd15Button", action: onSkipForward)
-                .fixedSize()
-            DSButton(title: String(format: "%.1f×", rate), style: .secondary, accessibilityID: "library.player.speedButton", action: onCycleRate)
-                .fixedSize()
-            Slider(
-                value: Binding(
-                    get: { fraction },
-                    set: { onSeek($0) }
-                ),
-                in: 0...1
-            )
-            .frame(minWidth: 80)
+        VStack(spacing: 0) {
+            ZStack {
+                HStack(spacing: DesignTokens.Space.s4) {
+                    DSIconButton(systemImage: "gobackward.15", accessibilityLabel: "后退 15 秒", style: .ghost,
+                                 accessibilityID: "library.player.back15Button", action: onSkipBack)
+                        .help("后退 15 秒")
+                    Button(action: onTogglePlay) {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: DesignTokens.Metrics.playButton, height: DesignTokens.Metrics.playButton)
+                            .background(
+                                DesignTokens.ColorToken.accent.opacity(isPlayHovered ? 0.9 : 1),
+                                in: Circle()
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { isPlayHovered = $0 }
+                    .accessibilityLabel(isPlaying ? "暂停" : "播放")
+                    .accessibilityIdentifier("library.player.playButton")
+                    .help(isPlaying ? "暂停" : "播放")
+                    DSIconButton(systemImage: "goforward.15", accessibilityLabel: "前进 15 秒", style: .ghost,
+                                 accessibilityID: "library.player.fwd15Button", action: onSkipForward)
+                        .help("前进 15 秒")
+                    DSButton(title: String(format: "%.1f×", rate), style: .secondary,
+                             accessibilityID: "library.player.speedButton", action: onCycleRate)
+                        .fixedSize()
+                        .help("播放速度")
+                }
+                .frame(maxWidth: .infinity)
+                HStack {
+                    Spacer()
+                    Text("\(positionText) / \(durationText)")
+                        .font(DesignTokens.FontToken.caption.monospacedDigit())
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .fixedSize()
+                        .accessibilityIdentifier("library.player.timeLabel")
+                }
+            }
             .frame(height: DesignTokens.Metrics.transportHeight)
-            .accessibilityIdentifier("library.player.progressSlider")
-            Text("\(positionText) / \(durationText)")
-                .font(DesignTokens.FontToken.digit)
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .fixedSize()
-                .accessibilityIdentifier("library.player.timeLabel")
+            DSProgressSlider(value: fraction, accessibilityID: "library.player.progressSlider", onSeek: onSeek)
         }
     }
 }

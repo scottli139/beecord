@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum DSButtonStyle {
@@ -80,19 +81,19 @@ private struct DSVisualButtonStyle: ButtonStyle {
         case .primary:
             return DesignTokens.ColorToken.accent.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
         case .secondary:
-            return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.surfaceCard
+            return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.controlBackground
         case .ghost:
             return isHovered ? DesignTokens.ColorToken.fillHover : .clear
         case .destructive:
-            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : DesignTokens.ColorToken.surfaceCard
+            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : .clear
         }
     }
 
     private var border: Color {
         switch style {
         case .primary, .ghost: .clear
-        case .secondary: DesignTokens.ColorToken.separator
-        case .destructive: DesignTokens.ColorToken.stateDanger.opacity(0.4)
+        case .secondary: DesignTokens.ColorToken.controlBorder
+        case .destructive: .clear
         }
     }
 }
@@ -106,30 +107,96 @@ struct DSMenuItem {
 struct DSMenuButton: View {
     let title: String
     let items: [DSMenuItem]
+    var systemImage: String? = nil
     var style: DSButtonStyle = .secondary
+    var isEnabled: Bool = true
     var accessibilityID: String
 
+    @State private var anchorView: NSView?
+
     var body: some View {
-        Menu {
-            ForEach(items.indices, id: \.self) { index in
-                Button(items[index].title) {
-                    items[index].action()
+        Button(action: presentMenu) {
+            HStack(spacing: DesignTokens.Space.s2) {
+                if let systemImage {
+                    DSIcon(systemName: systemImage, size: DesignTokens.Metrics.iconSmall, color: foreground)
                 }
-                .accessibilityIdentifier(items[index].accessibilityID)
+                Text(title)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
             }
-        } label: {
-            Text(title)
-                .font(DesignTokens.FontToken.control)
-                .foregroundStyle(style == .primary ? .white : DesignTokens.ColorToken.textPrimary)
-                .padding(.horizontal, DesignTokens.Space.s3)
-                .frame(height: DesignTokens.Metrics.buttonHeight)
-                .contentShape(Rectangle())
+            .font(DesignTokens.FontToken.control)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, DesignTokens.Space.s3)
+            .frame(height: DesignTokens.Metrics.buttonHeight)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderedButton)
+        .buttonStyle(DSVisualButtonStyle(style: style))
+        .disabled(!isEnabled)
         .fixedSize()
-        .frame(height: DesignTokens.Metrics.buttonHeight)
+        .background(DSMenuAnchor { anchorView = $0 })
         .accessibilityIdentifier(accessibilityID)
-        .accessibilityAddTraits(.isButton)
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .primary: .white
+        case .secondary: DesignTokens.ColorToken.textPrimary
+        case .ghost: DesignTokens.ColorToken.accentText
+        case .destructive: DesignTokens.ColorToken.stateDanger
+        }
+    }
+
+    private func presentMenu() {
+        guard let anchorView, anchorView.window != nil else { return }
+        let menu = NSMenu()
+        for item in items {
+            let action = DSMenuAction(action: item.action)
+            let entry = NSMenuItem(
+                title: item.title,
+                action: #selector(DSMenuAction.invoke(_:)),
+                keyEquivalent: ""
+            )
+            entry.target = action
+            entry.representedObject = action
+            entry.setAccessibilityIdentifier(item.accessibilityID)
+            menu.addItem(entry)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchorView.bounds.height), in: anchorView)
+    }
+}
+
+private final class DSMenuAction: NSObject {
+    let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    @objc func invoke(_ sender: NSMenuItem) {
+        action()
+    }
+}
+
+private struct DSMenuAnchor: NSViewRepresentable {
+    let onResolve: (NSView) -> Void
+
+    func makeNSView(context: Context) -> DSMenuAnchorView {
+        let view = DSMenuAnchorView()
+        view.onResolve = onResolve
+        return view
+    }
+
+    func updateNSView(_ view: DSMenuAnchorView, context: Context) {
+        view.onResolve = onResolve
+    }
+}
+
+private final class DSMenuAnchorView: NSView {
+    var onResolve: ((NSView) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onResolve?(self)
     }
 }
 
@@ -209,30 +276,16 @@ struct DSHoverRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(background, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(border, lineWidth: 1)
-        )
-        .shadow(
-            color: isSelected ? DesignTokens.ColorToken.accent.opacity(0.3) : .clear,
-            radius: 1
-        )
+        .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
 
     private var background: Color {
-        if isSelected { return DesignTokens.ColorToken.accentSoft }
-        if isHovered { return DesignTokens.ColorToken.fillHover }
-        return DesignTokens.ColorToken.surfaceCard
-    }
-
-    private var border: Color {
         if isSelected { return DesignTokens.ColorToken.accent }
-        if isHovered { return DesignTokens.ColorToken.accent.opacity(DesignTokens.Opacity.borderMuted) }
-        return DesignTokens.ColorToken.separator.opacity(0.6)
+        if isHovered { return DesignTokens.ColorToken.fillHover }
+        return .clear
     }
 }
 
@@ -271,41 +324,41 @@ struct DSTabItem: Identifiable {
 struct DSTabs: View {
     let items: [DSTabItem]
     @Binding var selection: String
+    var accessibilityPrefix: String = "tabs"
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: DesignTokens.Space.s1) {
-                ForEach(items) { item in
-                    Button {
-                        selection = item.id
-                    } label: {
-                        Text(item.title)
-                            .font(DesignTokens.FontToken.body)
-                            .fontWeight(selection == item.id ? .semibold : .regular)
-                            .foregroundStyle(selection == item.id ? DesignTokens.ColorToken.accentText : DesignTokens.ColorToken.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, DesignTokens.Space.s3)
-                            .frame(height: DesignTokens.Metrics.tabsHeight)
-                            .overlay(alignment: .bottom) {
-                                if selection == item.id {
-                                    DesignTokens.ColorToken.accent.frame(height: 2)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == item.id ? [.isSelected] : [])
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                Button {
+                    selection = item.id
+                } label: {
+                    Text(item.title)
+                        .font(DesignTokens.FontToken.control)
+                        .fontWeight(selection == item.id ? .medium : .regular)
+                        .foregroundStyle(selection == item.id ? DesignTokens.ColorToken.textPrimary : DesignTokens.ColorToken.textSecondary)
+                        .frame(width: 104, height: DesignTokens.Metrics.tabsHeight - 4)
+                        .background(
+                            selection == item.id ? DesignTokens.ColorToken.controlBackground : .clear,
+                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.xs)
+                        )
+                        .shadow(color: selection == item.id ? .black.opacity(0.1) : .clear, radius: 1, y: 0.5)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("\(accessibilityPrefix).\(item.id)")
+                .accessibilityAddTraits(selection == item.id ? [.isSelected] : [])
             }
-            Divider()
         }
+        .padding(2)
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
     }
 }
 
 struct DSNavigationRow: View {
     let title: String
-    let systemImage: String
+    let icon: DSSidebarIcon
     let isActive: Bool
+    var isCollapsed: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -313,23 +366,27 @@ struct DSNavigationRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: DesignTokens.Space.s2) {
-                DSIcon(systemName: systemImage, size: DesignTokens.Metrics.iconButton,
-                       color: isActive ? DesignTokens.ColorToken.accentText : DesignTokens.ColorToken.textSecondary)
-                Text(title)
-                    .font(DesignTokens.FontToken.body)
-                    .foregroundStyle(isActive ? DesignTokens.ColorToken.accentText : DesignTokens.ColorToken.textPrimary)
-                Spacer()
+                DSSidebarIconView(icon: icon, color: isActive ? .white : DesignTokens.ColorToken.textSecondary)
+                if !isCollapsed {
+                    Text(title)
+                        .font(DesignTokens.FontToken.body)
+                        .fontWeight(isActive ? .semibold : .regular)
+                        .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.textPrimary)
+                    Spacer()
+                }
             }
+            .frame(maxWidth: .infinity)
             .frame(height: DesignTokens.Metrics.navigationHeight)
-            .padding(.horizontal, DesignTokens.Space.s2)
+            .padding(.horizontal, isCollapsed ? 0 : DesignTokens.Space.s2)
             .background(
-                isActive ? DesignTokens.ColorToken.accent.opacity(DesignTokens.Opacity.navigationSelected) : (isHovered ? DesignTokens.ColorToken.fillHover : .clear),
+                isActive ? DesignTokens.ColorToken.accent : (isHovered ? DesignTokens.ColorToken.fillHover : .clear),
                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .help(title)
     }
 }
 
@@ -339,6 +396,8 @@ struct DSIconButton: View {
     var style: DSButtonStyle = .secondary
     var accessibilityID: String? = nil
     let action: () -> Void
+
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -352,16 +411,115 @@ struct DSIconButton: View {
                 )
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
 
     private var background: Color {
-        style == .ghost ? .clear : DesignTokens.ColorToken.surfaceCard
+        if isHovered { return DesignTokens.ColorToken.fillHover }
+        return style == .ghost ? .clear : DesignTokens.ColorToken.controlBackground
     }
 
     private var border: Color {
-        style == .ghost ? .clear : DesignTokens.ColorToken.separator
+        style == .ghost ? .clear : DesignTokens.ColorToken.controlBorder
+    }
+}
+
+enum DSSidebarIcon: String {
+    case toggle = "PhosphorSidebarSimple"
+    case device = "PhosphorWatch"
+    case library = "PhosphorWaveform"
+    case console = "PhosphorTerminal"
+    case settings = "PhosphorGearSix"
+}
+
+struct DSSidebarIconView: View {
+    let icon: DSSidebarIcon
+    var color: Color = DesignTokens.ColorToken.textSecondary
+
+    var body: some View {
+        Image(icon.rawValue)
+            .renderingMode(.template)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .foregroundStyle(color)
+            .frame(
+                width: icon == .toggle ? DesignTokens.Metrics.iconSidebarToggle : DesignTokens.Metrics.iconSidebar,
+                height: icon == .toggle ? DesignTokens.Metrics.iconSidebarToggle : DesignTokens.Metrics.iconSidebar
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+struct DSSidebarIconButton: View {
+    let icon: DSSidebarIcon
+    let accessibilityLabel: String
+    let accessibilityID: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DSSidebarIconView(icon: icon)
+                .frame(width: DesignTokens.Metrics.buttonHeight, height: DesignTokens.Metrics.buttonHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DSVisualButtonStyle(style: .ghost))
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
+        .help(accessibilityLabel)
+    }
+}
+
+struct DSSidebarToggleButton: View {
+    let appModel: AppModel
+
+    var body: some View {
+        let label = appModel.isSidebarCollapsed ? "展开导航栏" : "折叠导航栏"
+        DSSidebarIconButton(icon: .toggle, accessibilityLabel: label,
+                            accessibilityID: "sidebar.toggleButton") {
+            appModel.toggleSidebar()
+        }
+        .accessibilityValue(appModel.isSidebarCollapsed ? "已收起" : "已展开")
+    }
+}
+
+struct DSProgressSlider: View {
+    let value: Double
+    let accessibilityID: String
+    let onSeek: (Double) -> Void
+
+    private var progress: Double { min(max(value, 0), 1) }
+
+    @ViewBuilder
+    private var nativeSlider: some View {
+        let binding = Binding(get: { progress }, set: { value in
+            Task { @MainActor in onSeek(value) }
+        })
+        if #available(macOS 26.0, *) {
+            Slider(value: binding, in: 0...1)
+                .sliderThumbVisibility(.hidden)
+        } else {
+            Slider(value: binding, in: 0...1)
+        }
+    }
+
+    var body: some View {
+        nativeSlider
+            .labelsHidden()
+            .controlSize(.mini)
+            .tint(DesignTokens.ColorToken.accent)
+            .frame(height: DesignTokens.Space.s3)
+            .accessibilityLabel("播放进度")
+            .accessibilityValue(String(format: "%.3f", progress))
+            .accessibilityIdentifier(accessibilityID)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: onSeek(min(progress + 0.02, 1))
+                case .decrement: onSeek(max(progress - 0.02, 0))
+                @unknown default: break
+                }
+            }
     }
 }
 

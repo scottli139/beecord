@@ -10,8 +10,7 @@ struct DetailTabsView: View {
     ]
 
     var body: some View {
-        DSTabs(items: items, selection: $selection)
-            .padding(.horizontal, DesignTokens.Space.s4)
+        DSTabs(items: items, selection: $selection, accessibilityPrefix: "library.detailTabs")
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("library.detailTabs")
     }
@@ -65,7 +64,7 @@ struct DetailTabContent: View {
             case .idle:
                 idleContent
             case .preparing:
-                DSPanel {
+                DetailStateContainer {
                     HStack(spacing: DesignTokens.Space.s2) {
                         ProgressView().controlSize(.small)
                         Text("正在准备转写…")
@@ -76,7 +75,7 @@ struct DetailTabContent: View {
                     .accessibilityIdentifier("library.transcript.preparing")
                 }
             case .running(let progress, let segments):
-                DSPanel {
+                DetailStateContainer {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
                         ProgressView(value: progress.fraction) {
                             Text("正在转写… 已处理 \(formatTimestamp(progress.processedDurationMs)) / \(formatTimestamp(progress.totalDurationMs))")
@@ -93,7 +92,7 @@ struct DetailTabContent: View {
                     }
                 }
             case .completed(let document):
-                DSPanel {
+                DetailStateContainer {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
                         Text("\(document.provenance.modelID) · \(document.provenance.modelRevision ?? "")")
                             .font(DesignTokens.FontToken.caption)
@@ -112,7 +111,7 @@ struct DetailTabContent: View {
                     }
                 }
             case .failed(let message):
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
                         Text(message)
                             .font(DesignTokens.FontToken.body)
@@ -125,7 +124,7 @@ struct DetailTabContent: View {
                     .frame(maxWidth: .infinity, minHeight: 96)
                 }
             case .cancelled:
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
                         Text("已取消，已完成的分段已保留")
                             .font(DesignTokens.FontToken.body)
@@ -145,7 +144,7 @@ struct DetailTabContent: View {
         Group {
             if viewModel.transcriptionController.settings.transcriptionProvider == .local,
                case .downloading(let progress) = viewModel.transcriptionController.modelState {
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
                         Text("正在下载本地转写模型…")
                             .font(DesignTokens.FontToken.body)
@@ -163,7 +162,7 @@ struct DetailTabContent: View {
                 }
             } else if viewModel.transcriptionController.settings.transcriptionProvider == .local,
                       viewModel.transcriptionController.modelState != .ready {
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
                         Text("尚未安装本地转写模型")
                             .font(DesignTokens.FontToken.body)
@@ -186,10 +185,12 @@ struct DetailTabContent: View {
                     .frame(maxWidth: .infinity, minHeight: 96)
                 }
             } else if viewModel.transcriptionController.settings.transcriptionProvider == .local {
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
+                        DSIcon(systemName: "waveform", size: DesignTokens.Metrics.emptyIcon,
+                               color: DesignTokens.ColorToken.textTertiary)
                         Text("FireRedASR2-AED 已就绪")
-                            .font(DesignTokens.FontToken.body)
+                            .font(DesignTokens.FontToken.emptyStateTitle)
                         Text("本地处理 · 自动标点 · 内容不出本机")
                             .font(DesignTokens.FontToken.caption)
                             .foregroundStyle(DesignTokens.ColorToken.textSecondary)
@@ -208,7 +209,7 @@ struct DetailTabContent: View {
                     .frame(maxWidth: .infinity, minHeight: 96)
                 }
             } else {
-                DSPanel {
+                DetailStateContainer {
                     VStack(spacing: DesignTokens.Space.s3) {
                         Text("转写内容只保存在此 Mac")
                             .font(DesignTokens.FontToken.body)
@@ -235,7 +236,7 @@ struct DetailTabContent: View {
     }
 
     private func placeholder(message: String, buttonTitle: String, tooltip: String) -> some View {
-        DSPanel {
+        DetailStateContainer {
             VStack(spacing: DesignTokens.Space.s3) {
                 Text(message)
                     .font(DesignTokens.FontToken.body)
@@ -246,6 +247,15 @@ struct DetailTabContent: View {
             }
             .frame(maxWidth: .infinity, minHeight: 96)
         }
+    }
+}
+
+private struct DetailStateContainer<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 

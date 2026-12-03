@@ -137,7 +137,7 @@ final class PlayerEngineTests: XCTestCase {
         XCTAssertFalse(backend.calls.contains("rate:0.75"))
     }
 
-    func testNaturalFinishConvergesToIdle() async {
+    func testNaturalFinishRewindsAndCanReplayWithoutReload() async {
         let (engine, backend) = makeEngine(duration: 1)
         final class Flag: @unchecked Sendable { var value = false }
         let finished = Flag()
@@ -154,7 +154,14 @@ final class PlayerEngineTests: XCTestCase {
         consume.cancel()
         XCTAssertTrue(ok, "播完应发 fraction=1 快照")
         let state = await engine.state
-        XCTAssertEqual(state, .idle)
+        XCTAssertEqual(state, .paused)
+        XCTAssertEqual(backend.position, 0)
+
+        await engine.togglePlay()
+        let replayState = await engine.state
+        XCTAssertEqual(replayState, .playing)
+        XCTAssertEqual(backend.calls.filter { $0 == "play" }.count, 2)
+        XCTAssertEqual(backend.calls.filter { $0 == "load" }.count, 1, "再次播放不应依赖切换录音触发重载")
     }
 
     func testStopResetsToIdle() async {

@@ -404,20 +404,49 @@ final class DeviceSyncUITests: XCTestCase {
         element("library.selectRecentButton").click()
         XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
         XCTAssertTrue(waitForExistence("library.waveform", timeout: 15), "波形出现")
-        XCTAssertTrue(waitForExistence("library.waveform.zoomIn", timeout: 5), "波形缩放控件出现")
-        XCTAssertTrue(element("library.waveform.zoomIn").isEnabled)
-        XCTAssertTrue(waitForExistence("library.waveform.reset", timeout: 5))
-        XCTAssertTrue(waitForExistence("library.waveform.overview", timeout: 5), "静态总览与播放位置出现")
-        XCTAssertTrue(waitForExistence("library.waveform.rangeText", timeout: 5))
-        XCTAssertTrue(
-            waitForElement(
-                "library.waveform.rangeText",
-                predicate: NSPredicate(format: "value CONTAINS %@", "20 ms/柱"),
-                timeout: 5
-            ),
-            "主波形固定 20ms/柱"
-        )
-        // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（Esc 取消）
+        XCTAssertEqual(element("library.waveform").frame.height, 96, accuracy: 1, "原生轻量主波形固定 96pt")
+        XCTAssertFalse(element("library.waveform.zoomIn").exists, "缩放入口保留在 AX action，不占常驻按钮")
+        XCTAssertFalse(element("library.waveform.zoomOut").exists)
+        XCTAssertFalse(element("library.waveform.reset").exists)
+        XCTAssertFalse(element("library.waveform.overview").exists, "全程定位由走带进度承担，不重复显示总览")
+        XCTAssertTrue(waitForExistence("library.waveform.rangeText", timeout: 5), "局部波形标明可见范围与总时长")
+        XCTAssertTrue(text(element("library.waveform.rangeText")).contains("0:00–0:06 /"))
+        XCTAssertGreaterThan(element("library.detailScrollView").frame.height, 180, "正文获得主要剩余高度")
+        let libraryHeader = element("library.pageHeader").frame
+        let detailHeader = element("library.detailHeader").frame
+        XCTAssertEqual(libraryHeader.height, 52, accuracy: 1, "录音列表顶栏 52pt")
+        XCTAssertEqual(detailHeader.height, 52, accuracy: 1, "详情顶栏 52pt")
+        XCTAssertEqual(libraryHeader.minY, detailHeader.minY, accuracy: 1, "两栏顶栏横线同高")
+        XCTAssertEqual(element("library.recordingList").frame.maxX, element("library.detail").frame.minX,
+                       accuracy: 1.5, "列表右缘与详情左缘共用竖向分隔")
+        XCTAssertEqual(element("sidebar.brand").frame.height, 52, accuracy: 1, "品牌头沿用原 52pt 顶栏")
+        XCTAssertEqual(element("sidebar.brand").frame.maxY, libraryHeader.maxY, accuracy: 1, "品牌头底边与贯通横线对齐")
+        XCTAssertGreaterThanOrEqual(element("sidebar.navItem.devices").frame.minY, element("sidebar.brand").frame.maxY)
+        XCTAssertEqual(app.buttons.matching(identifier: "sidebar.toggleButton").count, 1, "折叠入口只有一个实例")
+        XCTAssertEqual(element("sidebar.toggleButton").label, "折叠导航栏")
+        XCTAssertLessThanOrEqual(element("sidebar.toggleButton").frame.maxX, element("sidebar").frame.maxX)
+        XCTAssertEqual(element("library.pageTitle").frame.minX, element("library.recordingList").frame.minX + 20,
+                       accuracy: 1.5, "展开时列表标题自然左对齐")
+        let titleBeforeCollapse = element("library.renameField").value as? String
+        element("sidebar.toggleButton").click()
+        XCTAssertTrue(waitForElement("sidebar", predicate: NSPredicate(block: { element, _ in
+            (element as? XCUIElement)?.frame.width == 72
+        }), timeout: 5), "导航收起为 72pt 图标栏")
+        XCTAssertEqual(element("library.renameField").value as? String, titleBeforeCollapse,
+                       "折叠导航不重建或替换当前录音")
+        XCTAssertTrue(element("library.player.playButton").exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "sidebar.toggleButton").count, 1, "收起后仍只有一个折叠入口")
+        XCTAssertEqual(element("sidebar.toggleButton").label, "展开导航栏")
+        XCTAssertLessThanOrEqual(element("sidebar.toggleButton").frame.maxX, element("sidebar").frame.maxX)
+        XCTAssertEqual(element("library.pageTitle").frame.minX, element("library.recordingList").frame.minX + 20,
+                       accuracy: 1.5, "收起后列表标题不为折叠按钮留位")
+        element("sidebar.toggleButton").click()
+        XCTAssertTrue(waitForElement("sidebar", predicate: NSPredicate(block: { element, _ in
+            (element as? XCUIElement)?.frame.width == 216
+        }), timeout: 5), "再次点击恢复 216pt 导航")
+        XCTAssertEqual(element("sidebar.toggleButton").label, "折叠导航栏")
+        XCTAssertLessThanOrEqual(element("sidebar.toggleButton").frame.maxX, element("sidebar").frame.maxX)
+        // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（AX 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()
         let m4aItem = app.menuItems["library.exportMenuItem.m4a"]
@@ -438,8 +467,23 @@ final class DeviceSyncUITests: XCTestCase {
             timeout: 10
         )
         XCTAssertTrue(panelShown, "导出 m4a 弹出 NSSavePanel（dialog/sheet 存在）")
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        let savePanel = app.dialogs.count > 0 ? app.dialogs.firstMatch : app.sheets.firstMatch
+        let cancel = savePanel.descendants(matching: .button)
+            .matching(NSPredicate(format: "title IN {'Cancel', '取消'}"))
+            .firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "保存面板提供取消按钮")
+        cancel.click()
+        let panelClosed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: savePanel
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [panelClosed], timeout: 5), .completed, "取消后保存面板关闭")
         XCTAssertTrue(waitForExistence("library.detailTabs", timeout: 5), "Tab 分段出现")
+        element("library.detailTabs.summary").click()
+        XCTAssertTrue(element("library.detailTabs.summary").isSelected, "AI 纪要页签可切换")
+        XCTAssertTrue(app.staticTexts["生成会议纪要需要已配置的 AI 端点与完成转写"].waitForExistence(timeout: 5))
+        element("library.detailTabs.transcript").click()
+        XCTAssertTrue(element("library.detailTabs.transcript").isSelected)
     }
 
     func testPlayPauseSeekAndSpeed() throws {
@@ -508,6 +552,14 @@ final class DeviceSyncUITests: XCTestCase {
                 : "<timeLabel 不存在>"
             XCTFail("暂停态 +15s 后应为 0:15，实际 label=\(actual)")
         }
+        XCTAssertTrue(
+            waitForElement(
+                "library.waveform.rangeText",
+                predicate: NSPredicate(format: "value BEGINSWITH %@", "0:12–0:18 /"),
+                timeout: 10
+            ),
+            "+15s 后刻度、播放头和点击 seek 共用 12…18 秒可见范围"
+        )
         element("library.player.speedButton").click()
         XCTAssertTrue(
             waitForElement(
@@ -516,6 +568,59 @@ final class DeviceSyncUITests: XCTestCase {
                 timeout: 5
             ),
             "倍速循环到 1.5×"
+        )
+    }
+
+    func testNaturalFinishCanReplayWithoutReselecting() throws {
+        try prepareLibraryWithReadyRows()
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15))
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.timeLabel",
+                predicate: NSPredicate(format: "label != %@", "0:00 / 0:00"),
+                timeout: 15
+            ),
+            "播放器音频加载完成"
+        )
+
+        for _ in 0..<8 {
+            element("library.player.fwd15Button").click()
+        }
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.timeLabel",
+                predicate: NSPredicate(format: "value BEGINSWITH %@", "2:00"),
+                timeout: 10
+            ),
+            "定位到 120 秒样本末尾"
+        )
+        element("library.player.playButton").click()
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.playButton",
+                predicate: NSPredicate(format: "label == %@", "播放"),
+                timeout: 10
+            ),
+            "自然播完后回到可播放状态"
+        )
+
+        element("library.player.playButton").click()
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.playButton",
+                predicate: NSPredicate(format: "label == %@", "暂停"),
+                timeout: 10
+            ),
+            "不切换录音即可再次播放"
+        )
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.progressSlider",
+                predicate: NSPredicate(format: "value.doubleValue > 0"),
+                timeout: 10
+            ),
+            "再次播放后进度从头增长"
         )
     }
 

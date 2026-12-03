@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 主窗口：NavigationSplitView（侧栏 216，180~240 可调）+ 详情路由 + Toast 覆盖层。
+/// 主窗口：原生材质 Source List（216／72 图标栏）+ 详情路由 + Toast 覆盖层。
 struct MainWindow: View {
     @Bindable var appModel: AppModel
     let settingsModel: SettingsModel
@@ -9,24 +9,39 @@ struct MainWindow: View {
     let consoleViewModel: ConsoleViewModel
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             SidebarView(appModel: appModel, settingsModel: settingsModel, deviceViewModel: deviceViewModel)
-        } detail: {
-            switch appModel.selectedPage {
-            case .device:
-                DeviceView(viewModel: deviceViewModel)
-            case .library:
-                LibraryView(viewModel: libraryViewModel, appModel: appModel)
-            case .console:
-                ConsoleView(viewModel: consoleViewModel, appModel: appModel)
+                .frame(width: appModel.isSidebarCollapsed ? DesignTokens.Layout.sidebarCollapsed : DesignTokens.Layout.sidebarIdeal)
+                .frame(maxHeight: .infinity)
+                .background(.regularMaterial)
+            Divider()
+            Group {
+                switch appModel.selectedPage {
+                case .device:
+                    DeviceView(viewModel: deviceViewModel, appModel: appModel)
+                case .library:
+                    LibraryView(viewModel: libraryViewModel, appModel: appModel)
+                case .console:
+                    ConsoleView(viewModel: consoleViewModel, appModel: appModel)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(DesignTokens.ColorToken.surfaceWindow)
         }
+        .background(DesignTokens.ColorToken.surfaceWindow)
+        .navigationTitle("")
         .frame(
             minWidth: Self.windowFit.minWidth,
             idealWidth: Self.windowFit.idealWidth,
             minHeight: Self.windowFit.minHeight,
             idealHeight: Self.windowFit.idealHeight
         )
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(DesignTokens.ColorToken.separator)
+                .frame(height: 0.5)
+                .padding(.top, DesignTokens.Layout.libraryTitleBarHeight)
+        }
         .overlay(alignment: .bottom) {
             if let toast = appModel.toast {
                 ToastView(message: toast)
@@ -35,6 +50,7 @@ struct MainWindow: View {
             }
         }
         .animation(.easeOut(duration: DesignTokens.Motion.fast), value: appModel.toast)
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 
@@ -47,10 +63,8 @@ extension MainWindow {
     }
 
     /// 窗口档位：UITest（-uiTestWindow）用 CI 档——min 宽与产品最小宽对齐（1024，
-    /// 恰等于 CI runner 可视宽，见 TESTING.md §4"CI 环境三条认知"）；早期 900 min 会让
-    /// 库页详情列只剩 ~350，操作行/播放器区固有宽 ~460 撑破窗口右缘（最右按钮 AX frame
-    /// 落窗外点击被丢，CI run 39040395432 实录）。窄于 1024 的屏幕库页不支持
-    /// （详情区多区块固有宽 ~460，断两行仅收缩操作行、救不了整体溢出）。
+    /// 恰等于 CI runner 可视宽，见 TESTING.md §4"CI 环境三条认知"）。库页三栏与详情操作
+    /// 仍需为该宽度保留完整可交互区域；窄于 1024 的屏幕库页不支持。
     fileprivate static var windowFit: WindowFit {
         if LaunchOptions.uiTestWindow {
             return WindowFit(minWidth: 1024, idealWidth: 1140, minHeight: 560, idealHeight: 680)

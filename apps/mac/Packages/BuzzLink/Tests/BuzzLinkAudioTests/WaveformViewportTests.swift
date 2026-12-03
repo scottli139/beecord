@@ -94,6 +94,72 @@ final class WaveformViewportTests: XCTestCase {
         XCTAssertEqual(viewport.end, 2_070)
     }
 
+    func testVisibleRangeMappingRoundTripsAtBoundaries() {
+        var viewport = WaveformViewport(duration: 95, minimumSpan: 3)
+        viewport.setSpan(6, centeredAt: 0)
+        XCTAssertEqual(viewport.timeRange, 0...6)
+        XCTAssertEqual(viewport.normalizedTime(for: 0), 0)
+        XCTAssertEqual(viewport.normalizedTime(for: 1), 6)
+
+        XCTAssertTrue(viewport.centerPlayhead(15, anchorFraction: 0.5))
+        XCTAssertEqual(viewport.timeRange, 12...18)
+        for fraction in [0.0, 0.25, 0.5, 1.0] {
+            let time = viewport.normalizedTime(for: fraction)
+            XCTAssertEqual(viewport.fraction(for: time) ?? -1, fraction, accuracy: 0.000_001)
+        }
+        XCTAssertEqual(viewport.normalizedTime(for: -0.5), 12)
+        XCTAssertEqual(viewport.normalizedTime(for: 1.5), 18)
+        XCTAssertNil(viewport.fraction(for: 11.999))
+        XCTAssertNil(viewport.fraction(for: 18.001))
+    }
+
+    func testPlaybackAndSkipFollowVisibleRange() {
+        var viewport = WaveformViewport(duration: 95, minimumSpan: 3)
+        viewport.setSpan(6, centeredAt: 0)
+
+        XCTAssertTrue(viewport.centerPlayhead(18.1, anchorFraction: 0.5))
+        XCTAssertEqual(viewport.start, 15.1, accuracy: 0.000_001)
+        XCTAssertEqual(viewport.end, 21.1, accuracy: 0.000_001)
+        XCTAssertEqual(viewport.fraction(for: 18.1) ?? -1, 0.5, accuracy: 0.000_001)
+
+        _ = viewport.centerPlayhead(95, anchorFraction: 0.5)
+        XCTAssertEqual(viewport.timeRange, 89...95)
+        XCTAssertEqual(viewport.fraction(for: 95) ?? -1, 1, accuracy: 0.000_001)
+
+        _ = viewport.centerPlayhead(0, anchorFraction: 0.5)
+        XCTAssertEqual(viewport.timeRange, 0...6)
+        XCTAssertEqual(viewport.fraction(for: 0) ?? -1, 0, accuracy: 0.000_001)
+    }
+
+    func testRulerUsesVisibleRangeAndAvailableWidth() {
+        let short = WaveformViewport(duration: 0.3)
+        let shortRuler = short.ruler(width: 300)
+        XCTAssertEqual(shortRuler.step, 0.1, accuracy: 0.000_001)
+        XCTAssertEqual(shortRuler.times.count, 4)
+        for (actual, expected) in zip(shortRuler.times, [0.0, 0.1, 0.2, 0.3]) {
+            XCTAssertEqual(actual, expected, accuracy: 0.000_001)
+        }
+
+        var viewport = WaveformViewport(duration: 95, minimumSpan: 3)
+        viewport.setSpan(6, centeredAt: 15)
+        let ruler = viewport.ruler(width: 240)
+        XCTAssertEqual(ruler.step, 2, accuracy: 0.000_001)
+        XCTAssertEqual(ruler.times, [12, 14, 16, 18])
+        for (left, right) in zip(ruler.times, ruler.times.dropFirst()) {
+            let leftX = viewport.fraction(for: left)! * 240
+            let rightX = viewport.fraction(for: right)! * 240
+            XCTAssertGreaterThanOrEqual(rightX - leftX, 64)
+        }
+
+        var long = WaveformViewport(duration: 7_200)
+        long.setRange(3_597, 3_603)
+        let longRuler = long.ruler(width: 240)
+        XCTAssertEqual(longRuler.step, 2, accuracy: 0.000_001)
+        XCTAssertEqual(longRuler.times, [3_598, 3_600, 3_602])
+        XCTAssertTrue(WaveformViewport(duration: 95).ruler(width: 0).times.isEmpty)
+        XCTAssertTrue(WaveformViewport(duration: 95).ruler(width: 240, minimumLabelSpacing: 0).times.isEmpty)
+    }
+
     func testMinimumSpanAndInvalidInputsAreSafe() {
         var viewport = WaveformViewport(duration: 3)
         viewport.setRange(1, 1)

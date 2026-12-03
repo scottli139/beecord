@@ -4,6 +4,7 @@ import SwiftUI
 /// 回归约束：无设备源（idle 且非连接中）必须呈现 `device.emptyState`。
 struct DeviceView: View {
     @Bindable var viewModel: DeviceViewModel
+    let appModel: AppModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,20 +30,27 @@ struct DeviceView: View {
     // MARK: - 头部
 
     private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-            Text("设备")
-                .font(DesignTokens.FontToken.pageTitle)
-            Text("连接 Beecord 录音设备，同步机内录音")
-                .font(DesignTokens.FontToken.control)
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            Text("当前连接方式：\(viewModel.activeTransportMode.displayName)")
-                .font(DesignTokens.FontToken.caption)
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .accessibilityIdentifier("device.transportMode.\(viewModel.activeTransportMode.rawValue)")
+        VStack(spacing: 0) {
+            HStack(spacing: DesignTokens.Space.s3) {
+                Text("设备")
+                    .font(DesignTokens.FontToken.detailTitle)
+                Spacer()
+            }
+            .padding(.horizontal, DesignTokens.Space.s5)
+            .frame(height: DesignTokens.Layout.libraryTitleBarHeight)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                Text("连接 Beecord 录音设备，同步机内录音")
+                    .font(DesignTokens.FontToken.control)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                Text("当前连接方式：\(viewModel.activeTransportMode.displayName)")
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    .accessibilityIdentifier("device.transportMode.\(viewModel.activeTransportMode.rawValue)")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DesignTokens.Space.s5)
+            .padding(.vertical, DesignTokens.Space.s3)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignTokens.Space.s5)
-        .padding(.vertical, DesignTokens.Space.s4)
     }
 
     // MARK: - 未连接：扫描中 / 空态 + 配对引导
@@ -215,10 +223,12 @@ struct DeviceView: View {
 }
 
 #Preview("浅色 · 未连接") {
-    DeviceView(viewModel: DeviceViewModel(appModel: AppModel(), settings: SettingsModel()))
+    let appModel = AppModel()
+    return DeviceView(viewModel: DeviceViewModel(appModel: appModel, settings: SettingsModel()), appModel: appModel)
 }
 
 #Preview("深色 · 未连接") {
-    DeviceView(viewModel: DeviceViewModel(appModel: AppModel(), settings: SettingsModel()))
+    let appModel = AppModel()
+    return DeviceView(viewModel: DeviceViewModel(appModel: appModel, settings: SettingsModel()), appModel: appModel)
         .preferredColorScheme(.dark)
 }

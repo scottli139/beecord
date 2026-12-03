@@ -5,8 +5,8 @@ import Foundation
 /// 播放器引擎（studio-tech-design §5.1 决策 4：AVAudioEngine + AVAudioPlayerNode +
 /// AVAudioUnitTimePitch，1/1.5/2 倍速）。
 ///
-/// 线程模型：actor。状态机 `idle → loading → paused ⇄ playing →（播完/停止）idle`；
-/// seek/skip/rate 在 paused/playing 均可用。核心逻辑与音频 IO 经 ``AudioPlaybackBackend``
+/// 线程模型：actor。状态机 `idle → loading → paused ⇄ playing`；播完回到起点并保持 paused，
+/// 显式停止才回 idle。seek/skip/rate 在 paused/playing 均可用。核心逻辑与音频 IO 经 ``AudioPlaybackBackend``
 /// 解耦——单测注入 Mock 后端与时钟（不进音频设备），真实后端为
 /// ``AVAudioEngineBackend``（AVAudioPlayerNode 无内建进度，位置按
 /// `lastRenderTime` 换算，进度节流发快照）。
@@ -189,9 +189,8 @@ public actor PlayerEngine {
         let position = await backend.currentPosition()
         let clamped = min(max(0, position), duration)
         if duration > 0, clamped >= duration - 0.05 {
-            // 播完：收敛 idle
-            await backend.stop()
-            state = .idle
+            await backend.seek(to: 0)
+            state = .paused
             stopPump()
             emit(Progress(position: duration, duration: duration, fraction: 1, isPlaying: false))
             emit(Progress(position: 0, duration: duration, fraction: 0, isPlaying: false))

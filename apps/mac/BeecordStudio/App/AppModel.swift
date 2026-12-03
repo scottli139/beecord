@@ -16,6 +16,8 @@ final class AppModel {
 
     /// 当前选中页。
     private(set) var selectedPage: Page = .device
+    /// 主导航是否为 72pt 图标栏；仅影响布局，不影响页面与业务状态。
+    var isSidebarCollapsed = false
     /// 当前 Toast；nil = 不展示。
     private(set) var toast: ToastMessage?
     /// 同步完成代数（LibraryView 据此刷新 catalog；0 = 从未同步）
@@ -36,6 +38,10 @@ final class AppModel {
 
     func selectPage(_ page: Page) {
         selectedPage = page
+    }
+
+    func toggleSidebar() {
+        isSidebarCollapsed.toggle()
     }
 
     /// 展示 Toast，按类型自动消失（信息 2s，错误 3s）。

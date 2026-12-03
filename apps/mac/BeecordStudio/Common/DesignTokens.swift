@@ -44,10 +44,9 @@ enum DesignTokens {
     enum Layout {
         static let mainPaddingHorizontal: CGFloat = 26
         static let mainPaddingVertical: CGFloat = 22
-        /// 侧栏宽 216（可调 180~240）。
-        static let sidebarMin: CGFloat = 180
+        /// 侧栏展开 216；收起为 72 图标栏。
         static let sidebarIdeal: CGFloat = 216
-        static let sidebarMax: CGFloat = 240
+        static let sidebarCollapsed: CGFloat = 72
         /// 窗口默认 1280×800，最小 1140×680。
         static let windowMinWidth: CGFloat = 1140
         static let windowMinHeight: CGFloat = 680
@@ -60,26 +59,32 @@ enum DesignTokens {
         static let settingsWidth: CGFloat = 680
         static let transcriptMaxWidth: CGFloat = 920
         static let transcriptTimeWidth: CGFloat = 48
-        static let waveformHeight: CGFloat = 180
-        static let waveformOverviewHeight: CGFloat = 36
+        static let waveformHeight: CGFloat = 96
+        static let libraryTitleBarHeight: CGFloat = 52
+        static let librarySubheaderHeight: CGFloat = 40
+        static let sidebarBrandTopInset: CGFloat = 22
+        static let sidebarBrandBottomInset: CGFloat = 2
     }
 
     /// DS 组件几何（Harness DSN 同源密度）。
     enum Metrics {
-        static let buttonHeight: CGFloat = 32
+        static let buttonHeight: CGFloat = 28
         static let smallButtonHeight: CGFloat = 24
         static let formHeight: CGFloat = 32
         static let fieldHeight: CGFloat = 32
         static let iconSize: CGFloat = 16
         static let iconSmall: CGFloat = 13
         static let iconButton: CGFloat = 14
+        static let iconSidebar: CGFloat = 20
+        static let iconSidebarToggle: CGFloat = 22
         static let iconLarge: CGFloat = 20
         static let emptyIcon: CGFloat = 40
-        static let navigationHeight: CGFloat = 28
+        static let navigationHeight: CGFloat = 32
         static let statusDotSize: CGFloat = 8
-        static let rowHeight: CGFloat = 58
+        static let rowHeight: CGFloat = 60
         static let tabsHeight: CGFloat = 32
-        static let transportHeight: CGFloat = 32
+        static let transportHeight: CGFloat = 44
+        static let playButton: CGFloat = 44
         static let fieldLabelWidth: CGFloat = 92
         static let fieldControlWidth: CGFloat = 360
         static let badgeRadius: CGFloat = 5
@@ -100,6 +105,9 @@ enum DesignTokens {
     enum ColorToken {
         /// surface.card：Light #FFFFFF / Dark #1C1C1E
         static let surfaceCard = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
+        /// 原生窗口与控件背景，随系统外观和 Accent 设置适配。
+        static let surfaceWindow = Color(.windowBackgroundColor)
+        static let controlBackground = Color(.controlBackgroundColor)
         /// surface.card2（次级填充 / 轨道）：Light #F5F5F7 / Dark #2C2C2E
         static let surfaceCard2 = Color(light: 0xF5F5F7, dark: 0x2C2C2E)
         /// scrim.overlay：Light rgba(0,0,0,.35) / Dark rgba(0,0,0,.45)
@@ -130,9 +138,10 @@ enum DesignTokens {
         static let accent = Color.accentColor
         static let accentText = Color.accentColor
         static let separator = Color(.separatorColor)
+        static let controlBorder = Color(light: 0xC5C5CA, dark: 0x515259)
         static let disabled = Color(.disabledControlTextColor)
         static let inputBackground = surfaceCard
-        static let inputBorder = separator
+        static let inputBorder = controlBorder
         static let focusRing = Color.accentColor
         static let accentSoft = accent.opacity(Opacity.selected)
         static let successSoft = stateSuccess.opacity(Opacity.badgeTint)

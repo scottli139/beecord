@@ -1,5 +1,10 @@
 import Foundation
 
+public struct WaveformRuler: Sendable, Equatable {
+    public let step: Double
+    public let times: [Double]
+}
+
 public struct WaveformViewport: Sendable, Equatable {
     public let duration: Double
     public let minimumSpan: Double
@@ -110,5 +115,42 @@ public struct WaveformViewport: Sendable, Equatable {
     public func fraction(for time: Double) -> Double? {
         guard span > 0, time.isFinite, time >= start, time <= end else { return nil }
         return (time - start) / span
+    }
+
+    public func ruler(width: Double, minimumLabelSpacing: Double = 64) -> WaveformRuler {
+        guard width.isFinite, width > 0, minimumLabelSpacing.isFinite, minimumLabelSpacing > 0,
+              span.isFinite, span > 0, width / minimumLabelSpacing <= Double(Int.max) else {
+            return WaveformRuler(step: 0, times: [])
+        }
+        let intervalCount = max(1, Int(width / minimumLabelSpacing))
+        let roughStep = span / Double(intervalCount)
+        let magnitude = pow(10, floor(log10(roughStep)))
+        let normalizedStep = roughStep / magnitude
+        let multiplier: Double
+        switch normalizedStep {
+        case ...1: multiplier = 1
+        case ...2: multiplier = 2
+        case ...5: multiplier = 5
+        default: multiplier = 10
+        }
+        let step = multiplier * magnitude
+        let firstIndex = ceil(start / step - 0.000_000_001)
+        let lastIndex = floor(end / step + 0.000_000_001)
+        guard step.isFinite, step > 0, firstIndex.isFinite, lastIndex.isFinite,
+              firstIndex >= 0, lastIndex >= firstIndex, lastIndex <= Double(Int.max) else {
+            return WaveformRuler(step: 0, times: [])
+        }
+        var times: [Double] = []
+        times.reserveCapacity(Int(lastIndex - firstIndex) + 1)
+        for index in Int(firstIndex)...Int(lastIndex) {
+            let rawTime = Double(index) * step
+            let tolerance = step * 0.000_000_001
+            let time = abs(rawTime - start) <= tolerance ? start
+                : (abs(rawTime - end) <= tolerance ? end : rawTime)
+            if fraction(for: time) != nil {
+                times.append(time)
+            }
+        }
+        return WaveformRuler(step: step, times: times)
     }
 }

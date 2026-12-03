@@ -6,9 +6,9 @@
 <title>Beecord Studio — 交互原型</title>
 <style>
   :root{
-    --accent:#0a84ff; --text:#1d1d1f; --text2:#6e6e73; --text3:#8e8e93;
-    --bg:#f5f5f7; --sidebar:rgba(237,237,242,.92); --card:#ffffff;
-    --border:rgba(0,0,0,.08); --ok:#30d158; --warn:#ff9f0a; --danger:#ff453a;
+    --accent:#007aff; --text:#1d1d1f; --text2:#6e6e73; --text3:#8e8e93;
+    --bg:#ffffff; --sidebar:#f5f5f7; --card:#ffffff;
+    --border:#e5e5ea; --ok:#28a745; --warn:#ff9f0a; --danger:#ff3b30;
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
   html,body{height:100%}
@@ -17,43 +17,48 @@
     background:#d9d9de;color:var(--text);display:flex;align-items:center;justify-content:center;
   }
   .window{
-    width:1060px;height:720px;background:var(--bg);border-radius:12px;overflow:hidden;
+    width:1060px;height:720px;background:var(--bg);border-radius:12px;overflow:hidden;--sidebar-w:224px;
     box-shadow:0 24px 80px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.15);
     display:flex;flex-direction:column;
   }
   .titlebar{
-    height:38px;flex:none;display:flex;align-items:center;padding:0 14px;gap:8px;
+    height:52px;flex:none;display:flex;align-items:center;padding:0 14px;gap:8px;
     background:var(--sidebar);border-bottom:1px solid var(--border);user-select:none;white-space:nowrap;
   }
   .dot{width:12px;height:12px;border-radius:50%}
   .dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
   .titlebar span{margin-left:8px;font-size:13px;color:var(--text2)}
+  .titlebar #window-page-title{color:var(--text);font-size:17px;font-weight:600}
   .titlebar .proto{margin-left:auto;font-size:11px;color:#fff;background:#8e8e93;border-radius:4px;padding:1px 7px}
   .proto-picker{display:flex;align-items:center;gap:6px;margin-left:10px;font-size:11px;color:var(--text2)}
   .proto-picker select{font:11px -apple-system,sans-serif;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text)}
   .proto-note{margin-left:10px;font-size:11px;color:var(--warn)}
-  .window.flow-review .proto-note{display:none}
+  .window.flow-review .proto-note,.window.compact-detail-review .proto-note{display:none}
   .window.flow-review .proto-picker{flex:none}
+  .window.compact-detail-review #nav-console{display:none}
+  .toolbar-toggle{width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin-left:12px;padding:0;flex:none;box-sizing:border-box;color:var(--text2);border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,.35)}
+  .toolbar-toggle svg{width:22px;height:22px;fill:currentColor;stroke:none}
   .body{flex:1;display:flex;min-height:0;position:relative}
   /* ---------- 侧栏 ---------- */
   .sidebar{
-    width:224px;flex:none;background:var(--sidebar);border-right:1px solid var(--border);
-    display:flex;flex-direction:column;padding:12px 10px;user-select:none;
+    width:var(--sidebar-w);flex:none;background:var(--sidebar);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;padding:52px 10px 12px;user-select:none;
   }
-  .brand{font-size:13px;font-weight:600;color:var(--text2);padding:4px 10px 10px;display:flex;align-items:center;gap:7px}
+  .brand{font-size:13px;font-weight:600;color:var(--text);padding:4px 10px 32px;display:flex;align-items:center;gap:7px}
   .brand .hex{width:14px;height:16px;flex:none;background:linear-gradient(135deg,#ffce5c,#f0980a);
     clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
   .nav-item{
     display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;cursor:pointer;
     font-size:14px;color:var(--text);margin-bottom:2px;
   }
-  .nav-item .ico{width:18px;text-align:center}
+  .nav-item .ico{width:18px;display:flex;align-items:center;justify-content:center;flex:none}
+  .nav-item .ico svg{width:20px;height:20px;fill:currentColor;stroke:none}
   .nav-item:hover{background:rgba(0,0,0,.05)}
-  .nav-item.active{background:rgba(10,132,255,.15);color:var(--accent);font-weight:500}
+  .nav-item.active{background:var(--accent);color:#fff;font-weight:600}
   .nav-item.hidden{display:none}
   .sidebar .spacer{flex:1}
   .dev-status{
-    margin:8px 4px 2px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.04);
+    margin:8px 4px 2px;padding:12px 10px;border-top:1px solid var(--border);
     font-size:12px;color:var(--text2);display:flex;align-items:center;gap:7px;
   }
   .dev-status .sd{width:8px;height:8px;border-radius:50%;background:var(--text3)}
@@ -61,6 +66,7 @@
   .dev-gear{margin-left:auto;border:none;background:transparent;cursor:pointer;font-size:13px;
     color:var(--text2);padding:1px 5px;border-radius:5px;line-height:1.2}
   .dev-gear:hover{background:rgba(0,0,0,.06)}
+  .dev-gear svg{width:20px;height:20px;fill:currentColor;stroke:none}
   /* ---------- 主区 ---------- */
   .main{flex:1;overflow-y:auto;padding:22px 26px;min-width:0}
   .main section{display:none}
@@ -74,7 +80,7 @@
   .card h3{font-size:14px;font-weight:600;margin-bottom:10px}
   /* 按钮 */
   button{
-    font:13px/1 -apple-system,sans-serif;padding:6px 14px;border-radius:6px;cursor:pointer;
+    font:13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;padding:6px 14px;min-height:28px;border-radius:6px;cursor:pointer;
     border:1px solid var(--border);background:#fff;color:var(--text);
   }
   button:hover:not(:disabled){background:#f2f2f5}
@@ -82,7 +88,7 @@
   button.primary:hover:not(:disabled){background:#0066d6}
   button.danger{color:var(--danger)}
   button:disabled{opacity:.45;cursor:default}
-  button.sm{padding:4px 10px;font-size:12px}
+  button.sm{padding:4px 10px;min-height:24px;font-size:12px}
   /* 扫描/设备 */
   .scan-row{display:flex;align-items:center;gap:10px;color:var(--text2)}
   .scan-sub{font-size:12px;color:var(--text2);margin-top:2px}
@@ -144,8 +150,13 @@
   .badge.tc-running{color:var(--accent);background:rgba(10,132,255,.12)}
   .badge.tc-failed{color:var(--danger);background:rgba(255,69,58,.12)}
   .badge.tc-ready{color:var(--ok);background:rgba(48,209,88,.14)}
-  /* P0-6 列表头：排序规则标注 */
-  .lib-head{font-size:11px;color:var(--text3);padding:0 2px 2px;display:flex;justify-content:space-between}
+  /* 左右独立列头：录音库标题只属于左列，不阻塞右侧详情 */
+  #view-library.active{display:flex;flex-direction:column;min-height:0}
+  .library-page-header{height:36px;flex:none;display:flex;align-items:center;gap:16px;margin-bottom:12px;padding:0 2px}
+  .library-page-heading{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+  .library-page-header h1{font-size:17px;font-weight:600;line-height:24px;margin:0}
+  .library-page-count,.library-page-sort{font-size:11px;color:var(--text2);white-space:nowrap}
+  .library-page-sort{margin-left:auto}
   .time-summary{display:grid;grid-template-columns:88px 1fr auto;gap:8px 12px;align-items:center;font-size:12px}
   .time-summary .label{color:var(--text2)}
   .time-summary .muted{color:var(--text3)}
@@ -198,6 +209,47 @@
   .pc .time{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
   .pc .prog{flex:1;height:4px;background:rgba(0,0,0,.08);border-radius:2px;overflow:hidden;cursor:pointer}
   .pc .prog>i{display:block;height:100%;background:var(--accent);width:0%}
+  /* 录音详情紧凑布局（v0.10 已定案）：独立列头 + 单层波形 + 单行走带 */
+  .window.compact-detail-review .main{overflow:hidden;padding:12px 20px 16px}
+  .window.compact-detail-review #view-library.active{height:100%}
+  .window.compact-detail-review .lib-wrap{flex:1;min-height:0}
+  .window.compact-detail-review .lib-detail{display:flex;min-height:0}
+  .window.compact-detail-review .lib-list{min-height:0}
+  .window.compact-detail-review #lib-items{overflow-y:auto;min-height:0}
+  .compact-detail{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column}
+  .compact-detail-header{display:flex;align-items:center;gap:16px;min-height:32px;padding:0 2px 10px}
+  .compact-detail-heading{flex:1;min-width:0}
+  .compact-detail-heading .lib-title{padding:0;font-weight:600;text-overflow:ellipsis}
+  .compact-detail-actions{display:flex;gap:8px;align-items:center;flex:none}
+  .compact-detail-actions button{height:32px;padding:0 12px;border-radius:7px;font-size:12px}
+  .compact-detail-actions .danger{background:transparent;border-color:transparent;padding:0 8px}
+  .compact-detail-actions .danger:hover{background:rgba(255,69,58,.06)}
+  .compact-player{flex:none;padding:12px 16px;margin-bottom:12px}
+  .compact-wave{position:relative;height:64px;display:flex;align-items:center;gap:2px;padding:0 2px;cursor:pointer;border-radius:6px;background:rgba(10,132,255,.035);overflow:hidden}
+  .compact-wave i{display:block;flex:1;min-width:1px;max-width:4px;background:rgba(10,132,255,.35);border-radius:1px;min-height:2px}
+  .compact-wave i.played{background:var(--accent)}
+  .compact-wave-playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
+  .compact-wave-ruler{position:absolute;left:12px;right:12px;bottom:3px;display:flex;justify-content:space-between;font-size:9px;color:var(--text3);font-variant-numeric:tabular-nums;pointer-events:none}
+  .compact-wave-range{position:absolute;top:0;right:0;z-index:3;padding:0 4px;background:var(--bg);font-size:10px;color:var(--text3);font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+  .compact-transport{display:flex;align-items:center;gap:8px;margin-top:8px;height:32px}
+  .compact-transport button{height:32px;font-size:12px;padding:0 10px;border-radius:7px}
+  .compact-transport .compact-play{width:36px;padding:0;border-radius:18px;font-size:13px}
+  .compact-transport .compact-speed{min-width:44px}
+  .compact-transport .compact-progress{flex:1;height:4px;background:rgba(0,0,0,.08);border-radius:2px;cursor:pointer;overflow:hidden}
+  .compact-transport .compact-progress i{display:block;width:0;height:100%;background:var(--accent)}
+  .compact-time{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .compact-content{display:flex;flex:1;min-height:0;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  .compact-tabs{display:flex;flex:none;height:32px;border-bottom:1px solid var(--border);padding:0 12px}
+  .compact-tabs button{height:32px;min-width:96px;padding:0 14px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--text2)}
+  .compact-tabs button.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  .compact-tabs button:hover{background:transparent}
+  .compact-transcript{flex:1;min-height:0;overflow-y:auto;padding:14px 18px 20px}
+  .compact-time-slot:not(:empty){margin-bottom:12px}
+  .compact-time-slot #lib-time-card{margin-top:0!important}
+  .compact-provenance{font-size:11px;color:var(--text2);margin-bottom:12px}
+  .compact-segment{display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:start;margin-bottom:10px;font-size:13px;line-height:1.55}
+  .compact-segment time{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;padding-top:2px}
+  .compact-summary{padding:32px 18px;color:var(--text2);font-size:13px}
   .op-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
   /* 操作行候选方案：下拉菜单 / 图标钮（方案A/B/C 评审） */
   .menu-anchor{position:relative;display:inline-flex}
@@ -292,14 +344,124 @@
     opacity:0;transition:.25s;pointer-events:none;
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* macOS 原生录音库（v1.21）：标题置顶、平铺分栏、细分隔线 */
+  .library-window-title{display:none;font-size:17px;font-weight:600;color:var(--text);white-space:nowrap}
+  .window-controls{display:flex;align-items:center;gap:8px}
+  .library-titlebar{display:contents}
+  .titlebar>.compact-detail-header{display:none}
+  .window.compact-detail-review .titlebar{position:relative;height:52px;padding:0;gap:0;background:var(--card);border-bottom:0;display:grid;grid-template-columns:var(--sidebar-w) 280px minmax(0,1fr);grid-template-rows:52px}
+  .window.compact-detail-review .titlebar:after{content:"";position:absolute;left:0;right:0;top:51.5px;height:.5px;background:var(--border);z-index:4}
+  .window.compact-detail-review .window-controls{position:relative;grid-column:1;height:52px;padding:0 16px 2px;box-sizing:border-box;display:grid;grid-template-rows:22px 28px;gap:0;background:var(--sidebar)}
+  .window.compact-detail-review .traffic-lights{height:22px;padding-top:6px;box-sizing:border-box;display:flex;align-items:center;gap:8px}
+  .window.compact-detail-review .window-controls .brand{height:28px;padding:0;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+  .window.compact-detail-review .brand .hex{width:20px;height:20px}
+  .window.compact-detail-review .library-titlebar{grid-column:2;display:flex;align-items:center;justify-content:flex-start;align-self:start;gap:12px;height:52px;min-height:0;padding:0 20px;border-left:1px solid var(--border);box-sizing:border-box}
+  .window.compact-detail-review .titlebar>span:not(.library-window-title),
+  .window.compact-detail-review .titlebar>.proto-picker{display:none}
+  .window.compact-detail-review .library-titlebar .library-window-title{display:block;color:var(--text);font-size:17px;font-weight:600}
+  .window.compact-detail-review .toolbar-toggle{margin:0 0 0 auto;border:0;background:transparent;width:28px;height:28px;padding:0;flex:none}
+  .window.compact-detail-review .compact-detail-header{grid-column:3;display:flex;align-self:start;align-items:center;height:52px;min-width:0;min-height:0;padding:0 20px;margin:0;border-left:1px solid var(--border);box-sizing:border-box}
+  .window.compact-detail-review .compact-detail-heading{display:flex;align-items:center}
+  .window.compact-detail-review .compact-detail-heading .lib-title{font-size:17px;font-weight:600;color:var(--text)}
+  .window.compact-detail-review .compact-detail-actions{gap:8px}
+  .window.compact-detail-review .compact-detail-actions button{height:28px;padding:0 12px;font-size:12px;border:1px solid #c5c5ca;border-radius:6px;background:#fff}
+  .window.compact-detail-review .compact-detail-actions .danger{width:28px;padding:0;border:1px solid #c5c5ca;background:#fff;color:var(--danger)}
+  .window.compact-detail-review .compact-detail-actions svg{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.5}
+  .window.compact-detail-review .sidebar{padding:8px 10px 12px;background:var(--sidebar);border-right:1px solid var(--border)}
+  .window.compact-detail-review .nav-item{min-height:32px;font-size:13px}
+  .window.compact-detail-review .nav-item.active{background:var(--accent);color:#fff;font-weight:600}
+  .window.compact-detail-review .dev-status{background:transparent;border-top:1px solid var(--border);border-radius:0;margin:0;padding:12px 10px}
+  .window.compact-detail-review .main{overflow:hidden;padding:0;background:var(--card)}
+  .window.compact-detail-review .lib-wrap{gap:0;flex:1;min-height:0}
+  .window.compact-detail-review .lib-list{width:280px;gap:0;border-right:1px solid var(--border);background:#fff}
+  .window.compact-detail-review .library-page-header{height:40px;min-height:40px;margin:0;padding:0 16px;gap:8px;border-bottom:1px solid var(--border)}
+  .window.compact-detail-review .library-page-heading{display:contents}
+  .window.compact-detail-review .library-page-heading h1{display:none}
+  .window.compact-detail-review .library-page-count{order:0;font-size:12px}
+  .window.compact-detail-review .library-page-sort{order:1;font-size:11px}
+  .window.compact-detail-review #lib-items{gap:0!important;padding:4px 8px}
+  .window.compact-detail-review .lib-item{position:relative;min-height:60px;padding:9px 10px;border:0;border-radius:6px;background:transparent;box-shadow:none}
+  .window.compact-detail-review .lib-item:not(.active):after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:1px;background:var(--border)}
+  .window.compact-detail-review .lib-item:hover{border:0;background:rgba(0,0,0,.04);box-shadow:none}
+  .window.compact-detail-review .lib-item.active{border:0;background:var(--accent);color:#fff;box-shadow:none}
+  .window.compact-detail-review .lib-item .t{font-size:13px;line-height:20px}
+  .window.compact-detail-review .lib-item .m{font-size:11px;line-height:18px;color:var(--text2);margin-top:0}
+  .window.compact-detail-review .lib-item.active .m{color:rgba(255,255,255,.82)}
+  .window.compact-detail-review .badges{gap:0}
+  .window.compact-detail-review .badge{padding:0;background:transparent;color:var(--text2);font-size:11px}
+  .window.compact-detail-review .badge.tc-ready{display:none}
+  .window.compact-detail-review .badge.tr{color:var(--text2)}
+  .window.compact-detail-review .badge.tr:before{content:"✓";color:var(--ok);margin-right:4px}
+  .window.compact-detail-review .lib-item.active .badge,
+  .window.compact-detail-review .lib-item.active .badge.tr:before{color:#fff}
+  .window.compact-detail-review .compact-detail{background:#fff}
+  .compact-meta{flex:none;padding:18px 20px 12px;font-size:12px;color:var(--text2)}
+  .window.compact-detail-review .compact-player{padding:0 20px 12px;margin:0;background:#fff;border:0;border-radius:0}
+  .window.compact-detail-review .compact-wave{height:96px;padding:0;background:transparent;border-radius:0;overflow:visible;align-items:center}
+  .window.compact-detail-review .compact-wave i{max-width:3px;background:var(--accent);opacity:.88;border-radius:2px}
+  .window.compact-detail-review .compact-wave-playhead{width:1px;z-index:2}
+  .window.compact-detail-review .compact-wave-ruler{left:0;right:0;bottom:0;font-size:10px}
+  .window.compact-detail-review .compact-transport{position:relative;height:48px;margin-top:4px;gap:14px;justify-content:center;border-bottom:1px solid var(--border)}
+  .window.compact-detail-review .compact-transport button{height:28px;padding:0;border:0;background:transparent;color:var(--text);font-size:12px}
+  .window.compact-detail-review .compact-transport .compact-play{width:44px;height:44px;border-radius:22px;background:var(--accent);color:#fff;font-size:17px}
+  .window.compact-detail-review .compact-transport .compact-speed{min-width:44px;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:#fff}
+  .window.compact-detail-review .compact-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:transparent}
+  .window.compact-detail-review .compact-progress i{background:var(--accent)}
+  .window.compact-detail-review .compact-time{position:absolute;right:0;font-size:11px}
+  .window.compact-detail-review .compact-content{border:0;border-radius:0;background:#fff}
+  .window.compact-detail-review .compact-tabs{align-self:flex-start;height:32px;margin:12px 20px 0;padding:2px;gap:0;border:0;border-radius:6px;background:#f0f0f2}
+  .window.compact-detail-review .compact-tabs button{min-width:104px;height:28px;padding:0 16px;border:0;border-radius:4px;background:transparent;color:var(--text2);font-size:12px}
+  .window.compact-detail-review .compact-tabs button.active{background:#fff;color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .window.compact-detail-review .compact-transcript{padding:20px;color:var(--text)}
+  .window.compact-detail-review .compact-transcript .empty{min-height:260px;border:0;background:transparent}
+  .window.compact-detail-review .compact-transcript .empty:before{content:"";display:block;width:40px;height:40px;margin-bottom:12px;background:linear-gradient(90deg,transparent 0 10%,var(--text3) 10% 14%,transparent 14% 25%,var(--text3) 25% 31%,transparent 31% 43%,var(--text3) 43% 50%,transparent 50% 62%,var(--text3) 62% 68%,transparent 68% 80%,var(--text3) 80% 84%,transparent 84%);opacity:.55}
+  .window.compact-detail-review .compact-time-slot:not(:empty){margin:0}
+  .window.compact-detail-review .compact-time-slot #lib-time-card{margin-top:auto!important;padding:12px 0 0;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none}
+  .window.compact-detail-review .compact-summary{padding:32px 20px}
+  .window.compact-detail-review .compact-metadata{flex:none;border-top:1px solid var(--border);padding:12px 20px;font-size:12px;color:var(--text2)}
+  .window.compact-detail-review .compact-metadata summary{cursor:pointer;color:var(--text2)}
+  .window.compact-detail-review .compact-metadata-grid{display:grid;grid-template-columns:88px 1fr;gap:8px 12px;padding-top:12px;color:var(--text)}
+  .window.compact-detail-review .compact-metadata-grid span:nth-child(odd){color:var(--text2)}
+  .window.compact-detail-review.library-empty-detail .compact-detail-header>*{visibility:hidden}
+  .window.compact-detail-review #library-empty,
+  .window.compact-detail-review #library-no-selection{height:100%;min-height:0;margin:0;border:0;border-radius:0;background:#fff;box-shadow:none}
+  .window.compact-detail-review .compact-transcript .empty>div:first-of-type{font-size:15px;font-weight:600;color:var(--text)}
+  .window.compact-detail-review .compact-transcript .empty .note{font-size:12px;color:var(--text2)}
+  .window.compact-detail-review .compact-metadata[open]{max-height:60%;overflow:auto}
+  .window.compact-detail-review .compact-metadata #lib-time-card{display:block!important;margin:12px 0 0!important;padding:12px 0 0;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none}
+  .window.compact-detail-review .compact-metadata{position:relative;border-top:0}
+  .window.compact-detail-review .compact-metadata:before{content:"";position:absolute;left:20px;right:20px;top:0;height:1px;background:var(--border)}
+  .window.nav-collapsed{--sidebar-w:72px}
+  .window.nav-collapsed .window-controls{width:72px;flex:none;padding:0 8px 2px;gap:0;box-sizing:border-box}
+  .window.nav-collapsed .traffic-lights{gap:6px}
+  .window.nav-collapsed .library-titlebar{padding:0 20px}
+  .window.nav-collapsed .sidebar{padding-left:7px;padding-right:7px}
+  .window.nav-collapsed .brand{justify-content:center;padding-left:0;padding-right:0}
+  .window.nav-collapsed .toolbar-toggle{margin-left:0}
+  .window.nav-collapsed .brand-name,
+  .window.nav-collapsed .nav-label,
+  .window.nav-collapsed .dev-status .sd,
+  .window.nav-collapsed #dev-status-text{display:none}
+  .window.nav-collapsed .nav-item{justify-content:center;padding-left:6px;padding-right:6px}
+  .window.nav-collapsed .dev-status{justify-content:center;margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+  .window.nav-collapsed .dev-gear{margin-left:0}
+  .window.compact-detail-review .compact-content:has(.compact-metadata[open]) .compact-transcript .empty{min-height:140px;padding:12px 0;gap:8px}
+  .window.compact-detail-review .compact-content:has(.compact-metadata[open]) .compact-transcript .empty:before{display:none}
 </style>
 </head>
 <body>
 <div class="window">
   <div class="titlebar">
-    <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
-    <span>Beecord Studio</span>
-    <span class="proto">交互原型 v0.8 · 连续流动波形已评审 · mock</span>
+    <div class="window-controls">
+      <div class="traffic-lights"><div class="dot r"></div><div class="dot y"></div><div class="dot g"></div></div>
+      <div class="brand"><span class="hex"></span><span class="brand-name">Beecord Studio</span><button type="button" class="toolbar-toggle" id="btn-sidebar-toggle" title="折叠导航栏" aria-label="折叠导航栏" aria-expanded="true"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z"/></svg></button></div>
+    </div>
+    <div class="library-titlebar">
+      <span class="library-window-title">录音库</span>
+    </div>
+    <span id="window-page-title">Beecord Studio</span>
+    <span class="proto">交互原型 v1.27 · 侧栏光学尺寸微调 · mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
@@ -308,11 +470,7 @@
         <option value="library-empty">录音库为空</option>
         <option value="library-no-selection">录音库未选择</option>
         <option value="library-time-unknown">录音库 · 历史时间未知 / 手动修正（已评审）</option>
-        <option value="library-actions-a">录音库 · 操作行 方案A（导出合并·已定案）</option>
-        <option value="library-actions-b">录音库 · 操作行 方案B（⋯ 收纳·未采纳）</option>
-        <option value="library-actions-c">录音库 · 操作行 方案C（图标钮·未采纳）</option>
-        <option value="library-waveform-viewport">录音库 · 长音频波形视口（旧版对照）</option>
-        <option value="library-waveform-flow">录音库 · 连续流动（固定时间柱·已评审）</option>
+        <option value="library-detail-compact">录音库 · macOS 原生布局（已定案）</option>
         <option value="bluetooth-off">蓝牙不可用</option>
         <option value="console">协议控制台 · 已连接（含评审控件）</option>
         <option value="console-disconnected">控制台 · 未连接（发送区禁用）</option>
@@ -327,15 +485,24 @@
       </select>
     </label>
     <span class="proto-note">发现设备列表为 P1（多设备）功能；P0 为连接即扫描一体</span>
+    <div class="compact-detail-header">
+      <div class="compact-detail-heading">
+        <input class="lib-title" id="compact-title" value="2026-12-01 18:30 录音" aria-label="录音标题">
+      </div>
+      <div class="compact-detail-actions">
+        <button id="compact-export"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2m-3 3 3-3 3 3M3 9v4h10V9"/></svg> 导出 <span aria-hidden="true">⌄</span></button>
+        <button id="compact-finder">显示于 Finder</button>
+        <button class="danger" id="compact-delete" title="删除" aria-label="删除"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M6 4V2h4v2m-6 0 .7 10h6.6L12 4M6.5 6.5v5m3-5v5"/></svg></button>
+      </div>
+    </div>
   </div>
   <div class="body">
     <aside class="sidebar">
-      <div class="brand"><span class="hex"></span>Beecord Studio</div>
-      <div class="nav-item active" data-view="device"><span class="ico">⌚</span>设备</div>
-      <div class="nav-item" data-view="library"><span class="ico">🎙</span>录音库</div>
-      <div class="nav-item" data-view="console" id="nav-console"><span class="ico">⌨</span>协议控制台</div>
+      <div class="nav-item active" data-view="device" title="设备"><span class="ico"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,128a79.94,79.94,0,0,0-32.7-64.47l-6.24-34.38A16,16,0,0,0,153.32,16H102.68A16,16,0,0,0,86.94,29.15L80.7,63.53a79.9,79.9,0,0,0,0,128.94l6.24,34.38A16,16,0,0,0,102.68,240h50.64a16,16,0,0,0,15.74-13.15l6.24-34.38A79.94,79.94,0,0,0,208,128ZM102.68,32h50.64l3.91,21.55a79.75,79.75,0,0,0-58.46,0ZM64,128a64,64,0,1,1,64,64A64.07,64.07,0,0,1,64,128Zm89.32,96H102.68l-3.91-21.55a79.75,79.75,0,0,0,58.46,0ZM120,128V88a8,8,0,0,1,16,0v32h32a8,8,0,0,1,0,16H128A8,8,0,0,1,120,128Z"/></svg></span><span class="nav-label">设备</span></div>
+      <div class="nav-item" data-view="library" title="录音库"><span class="ico"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M56,96v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0ZM88,24a8,8,0,0,0-8,8V224a8,8,0,0,0,16,0V32A8,8,0,0,0,88,24Zm40,32a8,8,0,0,0-8,8V192a8,8,0,0,0,16,0V64A8,8,0,0,0,128,56Zm40,32a8,8,0,0,0-8,8v64a8,8,0,0,0,16,0V96A8,8,0,0,0,168,88Zm40-16a8,8,0,0,0-8,8v96a8,8,0,0,0,16,0V80A8,8,0,0,0,208,72Z"/></svg></span><span class="nav-label">录音库</span></div>
+      <div class="nav-item" data-view="console" id="nav-console" title="协议控制台"><span class="ico"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M117.31,134l-72,64a8,8,0,1,1-10.63-12L100,128,34.69,70A8,8,0,1,1,45.32,58l72,64a8,8,0,0,1,0,12ZM216,184H120a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Z"/></svg></span><span class="nav-label">协议控制台</span></div>
       <div class="spacer"></div>
-      <div class="dev-status" id="dev-status"><span class="sd"></span><span id="dev-status-text">未连接</span><button class="dev-gear" id="btn-settings-gear" title="设置（实际实现为标准 Settings 窗口 ⌘,）">⚙</button></div>
+      <div class="dev-status" id="dev-status"><span class="sd"></span><span id="dev-status-text">未连接</span><button class="dev-gear" id="btn-settings-gear" title="设置（实际实现为标准 Settings 窗口 ⌘,）" aria-label="设置"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"/></svg></button></div>
     </aside>
 
     <main class="main">
@@ -411,8 +578,6 @@
 
       <!-- ============ 录音库 ============ -->
       <section id="view-library">
-        <h1>录音库</h1>
-        <div class="sub">已同步录音的播放、转写与 AI 纪要（全部本地保存）</div>
         <!-- 评审控件：仅操作行方案场景显示，模拟窗口宽（详情列宽 = 窗口宽 − 549） -->
         <div class="proto-tools" id="width-switch" style="display:none">
           <span class="pt-label">评审控件 · 模拟窗口宽</span>
@@ -431,7 +596,10 @@
         </div>
         <div class="lib-wrap" id="library-content">
           <div class="lib-list">
-            <div class="lib-head"><span>录音 <span id="lib-count">0</span> 条</span><span>按录制时间 新→旧</span></div>
+            <div class="library-page-header" data-ax="library.pageHeader">
+              <div class="library-page-heading"><h1>录音库</h1><span class="library-page-count"><span id="lib-count">0</span> 条录音</span></div>
+              <span class="library-page-sort">按录制时间 新→旧</span>
+            </div>
             <div id="lib-items" style="display:flex;flex-direction:column;gap:6px"></div>
           </div>
           <div class="lib-detail">
@@ -512,6 +680,48 @@
                     <button class="primary" disabled title="P1 可用（T10 AI 纪要）">生成纪要</button>
                   </div>
                 </div>
+              </div>
+            </div>
+            <div class="compact-detail" id="library-detail-compact" style="display:none">
+              <div class="compact-meta" id="compact-meta">录制时间未知 · 0:46 · 本机录制</div>
+              <div class="compact-player">
+                <div class="player-blocked" id="compact-player-blocked" style="display:none"></div>
+                <div class="compact-wave" id="compact-wave" title="点击定位；滚动缩放；双指平移">
+                  <div class="compact-wave-playhead" id="compact-playhead"></div>
+                  <div class="compact-wave-range" id="compact-wave-range" data-ax="library.waveform.rangeText">0:00–0:06 / 0:46</div>
+                  <div class="compact-wave-ruler"><span>0:00</span><span>0:01</span><span>0:02</span><span>0:03</span><span>0:04</span><span>0:05</span><span>0:06</span></div>
+                </div>
+                <div class="compact-transport">
+                  <button title="后退 15 秒" id="compact-back15">↶15</button>
+                  <button class="primary compact-play" id="compact-play" title="播放或暂停（空格）">▶</button>
+                  <button title="前进 15 秒" id="compact-fwd15">15↷</button>
+                  <button class="compact-speed" id="compact-speed" title="播放速度">1×</button>
+                  <div class="compact-progress" id="compact-progress" title="全程播放进度"><i id="compact-progress-bar"></i></div>
+                  <span class="compact-time" id="compact-time">0:00 / 0:46</span>
+                </div>
+              </div>
+              <div class="compact-content">
+                <div class="compact-tabs">
+                  <button class="active" data-compact-tab="transcript">转写</button>
+                  <button data-compact-tab="summary">AI 纪要</button>
+                </div>
+                <div class="compact-transcript" id="compact-transcript">
+                  <div id="compact-time-slot"></div>
+                  <div class="compact-provenance">本地转写 · 自动标点</div>
+                  <div class="compact-segment"><time>00:02</time><div>一二三。</div></div>
+                  <div class="compact-segment"><time>00:04</time><div>一二三四五。</div></div>
+                  <div class="compact-segment"><time>00:09</time><div>白日依山尽。</div></div>
+                  <div class="compact-segment"><time>00:11</time><div>黄河入海流。</div></div>
+                  <div class="compact-segment"><time>00:18</time><div>两个黄鹂鸣翠柳，一行白鹭上青天。窗含西岭千秋雪，门泊东吴万里船。</div></div>
+                  <div class="compact-segment"><time>00:27</time><div>转写与纪要是详情页的主体，播放控制保持可用，但不抢占阅读空间。</div></div>
+                  <div class="compact-segment"><time>00:34</time><div>点击时间戳或波形可以定位到对应的录音位置。</div></div>
+                  <div class="compact-segment"><time>00:41</time><div>次级录音信息仍保留在折叠区域，不占用首屏。</div></div>
+                </div>
+                <div class="compact-summary" id="compact-summary" style="display:none">生成会议纪要需要已配置的 AI 端点与完成转写。</div>
+                <details class="compact-metadata">
+                  <summary>录音信息与时间</summary>
+                  <div class="compact-metadata-grid"><span>来源</span><span>本机录制</span><span>时长</span><span id="compact-metadata-duration">0:46</span><span>格式</span><span>Ogg Opus · 16 kHz</span></div>
+                </details>
               </div>
             </div>
           </div>
@@ -705,10 +915,12 @@ const fmtT = s => {
   const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
   return h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
 };
-const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-actions-a","library-actions-b","library-actions-c","library-waveform-viewport","library-waveform-flow","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
+const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-detail-compact","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
-const FLOW_SCENARIO=SCENARIO==="library-waveform-flow";
+const FLOW_SCENARIO=false;
+const CURRENT_LIBRARY_LAYOUT=true;
+const COMPACT_DETAIL_SCENARIO=SCENARIO==="library-detail-compact";
 $("prototype-scenario").value=SCENARIO;
 $("prototype-scenario").onchange=e=>{
   const url=new URL(location.href);
@@ -717,10 +929,28 @@ $("prototype-scenario").onchange=e=>{
   location.href=url.href;
 };
 
+function setNavCollapsed(collapsed){
+  document.querySelector(".window").classList.toggle("nav-collapsed",collapsed);
+  const label=collapsed?"展开导航栏":"折叠导航栏";
+  $("btn-sidebar-toggle").setAttribute("aria-expanded",String(!collapsed));
+  $("btn-sidebar-toggle").setAttribute("aria-label",label);
+  $("btn-sidebar-toggle").title=label;
+}
+$("btn-sidebar-toggle").onclick=()=>{
+  const collapsed=!document.querySelector(".window").classList.contains("nav-collapsed");
+  setNavCollapsed(collapsed);
+  const url=new URL(location.href);
+  if(collapsed) url.searchParams.set("nav","closed"); else url.searchParams.delete("nav");
+  history.replaceState(null,"",url);
+};
+setNavCollapsed(new URLSearchParams(location.search).get("nav")==="closed");
+
 /* ================= 视图路由 ================= */
 function showView(name){
   document.querySelectorAll(".nav-item").forEach(x=>x.classList.toggle("active",x.dataset.view===name));
   document.querySelectorAll(".main section").forEach(s=>s.classList.toggle("active",s.id==="view-"+name));
+  $("window-page-title").textContent={device:"设备",library:"录音库",console:"协议控制台",settings:"设置"}[name]||"Beecord Studio";
+  document.querySelector(".window").classList.toggle("compact-detail-review",name==="library"&&CURRENT_LIBRARY_LAYOUT);
   if(name==="library"){
     if(S.curLib===null&&S.lib.length&&SCENARIO!=="library-no-selection") selectLib(0);
     else renderLibraryState();
@@ -833,11 +1063,13 @@ $("btn-dl").onclick = async ()=>{
 /* ================= 录音库 ================= */
 function renderLibraryState(){
   const empty=S.lib.length===0;
+  const noSelection=!empty&&S.curLib===null;
+  document.querySelector(".window").classList.toggle("library-empty-detail",empty||noSelection);
   $("library-empty").style.display=empty?"flex":"none";
   $("library-content").style.display=empty?"none":"";
-  const noSelection=!empty&&S.curLib===null;
   $("library-no-selection").style.display=noSelection?"flex":"none";
-  $("library-detail-content").style.display=noSelection?"none":"";
+  $("library-detail-content").style.display=noSelection||CURRENT_LIBRARY_LAYOUT?"none":"";
+  $("library-detail-compact").style.display=!noSelection&&CURRENT_LIBRARY_LAYOUT?"flex":"none";
 }
 // P0-1 徽标语义：上行转码态（待转码/转码中/转码失败/已就绪），下行转写态（P1 占位演示）
 const TC_BADGE={pending:["待转码","tc-pending"],running:["转码中","tc-running"],failed:["转码失败","tc-failed"],ready:["已就绪","tc-ready"]};
@@ -904,7 +1136,6 @@ function selectLib(i){
   if(!S.lib[i]){ S.curLib=null; renderLib(); return; }
   S.curLib=i; renderLib();
   const r=S.lib[i];
-  $("lib-title").value=r.t;
   const timeScenario=SCENARIO==="library-time-unknown";
   $("lib-time-card").style.display=timeScenario?"":"none";
   if(timeScenario){
@@ -913,6 +1144,8 @@ function selectLib(i){
     $("lib-recorded-at").classList.toggle("muted",!r.manualTime);
     $("btn-edit-recorded-at").textContent=r.manualTime?"修改":"设置时间";
   }
+  if(CURRENT_LIBRARY_LAYOUT){ renderCompactDetail(r); return; }
+  $("lib-title").value=r.t;
   $("lib-tabs-card").style.display="";
   renderTranscriptState(r);
   const ready=r.tc==="ready";
@@ -934,6 +1167,91 @@ function selectLib(i){
   $("pc-time").textContent=`00:00 / ${fmtT(r.dur)}`;
   genWave(); setProgress(viewport?2012:FLOW_SCENARIO?FLOW.playT:0);
 }
+const COMPACT={duration:0,position:0,start:0,span:6,speed:1,playing:false,timer:null};
+const COMPACT_TRANSCRIPT_HTML=$("compact-transcript").innerHTML;
+function compactStop(){
+  if(COMPACT.timer) clearInterval(COMPACT.timer);
+  COMPACT.timer=null; COMPACT.playing=false; $("compact-play").textContent="▶";
+}
+function compactSeek(value){
+  const duration=COMPACT.duration;
+  COMPACT.position=waveClamp(value,0,duration);
+  COMPACT.span=Math.min(6,duration);
+  COMPACT.start=waveClamp(COMPACT.position-COMPACT.span/2,0,Math.max(0,duration-COMPACT.span));
+  const bars=$("compact-wave").querySelectorAll("i");
+  bars.forEach((bar,i)=>bar.classList.toggle("played",COMPACT.start+(i/bars.length)*COMPACT.span<=COMPACT.position));
+  $("compact-playhead").style.left=(COMPACT.span?(COMPACT.position-COMPACT.start)/COMPACT.span*100:0)+"%";
+  $("compact-progress-bar").style.width=(duration?COMPACT.position/duration*100:0)+"%";
+  $("compact-time").textContent=`${fmtT(COMPACT.position)} / ${fmtT(duration)}`;
+  $("compact-wave-range").textContent=`${fmtT(COMPACT.start)}–${fmtT(COMPACT.start+COMPACT.span)} / ${fmtT(duration)}`;
+  $("compact-wave").querySelectorAll(".compact-wave-ruler span").forEach((label,i,labels)=>{
+    label.textContent=fmtT(COMPACT.start+(i/(labels.length-1))*COMPACT.span);
+  });
+}
+function renderCompactDetail(r){
+  compactStop();
+  $("library-detail-content").style.display="none";
+  $("library-detail-compact").style.display="flex";
+  $("compact-title").value=r.t;
+  $("compact-meta").textContent=`${r.manualTime||r.m.split(" · ")[0]} · ${fmtT(r.dur)} · 本机录制`;
+  $("compact-metadata-duration").textContent=fmtT(r.dur);
+  const metadata=document.querySelector(".compact-metadata");
+  metadata.open=SCENARIO==="library-time-unknown";
+  if(metadata.open) metadata.appendChild($("lib-time-card"));
+  if(SCENARIO.startsWith("transcript-")||r.tr==="none"||r.tr==="running"){
+    renderTranscriptState(r);
+    $("compact-transcript").innerHTML=$("transcript-state").innerHTML;
+  }else{
+    $("compact-transcript").innerHTML=COMPACT_TRANSCRIPT_HTML;
+  }
+  const ready=r.tc==="ready";
+  $("compact-wave").style.display=ready?"flex":"none";
+  document.querySelector(".compact-transport").style.display=ready?"flex":"none";
+  $("compact-player-blocked").style.display=ready?"none":"flex";
+  $("compact-player-blocked").textContent=r.tc==="failed"?"转码失败，可在录音信息区重试。":r.tc==="running"?`转码中，稍后即可播放…（${r.pct??0}%）`:"排队等待转码…";
+  COMPACT.duration=r.dur; COMPACT.position=0; COMPACT.speed=1; $("compact-speed").textContent="1×";
+  const wave=$("compact-wave"); wave.querySelectorAll("i").forEach(bar=>bar.remove());
+  for(let i=0;i<160;i++){
+    const envelope=.12+.76*Math.abs(Math.sin(i*.23)*Math.sin(i*.071+.8));
+    const bar=document.createElement("i"); bar.style.height=Math.max(3,envelope*70)+"px";
+    wave.insertBefore(bar,$("compact-playhead"));
+  }
+  compactSeek(0);
+}
+$("compact-play").onclick=()=>{
+  if(COMPACT.playing){ compactStop(); return; }
+  if(COMPACT.position>=COMPACT.duration) compactSeek(0);
+  COMPACT.playing=true; $("compact-play").textContent="Ⅱ";
+  COMPACT.timer=setInterval(()=>{
+    const next=COMPACT.position+.1*COMPACT.speed;
+    if(next>=COMPACT.duration){ compactSeek(COMPACT.duration); compactStop(); compactSeek(0); }
+    else compactSeek(next);
+  },100);
+};
+$("compact-back15").onclick=()=>compactSeek(COMPACT.position-15);
+$("compact-fwd15").onclick=()=>compactSeek(COMPACT.position+15);
+$("compact-speed").onclick=()=>{
+  COMPACT.speed=COMPACT.speed===1?1.5:COMPACT.speed===1.5?2:1;
+  $("compact-speed").textContent=COMPACT.speed+"×";
+};
+$("compact-wave").onclick=e=>{
+  if(e.target.closest("button")) return;
+  const rect=e.currentTarget.getBoundingClientRect();
+  compactSeek(COMPACT.start+waveClamp((e.clientX-rect.left)/rect.width,0,1)*COMPACT.span);
+};
+$("compact-progress").onclick=e=>{
+  const rect=e.currentTarget.getBoundingClientRect();
+  compactSeek(waveClamp((e.clientX-rect.left)/rect.width,0,1)*COMPACT.duration);
+};
+$("compact-export").onclick=()=>toast("原型演示：导出 m4a / wav / ogg（原始）");
+$("compact-finder").onclick=()=>toast("原型演示：显示于 Finder");
+$("compact-delete").onclick=openDeleteDialog;
+document.querySelectorAll("[data-compact-tab]").forEach(tab=>tab.onclick=()=>{
+  document.querySelectorAll("[data-compact-tab]").forEach(item=>item.classList.toggle("active",item===tab));
+  const transcript=tab.dataset.compactTab==="transcript";
+  $("compact-transcript").style.display=transcript?"":"none";
+  $("compact-summary").style.display=transcript?"none":"";
+});
 // 历史时间修正原型：内联面板；人工值只影响本地元数据，不改标题。
 function setRecordedAtEditor(open){
   $("recorded-at-editor").style.display=open?"flex":"none";
@@ -1735,6 +2053,18 @@ function applyScenario(){
       S.lib[0].m="11-22 19:12 · 0:03";
       selectLib(0);
     }
+  }else if(COMPACT_DETAIL_SCENARIO){
+    S.lib=[
+      {t:"2026-12-01 18:30 录音",m:"12-01 18:30 · 0:46",dur:46,tc:"ready",tr:"done"},
+      {t:"2026-12-01 17:24 录音",m:"12-01 17:24 · 0:02",dur:2,tc:"ready",tr:"none"},
+      {t:"2026-11-25 21:29 录音",m:"11-25 21:29 · 0:02",dur:2,tc:"ready",tr:"none"},
+      {t:"2026-11-25 20:03 录音",m:"11-25 20:03 · 1:35",dur:95,tc:"ready",tr:"done"},
+      {t:"2026-11-25 17:26 录音",m:"11-25 17:26 · 0:13",dur:13,tc:"ready",tr:"none"},
+      {t:"2026-11-22 23:39 录音",m:"11-22 23:39 · 0:13",dur:13,tc:"ready",tr:"done"},
+      {t:"2026-11-22 22:52 录音",m:"11-22 22:52 · 0:04",dur:4,tc:"ready",tr:"none"},
+      {t:"2026-11-22 22:42 录音",m:"11-22 22:42 · 0:02",dur:2,tc:"ready",tr:"none"}
+    ];
+    renderLib(); showView("library"); selectLib(0);
   }else if(FLOW_SCENARIO){
     S.lib=[
       {t:"28 秒访谈 · 参考视频同量级",m:"12-01 22:16 · 0:28",dur:28,tc:"ready",tr:"none"},

@@ -21,8 +21,9 @@ struct RecordingTimeCard: View {
                                          ? DesignTokens.ColorToken.textSecondary
                                          : DesignTokens.ColorToken.textPrimary)
                         .accessibilityIdentifier("library.recordedAt.value")
-                    Button(meta.recordedAt == nil ? "设置时间" : "修改", action: onEdit)
-                        .accessibilityIdentifier("library.recordedAt.editButton")
+                    DSButton(title: meta.recordedAt == nil ? "设置时间" : "修改", style: .secondary, size: .small,
+                             accessibilityID: "library.recordedAt.editButton", action: onEdit)
+                        .fixedSize()
                 }
                 GridRow {
                     Text("导入时间")
