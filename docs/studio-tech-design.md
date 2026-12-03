@@ -1,6 +1,9 @@
 # Beecord Studio 技术设计（macOS）
 
-> 状态：**v1.16（2026-12-03）**：`DSProgressSlider` 改用原生 `Slider`，提供真实 `AXSlider` 与连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行增加显式状态标签，覆盖播放、转码与转写状态。
+> 状态：**v1.17（2026-12-03，实现一致性复核）**：同步当前六个 SwiftPM 测试 target、32 个 Xcode 场景、
+> 本地/云端转写实现与 AI 纪要占位状态；修正目录、波形缓存、窗口结构和测试口径。
+> 主窗口恢复真实 AX 标题；三个透明几何锚点按精确 id 登记 Other 角色限制，不使用匿名容器宽泛豁免。
+> v1.16（2026-12-03）：`DSProgressSlider` 改用原生 `Slider`，提供真实 `AXSlider` 与连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行增加显式状态标签，覆盖播放、转码与转写状态。
 > v1.15（2026-12-03）：详情、品牌头与侧栏使用透明 AX 几何锚点承载容器 id 和真实外框，子控件保持独立标识；修复播放器 id 被 `library.detail` 吞并，以及顶栏／侧栏 AX frame 退化为内容尺寸的问题。
 > v1.14（2026-12-03）：品牌头保持 52pt，纵向调整为 22＋28＋2pt；`DSSidebarIconView` 集中使用 20pt 功能图标与 22pt 折叠图标，点击区域仍分别为完整导航行与 28pt。Logo、间距、侧栏宽度和业务状态不变。
 > v1.13（2026-12-03）：`SidebarView` 在原 52pt 品牌头内以 20＋28＋4pt 纵向分配放置红绿灯安全区与 Logo／折叠按钮行；`MainWindow` 不再绝对定位按钮。`DSSidebarIconButton` 复用 DS 状态样式，侧栏使用随 Asset Catalog 打包的 Phosphor Regular SVG，统一 18pt 和模板色。
@@ -44,11 +47,12 @@
 
 ## 1. 目标与范围
 
-| 阶段 | 内容 |
+| 阶段 | 内容与当前状态 |
 |---|---|
-| **P0** | 扫描/连接/设备信息、文件列表/勾选下载/自动同步、CRC 校验、录音库管理、播放器（波形/倍速）、协议控制台、AX 可测（UITests 主流程） |
-| **P1** | provider 中立本地转写（FireRedASR2-AED 候选、whisper.cpp 后续）、AI 纪要（Kimi/DeepSeek/Qwen/自定义 OpenAI 兼容）、导出 m4a/wav、英文 i18n |
-| 非目标 | iOS/iPadOS 版、iCloud 同步、实时转写、多设备并发连接、公证分发（notarization） |
+| **P0（已完成）** | 扫描/连接/设备信息、文件列表/勾选下载/自动同步、CRC 校验、录音库管理、播放器（局部波形/倍速）、协议控制台、AX 可测（UITests 主流程） |
+| **转写（已实现）** | provider 中立契约、FireRedASR2-AED 本地转写与标点恢复、模型下载/校验/续传、OpenAI 兼容云端转写与逐次出域确认 |
+| **后续（未交付）** | AI 纪要生成（T10）、英文 i18n；whisper.cpp 仅为候选，未接入 |
+| 非目标 | Studio iOS/iPadOS 版、iCloud 同步、实时转写、多设备并发连接、公证分发（notarization）；BuzzLinkSim 另有 iOS/iPadOS target |
 
 关键事实：音频链 spike（原 P0 风险 S1）**已提前完成并验证**，结论见 §5.1——最大技术不确定性已消除。
 
@@ -58,39 +62,27 @@
 apps/mac/
 ├── BeecordStudio.xcodeproj          # 原生工程，入库
 ├── BeecordStudio/                   # App target（SwiftUI）
-│   ├── App/                         # 入口、NavigationSplitView、显式 settings Window、
-│   │                                #   LaunchOptions/LaunchTrace、LibraryRootResolver
-│   ├── Common/                      # DesignTokens / Toast / EmptyState / KeychainStore / 安全书签
-│   ├── Features/{Device,Library,Console,Settings}/
-│   │                                #   Library（T6）：LibraryView/ViewModel、PlayerBar、
-│   │                                #   Waveform、DetailActions/DetailTabs、RenameField
-│   │                                #   Console（T7）：ConsoleViewModel/ConsoleView 全量
-│   │                                #   （帧日志/过滤/发送/导出）
-│   └── Resources/Assets.xcassets    # 图标取自 docs/brand
-├── BuzzLinkSim/                     # 虚拟设备 app target（macOS + iOS/iPadOS 双平台；BLE 外设
-│                                    #   + loopback TCP 127.0.0.1:40404 同机通道，见 TESTING.md §4）
+│   ├── App/                         # Window 场景、显式 HStack 分栏、侧栏与窗口生命周期
+│   ├── Common/                      # DesignTokens / DSComponents / Toast / KeychainStore / 安全书签
+│   ├── Features/{Device,Library,Console,Settings,Transcription}/
+│   │                                #   设备同步、三栏录音库、播放器、控制台、设置与转写控制
+│   └── Resources/                   # 品牌与 Phosphor 图标、原生 ASR 动态库及许可
+├── BuzzLinkSim/                     # macOS + iOS/iPadOS 虚拟设备；BLE + loopback TCP
 ├── Packages/BuzzLink/               # 本地 SwiftPM
-│   ├── Sources/BuzzLinkCore/        # 纯算法：帧/CRC/向量（无 CoreBluetooth 依赖）；
-│   │                                #   OggDemuxer 自研页遍历（T6，抛具名错不 crash）；
-│   │                                #   FrameLogBuffer 控制台环形缓冲（T7，可宿主单测）
-│   ├── Sources/BuzzLinkSimCore/     # 设备侧协议引擎 SimEngine + 故障注入（纯逻辑，无 IO 依赖）
-│   ├── Sources/BuzzLink/            # Central 封装（T2 已交付：BuzzLinkClient actor
-│   │                                #   + BLE/loopback 双 Transport）+ 合作式即时取消（T5 A 阶段）
-│   │                                #   + sendRaw（T7 控制台原始命令）与 FrameTapTransport
-│   │                                #   帧旁听装饰器（T7）
-│   ├── Sources/BuzzLinkSync/        # LibraryStore + SyncEngine（T5）+ LibraryCatalog 与
-│   │                                #   read 侧扩展（T6：actor，纯 Foundation）
-│   ├── Sources/BuzzLinkAudio/       # T6 新增：转码链（demux→解码→AAC 写盘）、PlayerEngine、
-│   │                                #   WaveformExtractor/Binner、AudioExporter（AVFoundation 依赖，
-│   │                                #   纯逻辑时钟注入可单测）
-│   ├── Sources/BuzzLinkTestSupport/ # 测试支撑 target（T5 A 阶段：SimEngineTransport 等，不进 products）
-│   └── Tests/                       # 五个 test target（Core/SimCore/Central/Sync/Audio，共 215 用例，
-│                                    #   2 活体冒烟 skip）+ Fixtures（在 BuzzLinkCoreTests 内）
-└── BeecordStudioUITests/            # AX 驱动：骨架 4 + 设备/库/控制台流 13（UITestSimServer
-                                     #   进程内设备源；库流 4 用例 T6、控制台流 4 用例 T7 新增，共 17）
+│   ├── Sources/BuzzLinkCore/        # 帧/CRC/向量/OggDemuxer/FrameLogBuffer（纯算法）
+│   ├── Sources/BuzzLink/            # Central actor + BLE/loopback Transport + FrameTapTransport
+│   ├── Sources/BuzzLinkSync/        # LibraryStore / SyncEngine / LibraryCatalog / RecordingMeta
+│   ├── Sources/BuzzLinkAudio/       # 转码、PlayerEngine、波形金字塔与 WaveformViewport、导出
+│   ├── Sources/BuzzLinkTranscription/ # Provider 契约、模型管理、文档存储、本地/云端转写
+│   ├── Sources/BuzzLinkSimCore/     # SimEngine + 故障注入（纯逻辑）
+│   ├── Sources/CArchive/            # 原生归档解压 C 接口
+│   ├── Sources/BuzzLinkTestSupport/ # 测试支撑（不进 products）
+│   └── Tests/                       # 六个 test target，共 286 项（2026-12-03）
+└── BeecordStudioUITests/            # 25 个功能场景 + 7 个 Accessibility Audit，共 32 项
 ```
 
-- **零三方依赖（P0）**；P1 转写契约保持零三方依赖，具体推理 provider 与模型另行评审引入。
+- P0 保持零三方 SwiftPM 依赖；本地转写已评审引入 sherpa-onnx 原生运行时与 CArchive，
+  构建、许可与 CI 验证见 `tools/asr-bridge/`。模型按需下载，不作为仓库二进制提交。
 - 并发模型：BLE 回调 → `AsyncStream`；UI 层 `@Observable`；下载/转写任务结构化并发。
 - Sandbox 开启：`com.apple.security.device.bluetooth`、`com.apple.security.network.client`、
   `files.user-selected.read-write`（导出/模型目录选择）。Sim 同样开 Sandbox。
@@ -150,19 +142,17 @@ pendingCommands/ResponseWaiter、超时沿用 commandTimeout、门控与高层�
 
 ### 4.4 测试
 
-现状 **215 用例、2 skip、0 失败**（T7 后）：Core 65（帧/CRC/向量 + OggDemuxer 畸形页矩阵 +
-FrameLogBuffer 淘汰/过滤组合/导出 round-trip）+
-SimCore 33（引擎 + 故障注入矩阵）+
-Central 65（命令/下载/状态机、乱序/截断/逐字节重组、进程内 SimEngine 集成——真实 Ogg 样本
-全量下载验收、合作式即时取消、sendRaw 会话匹配/超时/断连映射 +
-FrameTapTransport 方向/粘包拆包/重连全流程/state 透传）+
-Sync 35（自动同步 diff/恢复/进度聚合/取消/重连/保活 +
-FileLibraryStore 读写单测、LibraryCatalog 扫描/增量/事件）+
-Audio 17（demuxer/转码 round-trip/导出/播放器状态机/波形提取与聚合——时钟注入不进音频设备）。
-2 个 skip 均为活体冒烟（缺环境自动跳过，不进 CI 统计）：
-`BLELiveSmokeTests` 需 `BLE_LIVE_SMOKE=1` + 对端设备前台广播，`LoopbackLiveSmokeTests`
-需 Sim 正在运行。全部 XCTest、不依赖蓝牙硬件；
-CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行本条与 xcodebuild 两条命令。
+**当前测试矩阵（2026-12-03）共 286 项**：Core 65（帧/CRC/向量/OggDemuxer/FrameLogBuffer）+
+SimCore 33（引擎 + 故障注入）+ Central 72（命令/下载/状态机/取消/sendRaw/FrameTapTransport）+
+Sync 48（同步、恢复、进度、对时、录音身份、转写元数据与 LibraryCatalog）+
+Audio 42（转码/导出/播放器/波形金字塔与 WaveformViewport）+ Transcription 26（Provider 契约、
+本地/云端转写、模型下载校验与文档存储）。
+
+默认运行有 3 项按环境跳过：BLE 活体冒烟需 `BLE_LIVE_SMOKE=1` 与对端设备，loopback 活体冒烟需
+Sim 正在运行，2 小时波形基准需 `WAVEFORM_BENCHMARK_M4A`。其余测试不依赖蓝牙硬件。
+CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行 SwiftPM 与 xcodebuild 两条命令；
+`asr-bridge` 工作流另行验证原生转写桥和真实模型归档。测试总数是覆盖面快照，最新通过状态以
+各次 Actions 结果为准，不把历史计数写成永久全绿承诺。
 
 ## 5. Studio app 服务层
 
@@ -247,12 +237,14 @@ Application Support/Beecord/
 │   ├── audio.ogg            # 原始文件
 │   ├── audio.m4a            # 播放用转码产物（T6；meta.audio.m4a 回填 "audio.m4a"）
 │   ├── meta.json            # 标题/时长/大小/CRC/来源设备/转写·纪要状态/audio 产物字段
-│   ├── waveform.json        # T6，波形 600 列 min/max 峰值缓存（随 m4a 重建）
-│   ├── transcript.json      # P1，分段+时间戳
-│   └── summary.md           # P1
-├── Library/.catalog.json    # T6，目录 manifest（各目录 meta mtime，增量刷新用）
+│   ├── waveform-pyramid-v1.bin # 10ms min/max 基线与多级缓存（随 m4a 重建）
+│   ├── transcript.json      # 转写文档 schema 1，分段+时间戳+provenance
+│   ├── History/             # 显式重新转写时保留的历史文档
+│   ├── .transcription-checkpoint.json # 可恢复任务使用，按任务状态生成
+│   └── summary.md           # 规划产物；AI 纪要生成尚未实现
+├── Library/.catalog.json    # 目录 manifest（各目录 meta mtime，增量刷新用）
 ├── Library/.partial/        # 下载中
-└── models/<provider>/       # P1，按 provider／revision 管理
+└── models/<provider>/<revision>/ # 按 provider／revision 管理的按需模型
 ```
 
 `recording-id` 安全化规则与 §5.2 LibraryStore 一致（新记录使用逻辑 recordingID，旧记录使用
@@ -306,9 +298,10 @@ AX `common.confirmDialog`），确认后整目录移除（含波形缓存）+ ca
   遍历不可见、`menuActionDismissBehavior` iOS-only——多选类控件用**内联展开面板**
   （TESTING §4 固化，与 DESIGN_SYSTEM R9 并列）。
 
-### 5.5 AIService（P1）
+### 5.5 AI 配置与 AIService（生成未实现）
 
-OpenAI 兼容 `POST /chat/completions`（SSE 流式，`URLSession.bytes`）；预设表：
+当前已落地的是**配置层**：`AIProvider` 预设、`SettingsModel` 的 endpoint／模型／功能开关持久化，
+以及 AI API key 的 Keychain 读写。预设默认值如下（用户可编辑，不代表已验证可用模型清单）：
 
 | 预设 | baseURL | 默认模型 |
 |---|---|---|
@@ -317,12 +310,11 @@ OpenAI 兼容 `POST /chat/completions`（SSE 流式，`URLSession.bytes`）；�
 | Qwen | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
 | 自定义 | 用户填写 | 用户填写 |
 
-API key 存 Keychain（`kSecAttrAccessibleAfterFirstUnlock` + `ThisDeviceOnly`）；设置页"测试连接"；
-首次开启 AI 功能时按 ux §1 弹出数据出域提示。模型名以设置页可编辑文本为准，上表为出厂默认
-（2026-10-14 按各平台公开 API 模型列表核对：Kimi 平台当前无 k2.8 系模型 ID，旗舰通用模型为
-`kimi-k3`；平台后续上新时用户可直接改填）。
+**尚未落地**：独立 AIService、`POST /chat/completions`、SSE 流式输出、纪要生成与导出；
+设置页“测试连接”仍 disabled，详情页“生成纪要”仍为占位。后续实现须复用上述配置，
+按 ux §1 明确数据出域，并与 §5.6 云端音频转写的独立凭据和确认流程区分，不能把配置层写成服务已交付。
 
-### 5.6 TranscribeEngine（P1）
+### 5.6 TranscribeEngine（已实现）
 
 provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性、进度、分段、完成和失败事件；
 `TranscriptionCoordinator` 以代际令牌过滤迟到结果，取消后不得再投递事件。
@@ -344,15 +336,15 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 - 每个视图提交前自检：可交互控件都有 `accessibilityIdentifier`？动态行用稳定业务 id？
   图标按钮有中文 label？进度/开关暴露 AXValue？（对应 R1-R4、R6）
 - 波形等自定义绘制包 `accessibilityElement`（R5）；快捷键表按 R7；Toast 走 `common.toast`（R8）；
-- **UITests target**：骨架 4 + 设备流 9 + 控制台流 4 用例全绿（UITestSimServer 进程内设备源；
-  库流 4 用例 T6：同步入列选择/播放走带/删除确认/空态联动；控制台流 4 用例 T7：帧日志与
-  三过滤/预置命令/自定义 hex/导出向量解码；共 17 用例，CI 基线）；控制台用例前置开发者模式
-  门控（设置开关），发送断言等 `console.sendGateTip` 消失（同步中门控解除）；
-  P0 全主流程（启动→发现 Sim→连接→列表→下载→校验→库内播放→控制台收发）已覆盖；
+- **UITests target 当前为 32 个场景**：9 个骨架/设置、12 个设备/录音库、4 个控制台和
+  7 个 Accessibility Audit。设备源使用进程内 `UITestSimServer`；覆盖同步入列、播放/跳转/倍速、
+  自然播完直接重播、删除重下、历史时间、云端同意、控制台收发与向量导出等。
+  控制台用例前置开发者模式门控，发送断言等 `console.sendGateTip` 消失（同步中门控解除）；
+  P0 全主流程（启动→发现 Sim→连接→列表→下载→校验→库内播放→控制台收发）已覆盖。
   **T8 已完成（2026-10-18）**：Accessibility Audit 门禁化（`AccessibilityAuditUITests`
   7 场景 `performAccessibilityAudit(for: .all)`，handler 按豁免表判定——命中豁免抑制、
-  未豁免即 fail；豁免表见代码与 DESIGN_SYSTEM §4 R10 豁免登记制度）；`xcodebuild test`
-  共 17 用例 + 7 审计场景，作为回归基线；
+  未豁免即 fail；豁免表见代码与 DESIGN_SYSTEM §4 R10 豁免登记制度）。
+  当时为 17 个功能场景 + 7 个审计；当前 25 + 7 的规模以 TESTING §2 为准，最新结果以 CI 为准。
 - **BuzzLinkSim 支持故障注入**（丢块/限速/中途断连），异常路径同样可脚本化验证；
 - Accessibility Inspector Audit 无 error 级问题纳入 P0 验收。
 
@@ -371,13 +363,14 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 | T7 | 协议控制台 + 向量导出 | 已完成（2026-10-18；预排 1d，实测含原型修订与四轮 CI 环境适配超估，如实上报） | T2、T4 |
 | T8 | UITests 主流程 + Audit | 已完成（2026-10-18：17 用例 + Audit 7 场景门禁化） | T3、T5、T6 |
 
-P1 随后：T9 转写、T10 AI 纪要、T11 导出扩展、T12 i18n。
+后续任务复核（2026-12-03）：T9 本地/云端转写已完成；T10 AI 纪要生成未实现；
+T11 音频 m4a/wav/ogg 导出已完成，转写/纪要导出未实现；T12 英文 i18n 未排期。
 
 ## 8. 风险与对策
 
 | 风险 | 对策 |
 |---|---|
-| BLE 吞吐有限（经验值 10-30 KB/s；T5 跨机实测已闭环（2026-10-16）：Mac Central ↔ iPhone Sim ≈ **39.8 KB/s**，1h 录音约 20MB → 同步 ≈9 min） | 进度诚实展示 + 自动同步后台化；固件侧后续调 MTU/连接间隔/2M PHY |
+| BLE 吞吐有限（Mac↔iPhone Sim ≈39.8 KB/s；开发板↔Mac 实测 42~54 KB/s） | 进度诚实展示 + 自动同步；MTU/连接间隔/2M PHY 已调优，后续传输优化另立项，不重复描述为尚未调整 |
 | 本地模型体积与内存（FireRed AED INT8 + 标点恢复约 1.31GB；whisper small 约 461MB） | 设置页显式下载 + 进度 + 校验；不内置；按 provider 显示资源门槛 |
 | ad-hoc 分发的用户信任门槛（Gatekeeper 未签名提示） | README 构建指引；后续若有付费开发者账号再公证 |
 | Sandbox 下 CBPeripheralManager（Sim） | 已验证（T3）：macOS 沙盒外设广播可用；新发现：**同机 Central 无法发现本机 Peripheral**（实测），对策 = loopback TCP 同机通道 + Sim 双平台跨机（TESTING.md §4） |

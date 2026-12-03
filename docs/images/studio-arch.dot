@@ -1,57 +1,69 @@
 digraph studio_arch {
-  graph [fontname="PingFang SC", fontsize=13, rankdir=TB, bgcolor="transparent",
-         nodesep=0.3, ranksep=0.45, splines=polyline, pad=0.2, newrank=true];
+  graph [fontname="PingFang SC", fontsize=14, rankdir=TB, bgcolor="white",
+         nodesep=0.34, ranksep=0.55, splines=polyline, pad=0.25, newrank=true];
   node  [fontname="PingFang SC", fontsize=11, shape=box, style="rounded,filled",
-         color="#3A3A3C", fontcolor="#1C1C1E", fillcolor="#FFFFFF", penwidth=1.2, margin="0.14,0.08"];
+         color="#3A3A3C", fontcolor="#1C1C1E", fillcolor="#FFFFFF", penwidth=1.2,
+         margin="0.15,0.09"];
   edge  [fontname="PingFang SC", fontsize=9, color="#8E8E93", fontcolor="#6E6E73", arrowsize=0.7];
 
   subgraph cluster_app {
-    label="BeecordStudio.app（SwiftUI）"; fontsize=13;
+    label="BeecordStudio.app（SwiftUI / macOS）"; fontsize=14;
     style="rounded,filled"; fillcolor="#FFF9EF"; color="#F5A623"; penwidth=1.5;
 
-    feat_device  [label="Device\n连接 / 同步", fillcolor="#F5F5F7"];
-    feat_library [label="Library\n播放 / 管理", fillcolor="#F5F5F7"];
-    feat_console [label="Console\n协议控制台（原始命令 / 帧日志）", fillcolor="#F5F5F7"];
-    feat_settings[label="Settings\n通用 / AI / 转写", fillcolor="#F5F5F7"];
-    svc_sync   [label="SyncEngine\n自动同步 / 断连恢复", fillcolor="#F5F5F7"];
-    svc_player [label="PlayerEngine\nOgg 解码 / m4a 转码\n播放 / 导出 / 波形", fillcolor="#F5F5F7"];
-    svc_ai     [label="AIService（P1）\nOpenAI 兼容流式", fillcolor="#F0F7FF"];
-    svc_asr    [label="TranscribeEngine（P1）\nwhisper.cpp", fillcolor="#F0F7FF"];
+    feat_device   [label="Device\n连接 / 设备信息 / 同步", fillcolor="#F5F5F7"];
+    feat_library  [label="Library\n三栏录音库 / 播放 / 导出", fillcolor="#F5F5F7"];
+    feat_console  [label="Console\n帧日志 / 原始命令 / 向量导出", fillcolor="#F5F5F7"];
+    feat_settings [label="Settings\n通用 / AI 配置 / 转写", fillcolor="#F5F5F7"];
+    ctl_trans     [label="TranscriptionController\n模型与任务状态 / 出域确认", fillcolor="#F0F7FF"];
 
     feat_device -> feat_library -> feat_console -> feat_settings [style=invis];
-    svc_sync -> svc_player -> svc_ai -> svc_asr [style=invis];
-    feat_device -> svc_sync;
-    feat_library -> svc_player;
-    feat_library -> svc_ai  [style=dashed];
-    feat_library -> svc_asr [style=dashed];
     { rank=same; feat_device; feat_library; feat_console; feat_settings; }
-    { rank=same; svc_sync; svc_player; svc_ai; svc_asr; }
   }
 
   subgraph cluster_pkg {
-    label="Packages/BuzzLink（SwiftPM，无 UI 依赖）"; fontsize=13;
+    label="Packages/BuzzLink（SwiftPM，无 UI 依赖）"; fontsize=14;
     style="rounded,filled"; fillcolor="#F0F7FF"; color="#0A84FF"; penwidth=1.5;
-    bl     [label="BuzzLink（Central）\n扫描 / 连接 / 会话状态机 / 下载重组", fillcolor="#FFFFFF"];
-    blcore [label="BuzzLinkCore\n帧编解码 / CRC16 / 向量解析（纯算法，跨平台）", fillcolor="#FFFFFF"];
-    bl -> blcore;
+
+    blsync  [label="BuzzLinkSync\nLibraryStore / SyncEngine\nLibraryCatalog / RecordingMeta", fillcolor="#FFFFFF"];
+    blaudio [label="BuzzLinkAudio\n转码 / PlayerEngine\n波形金字塔 / WaveformViewport / 导出", fillcolor="#FFFFFF"];
+    bltrans [label="BuzzLinkTranscription\nProvider 契约 / 模型管理\n本地与云端转写 / 文档存储", fillcolor="#FFFFFF"];
+    bl      [label="BuzzLink（Central）\nBLE / loopback Transport\n命令 / 下载 / FrameTapTransport", fillcolor="#FFFFFF"];
+    simcore [label="BuzzLinkSimCore\n设备侧协议引擎 / 故障注入", fillcolor="#FFFFFF"];
+    blcore  [label="BuzzLinkCore\n帧 / CRC16 / 向量\nOggDemuxer / FrameLogBuffer", fillcolor="#FFFFFF"];
+    carch   [label="CArchive\n原生归档解压接口", fillcolor="#FFFFFF"];
+
+    blsync -> blaudio -> bltrans [style=invis];
+    bl -> simcore -> blcore -> carch [style=invis];
+    { rank=same; blsync; blaudio; bltrans; }
+    { rank=same; bl; simcore; blcore; carch; }
   }
 
-  subgraph cluster_sim {
-    label="BuzzLinkSim.app（虚拟设备）"; fontsize=13;
-    style="rounded,filled"; fillcolor="#F3FFF5"; color="#30D158"; penwidth=1.5;
-    sim [label="Peripheral 设备侧\n广播 / 应答 / 推流（内置样本）", fillcolor="#FFFFFF"];
-  }
+  native_asr [label="tools/asr-bridge\nsherpa-onnx 2.0.3\nFireRedASR2-AED + VAD + 标点恢复", fillcolor="#F3FFF5", color="#30A46C"];
+  transport  [label="CoreBluetooth / loopback TCP\nBuzzLinkSim（macOS / iOS / iPadOS）", fillcolor="#ECECF1"];
+  storage    [label="本地文件系统\n录音库 / 波形缓存 / 转写文档 / 模型", fillcolor="#ECECF1"];
+  settings   [label="UserDefaults / Keychain\n设置与独立云端凭据", fillcolor="#ECECF1"];
+  cloud      [label="OpenAI 兼容音频转写端点\n完整音频上传须逐次确认", fillcolor="#ECECF1"];
+  future_ai  [label="AI 纪要生成 / AIService（未实现）\n当前只有设置与详情占位", fillcolor="#FFFFFF", color="#8E8E93", fontcolor="#6E6E73", style="rounded,dashed"];
 
-  sys_ble   [label="CoreBluetooth", fillcolor="#ECECF1"];
-  sys_store [label="UserDefaults / Keychain\n录音库目录", fillcolor="#ECECF1"];
-  ext_ai    [label="AI 端点（P1）\nKimi / DeepSeek / Qwen", fillcolor="#ECECF1"];
+  feat_device   -> blsync;
+  feat_library  -> blaudio;
+  feat_library  -> ctl_trans;
+  ctl_trans     -> bltrans;
+  feat_console  -> bl;
+  feat_settings -> settings;
 
-  svc_sync   -> bl;
-  feat_console -> bl [style=dashed];
-  svc_player -> sys_store;
-  feat_settings -> sys_store;
-  svc_ai     -> ext_ai [style=dashed];
-  sim        -> blcore;
-  bl         -> sys_ble;
-  sim        -> sys_ble;
+  blsync  -> bl;
+  blsync  -> bltrans [color="#B0B0B5"];
+  blaudio -> blcore;
+  bl      -> blcore;
+  simcore -> blcore;
+  bltrans -> carch;
+
+  ctl_trans -> native_asr [label="NativeFireRedProvider"];
+  bl        -> transport;
+  simcore   -> transport [style=dashed];
+  blsync    -> storage;
+  bltrans   -> storage;
+  bltrans   -> cloud [style=dashed];
+  feat_library -> future_ai [style=dashed, color="#B0B0B5"];
 }

@@ -10,8 +10,10 @@
    不写复述代码的注释；历史、原因、出处交给 git 提交信息。
 3. **无魔法数**：协议常量集中 `BuzzLinkConstants`（Swift）/ `buzz_proto.h`（C）；
    设计常量集中 `DesignTokens`（Swift，值取自 DESIGN_SYSTEM §1）。
-4. **零三方依赖（P0）**：任何新依赖（含 SwiftPM 包、IDF 组件）先开 issue 讨论再引入。
-   例外白名单：whisper.cpp（P1）、ESP-IDF 官方组件仓库组件。
+4. **依赖先评审**：新增或升级三方依赖（含 SwiftPM 包、IDF 组件、原生运行时）先开 issue 讨论。
+   已落地例外包括 ESP-IDF 官方组件仓库的锁定组件，以及本地转写使用的 sherpa-onnx 2.0.3
+   与其 ONNX Runtime（见 `tools/asr-bridge/` 和 `THIRD_PARTY_NOTICES.md`）。whisper.cpp 尚未接入，
+   不得把规划中的候选写成现有依赖。
 5. **合规红线**：本仓库是独立开源项目——不得提交任何第三方商业产品的商标、
    专有协议常量、二进制产物或逆向工程产物；不得提交密钥、证书、个人数据、录音样本
    （合成测试样本除外）。

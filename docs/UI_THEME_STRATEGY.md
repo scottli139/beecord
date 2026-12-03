@@ -575,8 +575,8 @@ Beecord 已在协议层使用共享 JSON 向量。未来主题语义稳定后，
 
 以下是本次对照时发现的事实源漂移，**仅登记，不在本文拍板修复方向**：
 
-1. Mac `state.recording` 在 `DESIGN_SYSTEM.md` 写为 `#E5484D`，
-   `DesignTokens.swift` 当前使用系统红色。需评审究竟保留固定录音色还是采用系统动态色。
+1. ~~Mac `state.recording` 事实源漂移~~（2026-12-03 已校准）：Mac 沿用实现中的系统动态红，
+   手表保留固定录音红；`DESIGN_SYSTEM.md` 与 `ds-tokens` 图版已同步，不再列为未决差异。
 2. Mac 工具行规格和代码注释描述为 12px，`DesignTokens.FontToken.toolRow`
    当前映射到 `.caption`，与文档的 caption 参考值存在差异。需评审规格、注释和实现谁应调整。
 

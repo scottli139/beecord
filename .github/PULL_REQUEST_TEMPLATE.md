@@ -6,11 +6,11 @@
 
 ## Test evidence
 
-All three gates passed locally (see [docs/TESTING.md](docs/TESTING.md)):
+All three gates passed locally (see [docs/TESTING.md](../docs/TESTING.md)):
 
 ```bash
 cd apps/mac/Packages/BuzzLink && swift test
-cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS'
+cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 cd firmware/test_host && make test
 ```
 
@@ -20,7 +20,7 @@ cd firmware/test_host && make test
 
 - [ ] All applicable test gates pass (output above)
 - [ ] Protocol/design docs updated if behavior changed (`docs/BUZZLINK.md`, design docs)
-- [ ] Every commit includes `Signed-off-by` (`git commit -s` — DCO, see [CONTRIBUTING.md](CONTRIBUTING.md))
+- [ ] Every commit includes `Signed-off-by` (`git commit -s` — DCO, see [CONTRIBUTING.md](../CONTRIBUTING.md))
 - [ ] No secrets, API keys, personal data, or real recordings included (synthetic samples only)
 - [ ] No third-party trademarks, proprietary protocol constants, or binary material without rights
 - [ ] New/changed logic has tests; protocol-layer changes include test vectors (TESTING.md §3/§6)

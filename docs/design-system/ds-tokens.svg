@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1240" width="1600" height="1240">
-  <rect width="1600" height="1240" fill="#0B0B0D"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1340" width="1600" height="1340">
+  <rect width="1600" height="1340" fill="#0B0B0D"/>
   <text x="60" y="70" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="30"
         font-weight="700" fill="#F7F7F8">Beecord 设计令牌（Design Tokens）</text>
   <text x="60" y="98" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14"
-        fill="#8E8E93">DESIGN_SYSTEM.md §1 · 实现唯一取值来源 · 2026-10-14</text>
+        fill="#8E8E93">DESIGN_SYSTEM v1.30 §1 · 实现唯一取值来源 · 2026-12-03</text>
 
   <!-- ① 色彩令牌 -->
   <text x="60" y="150" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
@@ -30,10 +30,10 @@
     <text x="500" y="255" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">Mac 常规主操作（systemBlue，HIG）</text>
 
     <text x="60" y="295">state.recording</text>
-    <rect x="270" y="276" width="44" height="28" rx="6" fill="#E5484D" stroke="#2A2A2E" stroke-width="0.5"/>
-    <rect x="345" y="276" width="44" height="28" rx="6" fill="#E5484D" stroke="#2A2A2E" stroke-width="0.5"/>
+    <rect x="270" y="276" width="44" height="28" rx="6" fill="#FF3B30" stroke="#2A2A2E" stroke-width="0.5"/>
+    <rect x="345" y="276" width="44" height="28" rx="6" fill="#FF453A" stroke="#2A2A2E" stroke-width="0.5"/>
     <rect x="420" y="276" width="44" height="28" rx="6" fill="#E5484D" stroke="#2A2A2E" stroke-width="0.5"/>
-    <text x="500" y="295" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">录音态 / REC 指示（两端一致）</text>
+    <text x="500" y="295" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">Mac 用 systemRed；手表录音态 / REC 用固定红</text>
 
     <text x="60" y="335">state.sync</text>
     <rect x="270" y="316" width="44" height="28" rx="6" fill="#007AFF" stroke="#2A2A2E" stroke-width="0.5"/>
@@ -93,24 +93,38 @@
     <rect x="270" y="676" width="44" height="28" rx="6" fill="#8E8E93" stroke="#2A2A2E" stroke-width="0.5"/>
     <rect x="345" y="676" width="44" height="28" rx="6" fill="#6E6E73" stroke="#2A2A2E" stroke-width="0.5"/>
     <rect x="420" y="676" width="44" height="28" rx="6" fill="#6E6E73" stroke="#2A2A2E" stroke-width="0.5"/>
-    <text x="500" y="695" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">弱提示 · 对比度底线：正文 ≥ 4.5:1，琥珀底文字用墨黑</text>
+    <text x="500" y="695" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">仅纯装饰图形；正文/状态至少 text.secondary（R10）</text>
+
+    <text x="60" y="735">separator</text>
+    <rect x="270" y="716" width="44" height="28" rx="6" fill="#E5E5EA" stroke="#2A2A2E" stroke-width="0.5"/>
+    <rect x="345" y="716" width="44" height="28" rx="6" fill="#3A3A3C" stroke="#2A2A2E" stroke-width="0.5"/>
+    <text x="420" y="735" fill="#6E6E73">—</text>
+    <text x="500" y="735" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">普通发丝分隔线；Mac 使用 separatorColor</text>
+
+    <text x="60" y="775">control.border</text>
+    <rect x="270" y="756" width="44" height="28" rx="6" fill="#C5C5CA" stroke="#2A2A2E" stroke-width="0.5"/>
+    <rect x="345" y="756" width="44" height="28" rx="6" fill="#515259" stroke="#2A2A2E" stroke-width="0.5"/>
+    <text x="420" y="775" fill="#6E6E73">—</text>
+    <text x="500" y="775" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#9A9AA2">按钮 / 输入框专用描边，比普通 separator 深一档</text>
   </g>
 
+  <g transform="translate(0 100)">
   <!-- ② 字体标尺 -->
   <text x="60" y="772" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
         font-weight="700" fill="#F7F7F8">② 字体标尺</text>
   <g font-family="Helvetica Neue, PingFang SC, sans-serif" fill="#ECECF1">
     <text x="60" y="812" font-size="22" font-weight="700">页面标题 <tspan font-size="10" fill="#6E6E73">.title2 · 22/700</tspan></text>
-    <text x="60" y="842" font-size="13" font-weight="600">分组标题 <tspan font-size="10" fill="#6E6E73">.headline · 13/600</tspan></text>
-    <text x="60" y="866" font-size="13">正文列表 <tspan font-size="10" fill="#6E6E73">.body · 13/400</tspan></text>
-    <text x="60" y="888" font-size="12" fill="#C7C7CC">辅助说明 <tspan font-size="10" fill="#6E6E73">.callout · 12/400</tspan></text>
-    <text x="60" y="908" font-size="11" fill="#9A9AA2">弱提示 <tspan font-size="10" fill="#6E6E73">.caption · 11/400</tspan></text>
-    <text x="60" y="932" font-size="12" font-family="Menlo, monospace">be ec 03 40 07 ff <tspan font-size="10" fill="#6E6E73">Menlo 12 · 控制台</tspan></text>
-    <text x="60" y="960" font-size="18">0123456789 <tspan font-size="10" fill="#6E6E73">tabular · 计时/数值</tspan></text>
+    <text x="60" y="842" font-size="17" font-weight="600">分栏标题 <tspan font-size="10" fill="#6E6E73">detailTitle · 17/600</tspan></text>
+    <text x="60" y="872" font-size="13" font-weight="600">分组标题 <tspan font-size="10" fill="#6E6E73">.headline · 13/600</tspan></text>
+    <text x="60" y="896" font-size="13">正文列表 <tspan font-size="10" fill="#6E6E73">.body · 13/400</tspan></text>
+    <text x="60" y="920" font-size="12" fill="#C7C7CC">辅助说明 <tspan font-size="10" fill="#6E6E73">.callout · 12/400</tspan></text>
+    <text x="60" y="942" font-size="11" fill="#9A9AA2">弱提示 <tspan font-size="10" fill="#6E6E73">.caption · 11/400</tspan></text>
+    <text x="60" y="966" font-size="12" font-family="Menlo, monospace">be ec 03 40 07 ff <tspan font-size="10" fill="#6E6E73">Menlo 12 · 控制台</tspan></text>
+    <text x="60" y="994" font-size="18">0123456789 <tspan font-size="10" fill="#6E6E73">tabular · 计时/数值</tspan></text>
   </g>
   <g font-family="Helvetica Neue, PingFang SC, sans-serif" fill="#ECECF1">
-    <text x="620" y="830" font-size="56" font-weight="200">14:05</text>
-    <text x="830" y="830" font-size="10" fill="#6E6E73">display · Montserrat 64/200（图示 56）</text>
+    <text x="620" y="830" font-size="48" font-weight="200">14:05:42</text>
+    <text x="830" y="830" font-size="10" fill="#6E6E73">display · Montserrat 64/200（图示 48）</text>
     <text x="620" y="882" font-size="40" font-weight="200">00:12:34</text>
     <text x="830" y="882" font-size="10" fill="#6E6E73">timer · Montserrat 56/200（图示 40）</text>
     <text x="620" y="912" font-size="15" font-weight="600">页面标题 <tspan font-size="10" fill="#6E6E73">title · 思源 15/600</tspan></text>
@@ -156,4 +170,5 @@
   </g>
   <text x="1120" y="1176" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="11"
         fill="#9A9AA2">缓动 ease-out · REC pulse 1200ms 循环 · 手表禁 overshoot</text>
+  </g>
 </svg>

@@ -42,7 +42,8 @@ for any cloud-AI feature, and data minimization.
 ## 6. Production security
 
 - Enable ESP32-S3 **secure boot v2 + flash encryption** for mass production.
-- Integrate BuzzLink's pairing token with your own account/binding system.
+- Add access control and transport protection appropriate for your product. Current BuzzLink
+  does **not** implement pairing, binding tokens or encrypted sync; do not assume they exist.
 - Never hardcode API keys — AI endpoints must be user-configured.
 
 ## 7. Third-party protocol compatibility
@@ -70,7 +71,8 @@ Beecord 采用 **Apache-2.0** 许可证：明确允许商业使用——可以�
    市场的 FTO 分析。
 5. **隐私**：录音在多数法域属个人信息（PIPL/GDPR/各地录音同意规则）。建议：本地优先
    存储、录音指示灯/提示音、云端 AI 功能显式开启并明示、数据最小化。
-6. **量产安全**：务必开启 ESP32-S3 secure boot v2 + flash encryption；BuzzLink 绑定
-   token 接入自有账号体系；AI 端点 key 不得硬编码。
+6. **量产安全**：务必开启 ESP32-S3 secure boot v2 + flash encryption；按产品威胁模型补充
+   访问控制与传输保护。当前 BuzzLink 未实现配对、绑定 token 或加密同步，不得假设已有这些能力；
+   AI 端点 key 不得硬编码。
 7. **第三方协议兼容**：本仓不提供与任何第三方商业协议/生态的兼容能力。如有需要，请走
    厂商官方硬件合作渠道；任何自行逆向的风险由你承担。

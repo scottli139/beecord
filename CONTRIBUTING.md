@@ -3,10 +3,11 @@
 Thanks for your interest in Beecord! Contributions of code, docs, design, and
 issue reports are all welcome.
 
-> **Project stage**: early development (pre-M0). Things move fast, interfaces
-> change, and not everything described in `docs/` is implemented yet. Small,
-> focused PRs are much easier to merge than large ones — when in doubt, open an
-> issue first and ask.
+> **Project stage**: early development. Firmware M0–M5.5 and Studio sync, playback,
+> export and local/cloud transcription are implemented; firmware M5.6 acceptance and
+> AI-summary generation remain. Interfaces can still change. Check the dated status in
+> `docs/FIRMWARE.md` and `docs/studio-tech-design.md` rather than assuming every planned
+> feature exists. Small, focused PRs are much easier to merge — when in doubt, open an issue first.
 
 ## Ground rules
 
@@ -52,19 +53,21 @@ third gate below.
 Three commands, all runnable without hardware:
 
 ```bash
-# Gate 1 — BuzzLinkCore unit tests (SwiftPM package, independent of the Xcode project)
+# Gate 1 — all BuzzLink SwiftPM tests (independent of the Xcode project)
 cd apps/mac/Packages/BuzzLink && swift test
 
-# Gate 2 — Studio / BuzzLinkSim build + UI tests (Xcode project)
-cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS'
+# Gate 2 — Studio / BuzzLinkSim build + AX-driven UI tests (Xcode project)
+cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 
-# Gate 3 — firmware protocol layer host unit tests (C, gcc/clang)
+# Gate 3 — firmware hardware-independent host tests (C, gcc/clang)
 cd firmware/test_host && make test
 ```
 
 Protocol-layer changes without tests are not merged (TESTING.md §6). If your
 change affects protocol behavior, update `docs/BUZZLINK.md` and the JSON test
-vectors **first**, then the implementation (TESTING.md §3).
+vectors **first**, then the implementation (TESTING.md §3). Changes to the native
+ASR bridge, archive support or model storage/catalog must also run
+`tools/asr-bridge/validate-release.sh`; CI runs this in the `asr-bridge` workflow.
 
 ## Pull request process
 

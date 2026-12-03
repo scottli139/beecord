@@ -52,6 +52,7 @@ struct RecordingDetailView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: DesignTokens.Layout.libraryTitleBarHeight)
                 .accessibilityElement()
+                .accessibilityAddTraits(.isHeader)
                 .accessibilityLabel("录音详情顶栏")
                 .accessibilityIdentifier("library.detailHeader")
             HStack(spacing: DesignTokens.Space.s3) {

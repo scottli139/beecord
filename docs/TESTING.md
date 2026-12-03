@@ -7,33 +7,39 @@
 
 | 层 | 范围 | 工具 | 依赖硬件 |
 |---|---|---|---|
-| **L1 单元** | BuzzLinkCore（帧/CRC/重组/向量）、固件协议层 | XCTest；`make -C firmware/test_host test`（宿主单测，CI job `firmware-host-test`，gcc/clang 双编译器零警告） | 否 |
-
-> **macOS 双编译器注意**：macOS 上 `gcc` 是 Apple clang 的别名，`make CC=gcc` 实际还是
-> clang——本地要跑真 gcc 用 `make CC=gcc-16 test`（Homebrew `gcc` 包）。CI（Linux）的
-> gcc 是真 gcc，两类编译器的告警集不同（如 gcc 的 `-Wtype-limits`），以 CI 为准。
-| **L2 组件** | BLE 会话状态机、下载重组、SyncEngine 逻辑 | BuzzLinkSim（回环 + 故障注入） | 否 |
-| **L3 端到端** | P0 用户流程、异常路径 | UITests（AX 驱动）+ AI 手工测试 | 否（Sim） |
+| **L1 单元** | Core/Central/Sync/Audio/Transcription、固件硬件无关模块 | `swift test`；`make -C firmware/test_host test` | 否 |
+| **L2 组件** | BLE 会话状态机、下载重组、SyncEngine、转写与模型管理 | BuzzLinkSim（回环 + 故障注入）、合成音频与 Mock Provider | 否 |
+| **L3 端到端** | 用户流程、异常路径、无障碍审计 | UITests（AX 驱动）+ AI 手工测试 | 否（Sim） |
 | **L4 实机** | 固件 ↔ Studio 真实 BLE 链路、吞吐与稳定性 | 开发板 + 手动清单 | 是 |
 
 L1-L3 全部不依赖硬件，任何贡献者本机可跑；L4 由维护者在开发板上执行（清单见 §7）。
 
+> **macOS 双编译器注意**：macOS 上 `gcc` 是 Apple clang 的别名，`make CC=gcc` 实际还是
+> clang——本地要跑真 gcc 用 `make CC=gcc-16 test`（Homebrew `gcc` 包）。CI（Linux）的
+> gcc 是真 gcc，两类编译器的告警集不同（如 gcc 的 `-Wtype-limits`），以 CI 为准。
+
 ## 2. 标准命令
 
 ```bash
-# Mac 端 L1：BuzzLinkCore 单测（SwiftPM 包测试，独立于 Xcode 工程）
+# Mac 端 L1：全部 SwiftPM 测试（独立于 Xcode 工程）
 cd apps/mac/Packages/BuzzLink && swift test
 
-# Mac 端 L2+L3：Studio/Sim 构建 + UI 测试（Xcode 工程）
-cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS'
+# Mac 端 L2+L3：Studio/Sim 构建 + AX 驱动 UI 测试（Xcode 工程）
+cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 
-# 固件协议层宿主单测（L1）
+# 固件硬件无关宿主单测（L1）
 cd firmware/test_host && make test
 ```
 
 本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令；
-三个命令都必须在提交前本地通过；CI 的 `mac-test` 执行前两条，`firmware-host-test`
-与 `firmware-build` 覆盖固件宿主测试和目标构建。
+三个命令都必须在提交前本地通过。CI 的 `mac-test` 执行前两条，`firmware-host-test`
+与 `firmware-build` 覆盖固件宿主测试和目标构建；`asr-bridge` 在原生桥、CArchive、
+模型目录或模型存储相关 PR 上运行 `tools/asr-bridge/validate-release.sh`。
+
+**当前规模（2026-12-03 源码与门禁日志复核）**：SwiftPM 六个 test target 共 **286 项**；
+默认运行有 **3 项按环境跳过**（BLE 活体、loopback 活体、2 小时波形基准），其余通过。
+Xcode scheme 共 **32 个场景**：9 个骨架/设置、12 个设备/录音库、4 个控制台、7 个 Accessibility Audit。
+计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
 
 > 调试附记：`swift test` 输出重定向到文件/管道时 XCTest stdout 为块缓冲，
 > 不可流式观察（T2 调试期实测）；需要实时输出时直接前台跑。
@@ -154,15 +160,15 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
    → `screencapture -Rx,y,w,h -o /tmp/shot.png` → ReadMediaFile 检查。
 3. 原型对照：headless Chrome 截同场景（场景值见原型页面右上角场景选择器）：
    `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --screenshot=/tmp/proto.png --window-size=1280,800 "file://$PWD/docs/prototype/index.html?state=<场景>"`
-4. **v1.27 几何与折叠**：录音库展开、`&nav=closed` 收起两张原型均须对照真实 App。品牌头仍为
+4. **v1.30 几何与折叠**：录音库展开、`&nav=closed` 收起两张原型均须对照真实 App。品牌头仍为
    52pt，纵向为 22pt 红绿灯安全区＋28pt Logo／折叠按钮行＋2pt 底间距；容器 id 的 AX frame
    也必须等于实际外框，不能把子内容高度／宽度误当顶栏或侧栏尺寸。透明几何锚点只承载容器 id，
    实际按钮仍作为兄弟子元素暴露。按钮只有单一实例且
    两种状态下都完整落在侧栏内，列表标题始终只保留 20pt 左缩进。逐张读图检查 Logo 与按钮垂直居中、
    唯一贯通横线、材质背景，以及侧栏／设置 Phosphor Regular 图标：折叠 22pt，其余 20pt。连续切换至少 5 次，核对
    当前录音、导航选中项和列表滚动位置不变，并分别验证按钮、⌃⌘S、Tooltip 与 AX 名称；
-   不添加自定义蓝色焦点框，也不再要求该项焦点环视觉验收。
-   “录音库”与详情标题须同为 20pt 左对齐；转写正文顶部不得被弹性 Spacer 推下。
+   不添加自定义蓝色焦点框，也不再要求该项焦点环视觉验收。隐藏系统标题栏后，主窗口 AX 标题仍为
+   “Beecord Studio”；“录音库”与详情标题须同为 17pt Semibold 左对齐；转写正文顶部不得被弹性 Spacer 推下。
    导出／Finder／删除须同为 h28、controlBackground 与 1pt controlBorder；导出还须点击验证
    NSMenu 三项可见，并至少验收一个菜单项能打开对应保存面板。AX 全绿不能替代截图。
    局部波形须显示“当前范围／总时长”；初始范围、±15s 后的非零范围、点击／拖动 seek 后的时间标签
@@ -170,6 +176,9 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
    不把局部视窗误改为完整波形，也不通过硬编码末刻度掩盖范围问题。真实鼠标可用 `cliclick` 先移动
    再点击，以 `dd`／移动／`du` 验证拖动，并滚轮验证缩放；只做 AX `click at` 不能覆盖自绘手势。
    滚轮监听层若参与命中测试，会拦截 Canvas 手势，必须同时做一次真实鼠标验收。
+   透明侧栏／详情锚点还须验证可读标签、真实外框和子控件独立性；`sidebar`、`sidebar.brand`、
+   `library.detailHeader` 的 Other 角色限制只按精确 id 登记，禁止扩大为匿名容器通用豁免。
+   主窗口隐藏标题栏后仍须断言 `app.windows["Beecord Studio"]` 存在。
 5. 对比结论连同门禁结果一并汇报；用户要求时展示截图。
 6. **动态态（hover）验证**：静态截图覆盖不了指针悬停态。方法——同一命令链内
    `open -a` 置前目标 app（screencapture 抓的是坐标处**顶层窗口**，命令间隙终端可能被
@@ -237,7 +246,8 @@ BuzzLink v0.3 录音身份与起录元数据验收补充：
 - 宿主覆盖 UUIDv4/时间冻结、sidecar 正常/损坏/未对时、旧文件降级、空目录、130 条动态翻页、
   OOM 显式错误、V8 帧向量及 journal 路径规范化；Clang/GCC 均跑全量。
 - Swift 覆盖 V8 对拍、非法时间拒绝、显式时间与原始 UTC 偏移入库、schema 1 读取、同文件名
-  跨卡 recordingID 去重、旧文件跨设备 deviceID 去重；全量 234 项通过（1 项跨机 BLE skip）。
+  跨卡 recordingID 去重、旧文件跨设备 deviceID 去重；该阶段全量 234 项通过（1 项跨机 BLE skip）。
+  后续测试规模以 §2“当前规模”为准，不沿用此历史计数。
   历史时间手动修正另有模型回归与 UITest：未知→展开/取消→保存→meta.json→App 重启后人工值
   不被同步覆盖。
 - 实机已验收 OGG/WAV 新命名与 sidecar、INFO deviceID、LIST/FILE_INFO 元数据、三方 CRC、

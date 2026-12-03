@@ -119,6 +119,10 @@ final class BeecordStudioUITests: XCTestCase {
     func testLaunchShowsSidebarAndDevicePage() throws {
         launchWithSidebar()
         XCTAssertTrue(element("sidebar.navItem.devices").waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.windows["Beecord Studio"].waitForExistence(timeout: 5),
+            "隐藏标题栏仍须暴露真实窗口标题"
+        )
         XCTAssertTrue(element("sidebar.navItem.library").exists)
         XCTAssertFalse(element("sidebar.navItem.console").exists)
         XCTAssertTrue(element("device.emptyState").exists)
@@ -253,6 +257,10 @@ final class BeecordStudioUITests: XCTestCase {
         let headerBefore = element("library.pageHeader").frame
         element("library.selectRecentButton").click()
         XCTAssertTrue(element("library.player.playButton").waitForExistence(timeout: 10))
+        XCTAssertEqual(
+            element("library.detailHeader").label, "录音详情顶栏",
+            "透明顶栏锚点必须保留可读标签"
+        )
 
         let windowAfter = app.windows["main"].frame
         let brandAfter = element("sidebar.brand").frame

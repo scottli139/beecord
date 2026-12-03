@@ -354,6 +354,6 @@ be ec 01 21 2d 00 01 00 ce 00 7b 22 73 74 61 74 75 73 22 3a 22 6f 6b 22 2c 22 69
 
 | 端 | 要点 |
 |---|---|
-| 固件（C） | 协议层硬件无关（见 [`CODING_STANDARDS.md`](CODING_STANDARDS.md) §3）；常量集中在 `buzz_proto.h`；推流节奏与连接参数联调。**M0 已落地**：帧编解码/分片重组/CRC16/Ogg 封装均过宿主单测，会话向量与 Mac 侧共享同一份 JSON 回放（见 [`TESTING.md`](TESTING.md) §3） |
+| 固件（C） | 协议层硬件无关（见 [`CODING_STANDARDS.md`](CODING_STANDARDS.md) §3）；常量集中在 `buzz_proto.h`；推流节奏与连接参数联调。M0 已落地帧编解码、分片重组、CRC16、Ogg 封装与共享 JSON 向量回放；M4 已完成 NimBLE GATT、全命令与下载流，v0.2/v0.3 的 TIME_SET、录音身份和起录元数据也已实现（见 [`FIRMWARE.md`](FIRMWARE.md)） |
 | Mac SDK（Swift） | 常量集中在 `BuzzLinkConstants`；notify 按字节流重组；chunkDataLen 以 BEGIN 声明为准 |
 | BuzzLinkSim | 严格按本规范应答；故障注入不改变合法路径行为（见 [`TESTING.md`](TESTING.md) §5）；同机联调走 loopback TCP（见 TESTING.md §4，字节流与空口同构） |

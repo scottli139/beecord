@@ -1,200 +1,167 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1240" width="1600" height="1240">
-  <rect width="1600" height="1240" fill="#F5F5F7"/>
-  <text x="60" y="70" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="30"
-        font-weight="700" fill="#1D1D1F">Beecord Studio · Mac 组件库</text>
-  <text x="60" y="98" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14"
-        fill="#6E6E73">DESIGN_SYSTEM.md §2/§4 · SwiftUI 实现对照（Light 模式为准，Dark 走系统语义色自动适配）· 2026-10-14</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1400" width="1600" height="1400">
+  <defs>
+    <style>
+      text { font-family: "Helvetica Neue", "PingFang SC", sans-serif; }
+      .title { font-size: 30px; font-weight: 700; fill: #1D1D1F; }
+      .subtitle { font-size: 14px; fill: #6E6E73; }
+      .section { font-size: 18px; font-weight: 700; fill: #1D1D1F; }
+      .body { font-size: 13px; fill: #1D1D1F; }
+      .strong { font-size: 13px; font-weight: 600; fill: #1D1D1F; }
+      .secondary { font-size: 12px; fill: #6E6E73; }
+      .caption { font-size: 11px; fill: #6E6E73; }
+      .mono { font-family: Menlo, monospace; font-size: 11px; fill: #6E6E73; }
+      .note { font-family: Menlo, monospace; font-size: 10px; fill: #6E6E73; }
+      .button { fill: #FFFFFF; stroke: #C5C5CA; stroke-width: 1; }
+      .hairline { stroke: #E5E5EA; stroke-width: 1; }
+    </style>
+    <symbol id="icon-sidebar" viewBox="0 0 256 256"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z"/></symbol>
+    <symbol id="icon-waveform" viewBox="0 0 256 256"><path d="M56,96v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0ZM88,24a8,8,0,0,0-8,8V224a8,8,0,0,0,16,0V32A8,8,0,0,0,88,24Zm40,32a8,8,0,0,0-8,8V192a8,8,0,0,0,16,0V64A8,8,0,0,0,128,56Zm40,32a8,8,0,0,0-8,8v64a8,8,0,0,0,16,0V96a8,8,0,0,0-8-8Zm40-16a8,8,0,0,0-8,8v96a8,8,0,0,0,16,0V80a8,8,0,0,0-8-8Z"/></symbol>
+    <symbol id="icon-watch" viewBox="0 0 256 256"><path d="M208,128a79.94,79.94,0,0,0-32.7-64.47l-6.24-34.38A16,16,0,0,0,153.32,16H102.68A16,16,0,0,0,86.94,29.15L80.7,63.53a79.9,79.9,0,0,0,0,128.94l6.24,34.38A16,16,0,0,0,102.68,240h50.64a16,16,0,0,0,15.74-13.15l6.24-34.38A79.94,79.94,0,0,0,208,128ZM102.68,32h50.64l3.91,21.55a79.75,79.75,0,0,0-58.46,0ZM64,128a64,64,0,1,1,64,64A64.07,64.07,0,0,1,64,128Zm89.32,96H102.68l-3.91-21.55a79.75,79.75,0,0,0,58.46,0ZM120,128V88a8,8,0,0,1,16,0v32h32a8,8,0,0,1,0,16H128A8,8,0,0,1,120,128Z"/></symbol>
+    <symbol id="icon-terminal" viewBox="0 0 256 256"><path d="M117.31,134l-72,64a8,8,0,1,1-10.63-12L100,128,34.69,70A8,8,0,1,1,45.32,58l72,64a8,8,0,0,1,0,12ZM216,184H120a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Z"/></symbol>
+    <symbol id="icon-gear" viewBox="0 0 256 256"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"/></symbol>
+  </defs>
+  <rect width="1600" height="1400" fill="#F5F5F7"/>
+  <text x="60" y="66" class="title">Beecord Studio · Mac 组件库</text>
+  <text x="60" y="96" class="subtitle">DESIGN_SYSTEM v1.30 · SwiftUI 实现对照（Light）· 语义色适配 Dark · 2026-12-03</text>
 
-  <!-- ① 按钮与控件 -->
-  <text x="60" y="150" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
-        font-weight="700" fill="#1D1D1F">① 按钮与控件</text>
-  <rect x="60" y="172" width="122" height="28" rx="6" fill="#007AFF"/>
-  <text x="121" y="191" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        font-weight="500" fill="#FFFFFF" text-anchor="middle">下载所选(3)</text>
-  <text x="60" y="222" font-family="Menlo, monospace" font-size="10" fill="#E5484D">h28 r6 · 主按钮 accent</text>
+  <text x="60" y="146" class="section">① DSButton / DSMenuButton / DSIconButton</text>
+  <rect x="60" y="168" width="126" height="28" rx="7" fill="#007AFF"/>
+  <text x="123" y="187" class="strong" style="fill:#FFFFFF" text-anchor="middle">下载所选(3)</text>
+  <rect x="204" y="168" width="76" height="28" rx="7" class="button"/>
+  <text x="242" y="187" class="body" text-anchor="middle">刷新</text>
+  <rect x="298" y="168" width="112" height="28" rx="7" class="button"/>
+  <text x="354" y="187" class="body" text-anchor="middle">⇧ 导出 ▾</text>
+  <rect x="428" y="168" width="128" height="28" rx="7" class="button"/>
+  <text x="492" y="187" class="body" text-anchor="middle">显示于 Finder</text>
+  <rect x="574" y="168" width="60" height="28" rx="7" class="button"/>
+  <path d="M596 176h14M601 176v-3h4v3M598 179l1 12h10l1-12M602 182v6M606 182v6" fill="none" stroke="#FF3B30" stroke-width="1.3" stroke-linecap="round"/>
+  <rect x="652" y="168" width="112" height="28" rx="7" fill="#007AFF" opacity="0.45"/>
+  <text x="708" y="187" class="strong" style="fill:#FFFFFF" text-anchor="middle">下载所选(0)</text>
+  <text x="60" y="218" class="note">统一 regular h28 / r7 / controlBackground / controlBorder 1pt；菜单触发器同样使用 DSButton</text>
+  <text x="60" y="238" class="note">危险操作仅红色图标；disabled 45%；small h24 只用于辅助工具行，不用于详情导出</text>
+  <rect x="900" y="169" width="44" height="26" rx="13" fill="#34C759"/>
+  <circle cx="931" cy="182" r="11" fill="#FFFFFF"/>
+  <rect x="970" y="169" width="44" height="26" rx="13" fill="#C7C7CC"/>
+  <circle cx="983" cy="182" r="11" fill="#FFFFFF"/>
+  <rect x="1040" y="174" width="16" height="16" rx="4" fill="#007AFF"/>
+  <text x="1048" y="187" font-size="12" fill="#FFFFFF" text-anchor="middle">✓</text>
+  <text x="1064" y="188" class="body">全选</text>
+  <text x="900" y="218" class="note">开关 / 复选保留系统控件</text>
 
-  <rect x="210" y="172" width="76" height="28" rx="6" fill="#FFFFFF" stroke="#D1D1D6"/>
-  <text x="248" y="191" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        fill="#1D1D1F" text-anchor="middle">刷新</text>
-  <text x="210" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">次按钮 · 1px 边框</text>
+  <text x="60" y="286" class="section">② Source List · 216 ↔ 72 · 品牌头 h52</text>
+  <rect x="60" y="308" width="216" height="260" fill="#EFEFF1"/>
+  <line x1="60" y1="360" x2="276" y2="360" class="hairline"/>
+  <line x1="276" y1="308" x2="276" y2="568" class="hairline"/>
+  <polygon points="78,324 87,329 87,339 78,344 69,339 69,329" fill="#F5A623"/>
+  <path d="M75 329v10M79 326v16M83 331v8" stroke="#101014" stroke-width="1.5"/>
+  <text x="98" y="339" class="strong">Beecord Studio</text>
+  <use x="238" y="322" width="22" height="22" xlink:href="#icon-sidebar" fill="#6E6E73"/>
+  <rect x="68" y="374" width="200" height="32" rx="6" fill="#007AFF"/>
+  <use x="78" y="380" width="20" height="20" xlink:href="#icon-waveform" fill="#FFFFFF"/>
+  <text x="108" y="396" class="strong" style="fill:#FFFFFF">录音库</text>
+  <use x="78" y="424" width="20" height="20" xlink:href="#icon-watch" fill="#6E6E73"/>
+  <text x="108" y="440" class="body">设备</text>
+  <use x="78" y="468" width="20" height="20" xlink:href="#icon-terminal" fill="#6E6E73"/>
+  <text x="108" y="484" class="body">控制台</text>
+  <line x1="68" y1="520" x2="268" y2="520" class="hairline"/>
+  <circle cx="80" cy="545" r="4" fill="#6E6E73"/>
+  <text x="92" y="549" class="secondary">未连接</text>
+  <use x="240" y="533" width="20" height="20" xlink:href="#icon-gear" fill="#6E6E73"/>
 
-  <rect x="316" y="172" width="76" height="28" rx="6" fill="#FFFFFF" stroke="#D1D1D6"/>
-  <text x="354" y="191" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        fill="#FF3B30" text-anchor="middle">删除</text>
-  <text x="316" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">危险按钮 · 红字</text>
+  <rect x="308" y="308" width="72" height="260" fill="#EFEFF1"/>
+  <line x1="308" y1="360" x2="380" y2="360" class="hairline"/>
+  <line x1="380" y1="308" x2="380" y2="568" class="hairline"/>
+  <polygon points="327,324 336,329 336,339 327,344 318,339 318,329" fill="#F5A623"/>
+  <path d="M324 329v10M328 326v16M332 331v8" stroke="#101014" stroke-width="1.5"/>
+  <use x="348" y="322" width="22" height="22" xlink:href="#icon-sidebar" fill="#6E6E73"/>
+  <rect x="316" y="374" width="56" height="32" rx="6" fill="#007AFF"/>
+  <use x="334" y="380" width="20" height="20" xlink:href="#icon-waveform" fill="#FFFFFF"/>
+  <use x="334" y="424" width="20" height="20" xlink:href="#icon-watch" fill="#6E6E73"/>
+  <use x="334" y="468" width="20" height="20" xlink:href="#icon-terminal" fill="#6E6E73"/>
+  <line x1="316" y1="520" x2="372" y2="520" class="hairline"/>
+  <use x="334" y="533" width="20" height="20" xlink:href="#icon-gear" fill="#6E6E73"/>
+  <text x="420" y="334" class="note">品牌头：22 + 28 + 2 = 52；Logo 与折叠按钮始终同行</text>
+  <text x="420" y="356" class="note">折叠图标 22，其余 Phosphor Regular 20；导航行 h32 / r6</text>
+  <text x="420" y="390" class="note">active = accent 实底白字；hover = label 5%</text>
+  <text x="420" y="412" class="note">折叠只改布局，不重建页面、播放器、转写或同步状态</text>
+  <text x="420" y="458" class="note">⌃⌘S · tooltip · 中文 AX 名称 · 无自定义蓝色焦点框</text>
+  <text x="420" y="502" class="note">底部连接状态与设置入口保留；收起仅隐藏文字</text>
+  <text x="420" y="546" class="note">主窗口隐藏标题栏，AX 标题仍为 Beecord Studio</text>
 
-  <rect x="422" y="174" width="96" height="24" rx="6" fill="#FFFFFF" stroke="#D1D1D6"/>
-  <text x="470" y="190" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12"
-        fill="#1D1D1F" text-anchor="middle">导出 m4a</text>
-  <text x="422" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">小按钮 h24</text>
+  <text x="60" y="620" class="section">③ 录音列表与详情操作</text>
+  <rect x="60" y="642" width="610" height="320" fill="#FFFFFF"/>
+  <text x="80" y="676" font-size="17" font-weight="600" fill="#1D1D1F">录音库</text>
+  <line x1="60" y1="694" x2="670" y2="694" class="hairline"/>
+  <text x="80" y="720" class="caption">8 条录音</text>
+  <text x="650" y="720" class="caption" text-anchor="end">按录制时间 新→旧</text>
+  <line x1="60" y1="734" x2="670" y2="734" class="hairline"/>
+  <rect x="68" y="742" width="594" height="60" rx="6" fill="#007AFF"/>
+  <text x="82" y="768" class="strong" style="fill:#FFFFFF">2026-12-01 18:30 录音</text>
+  <text x="82" y="788" class="caption" style="fill:#FFFFFF">12-01 18:30 · 0:46</text>
+  <text x="644" y="778" class="secondary" style="fill:#FFFFFF" text-anchor="end">✓ 已转写</text>
+  <text x="82" y="834" class="strong">2026-11-25 20:03 录音</text>
+  <text x="82" y="854" class="caption">11-25 20:03 · 1:35</text>
+  <text x="644" y="844" class="secondary" text-anchor="end">未转写</text>
+  <line x1="80" y1="874" x2="650" y2="874" class="hairline"/>
+  <text x="82" y="906" class="strong">2026-11-25 17:26 录音</text>
+  <text x="82" y="926" class="caption">11-25 17:26 · 0:13</text>
+  <text x="644" y="916" class="secondary" text-anchor="end">未转写</text>
+  <text x="710" y="654" class="note">列表宽 280（图版放大）· 行 h60 / r6 · 标题 13/600 · meta 11</text>
+  <text x="710" y="678" class="note">未选中无卡片描边；已转写为绿色小图标 + secondary，不用大面积绿底</text>
 
-  <rect x="548" y="172" width="110" height="28" rx="6" fill="#007AFF" opacity="0.45"/>
-  <text x="603" y="191" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        font-weight="500" fill="#FFFFFF" text-anchor="middle">下载所选(0)</text>
-  <text x="548" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">disabled 45%</text>
-
-  <rect x="700" y="174" width="44" height="26" rx="13" fill="#34C759"/>
-  <circle cx="731" cy="187" r="11" fill="#FFFFFF"/>
-  <rect x="800" y="174" width="44" height="26" rx="13" fill="#C7C7CC"/>
-  <circle cx="813" cy="187" r="11" fill="#FFFFFF"/>
-  <text x="700" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">switch on/off（系统控件）</text>
-  <rect x="884" y="178" width="16" height="16" rx="4" fill="#007AFF"/>
-  <text x="892" y="191" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#FFFFFF" text-anchor="middle">✓</text>
-  <text x="908" y="191" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13" fill="#1D1D1F">全选</text>
-  <text x="884" y="222" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">checkbox（系统控件）</text>
-
-  <!-- ② 侧栏导航 -->
-  <text x="60" y="290" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
-        font-weight="700" fill="#1D1D1F">② 侧栏导航</text>
-  <rect x="60" y="308" width="216" height="212" rx="10" fill="#ECECF0" stroke="#D1D1D6"/>
-  <rect x="72" y="322" width="14" height="16" fill="#F5A623"/>
-  <text x="94" y="335" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        font-weight="600" fill="#6E6E73">Beecord Studio</text>
-  <rect x="68" y="350" width="200" height="28" rx="6" fill="#007AFF" opacity="0.15"/>
-  <text x="84" y="369" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14"
-        font-weight="500" fill="#007AFF">◼ 设备</text>
-  <text x="84" y="405" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14" fill="#1D1D1F">◻ 录音库</text>
-  <text x="84" y="441" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14" fill="#1D1D1F">◻ 协议控制台</text>
-  <rect x="68" y="466" width="200" height="42" rx="8" fill="#E1E1E6"/>
-  <circle cx="84" cy="487" r="4" fill="#34C759"/>
-  <text x="96" y="491" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#6E6E73">已连接 · Beecord-A1B2</text>
-  <g font-family="Menlo, monospace" font-size="10" fill="#E5484D">
-    <text x="300" y="330">w216（180~240 可调）</text>
-    <text x="300" y="366">nav 项 h28 r6</text>
-    <text x="300" y="386">active = accent 15% 底 + accent 字</text>
-    <text x="300" y="406">hover = 黑 5% 底</text>
-    <text x="300" y="484">底部：连接状态卡（绿点=已连接）</text>
-    <text x="300" y="504" fill="#6E6E73">AX: sidebar.navItem.devices / .library / .console</text>
+  <text x="60" y="1012" class="section">④ 局部波形播放器 / 原生进度 / Segmented Control</text>
+  <text x="60" y="1050" font-size="17" font-weight="600" fill="#1D1D1F">2026-12-01 18:30 录音</text>
+  <rect x="260" y="1026" width="112" height="28" rx="7" class="button"/>
+  <text x="316" y="1045" class="body" text-anchor="middle">⇧ 导出 ▾</text>
+  <rect x="384" y="1026" width="128" height="28" rx="7" class="button"/>
+  <text x="448" y="1045" class="body" text-anchor="middle">显示于 Finder</text>
+  <rect x="524" y="1026" width="60" height="28" rx="7" class="button"/>
+  <path d="M546 1034h14M551 1034v-3h4v3M548 1037l1 12h10l1-12M552 1040v6M556 1040v6" fill="none" stroke="#FF3B30" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="60" y="1080" class="secondary">2026年12月1日 18:30 · 0:46 · Beecord Watch</text>
+  <text x="800" y="1080" class="caption" text-anchor="end">0:00–0:06 / 0:46</text>
+  <g fill="#007AFF" opacity="0.88">
+    <rect x="70" y="1110" width="5" height="24" rx="2"/><rect x="80" y="1098" width="5" height="48" rx="2"/>
+    <rect x="90" y="1104" width="5" height="36" rx="2"/><rect x="100" y="1088" width="5" height="68" rx="2"/>
+    <rect x="110" y="1096" width="5" height="52" rx="2"/><rect x="120" y="1108" width="5" height="28" rx="2"/>
+    <rect x="130" y="1092" width="5" height="60" rx="2"/><rect x="140" y="1102" width="5" height="40" rx="2"/>
+    <rect x="150" y="1098" width="5" height="48" rx="2"/><rect x="160" y="1110" width="5" height="24" rx="2"/>
+    <rect x="170" y="1104" width="5" height="36" rx="2"/><rect x="180" y="1090" width="5" height="64" rx="2"/>
+    <rect x="190" y="1100" width="5" height="44" rx="2"/><rect x="200" y="1108" width="5" height="28" rx="2"/>
+    <rect x="210" y="1094" width="5" height="56" rx="2"/><rect x="220" y="1104" width="5" height="36" rx="2"/>
+    <rect x="230" y="1098" width="5" height="48" rx="2"/><rect x="240" y="1110" width="5" height="24" rx="2"/>
+    <rect x="250" y="1104" width="5" height="36" rx="2"/><rect x="260" y="1092" width="5" height="60" rx="2"/>
+    <rect x="270" y="1100" width="5" height="44" rx="2"/><rect x="280" y="1108" width="5" height="28" rx="2"/>
   </g>
+  <text x="60" y="1170" class="caption">0:00</text><text x="180" y="1170" class="caption">0:02</text>
+  <text x="260" y="1170" class="caption">0:04</text><text x="320" y="1170" class="caption">0:06</text>
+  <text x="350" y="1208" class="body">↺ 15</text>
+  <circle cx="430" cy="1200" r="22" fill="#007AFF"/>
+  <polygon points="424,1188 424,1212 442,1200" fill="#FFFFFF"/>
+  <text x="472" y="1208" class="body">15 ↻</text>
+  <rect x="528" y="1186" width="56" height="28" rx="7" class="button"/>
+  <text x="556" y="1205" class="body" text-anchor="middle">1.0×</text>
+  <text x="800" y="1208" class="secondary" text-anchor="end">0:00 / 0:46</text>
+  <rect x="60" y="1232" width="740" height="2" fill="#E5E5EA"/>
+  <rect x="60" y="1232" width="96" height="2" fill="#007AFF"/>
+  <text x="850" y="1080" class="note">主波形 h96 · 固定 20ms/柱 · 局部视窗显示当前范围／总时长</text>
+  <text x="850" y="1104" class="note">波形、刻度、播放头、点击与拖动共用 WaveformViewport</text>
+  <text x="850" y="1128" class="note">播放钮 44 · ±15s · 倍速 1/1.5/2 · 无卡片背景或描边</text>
+  <text x="850" y="1152" class="note">原生 Slider：AXSlider + 连续 AXValue；macOS 26 隐藏圆钮</text>
+  <text x="850" y="1176" class="note">自然播完回起点保持 paused，可直接重播</text>
 
-  <!-- ③ 卡片与文件表 -->
-  <text x="60" y="566" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
-        font-weight="700" fill="#1D1D1F">③ 卡片与文件表</text>
-  <rect x="60" y="584" width="660" height="252" rx="10" fill="#FFFFFF" stroke="#E3E3E6"/>
-  <text x="76" y="608" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14"
-        font-weight="600" fill="#1D1D1F">设备文件（5）</text>
-  <g font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13" fill="#1D1D1F">
-    <rect x="76" y="618" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#C7C7CC"/>
-    <text x="98" y="630">全选</text>
-    <text x="160" y="630" fill="#6E6E73" font-size="12">自动同步新录音 ●</text>
-    <rect x="520" y="616" width="96" height="24" rx="6" fill="#007AFF"/>
-    <text x="568" y="632" font-size="12" font-weight="500" fill="#FFFFFF" text-anchor="middle">下载所选(1)</text>
-    <rect x="624" y="616" width="52" height="24" rx="6" fill="#FFFFFF" stroke="#D1D1D6"/>
-    <text x="650" y="632" font-size="12" text-anchor="middle">刷新</text>
-  </g>
-  <g font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13" fill="#1D1D1F">
-    <text x="76" y="662">☐ REC_20261014_093012</text><text x="330" y="662" font-family="Menlo, monospace" font-size="12">30:42</text>
-    <text x="420" y="662" font-family="Menlo, monospace" font-size="12">9.6MB</text>
-    <text x="620" y="662" font-size="12" fill="#8E8E93" text-anchor="middle">未下载</text>
-    <rect x="68" y="670" width="644" height="28" rx="4" fill="#007AFF" opacity="0.06"/>
-    <text x="76" y="690">☑ REC_20261014_110518</text><text x="330" y="690" font-family="Menlo, monospace" font-size="12">05:05</text>
-    <text x="420" y="690" font-family="Menlo, monospace" font-size="12">1.6MB</text>
-    <text x="620" y="690" font-size="12" fill="#8E8E93" text-anchor="middle">未下载</text>
-    <text x="76" y="718">☐ REC_20261014_134722</text><text x="330" y="718" font-family="Menlo, monospace" font-size="12">01:36</text>
-    <text x="420" y="718" font-family="Menlo, monospace" font-size="12">0.5MB</text>
-    <rect x="540" y="711" width="60" height="4" rx="2" fill="#E3E3E6"/><rect x="540" y="711" width="37" height="4" rx="2" fill="#007AFF"/>
-    <text x="608" y="718" font-size="12" fill="#007AFF">62%</text>
-    <text x="76" y="746">☐ REC_20261013_190204</text><text x="330" y="746" font-family="Menlo, monospace" font-size="12">12:34</text>
-    <text x="420" y="746" font-family="Menlo, monospace" font-size="12">3.9MB</text>
-    <text x="620" y="746" font-size="12" fill="#34C759" text-anchor="middle">✓ 已校验</text>
-    <text x="76" y="774">☐ REC_20261013_083011</text><text x="330" y="774" font-family="Menlo, monospace" font-size="12">08:20</text>
-    <text x="420" y="774" font-family="Menlo, monospace" font-size="12">2.6MB</text>
-    <text x="612" y="774" font-size="12" fill="#FF3B30" text-anchor="middle">CRC 失败 · 重试</text>
-  </g>
-  <g font-family="Menlo, monospace" font-size="10" fill="#E5484D">
-    <text x="740" y="608">卡 r10 · padding 16 · 行 h28</text>
-    <text x="740" y="690">选中行 = accent 6% 底</text>
-  </g>
-  <g font-family="Menlo, monospace" font-size="10" fill="#6E6E73">
-    <text x="740" y="630">状态徽标（右对齐，12px）：</text>
-    <text x="740" y="650" fill="#8E8E93">未下载 = text.tertiary</text>
-    <text x="740" y="670" fill="#007AFF">下载中 = accent + 迷你进度</text>
-    <text x="740" y="710" fill="#34C759">✓ 已校验 = success</text>
-    <text x="740" y="730" fill="#FF3B30">失败 = danger + 重试按钮</text>
-    <text x="740" y="770">AX: device.fileTable.row.{fileName}</text>
-    <text x="740" y="790">行内操作必须真实 button（R6）</text>
-  </g>
+  <rect x="60" y="1266" width="208" height="32" rx="6" fill="#E9E9EC"/>
+  <rect x="62" y="1268" width="102" height="28" rx="5" fill="#FFFFFF"/>
+  <text x="113" y="1288" class="strong" text-anchor="middle">转写</text>
+  <text x="216" y="1288" class="secondary" text-anchor="middle">AI 纪要</text>
+  <text x="300" y="1288" class="note">h32 · 选项 104×28 · 左对齐；正文为唯一纵向滚动区</text>
+  <text x="850" y="1240" class="note">导出 / Finder / 删除：统一 DS 组件，不单独发明菜单按钮样式</text>
+  <text x="850" y="1264" class="note">透明 AX 锚点只承载容器 id 与外框；子控件独立暴露</text>
+  <text x="850" y="1288" class="note">R1–R10 · ⌃⌘S 折叠 · ⌘1/2/3 切页 · 空格播放 · ⌘, 设置</text>
 
-  <!-- ④ 播放器与标签页 -->
-  <text x="60" y="886" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
-        font-weight="700" fill="#1D1D1F">④ 播放器与标签页</text>
-  <rect x="60" y="904" width="200" height="24" rx="6" fill="#E3E3E6"/>
-  <rect x="62" y="906" width="98" height="20" rx="5" fill="#FFFFFF"/>
-  <text x="111" y="920" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#1D1D1F" text-anchor="middle">转写</text>
-  <text x="210" y="920" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#6E6E73" text-anchor="middle">纪要</text>
-  <text x="60" y="948" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">.segmented · library.detailTabs</text>
-
-  <g>
-    <rect x="300" y="904" width="640" height="110" rx="10" fill="#FFFFFF" stroke="#E3E3E6"/>
-    <g>
-      <rect x="320" y="946" width="8" height="16" rx="4" fill="#007AFF"/><rect x="332" y="940" width="8" height="28" rx="4" fill="#007AFF"/>
-      <rect x="344" y="934" width="8" height="40" rx="4" fill="#007AFF"/><rect x="356" y="942" width="8" height="26" rx="4" fill="#007AFF"/>
-      <rect x="368" y="930" width="8" height="48" rx="4" fill="#007AFF"/><rect x="380" y="938" width="8" height="34" rx="4" fill="#007AFF"/>
-      <rect x="392" y="926" width="8" height="56" rx="4" fill="#007AFF"/><rect x="404" y="934" width="8" height="42" rx="4" fill="#007AFF"/>
-      <rect x="416" y="942" width="8" height="28" rx="4" fill="#007AFF"/><rect x="428" y="948" width="8" height="18" rx="4" fill="#007AFF"/>
-      <rect x="440" y="938" width="8" height="34" rx="4" fill="#007AFF"/><rect x="452" y="930" width="8" height="48" rx="4" fill="#007AFF"/>
-      <rect x="464" y="944" width="8" height="24" rx="4" fill="#C7C7CC"/><rect x="476" y="950" width="8" height="16" rx="4" fill="#C7C7CC"/>
-      <rect x="488" y="940" width="8" height="34" rx="4" fill="#C7C7CC"/><rect x="500" y="946" width="8" height="24" rx="4" fill="#C7C7CC"/>
-      <rect x="512" y="936" width="8" height="40" rx="4" fill="#C7C7CC"/><rect x="524" y="944" width="8" height="28" rx="4" fill="#C7C7CC"/>
-      <rect x="536" y="950" width="8" height="18" rx="4" fill="#C7C7CC"/><rect x="548" y="942" width="8" height="30" rx="4" fill="#C7C7CC"/>
-      <rect x="560" y="948" width="8" height="20" rx="4" fill="#C7C7CC"/><rect x="572" y="938" width="8" height="36" rx="4" fill="#C7C7CC"/>
-      <rect x="584" y="946" width="8" height="24" rx="4" fill="#C7C7CC"/><rect x="596" y="952" width="8" height="14" rx="4" fill="#C7C7CC"/>
-      <rect x="608" y="944" width="8" height="26" rx="4" fill="#C7C7CC"/><rect x="620" y="950" width="8" height="18" rx="4" fill="#C7C7CC"/>
-      <rect x="632" y="948" width="8" height="22" rx="4" fill="#C7C7CC"/><rect x="644" y="952" width="8" height="14" rx="4" fill="#C7C7CC"/>
-      <rect x="656" y="946" width="8" height="26" rx="4" fill="#C7C7CC"/><rect x="668" y="952" width="8" height="12" rx="4" fill="#C7C7CC"/>
-      <rect x="680" y="950" width="8" height="16" rx="4" fill="#C7C7CC"/><rect x="692" y="954" width="8" height="10" rx="4" fill="#C7C7CC"/>
-    </g>
-    <text x="716" y="934" font-family="Menlo, monospace" font-size="12" fill="#1D1D1F">04:21</text>
-    <text x="920" y="934" font-family="Menlo, monospace" font-size="12" fill="#6E6E73" text-anchor="end">30:42</text>
-    <rect x="716" y="944" width="52" height="24" rx="6" fill="#F5F5F7" stroke="#E3E3E6"/>
-    <text x="742" y="960" font-family="Menlo, monospace" font-size="11" fill="#1D1D1F" text-anchor="middle">−15s</text>
-    <circle cx="800" cy="956" r="18" fill="#007AFF"/>
-    <polygon points="794,946 794,966 810,956" fill="#FFFFFF"/>
-    <rect x="832" y="944" width="52" height="24" rx="6" fill="#F5F5F7" stroke="#E3E3E6"/>
-    <text x="858" y="960" font-family="Menlo, monospace" font-size="11" fill="#1D1D1F" text-anchor="middle">+15s</text>
-    <rect x="896" y="944" width="36" height="24" rx="6" fill="#F5F5F7" stroke="#E3E3E6"/>
-    <text x="914" y="960" font-family="Menlo, monospace" font-size="11" fill="#1D1D1F" text-anchor="middle">1×</text>
-  </g>
-  <g font-family="Menlo, monospace" font-size="10" fill="#6E6E73">
-    <text x="960" y="930">波形 h80 · 已播=accent / 未播=text3</text>
-    <text x="960" y="950">播放钮 36 圆 · ±15s · 倍速 1/1.5/2</text>
-    <text x="960" y="970">AX: library.player.playButton / .progressSlider</text>
-    <text x="960" y="990">波形自定义绘制 → 包 accessibilityElement（R5）</text>
-  </g>
-
-  <!-- ⑤ Toast / 空态 / 确认对话框 -->
-  <text x="60" y="1064" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="18"
-        font-weight="700" fill="#1D1D1F">⑤ Toast / 空态 / 确认对话框</text>
-  <rect x="60" y="1084" width="280" height="36" rx="18" fill="#1D1D1F"/>
-  <text x="200" y="1107" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12"
-        fill="#F5F5F7" text-anchor="middle">已下载 3 个文件，校验通过</text>
-  <text x="60" y="1142" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">toast · 底部居中胶囊 2s · common.toast</text>
-
-  <rect x="380" y="1084" width="300" height="120" rx="10" fill="#FFFFFF" stroke="#E3E3E6"/>
-  <circle cx="530" cy="1112" r="20" fill="#E3E3E6"/>
-  <text x="530" y="1150" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        font-weight="600" fill="#1D1D1F" text-anchor="middle">还没有录音</text>
-  <text x="530" y="1170" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12"
-        fill="#6E6E73" text-anchor="middle">连接设备后自动同步</text>
-  <text x="530" y="1194" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12"
-        font-weight="500" fill="#007AFF" text-anchor="middle">立即扫描</text>
-  <text x="380" y="1226" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">空态 = 图标40 + 标题 + 说明 + 主按钮</text>
-
-  <rect x="720" y="1084" width="320" height="120" rx="10" fill="#FFFFFF" stroke="#E3E3E6"/>
-  <text x="740" y="1114" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="14"
-        font-weight="600" fill="#1D1D1F">删除该录音？</text>
-  <text x="740" y="1136" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#6E6E73">未同步副本删除后无法恢复。</text>
-  <rect x="830" y="1156" width="90" height="28" rx="6" fill="#FFFFFF" stroke="#D1D1D6"/>
-  <text x="875" y="1175" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13" fill="#1D1D1F" text-anchor="middle">取消</text>
-  <rect x="930" y="1156" width="90" height="28" rx="6" fill="#FF3B30"/>
-  <text x="975" y="1175" font-family="Helvetica Neue, PingFang SC, sans-serif" font-size="13"
-        font-weight="500" fill="#FFFFFF" text-anchor="middle">删除</text>
-  <text x="720" y="1226" font-family="Menlo, monospace" font-size="10" fill="#6E6E73">NSAlert · 默认焦点=取消 · 动词+后果文案</text>
-
-  <g font-family="Menlo, monospace" font-size="10" fill="#6E6E73">
-    <text x="1120" y="1100">快捷键：</text>
-    <text x="1120" y="1120">Cmd+1/2/3 切页 · Cmd+D 下载 · Cmd+R 刷新</text>
-    <text x="1120" y="1140">空格 播放 · Cmd+←/→ -/+15s · Cmd+, 设置</text>
-    <text x="1120" y="1180" fill="#E5484D">AX 规则 R1-R8 见 DESIGN_SYSTEM.md §4</text>
-  </g>
+  <rect x="60" y="1330" width="280" height="36" rx="18" fill="#1D1D1F"/>
+  <text x="200" y="1353" class="secondary" style="fill:#F5F5F7" text-anchor="middle">已下载 3 个文件，校验通过</text>
+  <rect x="390" y="1320" width="350" height="64" rx="10" fill="#FFFFFF" stroke="#E5E5EA"/>
+  <text x="408" y="1346" class="strong">删除该录音？</text>
+  <text x="408" y="1368" class="secondary">取消默认聚焦；删除使用红字，不使用红色实底</text>
+  <text x="790" y="1353" class="note">Toast 2s（错误 3s）· 空态图标 40 · 确认框取消为默认主按钮</text>
 </svg>

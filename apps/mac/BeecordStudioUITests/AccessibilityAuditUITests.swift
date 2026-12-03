@@ -210,6 +210,15 @@ final class AccessibilityAuditUITests: XCTestCase {
         .init(type: 8, id: "library.waveform",
               reason: "自绘波形（R5 accessibilityElement）：已补 isImage trait；若仍报 Unknown role，系 "
               + "XCTAudit 对自定义图形元素的已知限制"),
+        .init(type: 8, id: "sidebar",
+              reason: "透明几何锚点仅用于保留侧栏外框与稳定 id，已有“导航栏”标签；macOS SwiftUI "
+              + "对 Color.clear 不提供 group 角色声明，子控件均作为独立 AX 元素暴露（R9）"),
+        .init(type: 8, id: "sidebar.brand",
+              reason: "透明几何锚点仅用于保留 52pt 品牌头外框，已有“品牌与导航栏控制”标签；"
+              + "macOS SwiftUI 对 Color.clear 不提供 group 角色声明，子控件均独立可达（R9）"),
+        .init(type: 8, id: "library.detailHeader",
+              reason: "透明几何锚点仅用于保留 52pt 详情顶栏外框，已有“录音详情顶栏”标签；"
+              + "macOS 26 下 isHeader 仍映射为 Other，子控件均独立可达，按精确 id 登记（R9）"),
 
         // MARK: Action missing（type=4294967296）——系统控件 AX action 由 AppKit 管理，
         // XCTAudit 对系统弹出按钮/菜单触发钮误报；可交互性由既有功能用例覆盖。

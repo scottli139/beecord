@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Beecord is in early development (pre-M0) and has no tagged releases yet.
-Security fixes land on the `main` branch only.
+Beecord is in early development and has no tagged releases yet. Security fixes land
+on the `main` branch only; older commits and local builds do not receive backports.
 
 | Version | Supported |
 |---|---|
 | `main` branch | ✅ |
-| anything older | ❌ (no older releases exist) |
+| Older commits / local builds | ❌ |
 
 ## Reporting a vulnerability
 
@@ -46,9 +46,10 @@ the advisory route above is strongly preferred.
 
 When assessing impact (and when redacting reports/logs), keep these in mind:
 
-1. **BLE pairing / binding token** — BuzzLink uses a pairing token to bind an
-   app to a device. Leaks or bypasses of the pairing/binding flow let an
-   attacker sync from or impersonate a device.
+1. **BLE transport and access control** — Current BuzzLink does not use pairing,
+   binding tokens or encrypted sync. Unauthorized nearby access, device impersonation,
+   and recording disclosure are therefore security-relevant; do not describe a pairing
+   mechanism that the protocol does not implement.
 2. **User-configured AI API keys** — Beecord Studio stores the OpenAI-compatible
    endpoint and API key the user configures for cloud summaries (Kimi,
    DeepSeek, ...). The key must stay on the user's machine; it must never be

@@ -29,7 +29,7 @@ struct MainWindow: View {
             .background(DesignTokens.ColorToken.surfaceWindow)
         }
         .background(DesignTokens.ColorToken.surfaceWindow)
-        .navigationTitle("")
+        .navigationTitle("Beecord Studio")
         .frame(
             minWidth: Self.windowFit.minWidth,
             idealWidth: Self.windowFit.idealWidth,

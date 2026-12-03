@@ -115,15 +115,15 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M2 音频采集** | BSP + esp_codec_dev 初始化 ES7210，录 PCM/WAV 到 TF 卡 | ✅ 已完成（2026-10-19）：Mac 播放正常、30min soak 无错、宿主单测绿 |
 | **M3 编码封装** | Opus 定点编码（micro-opus）+ PSRAM 启用 + `rec_pipe` 管线接 `ogg_writer` 写卡 | ✅ 已完成（2026-10-19）：ffplay 播放正常、时长精确、页 CRC 双对拍全过、30min soak 无错、WAV 回归通过 |
 | **M4 BuzzLink BLE 服务** | NimBLE GATT + 全命令 + 下载流 | ✅ 已完成（2026-10-20）：Studio 列文件/查信息/下载/CRC 验收全通过（含 9.7MB 全量落库），实测吞吐 42~54KB/s |
-| **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI | 一场真实录音完整同步回 Mac |
-| **M6 打磨** | 电源管理、吞吐与稳定性调优 | 视情况 |
+| **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
+| **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
 
 ## 里程碑补充（M5.4，2026-10-30）
 
 - settings NVS：质量/增益/提示音/熄屏时间启动应用并持久化，亮度仅存值待背光方案；非法值回默认。已同步标记在 DL_END 成功后写入，256 项 LRU，重启保留。
 - AXP2101 1Hz 采样：EMA 显示平滑、真实电量/充电态上表盘和 INFO；未充电且原始样本连续 3 次 <10% 时停止活动录音并反馈；PWR 4.5s 显示关机警告层。
 - 协议 v0.2：TIME_SET（0x42/0x43，`epochMs`+`utcOffsetMin` → 本地日历写 RTC，frame version 不变）；PCF85063 驱动（OS 标志防御、写后读回校验、失败尽力恢复起振）；REPL `rtc` / `rtc set`；`tools/buzzlink_cli.py time` 独立对时验收。
-- RTC 初始化在 BLE 之前（客户端连接窗口内 TIME_SET 无竞态）；表盘真实时钟（1Hz 时钟服务 + HH:MM/基线秒/月日周几；未对时显 "--:-- --"+"未对时"）。
+- RTC 初始化在 BLE 之前（客户端连接窗口内 TIME_SET 无竞态）；表盘真实时钟（1Hz 时钟服务 + HH:MM:SS/月日周几；未对时显 "--:--:--"+"未对时"）。
 - Studio：连接 INFO 后、LIST 前自动对时（失败降级不阻断同步）。
 
 ## 里程碑补充（M5.5，2026-11-22，已完成）
@@ -155,9 +155,10 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   手表 UI 的最新 128 条快照只是渲染窗口，不再限制协议 total 与分页。
 - Studio `meta.json` schema 2 以 `rid:<recordingID>` 去重；旧记录使用设备 ID + fileID，并识别
   历史 deviceName 来源键。显式设备时间优先于文件名解析，导入时间不冒充录制时间。
-- 已通过 Clang/GCC 宿主全量、Swift 234 项、目标构建与 Xcode 应用构建；实机 OGG/WAV
+- 该阶段已通过 Clang/GCC 宿主全量、目标构建与 Xcode 应用构建；实机 OGG/WAV
   录制→BLE 元数据→三方 CRC→Studio 隔离库入库通过，异常复位恢复后 recordingID/起录时间
-  保留，恢复文件可下载且 Ogg 页 CRC 全过。换卡/格式化物理场景与 Xcode UI Automation 另列待验收。
+  保留，恢复文件可下载且 Ogg 页 CRC 全过。格式化物理场景已在 M5.5 授权卡上验收；
+  手动时间与转写等 UITest 后续已补齐，当前测试规模与门禁口径见 [TESTING.md](TESTING.md)。
 
 ## 架构详述
 
