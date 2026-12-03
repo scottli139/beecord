@@ -5,59 +5,65 @@
 <title>render-flow</title>
 <link rel="stylesheet" href="fonts.css">
 <style>
-  :root{ --card:#1c1c1e; --card2:#2c2c2e; --text:#ececf1; --text2:#9a9aa2;
-    --red:#e5484d; --green:#30d158; --blue:#0a84ff; --amber:#f5a623; }
+  :root{ --canvas:#f5f5f7; --card:#ffffff; --card2:#f2f2f7; --text:#1d1d1f; --text2:#6e6e73;
+    --red:#ff3b30; --green:#28a745; --blue:#007aff; --amber:#d98700; --line:#e5e5ea; }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
-  body{background:transparent;padding:26px 24px;display:inline-block;
-    font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;color:var(--text)}
-  .flow{display:flex;align-items:center;gap:0}
-  .node{display:flex;flex-direction:column;align-items:center;gap:12px}
-  .cap{font-size:14px;font-weight:600;color:#d8d8de;text-align:center}
-  .cap small{display:block;font-size:11px;font-weight:400;color:#8e8e93;margin-top:2px}
+  body{width:1440px;height:340px;overflow:hidden;position:relative;padding:24px 28px;
+    background:var(--canvas);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;color:var(--text)}
+  .flow{height:292px;display:flex;align-items:center;justify-content:center}
+  .node{display:flex;flex-direction:column;align-items:center;gap:10px;flex:none}
+  .cap{font-size:16px;font-weight:650;color:var(--text);text-align:center;white-space:nowrap}
+  .cap small{display:block;font-size:12.5px;font-weight:400;color:var(--text2);margin-top:2px}
 
-  /* 箭头 */
-  .arr{width:118px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 10px}
-  .arr .a-lbl{font-size:11.5px;font-weight:600;color:var(--amber);text-align:center;white-space:nowrap}
-  .arr .a-sub{font-size:10px;color:#8e8e93;text-align:center;white-space:nowrap}
-  .arr .a-line{position:relative;width:100%;height:2px;background:linear-gradient(90deg,#ffce5c,#f0980a);margin:2px 0}
+  .arr{width:108px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 7px;margin-bottom:44px}
+  .arr .a-lbl{font-size:12px;font-weight:650;color:var(--amber);text-align:center;white-space:nowrap}
+  .arr .a-sub{font-size:10px;color:var(--text2);text-align:center;white-space:nowrap}
+  .arr .a-line{position:relative;width:100%;height:2px;background:linear-gradient(90deg,#f2b544,#d98700);margin:2px 0}
   .arr .a-line::after{content:"";position:absolute;right:-1px;top:-4px;
-    border-left:9px solid #f0980a;border-top:5px solid transparent;border-bottom:5px solid transparent}
+    border-left:9px solid #d98700;border-top:5px solid transparent;border-bottom:5px solid transparent}
 
-  /* 节点 1：手表 */
-  .watch{background:linear-gradient(160deg,#1b1b1f,#101012);border-radius:34px;padding:10px;
-    box-shadow:0 14px 36px rgba(0,0,0,.5),inset 0 0 0 1.5px #2b2b30}
-  .screen{width:205px;height:251px;border-radius:26px;overflow:hidden;background:#000;
+  .watch{width:170px;background:linear-gradient(160deg,#242428,#101012);border-radius:30px;padding:8px;
+    box-shadow:0 12px 28px rgba(0,0,0,.18),inset 0 0 0 1.5px #343439}
+  .screen{width:154px;height:190px;border-radius:23px;overflow:hidden;background:#000;color:#f5f5f7;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
-  .rec-dot{display:flex;align-items:center;gap:5px;color:var(--red);font-size:9px;font-weight:600;letter-spacing:1.5px}
+  .rec-dot{display:flex;align-items:center;gap:5px;color:var(--red);font-size:9px;font-weight:650;letter-spacing:1.5px}
   .rec-dot i{width:6px;height:6px;border-radius:50%;background:var(--red)}
   .rec-time{font-family:Montserrat,-apple-system,sans-serif;font-size:30px;font-weight:500}
   .rec-bars{display:flex;gap:2px;align-items:flex-end;height:30px}
   .rec-bars i{width:4px;background:var(--red);border-radius:2px;opacity:.85}
 
-  /* 节点 2/3/4：卡片 */
-  .panel{width:300px;height:220px;background:var(--card);border:1px solid rgba(255,255,255,.1);
-    border-radius:12px;overflow:hidden;box-shadow:0 14px 36px rgba(0,0,0,.4);
+  .panel{width:264px;height:178px;background:var(--card);border:1px solid var(--line);
+    border-radius:12px;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.08);
     display:flex;flex-direction:column}
-  .panel.sm{width:252px}
-  .p-bar{height:24px;flex:none;display:flex;align-items:center;gap:5px;padding:0 10px;
-    background:rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.08)}
+  .panel.transcript{width:280px}
+  .panel.export{width:240px}
+  .p-bar{height:26px;flex:none;display:flex;align-items:center;gap:5px;padding:0 10px;
+    background:#fafafa;border-bottom:1px solid var(--line)}
   .p-bar i{width:7px;height:7px;border-radius:50%}
   .p-bar .r{background:#ff5f57}.p-bar .y{background:#febc2e}.p-bar .g{background:#28c840}
-  .p-bar span{margin-left:6px;font-size:9.5px;color:var(--text2)}
-  .p-body{flex:1;padding:10px 12px;font-size:10.5px;min-height:0}
-  .frow{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .p-bar span{margin-left:6px;font-size:11px;font-weight:550;color:var(--text2)}
+  .p-body{flex:1;padding:10px 12px;font-size:12px;min-height:0}
+  .frow{display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid var(--line)}
   .frow:last-child{border-bottom:none}
-  .frow .fn{flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .frow .fn{flex:1;min-width:0;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .frow .fs{color:var(--text2);font-variant-numeric:tabular-nums}
-  .frow .ok{color:var(--green)}
+  .frow .ok{color:var(--green);font-size:10px}
   .frow .dl{color:var(--blue)}
-  .trow{display:flex;gap:8px;padding:4px 0}
-  .trow .ts{color:var(--blue);font-variant-numeric:tabular-nums;flex:none;font-size:9.5px;padding-top:1px}
-  .trow span:last-child{color:var(--text)}
-  .ssec{margin-bottom:8px}
-  .ssec h4{font-size:10px;color:var(--amber);margin-bottom:3px}
-  .ssec li{font-size:10px;color:var(--text);margin-left:13px;margin-bottom:2px;line-height:1.45}
-  .ssec li::marker{color:var(--text2)}
+
+  .mini-player{display:flex;align-items:center;gap:8px;padding:0 0 8px;margin-bottom:5px;border-bottom:1px solid var(--line)}
+  .play{position:relative;width:22px;height:22px;flex:none;border-radius:50%;background:var(--blue)}
+  .play::after{content:"";position:absolute;left:8px;top:6px;border-left:7px solid #fff;border-top:5px solid transparent;border-bottom:5px solid transparent}
+  .progress{flex:1;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+  .progress i{display:block;width:42%;height:100%;background:var(--blue)}
+  .ptime{font-size:10px;color:var(--text2);font-variant-numeric:tabular-nums}
+  .trow{display:flex;gap:8px;padding:5px 0;font-size:11.5px;line-height:1.35}
+  .trow .ts{color:var(--blue);font-variant-numeric:tabular-nums;flex:none;font-size:10px;padding-top:1px}
+
+  .export-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .export-row:last-of-type{border-bottom:none}
+  .format{width:43px;flex:none;padding:3px 0;border-radius:5px;background:#eaf3ff;color:var(--blue);font-size:10px;font-weight:700;text-align:center}
+  .export-row strong{display:block;font-size:12.5px;font-weight:600}
+  .finder{margin-top:7px;color:var(--text2);font-size:10px;text-align:center}
 </style>
 </head>
 <body>
@@ -69,62 +75,57 @@
       <div class="rec-time">12:47</div>
       <div class="rec-bars" id="bars"></div>
     </div></div>
-    <div class="cap">1 · Record<small>Ogg Opus 16 kHz → TF card</small></div>
+    <div class="cap">1 · Record<small>Ogg Opus / WAV → microSD</small></div>
   </div>
 
-  <div class="arr"><span class="a-lbl">BuzzLink</span><div class="a-line"></div><span class="a-sub">BLE · MTU 247 · CRC16</span></div>
+  <div class="arr"><span class="a-lbl">BuzzLink</span><div class="a-line"></div><span class="a-sub">BLE · CRC16 · time sync</span></div>
 
   <div class="node">
     <div class="panel">
       <div class="p-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>Beecord Studio — 设备</span></div>
       <div class="p-body">
-        <div class="frow"><span class="fn">2026-10-14 13_47_22.ogg</span><span class="fs">0.5 MB</span><span class="ok">✓ 已校验</span></div>
-        <div class="frow"><span class="fn">2026-10-14 11_05_18.ogg</span><span class="fs">1.6 MB</span><span class="ok">✓ 已校验</span></div>
-        <div class="frow"><span class="fn">2026-10-14 09_30_12.ogg</span><span class="fs">9.9 MB</span><span class="dl">52%</span></div>
-        <div class="frow"><span class="fn">2026-10-13 19_02_04.ogg</span><span class="fs">4.0 MB</span><span class="fs">未下载</span></div>
+        <div class="frow"><span class="fn">REC_20261203_101500_A1B2.OGG</span><span class="fs">0.5 MB</span><span class="ok">Verified</span></div>
+        <div class="frow"><span class="fn">REC_20261203_094200_C4D5.OGG</span><span class="fs">1.6 MB</span><span class="ok">Verified</span></div>
+        <div class="frow"><span class="fn">REC_20261203_091000_E6F7.OGG</span><span class="fs">9.9 MB</span><span class="dl">52%</span></div>
       </div>
     </div>
-    <div class="cap">2 · Sync<small>auto-sync · CRC verify</small></div>
+    <div class="cap">2 · Sync<small>Verified downloads → local library</small></div>
   </div>
 
-  <div class="arr"><span class="a-lbl">whisper.cpp</span><div class="a-line"></div><span class="a-sub">local, on-device</span></div>
+  <div class="arr"><span class="a-lbl">Local first</span><div class="a-line"></div><span class="a-sub">local / opt-in cloud</span></div>
 
   <div class="node">
-    <div class="panel sm">
-      <div class="p-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>转写</span></div>
+    <div class="panel transcript">
+      <div class="p-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>Beecord Studio — 录音库</span></div>
       <div class="p-body">
-        <div class="trow"><span class="ts">00:00</span><span>好，那我们开始今天的周会。</span></div>
-        <div class="trow"><span class="ts">00:04</span><span>BLE 文件同步已经全链路跑通。</span></div>
-        <div class="trow"><span class="ts">00:09</span><span>下载速率稳定在 52KB/s，CRC 全部通过。</span></div>
-        <div class="trow"><span class="ts">00:14</span><span>下一步是开发板到货后的固件移植。</span></div>
+        <div class="mini-player"><span class="play"></span><div class="progress"><i></i></div><span class="ptime">00:14 / 00:34</span></div>
+        <div class="trow"><span class="ts">00:00</span><span>录音已经同步到电脑，可以直接回放。</span></div>
+        <div class="trow"><span class="ts">00:05</span><span>本地转写会自动补齐中英文标点。</span></div>
+        <div class="trow"><span class="ts">00:10</span><span>云端转写需要在上传前逐次确认。</span></div>
       </div>
     </div>
-    <div class="cap">3 · Transcribe<small>whisper-small · private</small></div>
+    <div class="cap">3 · Play &amp; Transcribe<small>Waveform · FireRedASR2 · punctuation</small></div>
   </div>
 
-  <div class="arr"><span class="a-lbl">Kimi · DeepSeek · Qwen</span><div class="a-line"></div><span class="a-sub">optional · your own key</span></div>
+  <div class="arr"><span class="a-lbl">Your files</span><div class="a-line"></div><span class="a-sub">original or converted</span></div>
 
   <div class="node">
-    <div class="panel sm">
-      <div class="p-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>AI 纪要</span></div>
+    <div class="panel export">
+      <div class="p-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>Beecord Studio — 导出</span></div>
       <div class="p-body">
-        <div class="ssec"><h4>要点</h4><ul>
-          <li>BLE 同步链路跑通：52KB/s，CRC 全过</li>
-          <li>固件移植等待开发板到货</li>
-        </ul></div>
-        <div class="ssec"><h4>待办</h4><ul>
-          <li>到货后完成 M1 硬件自检</li>
-          <li>Studio P0 进入实现</li>
-        </ul></div>
+        <div class="export-row"><span class="format">M4A</span><strong>Playback copy</strong></div>
+        <div class="export-row"><span class="format">WAV</span><strong>PCM audio</strong></div>
+        <div class="export-row"><span class="format">OGG</span><strong>Original recording</strong></div>
+        <div class="finder">Browsable in Finder</div>
       </div>
     </div>
-    <div class="cap">4 · Summarize<small>cloud AI · explicit opt-in</small></div>
+    <div class="cap">4 · Export<small>M4A · WAV · Ogg · Finder</small></div>
   </div>
 
 </div>
 <script>
-  const H=[30,52,78,44,92,66,38,84,58,26,70,96,48,34,74,88,40,62,20,80,54,36,68,46];
-  document.getElementById("bars").innerHTML = H.slice(0,16).map(h=>`<i style="height:${h}%"></i>`).join("");
+  const H=[30,52,78,44,92,66,38,84,58,26,70,96,48,34,74,88];
+  document.getElementById("bars").innerHTML = H.map(h=>`<i style="height:${h}%"></i>`).join("");
 </script>
 </body>
 </html>

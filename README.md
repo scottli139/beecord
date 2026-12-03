@@ -4,66 +4,179 @@
 
 # Beecord
 
-Open-source AI voice recorder: watch-form firmware + a local-first macOS companion app.
+**An open-source, local-first AI voice recorder: watch-form firmware, a native macOS companion app, and a documented BLE sync protocol.**
 
-- **Firmware** for the Waveshare ESP32-S3-Touch-AMOLED-2.06 board — records 16 kHz mono
-  Ogg Opus or WAV to a microSD card, with watch UI, power management and BLE file sync.
-- **BuzzLink** — a small, documented BLE file-sync protocol (frame magic `BE EC`) used
-  between device and apps.
-- **Beecord Studio** — browse and download recordings, play and export audio, transcribe
-  on-device with FireRedASR2-AED INT8, or explicitly upload to an OpenAI-compatible
-  cloud transcription endpoint.
+Record without a computer, synchronize when you choose, then play, transcribe, and export from a Finder-friendly local library. This repository contains the complete device firmware, Beecord Studio, the BuzzLink protocol, and a virtual device for development without hardware.
 
-> **Status: early development.** Firmware M0–M5.5 is implemented; M5.6 hardware acceptance
-> and stability auditing remain. Studio sync, playback, export and local/cloud transcription
-> are implemented. AI-summary generation is still a placeholder; only its settings UI exists.
-> There are no tagged releases yet. See [Firmware status](docs/FIRMWARE.md) and
-> [Studio technical design](docs/studio-tech-design.md) for the current source of truth.
+[Capabilities](#what-works-today) · [Quick start](#quick-start) · [Privacy](#privacy-and-data-control) · [Documentation](#documentation) · [Contributing](#contributing)
 
-## 简介（中文）
+[![mac-test](https://github.com/scottli139/beecord/actions/workflows/mac-test.yml/badge.svg)](https://github.com/scottli139/beecord/actions/workflows/mac-test.yml) [![firmware-build](https://github.com/scottli139/beecord/actions/workflows/firmware-build.yml/badge.svg)](https://github.com/scottli139/beecord/actions/workflows/firmware-build.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-007AFF.svg)](#quick-start)
 
-Beecord 是开源的 AI 录音手表项目：基于微雪 ESP32-S3-Touch-AMOLED-2.06 开发板的固件
-+ 本地优先的 macOS 客户端（Beecord Studio）。设备本地录音存 TF 卡，经 BuzzLink
-协议（BLE）同步到电脑。Studio 支持本地 FireRedASR2-AED INT8 转写与自动标点恢复
-（按需下载约 1.31GB 模型），也支持 OpenAI 兼容云端音频转写；完整音频上传须逐次确认。
-AI 纪要生成尚未实现，当前仅保留设置项和详情页占位。
+<details>
+<summary><strong>中文导读</strong></summary>
 
-## 当前界面
+Beecord 是开源、本地优先的 AI 录音手表项目，包含微雪 ESP32-S3-Touch-AMOLED-2.06
+开发板固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE 文件同步协议，以及无需硬件的
+BuzzLinkSim 虚拟设备。
 
-![Beecord Studio 当前录音库：可折叠导航、录音列表、局部波形与转写区域](docs/images/studio-sidebar-expanded.png)
+当前已实现手表录音、BLE 同步与 CRC 校验、录音库管理、波形播放、倍速、多格式导出，以及
+FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用 OpenAI 兼容云端转写。
+AI 纪要生成尚未实现，目前只有设置项和界面占位。
 
-交互与视觉规范：[ux-design](docs/ux-design.md) · [ux-device](docs/ux-device.md) ·
-[DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) · [BRAND](docs/BRAND.md)。
-Mac 与手表可点击原型位于 [`docs/prototype/`](docs/prototype/)。
+- [无需硬件的快速体验](#try-beecord-studio-without-hardware)
+- [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
+- [隐私与数据控制](#privacy-and-data-control)
+- 详细文档以中文为主：[固件](docs/FIRMWARE.md) · [BuzzLink 协议](docs/BUZZLINK.md) · [Studio 技术设计](docs/studio-tech-design.md) · [测试](docs/TESTING.md)
 
-## Build and test
+</details>
 
-macOS 15+ is the deployment target. CI uses macOS 26 with Xcode 26.6.
+## Why Beecord
+
+- **Record independently** — capture 16 kHz mono Ogg Opus or WAV recordings to a microSD card, directly from the watch.
+- **Local-first by design** — keep original audio, playback files, metadata, waveforms, and transcripts in a local file-based library you can inspect in Finder.
+- **An open protocol, not a black box** — BuzzLink specifies framing, fragmentation, CRC checks, file downloads, cancellation, recovery, and time synchronization.
+- **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection.
+- **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
+
+## What works today
+
+| Area | Status | Capabilities |
+|---|---|---|
+| Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
+| Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
+| Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
+| Playback and export | Implemented | Waveform seeking, playback speed control, and Ogg, M4A, or WAV export |
+| Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline model import |
+| Cloud transcription | Implemented | OpenAI-compatible audio transcription with a separate API key and per-upload confirmation |
+| AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |
+| Hardware acceptance | In progress | Core flows are implemented; final real-scenario, long-run stability, and power acceptance remain |
+
+> **Early development:** interfaces can still change. There are no tagged releases or prebuilt downloads yet; build from source using the steps below. The Studio interface is currently Chinese, with English localization planned.
+>
+> Detailed status lives in [Firmware](docs/FIRMWARE.md) and [Studio technical design](docs/studio-tech-design.md), so this page does not need to track every internal milestone.
+
+## Beecord Studio
+
+![Beecord Studio recording library with a collapsible sidebar, recording list, waveform player, and transcription area](docs/images/studio-sidebar-expanded.png)
+
+Browse synchronized recordings, inspect and edit recording time metadata, play and seek through a waveform, transcribe, and export without giving up access to the underlying files. A collapsible navigation sidebar also provides device sync and a developer-mode protocol console.
+
+## How it works
+
+![Beecord workflow: record on the watch, synchronize with BuzzLink, play and transcribe in Studio, then export locally](docs/images/flow.png)
+
+The same BuzzLink implementation is shared across development and testing: the firmware and macOS package replay common JSON protocol vectors, while Studio and BuzzLinkSim can run together without a physical watch.
+
+## Quick start
+
+### Try Beecord Studio without hardware
+
+You need a Mac running macOS 15 or later and Xcode 26. The project is tested in CI with Xcode 26.6. Basic sync, playback, and export do not require a transcription model.
 
 ```bash
-cd apps/mac/Packages/BuzzLink && swift test
-cd ../.. && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+git clone https://github.com/scottli139/beecord.git
+cd beecord
+open apps/mac/BeecordStudio.xcodeproj
 ```
 
-See [Testing](docs/TESTING.md) for the simulator workflow, firmware host tests and
-hardware acceptance. Firmware build and flashing instructions are in [FIRMWARE.md](docs/FIRMWARE.md).
+In Xcode:
 
-## Repository layout
+1. Select the **BuzzLinkSim** scheme and **My Mac**, then run it. The simulator starts with bundled synthetic recordings and enables both BLE advertising and the Loopback server on `127.0.0.1:40404`.
+2. Keep BuzzLinkSim running, select the **BeecordStudio** scheme and **My Mac**, then run Studio.
+3. Open **设备** (Devices). Studio defaults to **Loopback**, which is the correct transport for two apps on the same Mac. It connects automatically; if necessary, choose **重新扫描** (Rescan).
+4. Leave **自动同步** (Auto Sync) enabled, or select recordings and download them manually. Completed recordings appear under **录音库** (Library), ready for playback and export.
+
+CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
+
+Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification, resume, and offline import are supported.
+
+### Build and flash the watch firmware
+
+Hardware and tools:
+
+- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board
+- A **FAT32-formatted microSD card** and a USB-C data cable
+- **ESP-IDF 5.4.x**; the first build needs network access to fetch locked component dependencies
+
+From the repository root, adjust the ESP-IDF path and serial port for your machine:
+
+```bash
+. ~/esp/esp-idf/export.sh
+cd firmware
+idf.py set-target esp32s3
+idf.py build
+idf.py -p /dev/cu.usbmodemXXXX flash monitor
+```
+
+After flashing, set Studio's **设置 → 连接方式** (Settings → Connection) to **BLE**. On the watch, open the Sync page to enable the connection window, then return to Studio's Devices page.
+
+If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
+
+## Privacy and data control
+
+- **Local storage:** recordings and transcripts stay in the local Studio library. The original Ogg file is retained alongside playback and transcription artifacts.
+- **Local transcription:** audio is processed on your Mac. A local transcription failure never triggers an automatic cloud upload.
+- **Explicit cloud transfer:** cloud transcription uses your chosen OpenAI-compatible endpoint and requires confirmation before uploading the complete audio for that recording.
+- **Credentials:** user-configured API keys are stored in the macOS Keychain, not in the repository or recording metadata.
+- **BLE limitation:** the current BuzzLink protocol does not use pairing, binding tokens, or encrypted synchronization. Use trusted surroundings and enable the watch's sync window only when needed.
+
+Please report security issues privately through [GitHub Security Advisories](https://github.com/scottli139/beecord/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
+- Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
+- Add English localization to Beecord Studio.
+
+The detailed firmware milestones and Studio design history remain in the [documentation](#documentation).
+
+## Development
+
+### Test gates
+
+Run these commands from the repository root. None of them requires the watch board:
+
+```bash
+# BuzzLink protocol, sync, audio, and transcription tests
+(cd apps/mac/Packages/BuzzLink && swift test)
+
+# Studio and BuzzLinkSim build plus accessibility-driven UI tests
+(cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO)
+
+# Hardware-independent firmware host tests
+make -C firmware/test_host test
+```
+
+See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulator workflows, protocol-vector replay, and hardware acceptance. Native ASR bridge changes have an additional validation workflow described in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Repository layout
 
 | Path | Content |
 |---|---|
-| `firmware/` | ESP-IDF firmware: recording, storage, NimBLE, LVGL UI, power/RTC and host tests |
-| `apps/mac/` | BeecordStudio, BuzzLinkSim and AX-driven UITests |
-| `apps/mac/Packages/BuzzLink/` | SwiftPM targets: Core, Central, Sync, Audio, Transcription, SimCore and native archive support |
-| `apps/mac/BuzzLinkSim/` | Virtual device for macOS + iOS/iPadOS, with BLE peripheral and loopback TCP |
-| `sdk/python/`, `sdk/swift/` | Reserved placeholders; no standalone SDK releases yet. The working Swift SDK is under `apps/mac/Packages/BuzzLink/` |
-| `docs/` | BuzzLink protocol, firmware, Studio, UX/design and testing documentation |
-| `tools/` | Protocol/audio utilities, synthetic sample generator and the native ASR bridge |
+| `firmware/` | ESP-IDF firmware, recording pipeline, NimBLE, LVGL UI, power/RTC, and host tests |
+| `apps/mac/` | Beecord Studio, BuzzLinkSim, and accessibility-driven UI tests |
+| `apps/mac/Packages/BuzzLink/` | Swift packages for protocol, transport, sync, audio, transcription, and simulation |
+| `tools/` | Protocol/audio utilities, synthetic sample generation, and the native ASR bridge |
+| `docs/` | Protocol, firmware, Studio, UX/design, and testing documentation |
+| `sdk/python/`, `sdk/swift/` | Reserved placeholders; the working Swift implementation is under `apps/mac/Packages/BuzzLink/` |
 
-## License
+## Documentation
 
-[Apache-2.0](LICENSE)
+- [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [BuzzLink protocol specification](docs/BUZZLINK.md)
+- [Beecord Studio technical design](docs/studio-tech-design.md)
+- [Testing requirements and workflows](docs/TESTING.md)
+- [Studio UX](docs/ux-design.md) · [Watch UX](docs/ux-device.md) · [Design system](docs/DESIGN_SYSTEM.md)
+- [Commercial use considerations](docs/COMMERCIAL.md)
 
-Commercial use is welcome — see [docs/COMMERCIAL.md](docs/COMMERCIAL.md) for what you must
-handle yourself (certifications, privacy law, patents). This project is provided as-is;
-nothing here is legal advice.
+## Contributing
+
+Code, documentation, design, and issue reports are welcome. You do not need the watch board: start with BuzzLinkSim and the host test suites. Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request, follow the test gates above, and sign off each commit with `git commit -s` to certify the DCO.
+
+Please do not submit real recordings, personal data, API keys, or proprietary material. Synthetic fixtures are sufficient for protocol and audio tests.
+
+## License and acknowledgments
+
+Beecord is available under [Apache-2.0](LICENSE). Commercial use is welcome; certifications, privacy obligations, and patent considerations remain the deployer's responsibility. See [COMMERCIAL.md](docs/COMMERCIAL.md) and [TRADEMARK.md](TRADEMARK.md).
+
+Built with ESP-IDF, NimBLE, LVGL, SwiftUI, sherpa-onnx, and Phosphor icons. Local transcription uses FireRedASR2-AED, Silero VAD, and CT-Transformer models. Native ASR third-party notices are listed in [tools/asr-bridge/THIRD_PARTY_NOTICES.md](tools/asr-bridge/THIRD_PARTY_NOTICES.md).
