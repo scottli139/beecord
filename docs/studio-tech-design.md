@@ -52,7 +52,7 @@
 | **P0（已完成）** | 扫描/连接/设备信息、文件列表/勾选下载/自动同步、CRC 校验、录音库管理、播放器（局部波形/倍速）、协议控制台、AX 可测（UITests 主流程） |
 | **转写（已实现）** | provider 中立契约、FireRedASR2-AED 本地转写与标点恢复、模型下载/校验/续传、OpenAI 兼容云端转写与逐次出域确认 |
 | **后续（未交付）** | AI 纪要生成（T10）、英文 i18n；whisper.cpp 仅为候选，未接入 |
-| 非目标 | Studio iOS/iPadOS 版、iCloud 同步、实时转写、多设备并发连接、公证分发（notarization）；BuzzLinkSim 另有 iOS/iPadOS target |
+| 非目标 | Studio iOS/iPadOS 版、iCloud 同步、实时转写、多设备并发连接；BuzzLinkSim 另有 iOS/iPadOS target |
 
 关键事实：音频链 spike（原 P0 风险 S1）**已提前完成并验证**，结论见 §5.1——最大技术不确定性已消除。
 
@@ -372,7 +372,7 @@ T11 音频 m4a/wav/ogg 导出已完成，转写/纪要导出未实现；T12 英�
 |---|---|
 | BLE 吞吐有限（Mac↔iPhone Sim ≈39.8 KB/s；开发板↔Mac 实测 42~54 KB/s） | 进度诚实展示 + 自动同步；MTU/连接间隔/2M PHY 已调优，后续传输优化另立项，不重复描述为尚未调整 |
 | 本地模型体积与内存（FireRed AED INT8 + 标点恢复约 1.31GB；whisper small 约 461MB） | 设置页显式下载 + 进度 + 校验；不内置；按 provider 显示资源门槛 |
-| ad-hoc 分发的用户信任门槛（Gatekeeper 未签名提示） | README 构建指引；后续若有付费开发者账号再公证 |
+| 分发信任与安装门槛 | v0.1.0 起提供 Developer ID 签名、Hardened Runtime 与 Apple 公证的 DMG；后续发布继续经 `studio-release.yml` 验证 |
 | Sandbox 下 CBPeripheralManager（Sim） | 已验证（T3）：macOS 沙盒外设广播可用；新发现：**同机 Central 无法发现本机 Peripheral**（实测），对策 = loopback TCP 同机通道 + Sim 双平台跨机（TESTING.md §4） |
 | 超长录音内存占用 | 波形/导出分块流式，禁止整段 PCM 驻留 |
 

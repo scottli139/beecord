@@ -46,7 +46,7 @@ AI 纪要生成尚未实现，目前只有设置项和界面占位。
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
 | Playback and export | Implemented | Waveform seeking, playback speed control, and Ogg, M4A, or WAV export |
-| Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline model import |
+| Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline FireRed archive import |
 | Cloud transcription | Implemented | OpenAI-compatible audio transcription with a separate API key and per-upload confirmation |
 | AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |
 | Hardware acceptance | In progress | Core flows are implemented; final real-scenario, long-run stability, and power acceptance remain |
@@ -94,7 +94,7 @@ In Xcode:
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
 
-Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification, resume, and offline import are supported.
+Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification and resume are supported. For slow or failed downloads, verified China-friendly mirrors, offline package URLs, SHA-256 values, and the current import scope, see [模型下载慢、失败与离线导入](docs/MODEL_DOWNLOADS.md). The current import button accepts the FireRed archive and then downloads Silero VAD and punctuation models online; it is not yet a full offline installation path for all three models.
 
 ### Build and flash the watch firmware
 
@@ -170,6 +170,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
 - [Release changelog](CHANGELOG.md)
+- [Model download troubleshooting and offline packages](docs/MODEL_DOWNLOADS.md)
 - [BuzzLink protocol specification](docs/BUZZLINK.md)
 - [Beecord Studio technical design](docs/studio-tech-design.md)
 - [Testing requirements and workflows](docs/TESTING.md)
