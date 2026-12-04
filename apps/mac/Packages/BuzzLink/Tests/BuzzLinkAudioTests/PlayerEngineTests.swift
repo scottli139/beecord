@@ -8,6 +8,7 @@ private final class MockBackend: AudioPlaybackBackend, @unchecked Sendable {
     var position: TimeInterval = 0
     var calls: [String] = []
     var shouldFailLoad = false
+    var isPlaying = false
 
     func load(url: URL) async throws -> TimeInterval {
         calls.append("load")
@@ -15,8 +16,14 @@ private final class MockBackend: AudioPlaybackBackend, @unchecked Sendable {
         loadedURL = url
         return duration
     }
-    func play() async { calls.append("play") }
-    func pause() async { calls.append("pause") }
+    func play() async {
+        calls.append("play")
+        isPlaying = true
+    }
+    func pause() async {
+        calls.append("pause")
+        isPlaying = false
+    }
     func seek(to position: TimeInterval) async {
         calls.append("seek:\(Int(position))")
         self.position = position
@@ -25,6 +32,7 @@ private final class MockBackend: AudioPlaybackBackend, @unchecked Sendable {
     func stop() async {
         calls.append("stop")
         position = 0
+        isPlaying = false
     }
     func currentPosition() async -> TimeInterval { position }
 }
@@ -156,6 +164,7 @@ final class PlayerEngineTests: XCTestCase {
         let state = await engine.state
         XCTAssertEqual(state, .paused)
         XCTAssertEqual(backend.position, 0)
+        XCTAssertFalse(backend.isPlaying, "自然播完回到起点后不得继续出声")
 
         await engine.togglePlay()
         let replayState = await engine.state

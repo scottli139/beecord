@@ -571,6 +571,67 @@ final class DeviceSyncUITests: XCTestCase {
         )
     }
 
+    func testPauseResumeKeepsPositionAndDoesNotRewind() throws {
+        try prepareLibraryWithReadyRows()
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15))
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.timeLabel",
+                predicate: NSPredicate(format: "label != %@", "0:00 / 0:00"),
+                timeout: 15
+            ),
+            "播放器音频加载完成"
+        )
+
+        element("library.player.playButton").click()
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.progressSlider",
+                predicate: NSPredicate(format: "value.doubleValue >= 0.05"),
+                timeout: 15
+            ),
+            "从零开始播放"
+        )
+        guard let playingValue = element("library.player.progressSlider").value as? NSNumber else {
+            XCTFail("播放中应能读取播放进度")
+            return
+        }
+        let playingFraction = playingValue.doubleValue
+        element("library.player.playButton").click()
+        XCTAssertTrue(waitForElement(
+            "library.player.playButton",
+            predicate: NSPredicate(format: "label == %@", "播放"),
+            timeout: 10
+        ))
+        guard let pausedValue = element("library.player.progressSlider").value as? NSNumber else {
+            XCTFail("暂停后应能读取播放进度")
+            return
+        }
+        let pausedFraction = pausedValue.doubleValue
+        XCTAssertGreaterThanOrEqual(pausedFraction, playingFraction, "暂停不应回到播放起点")
+        XCTAssertLessThanOrEqual(
+            pausedFraction,
+            playingFraction + 0.04,
+            "暂停位置不应双重计入已播放时长"
+        )
+
+        element("library.player.playButton").click()
+        XCTAssertTrue(
+            waitForElement(
+                "library.player.progressSlider",
+                predicate: NSPredicate(format: "value.doubleValue > %f", pausedFraction + 0.003),
+                timeout: 10
+            ),
+            "继续播放应从暂停点前进，而不是跳变或回到起点"
+        )
+        XCTAssertTrue(waitForElement(
+            "library.player.playButton",
+            predicate: NSPredicate(format: "label == %@", "暂停"),
+            timeout: 2
+        ), "继续播放不应被误判为自然播完")
+    }
+
     func testNaturalFinishCanReplayWithoutReselecting() throws {
         try prepareLibraryWithReadyRows()
         element("library.selectRecentButton").click()

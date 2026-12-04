@@ -189,6 +189,7 @@ public actor PlayerEngine {
         let position = await backend.currentPosition()
         let clamped = min(max(0, position), duration)
         if duration > 0, clamped >= duration - 0.05 {
+            await backend.pause()
             await backend.seek(to: 0)
             state = .paused
             stopPump()
@@ -219,13 +220,43 @@ public protocol AudioPlaybackBackend: Sendable {
     func currentPosition() async -> TimeInterval
 }
 
+/// 播放位置基线：playerTime 从调度起点连续累计，仅 seek 重排后更新 offset；暂停单独保留位置快照。
+struct PlaybackPositionTracker: Equatable {
+    private(set) var offset: TimeInterval = 0
+    private var pausedPosition: TimeInterval?
+
+    mutating func reset() {
+        offset = 0
+        pausedPosition = nil
+    }
+
+    mutating func seek(to position: TimeInterval, duration: TimeInterval) {
+        offset = min(max(0, position), duration)
+        pausedPosition = nil
+    }
+
+    mutating func pause(at position: TimeInterval) {
+        pausedPosition = position
+    }
+
+    mutating func resume() {
+        pausedPosition = nil
+    }
+
+    func position(playerTime: AVAudioTime?, fallbackSampleRate: Double) -> TimeInterval {
+        if let pausedPosition { return pausedPosition }
+        guard let playerTime, playerTime.sampleRate > 0 else { return offset }
+        return offset + Double(playerTime.sampleTime) / playerTime.sampleRate
+    }
+}
+
 /// AVAudioEngine 真实后端：AVAudioPlayerNode + AVAudioUnitTimePitch。
 public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
     private let timePitch = AVAudioUnitTimePitch()
     private var audioFile: AVAudioFile?
-    private var positionOffset: TimeInterval = 0
+    private var positionTracker = PlaybackPositionTracker()
     private var hasScheduled = false
 
     public init() {
@@ -239,7 +270,7 @@ public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendab
         await stop()
         let file = try AVAudioFile(forReading: url)
         audioFile = file
-        positionOffset = 0
+        positionTracker.reset()
         hasScheduled = false
         let duration = Double(file.length) / file.processingFormat.sampleRate
         return duration
@@ -254,18 +285,19 @@ public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendab
             scheduleFromCurrentPosition()
             hasScheduled = true
         }
+        positionTracker.resume()
         playerNode.play()
     }
 
     public func pause() async {
-        positionOffset = currentPosition()
+        positionTracker.pause(at: currentPosition())
         playerNode.pause()
     }
 
     public func seek(to position: TimeInterval) async {
         guard audioFile != nil else { return }
         let wasPlaying = playerNode.isPlaying
-        positionOffset = min(max(0, position), currentDuration())
+        positionTracker.seek(to: position, duration: currentDuration())
         playerNode.stop()
         scheduleFromCurrentPosition()
         hasScheduled = true
@@ -282,17 +314,17 @@ public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendab
         playerNode.stop()
         engine.stop()
         audioFile = nil
-        positionOffset = 0
+        positionTracker.reset()
     }
 
     public func currentPosition() -> TimeInterval {
-        guard let nodeTime = playerNode.lastRenderTime,
-              let playerTime = playerNode.playerTime(forNodeTime: nodeTime),
-              let audioFile else {
-            return positionOffset
-        }
-        let sampleRate = audioFile.processingFormat.sampleRate
-        return positionOffset + Double(playerTime.sampleTime) / sampleRate
+        guard let audioFile else { return positionTracker.offset }
+        let playerTime = playerNode.lastRenderTime
+            .flatMap { playerNode.playerTime(forNodeTime: $0) }
+        return positionTracker.position(
+            playerTime: playerTime,
+            fallbackSampleRate: audioFile.processingFormat.sampleRate
+        )
     }
 
     // MARK: - 私有
@@ -305,7 +337,7 @@ public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendab
     private func scheduleFromCurrentPosition() {
         guard let audioFile else { return }
         let sampleRate = audioFile.processingFormat.sampleRate
-        let startFrame = AVAudioFramePosition(positionOffset * sampleRate)
+        let startFrame = AVAudioFramePosition(positionTracker.offset * sampleRate)
         let totalFrames = audioFile.length
         guard startFrame < totalFrames else { return }
         let frameCount = AVAudioFrameCount(totalFrames - startFrame)
