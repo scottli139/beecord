@@ -10,7 +10,7 @@ extern "C" {
 
 #include "esp_err.h"
 
-// 初始化按键轮询任务（BOOT + PWR 双实例）。须在 ui_init 之后调用（依赖消息队列）。
+// 初始化按键轮询任务（BOOT + PWR 双实例）。调用前须由 ui_init 创建消息队列。
 esp_err_t keyd_gpio_init(void);
 
 // REPL 观测：打印 BOOT/PWR 当前原始电平（PWR 验证用）

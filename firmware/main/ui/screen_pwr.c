@@ -47,13 +47,17 @@ bool screen_pwr_set_on(bool on)
     }
     if (on) {
         lv_obj_set_hidden(s_black, true);
-        lv_indev_enable(s_indev, true);
+        if (s_indev != NULL) {
+            lv_indev_enable(s_indev, true);
+        }
         lv_display_trigger_activity(lv_display_get_default());
         s_off = false;
         ESP_LOGI(TAG, "screen on");
     } else {
         lv_obj_set_hidden(s_black, false);
-        lv_indev_enable(s_indev, false);
+        if (s_indev != NULL) {
+            lv_indev_enable(s_indev, false);
+        }
         s_off = true;
         ESP_LOGI(TAG, "screen off");
     }
@@ -89,8 +93,7 @@ static void off_monitor(lv_timer_t *timer)
 
 esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev)
 {
-    ESP_RETURN_ON_FALSE(screen != NULL && indev != NULL, ESP_ERR_INVALID_ARG, TAG,
-                        "screen/indev null");
+    ESP_RETURN_ON_FALSE(screen != NULL, ESP_ERR_INVALID_ARG, TAG, "screen null");
 
     // 熄屏层：全屏纯黑无内容、触控关闭由 indev 停用保证（DESIGN_SYSTEM §3 z60）
     s_black = lv_obj_create(screen);

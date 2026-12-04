@@ -1,6 +1,6 @@
 // Beecord 手表 UI 任务与页面框架（ui_task.c，M5.1）。
-// 启动：bsp_display_start_with_config（LVGL 任务由 esp_lvgl_port 托管，优先级 3——
-// 低于音频采集 5 与 buzz 服务 4，见 M5_PLAN §5.2）→ 建页面 → REPL 命令注册。
+// 启动：消息队列/按键 → LVGL/display（任务优先级 3，低于音频 5 与 buzz 4）
+// → 有界 I2C 触控（失败降级为无触控）→ 建页面 → REPL 命令注册。
 #include "ui_task.h"
 
 #include <inttypes.h>
@@ -28,6 +28,7 @@
 #include "ui_shutdown.h"
 #include "theme.h"
 #include "touch_indev.h"
+#include "touch_io.h"
 #include "ui_console.h"
 #include "ui_model.h"
 #include "scr_format.h"
@@ -356,6 +357,11 @@ esp_err_t ui_init(void)
 {
     ESP_RETURN_ON_FALSE(!s_ready, ESP_ERR_INVALID_STATE, TAG, "ui already init");
 
+    // 按键先于显示/触控启动：I2C 或面板故障时仍保留实体键事件观测。
+    s_msg_q = xQueueCreate(UI_MSG_QUEUE_LEN, sizeof(ui_msg_t));
+    ESP_RETURN_ON_FALSE(s_msg_q != NULL, ESP_ERR_NO_MEM, TAG, "msg queue create failed");
+    ESP_RETURN_ON_ERROR(keyd_gpio_init(), TAG, "keyd gpio init failed");
+
     // LVGL 任务优先级 3：低于音频采集（REC_TASK_PRIO 5）与 buzz 服务（BUZZ_CMDS_TASK_PRIO 4）
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     port_cfg.task_priority = UI_TASK_PRIO;
@@ -373,29 +379,40 @@ esp_err_t ui_init(void)
     // 会把 indev 设为 LV_INDEV_MODE_EVENT（靠中断唤醒读取，本板 INT 链路未验证，
     // M5.1 实测该模式下触摸全灭）；先用 LVGL 标准轮询模式，INT 模式 M5.2 再评估。
     esp_lcd_panel_io_handle_t tp_io = NULL;
-    esp_lcd_panel_io_i2c_config_t tp_io_cfg = ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG();
-    tp_io_cfg.scl_speed_hz = CONFIG_BSP_I2C_CLK_SPEED_HZ;
-    ESP_RETURN_ON_ERROR(
-        esp_lcd_new_panel_io_i2c(bsp_i2c_get_handle(), &tp_io_cfg, &tp_io), TAG,
-        "touch io failed");
-    const esp_lcd_touch_config_t tp_cfg = {
-        .x_max = BSP_LCD_H_RES,
-        .y_max = BSP_LCD_V_RES,
-        .rst_gpio_num = BSP_LCD_TOUCH_RST,
-        .int_gpio_num = GPIO_NUM_NC,
-        .levels = {.reset = 0, .interrupt = 0},
-        .flags = {.swap_xy = 0, .mirror_x = 0, .mirror_y = 0},
-    };
     esp_lcd_touch_handle_t tp = NULL;
-    ESP_RETURN_ON_ERROR(esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &tp), TAG,
-                        "ft5x06 init failed");
-    s_tp = tp;
-    // M5.2 缺陷修复：弃 esp_lvgl_port 触摸胶层（其读回调对读错误 ESP_ERROR_CHECK，
-    // 共享 I2C 偶发 ESP_ERR_INVALID_STATE → abort 整机重启，实机两次实锤）——
-    // 原生 LVGL indev 自建读回调（touch_indev.c），读失败保留上次坐标仅计数告警。
-    lv_indev_t *indev = ui_touch_indev_create(disp, tp);
-    ESP_RETURN_ON_FALSE(indev != NULL, ESP_FAIL, TAG, "touch indev create failed");
-    s_indev = indev;
+    esp_err_t touch_ret = ui_touch_io_new(bsp_i2c_get_handle(), CONFIG_BSP_I2C_CLK_SPEED_HZ,
+                                          &tp_io);
+    if (touch_ret == ESP_OK) {
+        const esp_lcd_touch_config_t tp_cfg = {
+            .x_max = BSP_LCD_H_RES,
+            .y_max = BSP_LCD_V_RES,
+            .rst_gpio_num = BSP_LCD_TOUCH_RST,
+            .int_gpio_num = GPIO_NUM_NC,
+            .levels = {.reset = 0, .interrupt = 0},
+            .flags = {.swap_xy = 0, .mirror_x = 0, .mirror_y = 0},
+        };
+        touch_ret = esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &tp);
+    }
+    if (touch_ret == ESP_OK) {
+        s_indev = ui_touch_indev_create(disp, tp);
+        if (s_indev == NULL) {
+            touch_ret = ESP_FAIL;
+        }
+    }
+    if (touch_ret != ESP_OK) {
+        ESP_LOGW(TAG, "touch init failed (%s), continue without touch",
+                 esp_err_to_name(touch_ret));
+        if (tp != NULL) {
+            esp_lcd_touch_del(tp);
+        }
+        if (tp_io != NULL) {
+            esp_lcd_panel_io_del(tp_io);
+        }
+    } else {
+        s_tp = tp;
+    }
+    // 原生 LVGL indev 读回调对共享 I2C 错误只计数告警，不 abort；I2C 事务本身
+    // 由 touch_io 限制在 100ms，避免触控故障永久卡住 LVGL。
 
     ESP_RETURN_ON_ERROR(bsp_display_brightness_init(), TAG, "brightness init failed");
 
@@ -438,7 +455,7 @@ esp_err_t ui_init(void)
 
     // 熄屏管理器（D6）：黑层覆盖 + indev 停用 + 亮度 0；BOOT 键轮询临时唤醒，
     // M5.2 由 keyd 事件替换（screen_pwr.c 有注记）
-    esp_err_t pwr_ret = screen_pwr_init(s_scr_main, indev);
+    esp_err_t pwr_ret = screen_pwr_init(s_scr_main, s_indev);
     if (pwr_ret != ESP_OK) {
         bsp_display_unlock();
         ESP_LOGE(TAG, "screen pwr init failed (%s)", esp_err_to_name(pwr_ret));
@@ -453,11 +470,6 @@ esp_err_t ui_init(void)
 
     bsp_display_unlock();
 
-    s_msg_q = xQueueCreate(UI_MSG_QUEUE_LEN, sizeof(ui_msg_t));
-    ESP_RETURN_ON_FALSE(s_msg_q != NULL, ESP_ERR_NO_MEM, TAG, "msg queue create failed");
-
-    // M5.2：按键子系统（10ms 轮询 → keyd 状态机 → 本队列 → msg_pump 分发）
-    ESP_RETURN_ON_ERROR(keyd_gpio_init(), TAG, "keyd gpio init failed");
     // M5.3：录音控制任务 + 事件回调（阻塞式 recorder API 与提示音都在该任务）
     ESP_RETURN_ON_ERROR(ui_rec_init(), TAG, "ui_rec init failed");
 
