@@ -51,7 +51,7 @@ AI 纪要生成尚未实现，目前只有设置项和界面占位。
 | AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |
 | Hardware acceptance | In progress | Core flows are implemented; final real-scenario, long-run stability, and power acceptance remain |
 
-> **Early development:** interfaces can still change. There are no tagged releases or prebuilt downloads yet; build from source using the steps below. The Studio interface is currently Chinese, with English localization planned.
+> **Early development:** interfaces can still change. Signed and notarized Beecord Studio downloads are available for Apple silicon Macs; the watch firmware is currently built from source. The Studio interface is currently Chinese, with English localization planned.
 >
 > Detailed status lives in [Firmware](docs/FIRMWARE.md) and [Studio technical design](docs/studio-tech-design.md), so this page does not need to track every internal milestone.
 
@@ -68,6 +68,12 @@ Browse synchronized recordings, inspect and edit recording time metadata, play a
 The same BuzzLink implementation is shared across development and testing: the firmware and macOS package replay common JSON protocol vectors, while Studio and BuzzLinkSim can run together without a physical watch.
 
 ## Quick start
+
+### Download Beecord Studio for macOS
+
+Download the latest signed and notarized **Beecord Studio** DMG for Apple silicon Macs from [GitHub Releases](https://github.com/scottli139/beecord/releases/latest). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
+
+Local transcription models are downloaded separately on demand. The watch firmware is currently built from source using the steps below.
 
 ### Try Beecord Studio without hardware
 
@@ -163,6 +169,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [Release changelog](CHANGELOG.md)
 - [BuzzLink protocol specification](docs/BUZZLINK.md)
 - [Beecord Studio technical design](docs/studio-tech-design.md)
 - [Testing requirements and workflows](docs/TESTING.md)
