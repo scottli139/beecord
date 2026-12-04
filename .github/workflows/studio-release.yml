@@ -137,7 +137,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --title "Beecord Studio $GITHUB_REF_NAME" \
-              --notes "Beecord Studio $GITHUB_REF_NAME for macOS on Apple silicon. Developer ID signed, hardened runtime enabled, and notarized by Apple."
+              --notes "Beecord Studio $GITHUB_REF_NAME for macOS on Apple silicon."
           fi
           gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" "$CHECKSUMS" --clobber
 
