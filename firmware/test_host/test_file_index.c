@@ -1,4 +1,4 @@
-// file_index 单测（M4.3）：内存假文件系统注入（buzz_file_io_t 五件套），覆盖
+// file_index 单测：内存假文件系统注入（buzz_file_io_t 读写回调），覆盖
 //   - 枚举过滤（REC_ 前缀 + .WAV/.OGG 扩展名大小写不敏感）与 id 降序排序（新→旧）
 //   - 分页：limit 缺省 16 / 上限 16 截断 / offset 翻页 / offset == total 空页
 //   - WAV durationMs（RIFF fmt/data 解析、byteRate 换算、非 16000Hz 容错）
@@ -31,12 +31,18 @@ static fake_file_t g_fs[FAKE_FS_MAX];
 static int g_fs_count;
 static long g_read_calls; // read_at 调用计数（CRC 缓存行为断言用）
 static long g_read_bytes;
+static const char *g_unlink_error;
+static const char *g_unlink_read_only;
+static int g_unlink_calls;
 
 static void fs_reset(void)
 {
     g_fs_count = 0;
     g_read_calls = 0;
     g_read_bytes = 0;
+    g_unlink_error = NULL;
+    g_unlink_read_only = NULL;
+    g_unlink_calls = 0;
 }
 
 static void fs_put(const char *name, const uint8_t *data, uint32_t size)
@@ -123,6 +129,33 @@ static long fake_listdir(void *ctx, buzz_file_dirent_cb_t cb, void *cb_ctx)
     return n;
 }
 
+static int fake_unlink(void *ctx, const char *id)
+{
+    (void)ctx;
+    g_unlink_calls++;
+    if (g_unlink_read_only != NULL && strcmp(g_unlink_read_only, id) == 0) {
+        return -2;
+    }
+    if (g_unlink_error != NULL && strcmp(g_unlink_error, id) == 0) {
+        return -1;
+    }
+    for (int i = 0; i < g_fs_count; i++) {
+        if (strcmp(g_fs[i].name, id) == 0) {
+            for (int j = i; j + 1 < g_fs_count; j++) {
+                g_fs[j] = g_fs[j + 1];
+            }
+            g_fs_count--;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static bool fs_exists(const char *name)
+{
+    return fake_open(NULL, name) != NULL;
+}
+
 static const buzz_file_io_t g_fake_io = {
     .ctx = NULL,
     .open = fake_open,
@@ -130,6 +163,7 @@ static const buzz_file_io_t g_fake_io = {
     .size = fake_size,
     .close = fake_close,
     .listdir = fake_listdir,
+    .unlink = fake_unlink,
 };
 
 static void fixture(void)
@@ -741,6 +775,131 @@ static void test_crc_cache_eviction_round_robin(void)
     CHECK_EQ_INT(g_read_bytes, bytes2);
 }
 
+// ---------- FILE_DELETE：主提交顺序、幂等与逐步故障 ----------
+
+static void test_delete_removes_audio_and_sidecar_idempotently(void)
+{
+    fixture();
+    fs_add("REC_0001.OGG", NULL, 0);
+    fs_add("REC_0001.json", NULL, 0);
+    fs_add("REC_0002.WAV", NULL, 0);
+    fs_add("REC_0002.json", NULL, 0);
+    buzz_file_delete_result_t result = {0};
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_OK);
+    CHECK(!result.cleanup_failed);
+    CHECK(result.audio_existed);
+    CHECK_EQ_INT(result.audio_size, 1u);
+    CHECK(!fs_exists("REC_0001.OGG"));
+    CHECK(!fs_exists("REC_0001.json"));
+    CHECK(fs_exists("REC_0002.WAV"));
+    CHECK(fs_exists("REC_0002.json"));
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_OK);
+    CHECK(!result.cleanup_failed);
+    CHECK(!result.audio_existed);
+    CHECK_EQ_INT(g_unlink_calls, 4); // 重入只确认不存在，不产生额外文件
+}
+
+static void test_delete_rejects_invalid_ids_before_io(void)
+{
+    fixture();
+    fs_add("REC_0001.OGG", NULL, 0);
+    const char *ids[] = {
+        NULL, "", "README.TXT", "REC_../0001.OGG", "REC_0001\\..OGG",
+        "REC_0001.OGG/", "REC_0001.MP3"
+    };
+    for (uint32_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+        CHECK_EQ_INT(buzz_file_index_delete(ids[i], NULL), BUZZ_ERR_ARG);
+    }
+    CHECK_EQ_INT(g_unlink_calls, 0);
+    CHECK(fs_exists("REC_0001.OGG"));
+}
+
+static void test_delete_audio_failure_preserves_sidecar(void)
+{
+    fixture();
+    fs_add("REC_0001.OGG", NULL, 0);
+    fs_add("REC_0001.json", NULL, 0);
+    g_unlink_error = "REC_0001.OGG";
+    buzz_file_delete_result_t result = {0};
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_INDEX_ERR_IO);
+    CHECK(!result.cleanup_failed);
+    CHECK_EQ_INT(g_unlink_calls, 1); // 主提交失败：不得继续删 sidecar
+    CHECK(fs_exists("REC_0001.OGG"));
+    CHECK(fs_exists("REC_0001.json"));
+}
+
+static void test_delete_read_only_audio_is_busy_without_cleanup(void)
+{
+    fixture();
+    fs_add("REC_0001.OGG", NULL, 0);
+    fs_add("REC_0001.json", NULL, 0);
+    g_unlink_read_only = "REC_0001.OGG";
+    buzz_file_delete_result_t result = {0};
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_INDEX_ERR_BUSY);
+    CHECK(!result.audio_existed);
+    CHECK_EQ_INT(g_unlink_calls, 1);
+    CHECK(fs_exists("REC_0001.json"));
+}
+
+static void test_delete_missing_audio_still_cleans_orphan_sidecar(void)
+{
+    fixture();
+    fs_add("REC_0001.json", NULL, 0);
+    buzz_file_delete_result_t result = {0};
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_OK);
+    CHECK(!result.cleanup_failed);
+    CHECK(!fs_exists("REC_0001.json"));
+}
+
+static void test_delete_sidecar_failure_is_observable_and_retry_converges(void)
+{
+    fixture();
+    fs_add("REC_0001.OGG", NULL, 0);
+    fs_add("REC_0001.json", NULL, 0);
+    g_unlink_error = "REC_0001.json";
+    buzz_file_delete_result_t result = {0};
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_OK);
+    CHECK(result.cleanup_failed); // 音频已提交，sidecar 失败必须可观测但不能返回主失败
+    CHECK(!fs_exists("REC_0001.OGG"));
+    CHECK(fs_exists("REC_0001.json"));
+    g_unlink_error = NULL;
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", &result), BUZZ_OK);
+    CHECK(!result.cleanup_failed);
+    CHECK(!fs_exists("REC_0001.json"));
+}
+
+static void test_delete_invalidates_crc_cache_for_same_name_recreation(void)
+{
+    fixture();
+    static const uint8_t old_data[] = {1, 2, 3, 4};
+    static const uint8_t new_data[] = {9, 8, 7, 6};
+    fs_add("REC_0001.OGG", old_data, sizeof(old_data));
+    buzz_file_info_t info;
+    CHECK_EQ_INT(buzz_file_index_info("REC_0001.OGG", &info), BUZZ_OK);
+    const uint16_t old_crc = info.crc16;
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", NULL), BUZZ_OK);
+    fs_add("REC_0001.OGG", new_data, sizeof(new_data)); // 同名同 size，不同内容
+    CHECK_EQ_INT(buzz_file_index_info("REC_0001.OGG", &info), BUZZ_OK);
+    CHECK_EQ_INT((int)info.crc16, (int)buzz_crc16(new_data, sizeof(new_data)));
+    CHECK((int)info.crc16 != (int)old_crc);
+}
+
+static void test_delete_zero_byte_and_without_unlink_callback(void)
+{
+    fixture();
+    fs_add_zero("REC_0001.OGG");
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0001.OGG", NULL), BUZZ_OK);
+    CHECK(!fs_exists("REC_0001.OGG"));
+
+    fs_reset();
+    buzz_file_io_t io = g_fake_io;
+    io.unlink = NULL;
+    CHECK_EQ_INT(buzz_file_index_init(&io), BUZZ_OK);
+    fs_add("REC_0002.WAV", NULL, 0);
+    CHECK_EQ_INT(buzz_file_index_delete("REC_0002.WAV", NULL), BUZZ_INDEX_ERR_IO);
+    CHECK(fs_exists("REC_0002.WAV"));
+}
+
 int main(void)
 {
     RUN_TEST(test_empty_directory);
@@ -773,5 +932,13 @@ int main(void)
     RUN_TEST(test_crc_cache_size_change_invalidates);
     RUN_TEST(test_crc_cache_shared_entry_point);
     RUN_TEST(test_crc_cache_eviction_round_robin);
+    RUN_TEST(test_delete_removes_audio_and_sidecar_idempotently);
+    RUN_TEST(test_delete_rejects_invalid_ids_before_io);
+    RUN_TEST(test_delete_audio_failure_preserves_sidecar);
+    RUN_TEST(test_delete_read_only_audio_is_busy_without_cleanup);
+    RUN_TEST(test_delete_missing_audio_still_cleans_orphan_sidecar);
+    RUN_TEST(test_delete_sidecar_failure_is_observable_and_retry_converges);
+    RUN_TEST(test_delete_invalidates_crc_cache_for_same_name_recreation);
+    RUN_TEST(test_delete_zero_byte_and_without_unlink_callback);
     return test_report();
 }

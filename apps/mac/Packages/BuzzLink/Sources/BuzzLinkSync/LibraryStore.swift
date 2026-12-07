@@ -10,7 +10,8 @@ import Foundation
 ///   recording-id（库目录名，冲突后缀不可推导）不是同步身份。
 public protocol LibraryStore: Sendable {
 
-    /// 已完成录音的逻辑来源键集合（recordingID 优先，旧记录含设备名兼容别名）。
+    /// 当前具有有效原始音频的录音来源键（recordingID 优先，旧记录含设备名兼容别名）。
+    /// 实现须排除原件缺失、0 字节或大小与 meta 不符的记录，避免误称 Mac 副本已校验。
     func existingSourceKeys() async throws -> Set<String>
 
     /// 为 fileID 准备 `.partial` 临时文件（清掉同名残留），返回其路径。

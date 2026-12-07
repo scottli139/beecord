@@ -328,6 +328,38 @@ public actor BuzzLinkClient {
         )
     }
 
+    /// 删除一个设备文件（FILE_DELETE，v0.4 §8.6）。设备端幂等：目标不存在也返回成功。
+    /// 本方法只发送一次；超时或断连后的对账与批量停止策略由 SyncEngine 负责。
+    public func deleteFile(id: String) async throws {
+        guard !id.isEmpty, id.utf8.count <= BuzzLinkConstants.maxFileIDLength else {
+            throw BuzzLinkError.invalidParameters
+        }
+        let response = try await runCommand(timeout: commandTimeout) { session in
+            let body = FileDeleteRequestPayload(id: id)
+            let data = try JSONEncoder().encode(body)
+            return BuzzLinkFrame(
+                type: BuzzLinkFrameType.fileDeleteReq.rawValue,
+                session: session,
+                channel: BuzzLinkChannel.control.rawValue,
+                payload: data
+            )
+        }
+        try throwIfErrorResponse(response)
+        guard response.type == BuzzLinkFrameType.fileDeleteResp.rawValue else {
+            throw BuzzLinkError.protocolViolation("期望 FILE_DELETE_RESP，实际 type=0x\(String(response.type, radix: 16))")
+        }
+        let payload = try decodeJSON(FileDeleteResponsePayload.self, from: response.payload,
+                                     context: "FILE_DELETE_RESP")
+        switch payload.status {
+        case "ok":
+            return
+        case "error":
+            throw BuzzLinkError.mapErrorCode(payload.code ?? 4_999, message: payload.message ?? "unknown")
+        default:
+            throw BuzzLinkError.protocolViolation("FILE_DELETE_RESP status 非法：\(payload.status)")
+        }
+    }
+
     // MARK: - 文件下载
 
     /// 整文件下载（§6.2）：DL_BEGIN → 收齐 DL_CHUNK → 本地 CRC → DL_END 三处 CRC 裁决。
@@ -1014,6 +1046,16 @@ private struct ListRequestPayload: Encodable {
 
 private struct FileInfoRequestPayload: Encodable {
     let id: String
+}
+
+private struct FileDeleteRequestPayload: Encodable {
+    let id: String
+}
+
+private struct FileDeleteResponsePayload: Decodable {
+    let status: String
+    let code: Int?
+    let message: String?
 }
 
 private struct FileEntryPayload: Decodable {

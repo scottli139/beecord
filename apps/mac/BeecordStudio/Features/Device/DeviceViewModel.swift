@@ -36,8 +36,10 @@ final class DeviceViewModel {
 
     /// 引擎快照（流驱动；初始值不回放，由 VM 自建同形初值）
     private(set) var snapshot: SyncSnapshot
-    /// 文件表勾选的行 id（仅可选择行）
+    /// 下载／删除共用的文件行勾选集；下载中行不可选。
     private(set) var selectedIDs: Set<String> = []
+    /// 独立设备删除确认上下文；与录音库删除状态无关。
+    private(set) var pendingDeleteIDs: [String]?
     /// 非 nil = 显示蓝牙权限面罩
     private(set) var permissionOverlay: PermissionReason?
 
@@ -133,27 +135,109 @@ final class DeviceViewModel {
         }
     }
 
-    /// 可选择行（未下载 / 失败 / 未完成；已校验与下载中不可选）
+    /// 除下载中以外的全部状态均可勾选，包括 Mac 副本已校验行。
     var selectableRows: [DeviceFileRow] {
-        snapshot.rows.filter { row in
-            switch row.status {
-            case .notDownloaded, .failed, .incomplete:
-                return true
-            case .verified, .downloading:
-                return false
-            }
-        }
+        snapshot.rows.filter { !$0.status.isDownloading }
     }
 
-    /// 是否全选（所有可选择行均被勾选）
+    var canEditSelection: Bool {
+        snapshot.state == .ready || isFailedState
+    }
+
+    var canRefresh: Bool { canEditSelection }
+
+    var isOperationBusy: Bool {
+        isConnected && !canEditSelection
+    }
+
     var isSelectAll: Bool {
         let selectable = selectableRows
         return !selectable.isEmpty && selectable.allSatisfy { selectedIDs.contains($0.id) }
     }
 
-    /// 下载所选按钮标题
-    var downloadButtonTitle: String {
-        "下载所选（\(selectedIDs.count)）"
+    var selectedRows: [DeviceFileRow] {
+        snapshot.rows.filter { selectedIDs.contains($0.id) && !$0.status.isDownloading }
+    }
+
+    var downloadableIDs: [String] {
+        selectedRows.filter { $0.status != .verified }.map(\.id)
+    }
+
+    var deletableIDs: [String] { selectedRows.map(\.id) }
+
+    var downloadButtonTitle: String { "下载所选（\(downloadableIDs.count)）" }
+    var deleteButtonTitle: String { "删除手表文件（\(deletableIDs.count)）" }
+    var selectedByteCount: Int { selectedRows.reduce(0) { $0 + $1.size } }
+
+    var selectionSummaryText: String {
+        if selectedRows.isEmpty {
+            return isOperationBusy ? "同步或删除中，完成后可操作" : "勾选文件后可下载或删除手表文件"
+        }
+        var text = "已选 \(selectedRows.count) 条 · \(Self.sizeText(selectedByteCount))"
+        if isOperationBusy { text += " · 完成后可删除" }
+        return text
+    }
+
+    var pendingDeleteRows: [DeviceFileRow] {
+        guard let pendingDeleteIDs else { return [] }
+        let ids = Set(pendingDeleteIDs)
+        return snapshot.rows.filter { ids.contains($0.id) }
+    }
+
+    var pendingDeleteVerifiedCount: Int {
+        pendingDeleteRows.filter { $0.status == .verified }.count
+    }
+
+    var pendingDeleteUnsafeCount: Int { pendingDeleteRows.count - pendingDeleteVerifiedCount }
+    var pendingDeleteByteCount: Int { pendingDeleteRows.reduce(0) { $0 + $1.size } }
+
+    var deleteResultTitle: String? {
+        guard let result = snapshot.deleteResult else { return nil }
+        if !result.isReconciled {
+            return "已删除 \(result.deletedIDs.count) 条，其余结果需要重连刷新"
+        }
+        if result.remainingIDs.isEmpty {
+            return "已从手表删除 \(result.deletedIDs.count) 条录音"
+        }
+        return "已删除 \(result.deletedIDs.count) 条，\(result.remainingIDs.count) 条未处理"
+    }
+
+    var deleteResultDetail: String? {
+        guard let result = snapshot.deleteResult else { return nil }
+        if !result.isReconciled {
+            return "已停止发送，不会自动续删。请重新连接或刷新，按设备实际列表确认结果。"
+        }
+        let libraryNote = "Mac 录音库未发生变化"
+        if result.remainingIDs.isEmpty {
+            return "释放 \(Self.sizeText(result.releasedBytes))；\(libraryNote)。"
+        }
+        var parts: [String] = []
+        switch result.reason {
+        case .disconnected:
+            parts.append("连接曾中断，现已重连并刷新；未自动续删")
+        case .timeout:
+            parts.append("删除响应曾丢失，已通过列表确认实际状态；未自动重发")
+        case .unsupported:
+            parts.append("当前固件不支持删除手表文件")
+        case .busy:
+            parts.append("设备忙，请稍后重试")
+        case .storage:
+            parts.append("设备存储错误")
+        case .badRequest:
+            parts.append("设备拒绝了删除请求")
+        case .internalFailure:
+            parts.append(contentsOf: result.failures.map(\.message).prefix(1))
+        case .completed:
+            break
+        }
+        if !result.failures.isEmpty { parts.append("失败 \(result.failures.count) 条") }
+        if !result.unexecutedIDs.isEmpty { parts.append("未执行 \(result.unexecutedIDs.count) 条") }
+        parts.append(libraryNote)
+        return parts.joined(separator: "；") + "。"
+    }
+
+    static func sizeText(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary)
     }
 
     // MARK: - 意图方法
@@ -187,6 +271,7 @@ final class DeviceViewModel {
     }
 
     func disconnectTapped() {
+        pendingDeleteIDs = nil
         Task { [engine] in
             await engine.disconnect()
         }
@@ -201,12 +286,15 @@ final class DeviceViewModel {
     }
 
     func refreshTapped() {
+        guard canRefresh else { return }
+        pendingDeleteIDs = nil
         Task { [engine] in
             await engine.refresh()
         }
     }
 
     func toggleSelectAll() {
+        guard canEditSelection else { return }
         let selectable = selectableRows
         if isSelectAll {
             selectedIDs.subtract(selectable.map(\.id))
@@ -216,7 +304,7 @@ final class DeviceViewModel {
     }
 
     func toggleSelection(_ fileID: String) {
-        guard selectableRows.contains(where: { $0.id == fileID }) else { return }
+        guard canEditSelection, selectableRows.contains(where: { $0.id == fileID }) else { return }
         if selectedIDs.contains(fileID) {
             selectedIDs.remove(fileID)
         } else {
@@ -224,12 +312,45 @@ final class DeviceViewModel {
         }
     }
 
+    func selectVerifiedTapped() {
+        guard canEditSelection else { return }
+        selectedIDs = Set(snapshot.rows.filter { $0.status == .verified }.map(\.id))
+    }
+
     func downloadSelectedTapped() {
-        let ids = selectedIDs.sorted()
+        guard canEditSelection else { return }
+        let ids = downloadableIDs
         guard !ids.isEmpty else { return }
-        selectedIDs.removeAll()
+        selectedIDs.subtract(ids)
         Task { [engine] in
             await engine.downloadSelected(ids)
+        }
+    }
+
+    func deleteTapped() {
+        guard canEditSelection, !deletableIDs.isEmpty else { return }
+        pendingDeleteIDs = deletableIDs
+    }
+
+    func cancelDeleteTapped() {
+        pendingDeleteIDs = nil
+    }
+
+    func confirmDeleteTapped() {
+        guard canEditSelection, let ids = pendingDeleteIDs, !ids.isEmpty else { return }
+        pendingDeleteIDs = nil
+        selectedIDs.subtract(ids)
+        Task { [engine] in
+            await engine.deleteSelected(ids)
+        }
+    }
+
+    func selectRemainingDeleteFilesTapped() {
+        guard canEditSelection, let result = snapshot.deleteResult, result.isReconciled else { return }
+        let remaining = Set(result.remainingIDs)
+        selectedIDs = Set(snapshot.rows.filter { remaining.contains($0.id) }.map(\.id))
+        Task { [engine] in
+            await engine.clearDeleteResult()
         }
     }
 
@@ -268,16 +389,24 @@ final class DeviceViewModel {
         awaitResponse: Bool,
         allocatedSession: @Sendable (UInt8) -> Void = { _ in }
     ) async throws -> BuzzLinkFrame? {
-        try await client.sendRaw(frame, awaitResponse: awaitResponse, allocatedSession: allocatedSession)
+        guard snapshot.state != .deleting else { throw BuzzLinkError.invalidState }
+        return try await client.sendRaw(frame, awaitResponse: awaitResponse, allocatedSession: allocatedSession)
     }
 
     // MARK: - 流消费
 
     private func applySnapshot(_ latest: SyncSnapshot) {
+        let previousResult = snapshot.deleteResult
         snapshot = latest
-        // 勾选集跟随行集合收缩；行完成/下载中后移出勾选
+        // 列表只收缩已不存在或正在下载的 ID，不按“是否可下载”误删混合选择。
         let selectable = Set(selectableRows.map(\.id))
         selectedIDs.formIntersection(selectable)
+        if let result = latest.deleteResult, result != previousResult,
+           result.reason == .unsupported, result.isReconciled {
+            // 旧固件 4003：整批未获执行，恢复原批次中仍存在的项。
+            selectedIDs.formUnion(result.remainingIDs)
+            selectedIDs.formIntersection(selectable)
+        }
     }
 
     private func handleEvent(_ event: SyncEvent) {
@@ -312,6 +441,11 @@ final class DeviceViewModel {
     }
 
     // MARK: - 杂项
+
+    private var isFailedState: Bool {
+        if case .failed = snapshot.state { return true }
+        return false
+    }
 
     private var isBLEMode: Bool {
         TransportMode(rawValue: settings.transportMode) == .ble

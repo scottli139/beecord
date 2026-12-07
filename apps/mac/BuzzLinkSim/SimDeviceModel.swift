@@ -335,9 +335,9 @@ final class SimDeviceModel {
     /// 打包异常时降级为确定性伪数据文件，保证 Sim 始终可用。
     private static func loadBundledFiles() -> [SimFile] {
         let samples: [(resource: String, id: String, durationMs: UInt32)] = [
-            ("sample-05s", "REC_20260101_120000", 5_006),
-            ("sample-30s", "REC_20260102_093000", 30_006),
-            ("sample-120s", "REC_20260103_074500", 120_006)
+            ("sample-05s", "REC_20260101_120000.OGG", 5_006),
+            ("sample-30s", "REC_20260102_093000.OGG", 30_006),
+            ("sample-120s", "REC_20260103_074500.OGG", 120_006)
         ]
         var files: [SimFile] = []
         for sample in samples {

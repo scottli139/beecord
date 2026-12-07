@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 协议控制台（T7 Phase B；视觉唯一依据 prototype v0.5 控制台场景）：
 /// 工具行（4 预置 + 导出）→ 过滤行（方向/type 多选/文本/清除）→ 发送行
-/// （hex 输入 + 发送；未连接/同步中禁用）→ 帧日志（Menlo 深色卡；
+/// （hex 输入 + 发送；未连接/同步或删除中禁用）→ 帧日志（Menlo 深色卡；
 /// →/← 方向色；行点击展开完整 hex dump；DL_CHUNK ≥4 聚合折叠；自定义 hex 响应 3s 高亮）。
 /// AX id 全量见 T7 计划 §7（data-ax 注释与实现逐一对齐）。
 struct ConsoleView: View {
@@ -179,7 +179,7 @@ struct ConsoleView: View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
             if let gate = viewModel.sendGate {
                 Text(gate == .syncing
-                     ? "同步进行中，完成后可发送（设备页同步结束后自动恢复）"
+                     ? "设备正在同步或删除，完成后可发送（设备页操作结束后自动恢复）"
                      : "连接设备后可发送命令（设备页连接 Beecord Watch）")
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.stateWarning)

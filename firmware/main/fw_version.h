@@ -2,4 +2,4 @@
 // 共用，避免两处漂移。
 #pragma once
 
-#define FW_VERSION "0.5.1-m5"
+#define FW_VERSION "0.5.2-m5"

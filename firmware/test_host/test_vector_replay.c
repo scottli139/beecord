@@ -12,6 +12,9 @@
 #include "test.h"
 #include "vectors_basic_session.h"
 
+extern const buzz_vector_entry_t kVectorsDeleteSession[];
+extern const size_t kVectorsDeleteSessionCount;
+
 // 捕获最近一帧（payload 复制出来，避免视图失效）
 typedef struct {
     int count;
@@ -28,14 +31,14 @@ static void capture_cb(const buzz_frame_t *frame, void *ctx)
     cap->frame.payload = cap->payload;
 }
 
-static void test_tx_entries_decode(void)
+static void check_tx_entries(const buzz_vector_entry_t entries[], size_t count, int expected)
 {
     buzz_parser_t parser;
     cap_t cap = {0};
     buzz_parser_init(&parser, capture_cb, &cap);
     int tx_count = 0;
-    for (size_t i = 0; i < kVectorsBasicSessionCount; i++) {
-        const buzz_vector_entry_t *e = &kVectorsBasicSession[i];
+    for (size_t i = 0; i < count; i++) {
+        const buzz_vector_entry_t *e = &entries[i];
         if (e->direction != BUZZ_VECTOR_DIR_TX) {
             continue;
         }
@@ -51,14 +54,20 @@ static void test_tx_entries_decode(void)
         CHECK_EQ_INT(cap.frame.length, e->payload_len);
         CHECK(memcmp(cap.payload, e->payload, e->payload_len) == 0);
     }
-    CHECK_EQ_INT(tx_count, 3); // PING / INFO_GET / LIST_REQ
+    CHECK_EQ_INT(tx_count, expected);
 }
 
-static void test_rx_entries_encode_match(void)
+static void test_tx_entries_decode(void)
+{
+    check_tx_entries(kVectorsBasicSession, kVectorsBasicSessionCount, 3);
+    check_tx_entries(kVectorsDeleteSession, kVectorsDeleteSessionCount, 8);
+}
+
+static void check_rx_entries(const buzz_vector_entry_t entries[], size_t count, int expected)
 {
     int rx_count = 0;
-    for (size_t i = 0; i < kVectorsBasicSessionCount; i++) {
-        const buzz_vector_entry_t *e = &kVectorsBasicSession[i];
+    for (size_t i = 0; i < count; i++) {
+        const buzz_vector_entry_t *e = &entries[i];
         if (e->direction != BUZZ_VECTOR_DIR_RX) {
             continue;
         }
@@ -71,12 +80,19 @@ static void test_rx_entries_encode_match(void)
             CHECK(memcmp(out, e->frame, e->frame_len) == 0);
         }
     }
-    CHECK_EQ_INT(rx_count, 3); // PONG / INFO / LIST_RESP
+    CHECK_EQ_INT(rx_count, expected);
+}
+
+static void test_rx_entries_encode_match(void)
+{
+    check_rx_entries(kVectorsBasicSession, kVectorsBasicSessionCount, 3);
+    check_rx_entries(kVectorsDeleteSession, kVectorsDeleteSessionCount, 7);
 }
 
 static void test_entry_count(void)
 {
     CHECK_EQ_INT(kVectorsBasicSessionCount, 6);
+    CHECK_EQ_INT(kVectorsDeleteSessionCount, 15);
 }
 
 int main(void)

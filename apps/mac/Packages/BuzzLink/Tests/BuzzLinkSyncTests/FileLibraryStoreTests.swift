@@ -191,6 +191,34 @@ final class FileLibraryStoreTests: XCTestCase {
         )
     }
 
+    func testExistingSourceKeysRequireValidOriginalAudio() async throws {
+        let (store, root) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ids = ["REC_0001.OGG", "REC_0002.OGG", "REC_0003.OGG"]
+        for id in ids {
+            let content = Data(repeating: 0x5A, count: 100)
+            let partial = try store.preparePartial(for: id)
+            try content.write(to: partial)
+            _ = try store.commitPartial(from: partial, meta: SyncTestSupport.makeMeta(
+                fileID: id, size: content.count, crc16: CRC16.ccittFalse(content), durationMs: 1_000
+            ))
+        }
+        let validKeys = try store.existingSourceKeys()
+        XCTAssertEqual(validKeys, Set(ids.map { "legacy:BCD-DEMO:\($0)" }))
+
+        let first = store.libraryURL.appendingPathComponent(ids[0])
+        try FileManager.default.removeItem(at: first.appendingPathComponent("audio.ogg"))
+        try Data(repeating: 1, count: 100).write(to: first.appendingPathComponent("audio.m4a"))
+        let second = store.libraryURL.appendingPathComponent(ids[1]).appendingPathComponent("audio.ogg")
+        try Data().write(to: second)
+        let third = store.libraryURL.appendingPathComponent(ids[2]).appendingPathComponent("audio.ogg")
+        try Data(repeating: 2, count: 99).write(to: third)
+
+        XCTAssertEqual(try store.existingSourceKeys(), [], "缺失、0 字节、大小不符及仅 m4a 均不算已校验")
+        try Data(repeating: 0x5A, count: 100).write(to: first.appendingPathComponent("audio.ogg"))
+        XCTAssertEqual(try store.existingSourceKeys(), ["legacy:BCD-DEMO:REC_0001.OGG"])
+    }
+
     // MARK: - 坏 meta 容忍
 
     func testExistingSourceIDsToleratesCorruptMeta() async throws {

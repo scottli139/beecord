@@ -118,4 +118,35 @@ final class TestVectorTests: XCTestCase {
         let decoded = try JSONDecoder().decode(BuzzLinkTestVector.self, from: encoded)
         XCTAssertEqual(decoded, vector)
     }
+
+    func testDeleteSessionVector() throws {
+        let vector = try loadFixture("delete-session")
+        XCTAssertEqual(vector.entries.count, 15)
+        XCTAssertEqual(vector.entries.filter { $0.direction == .tx }.count, 8)
+        XCTAssertEqual(vector.entries.filter { $0.direction == .rx }.count, 7)
+
+        let first = vector.entries[0]
+        XCTAssertEqual(first.type, BuzzLinkFrameType.fileDeleteReq.rawValue)
+        XCTAssertEqual(first.channel, BuzzLinkChannel.control.rawValue)
+        XCTAssertEqual(first.session, 0x30)
+        XCTAssertEqual(try first.decodedPayload(), Data(#"{"id":"REC_20261122_191221_A1B2.OGG"}"#.utf8))
+        let firstFrame = try XCTUnwrap(try? first.makeFrame().encoded())
+        XCTAssertEqual(firstFrame.suffix(2), Data([0x46, 0xD9]), "与 BUZZLINK §11 V9 CRC 对拍")
+
+        let okFrame = try vector.entries[1].makeFrame().encoded()
+        XCTAssertEqual(okFrame.suffix(2), Data([0xB7, 0xE0]), "与 V10 CRC 对拍")
+        let busy = try JSONSerialization.jsonObject(with: vector.entries[5].decodedPayload()) as? [String: Any]
+        XCTAssertEqual(busy?["code"] as? Int, 4_009)
+        let storage = try JSONSerialization.jsonObject(with: vector.entries[7].decodedPayload()) as? [String: Any]
+        XCTAssertEqual(storage?["code"] as? Int, 4_500)
+
+        XCTAssertEqual(vector.entries[8].type, BuzzLinkFrameType.fileDeleteReq.rawValue)
+        XCTAssertEqual(vector.entries[9].type, BuzzLinkFrameType.infoGet.rawValue)
+        XCTAssertEqual(vector.entries[11].type, BuzzLinkFrameType.timeSetReq.rawValue)
+        XCTAssertEqual(vector.entries[13].type, BuzzLinkFrameType.listReq.rawValue)
+        let reconciled = try JSONSerialization.jsonObject(with: vector.entries[14].decodedPayload()) as? [String: Any]
+        let files = reconciled?["files"] as? [[String: Any]]
+        XCTAssertEqual(files?.count, 1)
+        XCTAssertEqual(files?.first?["id"] as? String, "REC_20261122_191222_B3C4.WAV")
+    }
 }

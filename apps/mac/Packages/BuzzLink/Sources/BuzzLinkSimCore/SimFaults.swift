@@ -27,6 +27,14 @@ public struct SimFaults: Equatable, Sendable {
     /// 忽略 TIME_SET（v0.2 §8.4）：不响应 0x42——模拟旧固件 v0.1 对未知 type
     /// 的忽略行为（§10 兼容语义），用于客户端对时降级路径测试
     public var ignoreTimeSet: Bool
+    /// 以旧版 ERROR 4003 拒绝删除；默认 false，即支持 FILE_DELETE v0.4
+    public var deleteUnsupported: Bool
+    /// 指定 ID 的音频删除失败并返回 4500；sidecar 与其他文件不动
+    public var deleteStorageErrorIDs: Set<String>
+    /// 第 N 条合法删除（1 起）实际执行但不回响应，用于验证不盲目重发与 LIST 对账
+    public var deleteSilentAt: Int?
+    /// 第 N 条合法删除（1 起）实际执行后请求壳层断连，不交付该条响应
+    public var disconnectAfterDelete: Int?
 
     public init(
         dropChunkProbability: Double = 0,
@@ -37,7 +45,11 @@ public struct SimFaults: Equatable, Sendable {
         emptyFileList: Bool = false,
         hostileFileNames: Bool = false,
         storageNearlyFull: Bool = false,
-        ignoreTimeSet: Bool = false
+        ignoreTimeSet: Bool = false,
+        deleteUnsupported: Bool = false,
+        deleteStorageErrorIDs: Set<String> = [],
+        deleteSilentAt: Int? = nil,
+        disconnectAfterDelete: Int? = nil
     ) {
         self.dropChunkProbability = dropChunkProbability
         self.throttleBytesPerSecond = throttleBytesPerSecond
@@ -48,6 +60,10 @@ public struct SimFaults: Equatable, Sendable {
         self.hostileFileNames = hostileFileNames
         self.storageNearlyFull = storageNearlyFull
         self.ignoreTimeSet = ignoreTimeSet
+        self.deleteUnsupported = deleteUnsupported
+        self.deleteStorageErrorIDs = deleteStorageErrorIDs
+        self.deleteSilentAt = deleteSilentAt
+        self.disconnectAfterDelete = disconnectAfterDelete
     }
 }
 

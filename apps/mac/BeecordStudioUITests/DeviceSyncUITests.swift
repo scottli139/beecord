@@ -11,6 +11,9 @@ final class DeviceSyncUITests: XCTestCase {
 
     /// 与 Sim 内置样本一致的 3 个合成文件（确定性伪数据：协议层只关心长度与 CRC）
     private static let sampleIDs = ["REC_20260103_074500", "REC_20260102_093000", "REC_20260101_120000"]
+    private static let deleteIDs = [
+        "REC_20260103_074500.OGG", "REC_20260102_093000.OGG", "REC_20260101_120000.OGG"
+    ]
 
     private var app: XCUIApplication!
 
@@ -49,6 +52,8 @@ final class DeviceSyncUITests: XCTestCase {
     private func text(_ element: XCUIElement) -> String {
         (element.value as? String) ?? element.label
     }
+
+
 
     /// 行状态徽标文本等待（R4：状态为可读文本；SwiftUI StaticText 文本在 AXValue）
     @discardableResult
@@ -203,6 +208,27 @@ final class DeviceSyncUITests: XCTestCase {
             SimFile(id: "REC_20260102_093000", durationMs: 30_000, data: SyntheticOgg.silence(durationSeconds: 30)),
             SimFile(id: "REC_20260103_074500", durationMs: 120_000, data: SyntheticOgg.silence(durationSeconds: 120))
         ]
+    }
+
+    private static func makeDeleteSampleFiles() -> [SimFile] {
+        deleteIDs.enumerated().map { index, id in
+            SimFile(id: id, durationMs: UInt32(index + 1) * 1_000,
+                    data: SyntheticOgg.silence(durationSeconds: index + 1))
+        }
+    }
+
+    @discardableResult
+    private func waitForDeleteCount(_ count: Int, timeout: TimeInterval = 10) -> Bool {
+        waitForElement("device.deleteButton",
+                       predicate: NSPredicate(format: "label == %@", "删除手表文件（\(count)）"),
+                       timeout: timeout)
+    }
+
+    @discardableResult
+    private func waitForDownloadCount(_ count: Int, timeout: TimeInterval = 10) -> Bool {
+        waitForElement("device.downloadButton",
+                       predicate: NSPredicate(format: "label == %@", "下载所选（\(count)）"),
+                       timeout: timeout)
     }
 
     /// 库内某录音目录的入库产物是否齐备（audio.ogg + meta.json）
@@ -368,6 +394,180 @@ final class DeviceSyncUITests: XCTestCase {
             ".partial 残留已清理"
         )
         XCTAssertEqual(libraryRecordingCount(), 0, "取消后无入库目录")
+    }
+
+    // MARK: - 设备文件批量删除（FILE_DELETE v0.4）
+
+    func testDeviceDeleteCancelPreservesMixedSelection() throws {
+        try startServerOrSkip(files: Self.makeDeleteSampleFiles())
+        try launchApp(autoSyncOff: true)
+        requireDeviceCard()
+        let verified = Self.deleteIDs[0]
+        element("device.fileTable.row.\(verified).checkbox").click()
+        element("device.downloadButton").click()
+        XCTAssertTrue(waitForStatus(verified, equal: "✓ 已校验"))
+
+        element("device.fileTable.row.\(verified).checkbox").click()
+        element("device.fileTable.row.\(Self.deleteIDs[1]).checkbox").click()
+        XCTAssertTrue(waitForDeleteCount(2))
+        XCTAssertTrue(waitForDownloadCount(1), "已校验行参与删除，但不计入待下载")
+        element("device.deleteButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteDialog"))
+        XCTAssertTrue(app.staticTexts["从手表删除 2 条录音？"].exists)
+        XCTAssertTrue(app.staticTexts["Mac 副本已校验"].exists)
+        XCTAssertTrue(app.staticTexts["未下载或未校验"].exists)
+        element("device.deleteCancelButton").click()
+        XCTAssertTrue(waitForDisappearance("device.deleteDialog"))
+        XCTAssertTrue(waitForDeleteCount(2), "取消不得清空混合选择")
+        XCTAssertTrue(waitForDownloadCount(1))
+        XCTAssertEqual(state.server?.deleteRequestCount, 0)
+        XCTAssertEqual(libraryRecordingCount(), 1)
+        for id in Self.deleteIDs {
+            XCTAssertTrue(element("device.fileTable.row.\(id)").exists)
+        }
+
+        element("device.downloadButton").click()
+        XCTAssertTrue(waitForStatus(Self.deleteIDs[1], equal: "✓ 已校验"))
+        XCTAssertTrue(waitForDeleteCount(1), "下载后仅取消本次下载项，原先已校验选择保留")
+        XCTAssertTrue(waitForDownloadCount(0))
+        XCTAssertEqual(libraryRecordingCount(), 2)
+        XCTAssertEqual(state.server?.deleteRequestCount, 0)
+    }
+
+    func testDeviceDeleteAllVerifiedKeepsMacLibraryByteForByte() throws {
+        let files = Self.makeDeleteSampleFiles()
+        try startServerOrSkip(files: files)
+        try launchApp()
+        requireDeviceCard()
+        for id in Self.deleteIDs {
+            XCTAssertTrue(waitForStatus(id, equal: "✓ 已校验", timeout: 30))
+        }
+        let originals = try Dictionary(uniqueKeysWithValues: files.map { file in
+            (file.id, try Data(contentsOf: state.libraryRoot!
+                .appendingPathComponent("Library/\(file.id)/audio.ogg")))
+        })
+
+        element("device.selectVerifiedButton").click()
+        XCTAssertTrue(waitForDeleteCount(3))
+        XCTAssertTrue(waitForDownloadCount(0))
+        element("device.deleteButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteDialog"))
+        XCTAssertTrue(app.staticTexts["所有选中录音均已在 Mac 录音库中校验，Mac 副本会保留。"].exists)
+        element("device.deleteConfirmButton").click()
+        XCTAssertTrue(waitForExistence("device.fileTable.emptyState"))
+        XCTAssertTrue(waitForElement("device.deleteResult.title",
+                                     predicate: NSPredicate(format: "value == %@", "已从手表删除 3 条录音")))
+        XCTAssertFalse(element("device.deleteRetryButton").exists)
+        XCTAssertEqual(state.server?.deleteRequestCount, 3)
+        XCTAssertEqual(libraryRecordingCount(), 3)
+        for file in files {
+            let current = try Data(contentsOf: state.libraryRoot!
+                .appendingPathComponent("Library/\(file.id)/audio.ogg"))
+            XCTAssertEqual(current, originals[file.id])
+        }
+    }
+
+    func testDeviceDeletePartialFailureSelectsRemainingAndRequiresConfirmation() throws {
+        var faults = SimFaults()
+        faults.deleteStorageErrorIDs = [Self.deleteIDs[1]]
+        try startServerOrSkip(faults: faults, files: Self.makeDeleteSampleFiles())
+        try launchApp(autoSyncOff: true)
+        requireDeviceCard()
+        XCTAssertTrue(waitForExistence("device.fileTable.row.\(Self.deleteIDs[2])"))
+        element("device.selectAllCheckbox").click()
+        XCTAssertTrue(waitForDeleteCount(3))
+        element("device.deleteButton").click()
+        element("device.deleteConfirmButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteRetryButton"))
+        XCTAssertEqual(text(element("device.deleteResult.title")), "已删除 1 条，2 条未处理")
+        XCTAssertTrue(text(element("device.deleteResult.copy")).contains("失败 1 条"))
+        XCTAssertTrue(text(element("device.deleteResult.copy")).contains("未执行 1 条"))
+        XCTAssertEqual(state.server?.deleteRequestCount, 2)
+
+        state.server?.updateFaults { $0.deleteStorageErrorIDs = [] }
+        element("device.deleteRetryButton").click()
+        XCTAssertTrue(waitForDisappearance("device.deleteResult"))
+        XCTAssertTrue(waitForDeleteCount(2), "只重选原批次中仍存在的两项")
+        element("device.deleteButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteDialog"), "重试仍须整批确认")
+        element("device.deleteConfirmButton").click()
+        XCTAssertTrue(waitForElement("device.deleteResult.title",
+                                     predicate: NSPredicate(format: "value == %@", "已从手表删除 2 条录音")))
+        XCTAssertEqual(state.server?.deleteRequestCount, 4)
+        XCTAssertTrue(waitForExistence("device.fileTable.emptyState"))
+    }
+
+    func testDeviceDeleteUnsupportedRestoresSelection() throws {
+        var faults = SimFaults()
+        faults.deleteUnsupported = true
+        try startServerOrSkip(faults: faults, files: Self.makeDeleteSampleFiles())
+        try launchApp(autoSyncOff: true)
+        requireDeviceCard()
+        XCTAssertTrue(waitForExistence("device.fileTable.row.\(Self.deleteIDs[2])"))
+        element("device.selectAllCheckbox").click()
+        element("device.deleteButton").click()
+        element("device.deleteConfirmButton").click()
+        XCTAssertTrue(waitForElement(
+            "device.deleteResult.copy",
+            predicate: NSPredicate(format: "value CONTAINS %@", "当前固件不支持删除手表文件")
+        ))
+        XCTAssertTrue(waitForDeleteCount(3), "4003 后恢复原批次选择")
+        XCTAssertEqual(state.server?.deleteRequestCount, 1)
+        for id in Self.deleteIDs {
+            XCTAssertTrue(element("device.fileTable.row.\(id)").exists)
+        }
+    }
+
+    func testDeviceDeleteDisconnectNeverContinuesWithoutNewConfirmation() throws {
+        var faults = SimFaults()
+        faults.disconnectAfterDelete = 1
+        try startServerOrSkip(faults: faults, files: Self.makeDeleteSampleFiles())
+        try launchApp(autoSyncOff: true)
+        requireDeviceCard()
+        XCTAssertTrue(waitForExistence("device.fileTable.row.\(Self.deleteIDs[2])"))
+        element("device.selectAllCheckbox").click()
+        element("device.deleteButton").click()
+        element("device.deleteConfirmButton").click()
+
+        XCTAssertTrue(waitForExistence("device.deleteRetryButton", timeout: 30))
+        XCTAssertEqual(text(element("device.deleteResult.title")), "已删除 1 条，2 条未处理")
+        XCTAssertTrue(text(element("device.deleteResult.copy")).contains("未自动续删"))
+        XCTAssertEqual(state.server?.deleteRequestCount, 1)
+        XCTAssertTrue(waitForDisappearance("device.fileTable.row.\(Self.deleteIDs[0])"))
+        XCTAssertTrue(element("device.fileTable.row.\(Self.deleteIDs[1])").exists)
+        XCTAssertTrue(element("device.fileTable.row.\(Self.deleteIDs[2])").exists)
+
+        state.server?.updateFaults { $0.disconnectAfterDelete = nil }
+        element("device.deleteRetryButton").click()
+        XCTAssertTrue(waitForDeleteCount(2))
+        element("device.deleteButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteDialog"))
+        element("device.deleteCancelButton").click()
+        XCTAssertTrue(waitForDisappearance("device.deleteDialog"))
+        XCTAssertTrue(waitForDeleteCount(2))
+        XCTAssertEqual(state.server?.deleteRequestCount, 1, "重连和取消确认均未续删")
+    }
+
+    func testDeviceDeleteTimeoutShowsProgressAndReconciledResult() throws {
+        var faults = SimFaults()
+        faults.deleteSilentAt = 1
+        try startServerOrSkip(faults: faults, files: Self.makeDeleteSampleFiles())
+        try launchApp(autoSyncOff: true)
+        requireDeviceCard()
+        XCTAssertTrue(waitForExistence("device.fileTable.row.\(Self.deleteIDs[2])"))
+        element("device.selectAllCheckbox").click()
+        element("device.deleteButton").click()
+        element("device.deleteConfirmButton").click()
+        XCTAssertTrue(waitForExistence("device.deleteProgress"))
+        XCTAssertEqual((element("device.deleteProgress").value as? NSNumber)?.doubleValue, 0)
+        XCTAssertFalse(element("device.refreshButton").isEnabled)
+        XCTAssertFalse(element("device.selectAllCheckbox").isEnabled)
+        XCTAssertFalse(element("device.deleteButton").isEnabled)
+
+        XCTAssertTrue(waitForExistence("device.deleteRetryButton", timeout: 15))
+        XCTAssertEqual(text(element("device.deleteResult.title")), "已删除 1 条，2 条未处理")
+        XCTAssertTrue(text(element("device.deleteResult.copy")).contains("未自动重发"))
+        XCTAssertEqual(state.server?.deleteRequestCount, 1)
     }
 
     // MARK: - 6. 库流：同步入列 + 选择出现播放器（Phase C）

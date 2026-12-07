@@ -271,8 +271,8 @@ static int file_crc16(void *fh, uint32_t fsize, uint16_t *out)
 //
 // 依据：录音文件写一次不改——recorder 只新建递增名文件、从不改写已有文件，
 // 同名同 size 即同内容，故 (id, size) 作 key 安全。容量 32 项静态小表，线性
-// 查找（N 小、调用低频）；写满后顺序覆盖最旧槽。M6 若引入文件修改/删除路径，
-// 须同步失效对应项（当前不存在该路径）。
+// 查找（N 小、调用低频）；写满后顺序覆盖最旧槽。删除路径在音频提交后按 ID
+// 失效全部槽，避免同名同 size 重建误命中旧 CRC。
 
 #define BUZZ_CRC_CACHE_CAP 32u
 
@@ -310,6 +310,25 @@ static void crc_cache_store(const char *id, uint32_t size, uint16_t crc)
     strncpy(s_crc_cache[slot].id, id, BUZZ_FILE_ID_MAX_LEN);
     s_crc_cache[slot].size = size;
     s_crc_cache[slot].crc16 = crc;
+}
+
+static void crc_cache_invalidate(const char *id)
+{
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < s_crc_cache_len; i++) {
+        if (strcmp(s_crc_cache[i].id, id) == 0) {
+            continue;
+        }
+        if (kept != i) {
+            s_crc_cache[kept] = s_crc_cache[i];
+        }
+        kept++;
+    }
+    for (uint32_t i = kept; i < s_crc_cache_len; i++) {
+        memset(&s_crc_cache[i], 0, sizeof(s_crc_cache[i]));
+    }
+    s_crc_cache_len = kept;
+    s_crc_cache_next = 0;
 }
 
 // ---------- 打开并解析（list 切片与 info 共用） ----------
@@ -571,6 +590,58 @@ int buzz_file_index_info(const char *id, buzz_file_info_t *out)
 done:
     s_io.close(s_io.ctx, fh);
     return ret;
+}
+
+int buzz_file_index_delete(const char *id, buzz_file_delete_result_t *result)
+{
+    if (result != NULL) {
+        memset(result, 0, sizeof(*result));
+    }
+    if (id == NULL || !buzz_file_index_id_match(id) || strchr(id, '/') != NULL ||
+        strchr(id, '\\') != NULL) {
+        return BUZZ_ERR_ARG;
+    }
+    if (!s_ready) {
+        return BUZZ_ERR_NULL;
+    }
+    if (s_io.unlink == NULL) {
+        return BUZZ_INDEX_ERR_IO;
+    }
+
+    void *fh = open_by_id(id);
+    if (fh != NULL) {
+        const long size = s_io.size(s_io.ctx, fh);
+        s_io.close(s_io.ctx, fh);
+        if (size < 0) {
+            return BUZZ_INDEX_ERR_IO;
+        }
+        if (result != NULL) {
+            result->audio_size = (uint32_t)size;
+        }
+    }
+    const int audio_rc = s_io.unlink(s_io.ctx, id);
+    if (audio_rc == -2) {
+        return BUZZ_INDEX_ERR_BUSY;
+    }
+    if (audio_rc < 0) {
+        return BUZZ_INDEX_ERR_IO;
+    }
+    if (result != NULL) {
+        result->audio_existed = audio_rc == 0;
+    }
+    crc_cache_invalidate(id);
+
+    char sidecar[REC_META_NAME_MAX + 1u];
+    if (rec_meta_sidecar_name(id, sidecar, sizeof(sidecar)) != 0) {
+        if (result != NULL) {
+            result->cleanup_failed = true;
+        }
+        return BUZZ_OK;
+    }
+    if (s_io.unlink(s_io.ctx, sidecar) < 0 && result != NULL) {
+        result->cleanup_failed = true;
+    }
+    return BUZZ_OK;
 }
 
 const buzz_file_io_t *buzz_file_index_io(void)

@@ -266,16 +266,119 @@ final class SimEngineCommandTests: XCTestCase {
 
     // MARK: - 其他命令与异常
 
-    func testDeleteNotSupported() throws {
-        var engine = makeEngine()
+    func testDeleteIsIdempotentAndUpdatesList() throws {
+        let files = [
+            SimTestSupport.makeFile(id: "REC_0001.OGG", size: 100, seed: 1),
+            SimTestSupport.makeFile(id: "REC_0002.WAV", size: 200, seed: 2)
+        ]
+        var engine = makeEngine(files: files)
+        let client = ClientHarness()
+        let freeBefore = engine.profile.storageFree
+        for session in [UInt8(5), 6] {
+            let messages = try client.receive(engine.handle(
+                SimTestSupport.controlRequest(type: .fileDeleteReq, session: session,
+                                              json: #"{"id":"REC_0001.OGG"}"#),
+                now: 0
+            ))
+            XCTAssertEqual(messages.first?.type, BuzzLinkFrameType.fileDeleteResp.rawValue)
+            let json = try SimTestSupport.decodeJSONObject(try XCTUnwrap(messages.first))
+            XCTAssertEqual(json["status"] as? String, "ok")
+            XCTAssertEqual(engine.files.map(\.id), ["REC_0002.WAV"])
+        }
+        XCTAssertEqual(engine.deleteRequestCount, 2)
+        XCTAssertEqual(engine.profile.storageFree, freeBefore + 100, "只有首次删除释放空间")
+        let list = try client.receive(engine.handle(
+            SimTestSupport.controlRequest(type: .listReq, session: 7, json: #"{"offset":0}"#), now: 0
+        ))
+        let json = try SimTestSupport.decodeJSONObject(try XCTUnwrap(list.first))
+        XCTAssertEqual(json["total"] as? Int, 1)
+    }
+
+    func testDeleteNotSupportedFaultUsesLegacyError() throws {
+        var faults = SimFaults()
+        faults.deleteUnsupported = true
+        var engine = makeEngine(faults: faults)
         let client = ClientHarness()
         let messages = try client.receive(engine.handle(
-            SimTestSupport.controlRequest(type: .fileDeleteReq, session: 5, json: #"{"id":"REC_20260101_120000"}"#),
+            SimTestSupport.controlRequest(type: .fileDeleteReq, session: 5, json: #"{"id":"REC_0001.OGG"}"#),
             now: 0
         ))
         XCTAssertEqual(messages.first?.type, BuzzLinkFrameType.error.rawValue)
         let json = try SimTestSupport.decodeJSONObject(try XCTUnwrap(messages.first))
         XCTAssertEqual(json["code"] as? Int, 4_003)
+        XCTAssertEqual(engine.files.count, 3)
+    }
+
+    func testDeleteRejectsInvalidIDs() throws {
+        var engine = makeEngine(files: [SimTestSupport.makeFile(id: "REC_0001.OGG", size: 1, seed: 1)])
+        let client = ClientHarness()
+        for (index, id) in ["", "README.TXT", "REC_../0001.OGG", "REC_0001\\..OGG"].enumerated() {
+            let json = try JSONSerialization.data(withJSONObject: ["id": id])
+            let messages = try client.receive(engine.handle(
+                BuzzLinkFrame(type: BuzzLinkFrameType.fileDeleteReq.rawValue,
+                              session: UInt8(index + 1), channel: BuzzLinkChannel.control.rawValue,
+                              payload: json),
+                now: 0
+            ))
+            let response = try SimTestSupport.decodeJSONObject(try XCTUnwrap(messages.first))
+            XCTAssertEqual(messages.first?.type, BuzzLinkFrameType.fileDeleteResp.rawValue)
+            XCTAssertEqual(response["code"] as? Int, 4_000)
+        }
+        XCTAssertEqual(engine.files.map(\.id), ["REC_0001.OGG"])
+        XCTAssertEqual(engine.deleteRequestCount, 0)
+    }
+
+    func testDeleteDuringDownloadReturnsBusyWithoutMutation() throws {
+        let id = "REC_0001.OGG"
+        var engine = makeEngine(files: [SimTestSupport.makeFile(id: id, size: 500, seed: 1)])
+        var payload = Data([UInt8(id.utf8.count)])
+        payload.append(Data(id.utf8))
+        _ = engine.handle(BuzzLinkFrame(type: BuzzLinkFrameType.dlBeginReq.rawValue,
+                                       session: 1, channel: BuzzLinkChannel.file.rawValue,
+                                       payload: payload), now: 0)
+        let messages = engine.handle(
+            SimTestSupport.controlRequest(type: .fileDeleteReq, session: 2,
+                                          json: #"{"id":"REC_0001.OGG"}"#), now: 0
+        )
+        let json = try SimTestSupport.decodeJSONObject(try XCTUnwrap(messages.first?.frame))
+        XCTAssertEqual(json["code"] as? Int, 4_009)
+        XCTAssertEqual(engine.files.count, 1)
+        XCTAssertNotNil(engine.activeStream)
+    }
+
+    func testDeleteStorageErrorSilenceAndDisconnectFaults() throws {
+        var faults = SimFaults()
+        faults.deleteStorageErrorIDs = ["REC_0001.OGG"]
+        faults.deleteSilentAt = 2
+        faults.disconnectAfterDelete = 3
+        var engine = makeEngine(faults: faults, files: [
+            SimTestSupport.makeFile(id: "REC_0001.OGG", size: 10, seed: 1),
+            SimTestSupport.makeFile(id: "REC_0002.OGG", size: 20, seed: 2),
+            SimTestSupport.makeFile(id: "REC_0003.OGG", size: 30, seed: 3)
+        ])
+        XCTAssertEqual(engine.faults.deleteStorageErrorIDs, ["REC_0001.OGG"])
+        XCTAssertEqual(engine.faults.deleteSilentAt, 2)
+        XCTAssertEqual(engine.faults.disconnectAfterDelete, 3)
+        let first = engine.handle(SimTestSupport.controlRequest(
+            type: .fileDeleteReq, session: 1, json: #"{"id":"REC_0001.OGG"}"#), now: 0)
+        XCTAssertEqual(first.first?.frame.type, BuzzLinkFrameType.fileDeleteResp.rawValue)
+        let firstJSON = try SimTestSupport.decodeJSONObject(try XCTUnwrap(first.first?.frame))
+        XCTAssertEqual(firstJSON["code"] as? Int, 4_500)
+        XCTAssertEqual(engine.deleteRequestCount, 1)
+        XCTAssertTrue(engine.files.contains { $0.id == "REC_0001.OGG" })
+        let second = engine.handle(SimTestSupport.controlRequest(
+            type: .fileDeleteReq, session: 2, json: #"{"id":"REC_0002.OGG"}"#), now: 0)
+        XCTAssertEqual(engine.deleteRequestCount, 2)
+        XCTAssertTrue(second.isEmpty, "第二次应静默，实际输出 \(second.map { String(describing: $0.frame.payload) })")
+        XCTAssertFalse(engine.files.contains { $0.id == "REC_0002.OGG" })
+        XCTAssertFalse(engine.consumeDisconnectRequest())
+        let third = engine.handle(SimTestSupport.controlRequest(
+            type: .fileDeleteReq, session: 3, json: #"{"id":"REC_0003.OGG"}"#), now: 0)
+        XCTAssertEqual(engine.deleteRequestCount, 3)
+        XCTAssertTrue(third.isEmpty)
+        XCTAssertFalse(engine.files.contains { $0.id == "REC_0003.OGG" })
+        XCTAssertTrue(engine.consumeDisconnectRequest())
+        XCTAssertEqual(engine.files.map(\.id), ["REC_0001.OGG"])
     }
 
     func testUnknownFrameTypeGetsErrorFrame() throws {

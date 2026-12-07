@@ -754,6 +754,14 @@ static void test_json_get_str(void)
     CHECK(buzz_json_get_str("{\"id\":123}", "id", buf, sizeof(buf)) ==
           BUZZ_JSON_ERR_MALFORMED); // 值非字符串
     CHECK(buzz_json_get_str("{\"id\":\"REC_99\"}", "id", buf, 4) == BUZZ_ERR_SIZE); // cap 不足
+    CHECK(buzz_json_get_str("{\"id\":\"REC_1\",}", "id", buf, sizeof(buf)) ==
+          BUZZ_JSON_ERR_MALFORMED); // 尾逗号
+    CHECK(buzz_json_get_str("{\"id\":\"REC_1\"} trailing", "id", buf, sizeof(buf)) ==
+          BUZZ_JSON_ERR_MALFORMED); // 根对象后垃圾
+    CHECK(buzz_json_get_str("{\"id\":\"REC_1\" \"x\":1}", "id", buf, sizeof(buf)) ==
+          BUZZ_JSON_ERR_MALFORMED); // 缺逗号
+    CHECK(buzz_json_get_str("{\"other\":0,\"id\":\"REC_1\"}", "id", buf, sizeof(buf)) ==
+          BUZZ_OK); // 合法未知字段仍兼容
 
     char small[4];
     CHECK(buzz_json_get_str("{\"id\":\"AB\"}", "id", small, sizeof(small)) == BUZZ_OK);

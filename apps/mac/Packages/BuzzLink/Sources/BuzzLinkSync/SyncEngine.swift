@@ -14,8 +14,9 @@ import os
 /// `.cancelling` 态有界等待（``SyncConfig/cancelConvergenceTimeout``），超时兜底断开并
 /// 自动重连。epoch 代数在取消/断连/新会话时递增，迟到结果与状态迁移据此丢弃。
 ///
-/// 自动重连：仅活动同步（listing/syncing/cancelling）异常断线触发；空闲 ready/failed
-/// 会话被设备休眠关闭时回 idle 并发 ``SyncEvent/deviceSleeping``，不扫描已关闭的设备。
+/// 自动重连：活动同步／删除（listing/syncing/deleting/cancelling）异常断线触发；删除重连
+/// 只做 INFO/TIME_SET/LIST 对账，不恢复删除队列。空闲 ready/failed 会话被设备休眠关闭时
+/// 回 idle 并发 ``SyncEvent/deviceSleeping``，不扫描已关闭的设备。
 /// 活动同步按 ``SyncConfig/reconnectDelays`` 退避，耗尽回 `.idle` 并发 reconnectExhausted。
 /// 空闲保活：仅 `.ready` 态按 ``SyncConfig/keepaliveInterval`` 发 PING；PING 在设备侧
 /// 不算业务活动，不会阻止 60s 休眠；ping 失败按当前是否有活动工作决定是否重连。
@@ -53,6 +54,8 @@ public actor SyncEngine {
     private var sessionRunning = false
     /// 下载队列进度态（仅 syncing 期间非空）
     private var queueState: QueueState?
+    /// 删除任务上下文；断连后保留到重连 LIST 对账，绝不自动续删。
+    private var deleteContext: DeleteContext?
 
     /// 当前快照
     public var snapshot: SyncSnapshot { snapshotValue }
@@ -110,12 +113,14 @@ public actor SyncEngine {
     public func disconnect() async {
         suppressAutoReconnect = true
         hasEverBeenReady = false
+        interruptDeletion(reason: .disconnected)
         epoch &+= 1
         reconnectTask?.cancel()
         sessionTask?.cancel()
         stopKeepalive()
         queueState = nil
         setProgress(nil)
+        setDeleteProgress(nil)
         markDownloadingRowsIncomplete()
         await client.disconnect()
         setState(.idle)
@@ -124,6 +129,10 @@ public actor SyncEngine {
     /// 重新拉列表 + diff；自动同步开启时直接入队。仅 `.ready`/`.failed` 态有效。
     public func refresh() async {
         guard snapshotValue.state == .ready || isFailed else { return }
+        if deleteContext == nil {
+            snapshotValue.deleteResult = nil
+        }
+        setDeleteProgress(nil)
         epoch &+= 1
         startSessionFlow()
     }
@@ -137,6 +146,38 @@ public actor SyncEngine {
         guard !wanted.isEmpty else { return }
         epoch &+= 1
         startDownloadFlow(ids: wanted)
+    }
+
+    /// 串行删除当前列表中的所选文件。只在 ready/failed 接受新任务；每次调用都是
+    /// 一次新的用户确认，任何剩余项都不会在重连后自动恢复发送。
+    public func deleteSelected(_ fileIDs: [String]) async {
+        guard snapshotValue.state == .ready || isFailed else { return }
+        let wanted = Set(fileIDs)
+        let ids = snapshotValue.rows.filter { wanted.contains($0.id) && !$0.status.isDownloading }.map(\.id)
+        guard !ids.isEmpty else { return }
+        epoch &+= 1
+        sessionTask?.cancel()
+        stopKeepalive()
+        let sizes = Dictionary(uniqueKeysWithValues: snapshotValue.rows.map { ($0.id, $0.size) })
+        deleteContext = DeleteContext(requestedIDs: ids, fileSizes: sizes)
+        snapshotValue.deleteResult = nil
+        snapshotValue.deleteProgress = DeviceDeleteProgress(
+            completedFiles: 0, totalFiles: ids.count, currentIndex: 1, currentFileID: ids[0]
+        )
+        deleteContext?.currentFileID = ids[0]
+        setState(.deleting)
+        let flowEpoch = epoch
+        sessionTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runDeleteFlow(epoch: flowEpoch)
+        }
+    }
+
+    /// 用户已接手剩余项或关闭结果提示后，清除当前运行期的删除结果。
+    public func clearDeleteResult() {
+        guard deleteContext == nil else { return }
+        snapshotValue.deleteResult = nil
+        emitSnapshot()
     }
 
     /// 行内重试（failed / incomplete 行）。
@@ -254,6 +295,12 @@ public actor SyncEngine {
             try epochGuard(flowEpoch)
             let existing = try await store.existingSourceKeys()
             reconcileRows(entries: entries, existingSourceKeys: existing)
+            if deleteContext != nil {
+                finalizeDeleteReconciliation(entries: entries)
+                setDeleteProgress(nil)
+                setState(.ready)
+                return
+            }
             emitSnapshot()
             if autoSyncEnabled {
                 let pending = snapshotValue.rows.filter { $0.status == .notDownloaded }.map(\.id)
@@ -340,6 +387,172 @@ public actor SyncEngine {
                 startedAtUtcOffsetMin: entry.startedAtUtcOffsetMin,
                 timeQuality: entry.timeQuality
             )
+        }
+    }
+
+    // MARK: - 私有：删除队列与对账
+
+    private func runDeleteFlow(epoch flowEpoch: Int) async {
+        sessionRunning = true
+        defer { sessionRunning = false }
+        guard let requested = deleteContext?.requestedIDs else { return }
+        for (index, fileID) in requested.enumerated() {
+            do {
+                try epochGuard(flowEpoch)
+            } catch {
+                return
+            }
+            deleteContext?.currentFileID = fileID
+            setDeleteProgress(DeviceDeleteProgress(
+                completedFiles: deleteContext?.deletedIDs.count ?? 0,
+                totalFiles: requested.count,
+                currentIndex: index + 1,
+                currentFileID: fileID
+            ))
+            do {
+                try await client.deleteFile(id: fileID)
+                try epochGuard(flowEpoch)
+                deleteContext?.deletedIDs.append(fileID)
+                deleteContext?.currentFileID = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                if let buzzError = error as? BuzzLinkError, buzzError == .disconnected {
+                    if flowEpoch == epoch { interruptDeletion(reason: .disconnected) }
+                    return
+                }
+                stopDelete(currentFileID: fileID, error: error)
+                setDeleteProgress(nil)
+                await reconcileStoppedDelete(flowEpoch: flowEpoch)
+                return
+            }
+        }
+        setDeleteProgress(nil)
+        await reconcileStoppedDelete(flowEpoch: flowEpoch)
+    }
+
+    private func stopDelete(currentFileID: String, error: any Error) {
+        guard var context = deleteContext else { return }
+        if let error = error as? BuzzLinkError, case .commandTimeout = error {
+            if !context.unresolvedIDs.contains(currentFileID) {
+                context.unresolvedIDs.append(currentFileID)
+            }
+            context.reason = .timeout
+        } else {
+            let reason: DeviceDeleteStopReason
+            let message: String
+            if let error = error as? BuzzLinkError {
+                switch error {
+                case .forbidden:
+                    reason = .unsupported
+                    message = "当前固件不支持删除手表文件"
+                case .busy:
+                    reason = .busy
+                    message = "设备忙，请稍后重试"
+                case .storage:
+                    reason = .storage
+                    message = "设备存储错误"
+                case .badRequest, .invalidParameters:
+                    reason = .badRequest
+                    message = "设备拒绝了删除请求"
+                default:
+                    reason = .internalFailure
+                    message = error.localizedDescription
+                }
+            } else {
+                reason = .internalFailure
+                message = error.localizedDescription
+            }
+            context.reason = reason
+            context.failures.append(DeviceDeleteFailure(fileID: currentFileID, message: message))
+        }
+        context.currentFileID = nil
+        context.unexecutedIDs = Self.unexecutedIDs(for: context)
+        deleteContext = context
+        publishDeleteResult(context)
+    }
+
+    private func interruptDeletion(reason: DeviceDeleteStopReason) {
+        guard var context = deleteContext else { return }
+        if let current = context.currentFileID, !context.unresolvedIDs.contains(current) {
+            context.unresolvedIDs.append(current)
+        }
+        context.currentFileID = nil
+        context.reason = reason
+        context.unexecutedIDs = Self.unexecutedIDs(for: context)
+        context.isReconciled = false
+        context.remainingIDs = []
+        deleteContext = context
+        setDeleteProgress(nil)
+        publishDeleteResult(context)
+    }
+
+    private func reconcileStoppedDelete(flowEpoch: Int) async {
+        do {
+            let info = try await client.getDeviceInfo()
+            try epochGuard(flowEpoch)
+            setDeviceInfo(info)
+            let entries = try await fetchAllFiles()
+            try epochGuard(flowEpoch)
+            let existing = try await store.existingSourceKeys()
+            reconcileRows(entries: entries, existingSourceKeys: existing)
+            finalizeDeleteReconciliation(entries: entries)
+            setDeleteProgress(nil)
+            setState(.ready)
+        } catch is CancellationError {
+        } catch let error as BuzzLinkError where error == .disconnected {
+            if flowEpoch == epoch { interruptDeletion(reason: .disconnected) }
+        } catch {
+            guard flowEpoch == epoch, let context = deleteContext else { return }
+            logger.error("删除后列表对账失败：\(error.localizedDescription)；不自动重发删除")
+            publishDeleteResult(context)
+            setState(.ready)
+        }
+    }
+
+    private func finalizeDeleteReconciliation(entries: [BuzzLinkFileEntry]) {
+        guard var context = deleteContext else { return }
+        let present = Set(entries.map(\.id))
+        for id in context.unresolvedIDs where !present.contains(id) {
+            context.deletedIDs.append(id)
+        }
+        context.unresolvedIDs = []
+        context.deletedIDs = context.requestedIDs.filter { id in
+            context.deletedIDs.contains(id)
+        }
+        context.remainingIDs = context.requestedIDs.filter { present.contains($0) }
+        context.unexecutedIDs = context.unexecutedIDs.filter { present.contains($0) }
+        context.isReconciled = true
+        snapshotValue.deleteResult = makeDeleteResult(context)
+        deleteContext = nil
+        emitSnapshot()
+    }
+
+    private func publishDeleteResult(_ context: DeleteContext) {
+        snapshotValue.deleteResult = makeDeleteResult(context)
+        emitSnapshot()
+    }
+
+    private func makeDeleteResult(_ context: DeleteContext) -> DeviceDeleteResult {
+        let deleted = context.requestedIDs.filter { context.deletedIDs.contains($0) }
+        return DeviceDeleteResult(
+            requestedIDs: context.requestedIDs,
+            deletedIDs: deleted,
+            failures: context.failures,
+            unexecutedIDs: context.unexecutedIDs,
+            remainingIDs: context.remainingIDs,
+            unresolvedIDs: context.unresolvedIDs,
+            isReconciled: context.isReconciled,
+            releasedBytes: deleted.reduce(0) { $0 + (context.fileSizes[$1] ?? 0) },
+            reason: context.reason
+        )
+    }
+
+    private static func unexecutedIDs(for context: DeleteContext) -> [String] {
+        let failed = Set(context.failures.map(\.fileID))
+        return context.requestedIDs.filter {
+            $0 != context.currentFileID && !context.deletedIDs.contains($0) &&
+            !context.unresolvedIDs.contains($0) && !failed.contains($0)
         }
     }
 
@@ -438,9 +651,12 @@ public actor SyncEngine {
     private func handleClientState(_ state: BuzzLinkClientState) {
         guard state == .disconnected else { return }
         let previousState = snapshotValue.state
+        if previousState == .deleting {
+            interruptDeletion(reason: .disconnected)
+        }
         let hasActiveWork: Bool
         switch previousState {
-        case .listing, .syncing, .cancelling, .reconnecting:
+        case .listing, .syncing, .deleting, .cancelling, .reconnecting:
             hasActiveWork = true
         case .idle, .connecting, .ready, .failed:
             hasActiveWork = false
@@ -619,6 +835,11 @@ public actor SyncEngine {
         emitSnapshot()
     }
 
+    private func setDeleteProgress(_ progress: DeviceDeleteProgress?) {
+        snapshotValue.deleteProgress = progress
+        emitSnapshot()
+    }
+
     private func setDeviceInfo(_ info: BuzzLinkDeviceInfo) {
         snapshotValue.deviceInfo = info
         emitSnapshot()
@@ -723,6 +944,19 @@ public actor SyncEngine {
 }
 
 // MARK: - 队列进度态（仅 actor 访问）
+
+private struct DeleteContext {
+    let requestedIDs: [String]
+    let fileSizes: [String: Int]
+    var deletedIDs: [String] = []
+    var failures: [DeviceDeleteFailure] = []
+    var unexecutedIDs: [String] = []
+    var remainingIDs: [String] = []
+    var unresolvedIDs: [String] = []
+    var currentFileID: String?
+    var reason: DeviceDeleteStopReason = .completed
+    var isReconciled = false
+}
 
 private struct QueueState {
     var totalFiles: Int

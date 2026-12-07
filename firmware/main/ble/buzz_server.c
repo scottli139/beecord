@@ -270,17 +270,23 @@ static const char *json_skip_value(const char *p)
 // 结构非法返回 NULL 且 *malformed=true。
 static const char *json_find_value(const char *json, const char *key, bool *malformed)
 {
-    const size_t klen = strlen(key);
+    const size_t klen = key == NULL ? 0u : strlen(key); // NULL = 只验证完整对象结构
     const char *p = json_skip_ws(json);
     if (*p != '{') {
         *malformed = true;
         return NULL;
     }
     p++;
+    p = json_skip_ws(p);
+    if (*p == '}') {
+        p = json_skip_ws(p + 1);
+        *malformed = *p != '\0'; // 根对象结束后只允许空白
+        return NULL;
+    }
     for (;;) {
         p = json_skip_ws(p);
         if (*p == '}') {
-            *malformed = false; // 正常走到对象尾：键不存在
+            *malformed = true; // 上一项后以逗号进入此处：拒绝尾逗号
             return NULL;
         }
         if (*p != '"') {
@@ -288,7 +294,7 @@ static const char *json_find_value(const char *json, const char *key, bool *malf
             return NULL;
         }
         p++;
-        const bool match = strncmp(p, key, klen) == 0 && p[klen] == '"';
+        const bool match = key != NULL && strncmp(p, key, klen) == 0 && p[klen] == '"';
         while (*p != '\0' && *p != '"') { // 扫描到键结束引号（容忍转义）
             if (*p == '\\' && p[1] != '\0') {
                 p++;
@@ -322,7 +328,8 @@ static const char *json_find_value(const char *json, const char *key, bool *malf
             continue;
         }
         if (*p == '}') {
-            *malformed = false;
+            p = json_skip_ws(p + 1);
+            *malformed = *p != '\0';
             return NULL;
         }
         *malformed = true;
@@ -330,10 +337,20 @@ static const char *json_find_value(const char *json, const char *key, bool *malf
     }
 }
 
+static bool json_object_valid(const char *json)
+{
+    bool malformed = false;
+    (void)json_find_value(json, NULL, &malformed);
+    return !malformed;
+}
+
 int buzz_json_get_int(const char *json, const char *key, long *out)
 {
     if (json == NULL || key == NULL || out == NULL) {
         return BUZZ_ERR_NULL;
+    }
+    if (!json_object_valid(json)) {
+        return BUZZ_JSON_ERR_MALFORMED;
     }
     bool malformed = false;
     const char *v = json_find_value(json, key, &malformed);
@@ -362,6 +379,9 @@ int buzz_json_get_i64(const char *json, const char *key, int64_t *out)
     if (json == NULL || key == NULL || out == NULL) {
         return BUZZ_ERR_NULL;
     }
+    if (!json_object_valid(json)) {
+        return BUZZ_JSON_ERR_MALFORMED;
+    }
     bool malformed = false;
     const char *v = json_find_value(json, key, &malformed);
     if (v == NULL) {
@@ -388,6 +408,9 @@ int buzz_json_get_str(const char *json, const char *key, char *buf, size_t cap)
 {
     if (json == NULL || key == NULL || (buf == NULL && cap > 0)) {
         return BUZZ_ERR_NULL;
+    }
+    if (!json_object_valid(json)) {
+        return BUZZ_JSON_ERR_MALFORMED;
     }
     bool malformed = false;
     const char *v = json_find_value(json, key, &malformed);
@@ -416,6 +439,10 @@ int buzz_json_get_str(const char *json, const char *key, char *buf, size_t cap)
     }
     if (*v != '"') {
         return BUZZ_JSON_ERR_MALFORMED; // 字符串未终止
+    }
+    const char *d = json_skip_ws(v + 1);
+    if (*d != ',' && *d != '}') {
+        return BUZZ_JSON_ERR_MALFORMED; // 字符串后必须是合法字段／对象分隔
     }
     if (cap > 0) {
         buf[n] = '\0';

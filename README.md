@@ -19,8 +19,9 @@ Beecord 是开源、本地优先的 AI 录音手表项目，包含微雪 ESP32-S
 开发板固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE 文件同步协议，以及无需硬件的
 BuzzLinkSim 虚拟设备。
 
-当前已实现手表录音、BLE 同步与 CRC 校验、录音库管理、波形播放、倍速、多格式导出，以及
-FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用 OpenAI 兼容云端转写。
+当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
+倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
+OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
@@ -44,6 +45,7 @@ AI 纪要生成尚未实现，目前只有设置项和界面占位。
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
+| Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
 | Playback and export | Implemented | Waveform seeking, playback speed control, and Ogg, M4A, or WAV export |
 | Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline FireRed archive import |

@@ -57,6 +57,29 @@ struct SyncProgressBar: View {
     }
 }
 
+struct DeviceDeleteProgressBar: View {
+    let progress: DeviceDeleteProgress
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Space.s3) {
+            ProgressView(value: progress.overallFraction)
+                .progressViewStyle(.linear)
+                .frame(width: 160)
+                .accessibilityIdentifier("device.deleteProgress")
+            Text("正在从手表删除 \(progress.currentIndex)/\(progress.totalFiles) · \(progress.currentFileID ?? "")")
+                .font(DesignTokens.FontToken.digit)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityIdentifier("device.deleteProgressText")
+            Spacer()
+        }
+        .padding(.horizontal, DesignTokens.Space.s4)
+        .padding(.vertical, DesignTokens.Space.s2)
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+    }
+}
+
 #Preview("传输中") {
     SyncProgressBar(
         progress: SyncProgress(

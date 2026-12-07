@@ -58,6 +58,15 @@ public struct SimEngine: Sendable {
 
     /// 最后接受的 TIME_SET（v0.2 §8.4）；nil = 尚未对时。测试断言用。
     public private(set) var lastAcceptedTimeSet: (epochMs: Int64, utcOffsetMin: Int)?
+    /// 已收到的合法 FILE_DELETE 数（含幂等重删），供第 N 条故障注入。
+    public private(set) var deleteRequestCount = 0
+    private var disconnectRequested = false
+
+    /// 壳层消费一次断连请求；实际断开由 BLE/loopback 壳层执行。
+    public mutating func consumeDisconnectRequest() -> Bool {
+        defer { disconnectRequested = false }
+        return disconnectRequested
+    }
 
     /// 中途静默触发点：推流进度达到该比例后进入静默
     private static let silenceTriggerPercent = 30
@@ -109,6 +118,7 @@ public struct SimEngine: Sendable {
     public mutating func reset() {
         activeStream = nil
         silencedUntil = nil
+        disconnectRequested = false
     }
 
     /// 订阅后主动推送 INFO（§6.1，session=0x00）
@@ -151,8 +161,7 @@ public struct SimEngine: Sendable {
         case .dlAbort:
             return endDownload(frame, aborted: true)
         case .fileDeleteReq:
-            // §5.1 删除为 P1 可选项，Sim P0 不实现
-            return emit([errorFrame(session: frame.session, code: 4003, message: "delete not supported")])
+            return deleteFile(frame)
         default:
             return emit([errorFrame(session: frame.session, code: 4000, message: "unexpected frame type")])
         }
@@ -267,6 +276,50 @@ public struct SimEngine: Sendable {
             timeQuality: file.effectiveTimeQuality
         )
         return emitJSON(FileInfoJSON.self, value: json, type: .fileInfoResp, session: frame.session)
+    }
+
+    private mutating func deleteFile(_ frame: BuzzLinkFrame) -> [SimOutboundFrame] {
+        if faults.deleteUnsupported {
+            return emit([errorFrame(session: frame.session, code: 4003,
+                                    message: "delete not supported in v1")])
+        }
+        struct Request: Decodable { let id: String? }
+        guard let request = try? JSONDecoder().decode(Request.self, from: frame.payload),
+              let id = request.id, Self.isValidDeleteID(id) else {
+            return emitJSONError(type: .fileDeleteResp, session: frame.session,
+                                 code: 4000, message: "invalid file id")
+        }
+        deleteRequestCount += 1
+        if activeStream != nil {
+            return emitJSONError(type: .fileDeleteResp, session: frame.session,
+                                 code: 4009, message: "busy")
+        }
+        if faults.deleteStorageErrorIDs.contains(id) {
+            return emitJSONError(type: .fileDeleteResp, session: frame.session,
+                                 code: 4500, message: "storage error")
+        }
+        if let index = files.firstIndex(where: { $0.id == id }) {
+            let removed = files.remove(at: index)
+            profile.storageFree = min(profile.storageTotal,
+                                      profile.storageFree + UInt64(removed.data.count))
+        }
+        if faults.disconnectAfterDelete == deleteRequestCount {
+            disconnectRequested = true
+        }
+        if disconnectRequested || faults.deleteSilentAt == deleteRequestCount {
+            return []
+        }
+        return emitJSON(DeleteResponseJSON.self, value: DeleteResponseJSON(status: "ok"),
+                        type: .fileDeleteResp, session: frame.session)
+    }
+
+    private static func isValidDeleteID(_ id: String) -> Bool {
+        guard !id.isEmpty, id.utf8.count <= BuzzLinkConstants.maxFileIDLength,
+              id.hasPrefix("REC_"), !id.contains("/"), !id.contains("\\") else {
+            return false
+        }
+        let lower = id.lowercased()
+        return lower.hasSuffix(".ogg") || lower.hasSuffix(".wav")
     }
 
     // MARK: - 对时（v0.2 §8.4）
@@ -562,6 +615,10 @@ private struct FileInfoJSON: Encodable {
     let startedAtEpochMs: Int64?
     let startedAtUtcOffsetMin: Int?
     let timeQuality: String?
+}
+
+private struct DeleteResponseJSON: Encodable {
+    let status: String
 }
 
 private struct ErrorJSON: Encodable {

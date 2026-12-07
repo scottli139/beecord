@@ -1,0 +1,141 @@
+{
+  "schema": "buzzlink-vector/1",
+  "comment": "FILE_DELETE：成功、幂等重复、busy、存储错误、响应丢失后 INFO/TIME_SET/LIST 对账（虚构数据）",
+  "entries": [
+    {
+      "ts": 0.0,
+      "direction": "tx",
+      "type": "0x40",
+      "channel": "0x0001",
+      "session": "0x30",
+      "payloadHex": "7b226964223a225245435f32303236313132325f3139313232315f413142322e4f4747227d",
+      "comment": "删除 A；与 BUZZLINK §11 V9 同帧"
+    },
+    {
+      "ts": 12.0,
+      "direction": "rx",
+      "type": "0x41",
+      "channel": "0x0001",
+      "session": "0x30",
+      "payloadHex": "7b22737461747573223a226f6b227d",
+      "comment": "删除 A 成功；与 V10 同帧"
+    },
+    {
+      "ts": 30.0,
+      "direction": "tx",
+      "type": "0x40",
+      "channel": "0x0001",
+      "session": "0x31",
+      "payloadHex": "7b226964223a225245435f32303236313132325f3139313232315f413142322e4f4747227d",
+      "comment": "重复删除 A，目标不存在仍应成功"
+    },
+    {
+      "ts": 42.0,
+      "direction": "rx",
+      "type": "0x41",
+      "channel": "0x0001",
+      "session": "0x31",
+      "payloadHex": "7b22737461747573223a226f6b227d",
+      "comment": "重复删除成功"
+    },
+    {
+      "ts": 60.0,
+      "direction": "tx",
+      "type": "0x40",
+      "channel": "0x0001",
+      "session": "0x32",
+      "payloadHex": "7b226964223a225245435f32303236313132325f3139313232325f423343342e574156227d",
+      "comment": "删除 B 时设备忙"
+    },
+    {
+      "ts": 72.0,
+      "direction": "rx",
+      "type": "0x41",
+      "channel": "0x0001",
+      "session": "0x32",
+      "payloadHex": "7b22737461747573223a226572726f72222c22636f6465223a343030392c226d657373616765223a2262757379227d",
+      "comment": "busy；与 V11 仅 session 不同"
+    },
+    {
+      "ts": 90.0,
+      "direction": "tx",
+      "type": "0x40",
+      "channel": "0x0001",
+      "session": "0x33",
+      "payloadHex": "7b226964223a225245435f32303236313132325f3139313232335f433544362e4f4747227d",
+      "comment": "删除 C 遇存储错误"
+    },
+    {
+      "ts": 102.0,
+      "direction": "rx",
+      "type": "0x41",
+      "channel": "0x0001",
+      "session": "0x33",
+      "payloadHex": "7b22737461747573223a226572726f72222c22636f6465223a343530302c226d657373616765223a2273746f72616765206572726f72227d",
+      "comment": "4500 storage error"
+    },
+    {
+      "ts": 120.0,
+      "direction": "tx",
+      "type": "0x40",
+      "channel": "0x0001",
+      "session": "0x34",
+      "payloadHex": "7b226964223a225245435f32303236313132325f3139313232315f413142322e4f4747227d",
+      "comment": "再次删除 A，响应丢失；不得盲目自动重发"
+    },
+    {
+      "ts": 5120.0,
+      "direction": "tx",
+      "type": "0x04",
+      "channel": "0x0001",
+      "session": "0x35",
+      "payloadHex": "",
+      "comment": "重连对账：INFO_GET"
+    },
+    {
+      "ts": 5132.0,
+      "direction": "rx",
+      "type": "0x03",
+      "channel": "0x0001",
+      "session": "0x35",
+      "payloadHex": "7b226d6f64656c223a22626565636f72642d7761746368222c22667756657273696f6e223a22302e312e30222c2270726f746f636f6c223a312c226465766963654e616d65223a224243442d44454d4f222c2262617474657279223a38372c226368617267696e67223a66616c73652c2273746f72616765546f74616c223a33313030303030302c2273746f7261676546726565223a31323334353637387d",
+      "comment": "重连对账：INFO"
+    },
+    {
+      "ts": 5150.0,
+      "direction": "tx",
+      "type": "0x42",
+      "channel": "0x0001",
+      "session": "0x36",
+      "payloadHex": "7b2265706f63684d73223a313739353334353934313030302c227574634f66667365744d696e223a3438307d",
+      "comment": "重连对账：TIME_SET"
+    },
+    {
+      "ts": 5162.0,
+      "direction": "rx",
+      "type": "0x43",
+      "channel": "0x0001",
+      "session": "0x36",
+      "payloadHex": "7b22737461747573223a226f6b222c2265706f63684d73223a313739353334353934313030307d",
+      "comment": "对时成功"
+    },
+    {
+      "ts": 5180.0,
+      "direction": "tx",
+      "type": "0x10",
+      "channel": "0x0001",
+      "session": "0x37",
+      "payloadHex": "7b226f6666736574223a307d",
+      "comment": "重连对账：LIST"
+    },
+    {
+      "ts": 5192.0,
+      "direction": "rx",
+      "type": "0x11",
+      "channel": "0x0001",
+      "session": "0x37",
+      "payloadHex": "7b22737461747573223a226f6b222c22746f74616c223a312c226f6666736574223a302c2266696c6573223a5b7b226964223a225245435f32303236313132325f3139313232325f423343342e574156222c226475726174696f6e4d73223a31303030302c2273697a65223a3332303030307d5d7d",
+      "comment": "A 实际已消失；B/C 中的 B 仍在，用户须重新选择确认后才可续删"
+    }
+  ]
+}

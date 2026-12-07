@@ -1,6 +1,7 @@
 # Beecord 固件
 
 录音手表固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
+当前版本：**0.5.2-m5**（2026-12-07；BuzzLink v0.4、Mac 批量删除与真实硬件验收）。
 M0（骨架/协议层/宿主单测）、M1（到货自检：Flash 实测 32MB、自定义分区表、USB 控制台、
 SDMMC 双卡实测）、M2（音频采集：ES7210 → 混单声道 → WAV 写 TF 卡 + 串口 REPL 录控）、
 M3（编码封装：Opus 定点编码 → Ogg 写卡，8MB PSRAM 启用）、M4（BuzzLink BLE 服务：
@@ -118,12 +119,15 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
 
-## 已确认的下一项能力（2026-12-07，待实施）
+## 设备文件删除（BuzzLink v0.4，2026-12-07）
 
-- Mac Studio 设备页远程批量删除手表文件的交互已评审通过；手表端删除入口暂缓。
-- BuzzLink v0.4 §8.6 规划稿已定义单文件删除、幂等、互斥与断连对账契约，frame version 不变；待实施评审。
-- **当前固件仍未实现 FILE_DELETE**，下方 4003 注记继续有效；只有完成宿主、目标构建和真实 BLE
-  验收后，才能把该能力改为已实现。
+- 固件实现 `FILE_DELETE_REQ/RESP`：白名单裸文件 ID、音频 `unlink` 主提交、sidecar 与同步标记清理、
+  CRC 缓存按 ID 失效；重复删除返回 ok，录音／下载／格式化保护返回 4009，存储错误返回 4500。
+- 每条删除增量修正设备列表、待同步数、容量和 generation，不做逐条全卡重扫。Mac Studio 负责串行批量
+  编排、混合选择、整批确认、真实进度与断连 LIST 对账；手表端删除入口暂缓。
+- 实机已验收 20+ OGG/WAV 混合删除、删除中主动断连与重连不续删、Mac 原件逐字节不变、下载／录音 busy、
+  幂等重删和路径穿越拒绝；本轮新增样本全部清理，既有录音保持不变。无卡删除已实测 4500，INFO
+  容量为 0；旧固件 4003 由 Sim 兼容用例覆盖，未回刷旧固件。
 
 ## 里程碑补充（M5.4，2026-10-30）
 
@@ -252,7 +256,8 @@ WAV 格式保留并存（`rec start wav`）。
   复位计时，15s PING 不复位）；下载中拒绝手动关闭，避免因省电中断传输；
   0 字节文件下载合法（totalChunks=0，CRC=0xFFFF）。M5.4 起 INFO 电量取真实 AXP 快照，
   仅未知时 battery=-1；DL_END 完整结束后写入持久化已同步标记。
-- **FILE_DELETE**：当前固件未实现，应答 ERROR 帧 `{"code":4003,"message":"delete not supported in v1"}`；v0.4 §8.6 是待实施目标契约，不代表当前设备已支持。
+- **FILE_DELETE**：v0.4 已实现；成功／幂等重删回 `FILE_DELETE_RESP(status:"ok")`，参数、busy 与存储错误
+  使用同 type 的 in-payload 错误。旧固件可用 ERROR 4003 表示不支持，Studio 停批并保留选择。
 - **已知客户端兼容注记**：macOS CoreBluetooth 偶发丢失订阅后首帧 write-without-response
   （~1/4 概率）；`tools/buzzlink_cli.py` 以 `canSendWriteWithoutResponse` 轮询 + PING 握手
   重试规避。

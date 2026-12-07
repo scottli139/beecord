@@ -257,6 +257,122 @@ final class ClientCommandTests: XCTestCase {
         await client.disconnect()
     }
 
+    // MARK: - FILE_DELETE（v0.4）
+
+    func testDeleteFileSendsJSONAndAcceptsOK() async throws {
+        let id = "REC_20261122_191221_A1B2.OGG"
+        let (client, transport) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.fileDeleteReq.rawValue else { return }
+            XCTAssertEqual(frame.channel, BuzzLinkChannel.control.rawValue)
+            struct Request: Decodable { let id: String }
+            let request = try? JSONDecoder().decode(Request.self, from: frame.payload)
+            XCTAssertEqual(request?.id, id)
+            guard let response = try? TestResponseBytes.jsonFrame(
+                type: .fileDeleteResp, session: frame.session, json: #"{"status":"ok"}"#
+            ) else { return }
+            transport.emitInbound(response)
+        }
+        try await client.deleteFile(id: id)
+        XCTAssertEqual(transport.sentFrames.count, 1)
+        XCTAssertEqual(transport.sentFrames[0].type, BuzzLinkFrameType.fileDeleteReq.rawValue)
+        await client.disconnect()
+    }
+
+    func testDeleteFileMapsInPayloadErrors() async throws {
+        final class CodeBox: @unchecked Sendable { var code = 4_009 }
+        let box = CodeBox()
+        let (client, _) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.fileDeleteReq.rawValue,
+                  let response = try? TestResponseBytes.jsonError(
+                    type: .fileDeleteResp, session: frame.session, code: box.code, message: "delete failed"
+                  ) else { return }
+            transport.emitInbound(response)
+        }
+        for (code, expected) in [(4_000, BuzzLinkError.badRequest), (4_009, .busy), (4_500, .storage)] {
+            box.code = code
+            do {
+                try await client.deleteFile(id: "REC_0001.OGG")
+                XCTFail("code \(code) 应失败")
+            } catch let error as BuzzLinkError {
+                XCTAssertEqual(error, expected)
+            }
+        }
+        await client.disconnect()
+    }
+
+    func testDeleteFileMapsLegacyForbiddenErrorFrame() async throws {
+        let (client, _) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.fileDeleteReq.rawValue,
+                  let response = try? TestResponseBytes.errorFrame(
+                    session: frame.session, code: 4_003, message: "delete not supported in v1"
+                  ) else { return }
+            transport.emitInbound(response)
+        }
+        do {
+            try await client.deleteFile(id: "REC_0001.OGG")
+            XCTFail("旧固件 4003 必须失败，不得计入成功")
+        } catch BuzzLinkError.forbidden {
+        } catch {
+            XCTFail("意外错误：\(error)")
+        }
+        await client.disconnect()
+    }
+
+    func testDeleteFileRejectsInvalidLocalIDWithoutSending() async throws {
+        let (client, transport) = try await makeConnected()
+        for id in ["", String(repeating: "R", count: 33)] {
+            do {
+                try await client.deleteFile(id: id)
+                XCTFail("非法本地 ID 应被拒绝")
+            } catch BuzzLinkError.invalidParameters {
+            } catch {
+                XCTFail("意外错误：\(error)")
+            }
+        }
+        XCTAssertTrue(transport.sentFrames.isEmpty)
+        await client.disconnect()
+    }
+
+    func testDeleteFileRejectsWrongTypeAndUnknownStatus() async throws {
+        final class Mode: @unchecked Sendable { var wrongType = true }
+        let mode = Mode()
+        let (client, _) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.fileDeleteReq.rawValue else { return }
+            if mode.wrongType, let response = try? TestResponseBytes.pong(session: frame.session) {
+                transport.emitInbound(response)
+            } else if let response = try? TestResponseBytes.jsonFrame(
+                type: .fileDeleteResp, session: frame.session, json: #"{"status":"unknown"}"#
+            ) {
+                transport.emitInbound(response)
+            }
+        }
+        do {
+            try await client.deleteFile(id: "REC_0001.OGG")
+            XCTFail("错误响应 type 应失败")
+        } catch BuzzLinkError.protocolViolation {
+        }
+        mode.wrongType = false
+        do {
+            try await client.deleteFile(id: "REC_0001.OGG")
+            XCTFail("未知 status 应失败")
+        } catch BuzzLinkError.protocolViolation {
+        }
+        await client.disconnect()
+    }
+
+    func testDeleteFileTimeoutDoesNotRetry() async throws {
+        let (client, transport) = try await makeConnected(commandTimeout: 0.05)
+        do {
+            try await client.deleteFile(id: "REC_0001.OGG")
+            XCTFail("无响应应超时")
+        } catch BuzzLinkError.commandTimeout {
+        } catch {
+            XCTFail("意外错误：\(error)")
+        }
+        XCTAssertEqual(transport.sentFrames.count, 1, "Client 不得自动重发删除")
+        await client.disconnect()
+    }
+
     // MARK: - ERROR 帧错误码映射（§9）
 
     func testErrorFrameCodeMapping() async throws {

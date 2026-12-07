@@ -15,6 +15,9 @@ VECTOR_TOOL := ../../tools/vector2c.py
 GENERATED   := generated
 VECTOR_SRC  := $(GENERATED)/vectors_basic_session.c
 VECTOR_HDR  := $(GENERATED)/vectors_basic_session.h
+DELETE_VECTOR_JSON := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/delete-session.json
+DELETE_VECTOR_SRC  := $(GENERATED)/vectors_delete_session.c
+DELETE_VECTOR_HDR  := $(GENERATED)/vectors_delete_session.h
 
 # Ogg 端到端对拍：测试落盘 .ogg 后由独立 Python 校验器复核（坏页文件必须被拒）
 OGG_CHECK := ../../tools/ogg_check.py
@@ -27,8 +30,8 @@ HAVE_OPUS   := $(shell pkg-config --exists opus > /dev/null 2>&1 && echo 1)
 PIPE_SRCS   := $(AUDIO)/opus_enc.c $(AUDIO)/rec_pipe.c
 PIPE_HDRS   := $(AUDIO)/opus_enc.h $(AUDIO)/rec_pipe.h
 
-SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC)
-HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) test.h
+SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC)
+HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) test.h
 TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy
 
 ifeq ($(HAVE_OPUS),1)
@@ -122,6 +125,11 @@ $(VECTOR_HDR): $(VECTOR_SRC)
 $(VECTOR_SRC): $(VECTOR_JSON) $(VECTOR_TOOL)
 	@mkdir -p $(GENERATED)
 	python3 $(VECTOR_TOOL) $(VECTOR_JSON) $(GENERATED)
+
+$(DELETE_VECTOR_HDR): $(DELETE_VECTOR_SRC)
+$(DELETE_VECTOR_SRC): $(DELETE_VECTOR_JSON) $(VECTOR_TOOL)
+	@mkdir -p $(GENERATED)
+	python3 $(VECTOR_TOOL) $(DELETE_VECTOR_JSON) $(GENERATED)
 
 clean:
 	rm -rf $(BUILD) $(GENERATED)

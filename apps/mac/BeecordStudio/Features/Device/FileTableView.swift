@@ -6,6 +6,7 @@ import SwiftUI
 struct FileTableView: View {
     let rows: [DeviceFileRow]
     let selectedIDs: Set<String>
+    var selectionEnabled: Bool = true
     let onToggle: (String) -> Void
     let onRetry: (String) -> Void
 
@@ -16,6 +17,7 @@ struct FileTableView: View {
                     FileRowView(
                         row: row,
                         isSelected: selectedIDs.contains(row.id),
+                        selectionEnabled: selectionEnabled,
                         onToggle: { onToggle(row.id) },
                         onRetry: { onRetry(row.id) }
                     )
@@ -65,6 +67,7 @@ struct FileTableView: View {
 private struct FileRowView: View {
     let row: DeviceFileRow
     let isSelected: Bool
+    let selectionEnabled: Bool
     let onToggle: () -> Void
     let onRetry: () -> Void
 
@@ -81,6 +84,7 @@ private struct FileRowView: View {
             .frame(height: DesignTokens.Metrics.buttonHeight)
             .accessibilityLabel(FileTableView.selectionLabel(row))
             .accessibilityIdentifier("device.fileTable.row.\(row.id).checkbox")
+            .disabled(!selectionEnabled)
             Text(row.id)
                 .font(DesignTokens.FontToken.body)
                 .lineLimit(1)
@@ -121,7 +125,8 @@ private struct FileRowView: View {
             HStack(spacing: DesignTokens.Space.s2) {
                 DSBadge(text: "失败", kind: .danger,
                         accessibilityID: "device.fileTable.row.\(row.id).status")
-                DSButton(title: "重试", style: .ghost, accessibilityID: "device.fileTable.row.\(row.id).retryButton") {
+                DSButton(title: "重试", style: .ghost, isEnabled: selectionEnabled,
+                         accessibilityID: "device.fileTable.row.\(row.id).retryButton") {
                     onRetry()
                 }
                 .fixedSize()

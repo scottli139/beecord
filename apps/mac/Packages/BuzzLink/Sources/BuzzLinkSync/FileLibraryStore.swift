@@ -39,6 +39,13 @@ public struct FileLibraryStore: LibraryStore {
     public func existingSourceKeys() throws -> Set<String> {
         var keys = Set<String>()
         for meta in try listRecordings() {
+            let audioURL = libraryURL.appendingPathComponent(meta.id, isDirectory: true)
+                .appendingPathComponent(meta.audio.ogg)
+            guard let values = try? audioURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  let size = values.fileSize, size > 0, size == meta.sizeBytes else {
+                continue
+            }
             keys.formUnion(meta.sourceKeys)
         }
         return keys

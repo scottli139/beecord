@@ -13,6 +13,8 @@ public enum SyncState: Sendable, Equatable {
     case listing
     /// 队列下载中（``SyncSnapshot/progress`` 有效）
     case syncing
+    /// 设备文件串行删除中（``SyncSnapshot/deleteProgress`` 有效）
+    case deleting
     /// 取消收尾中（等待在飞下载合作式中断）
     case cancelling
     /// 断连自动重连中（仅"曾经 ready 的会话"掉线触发）
@@ -120,12 +122,84 @@ public struct SyncProgress: Sendable, Equatable {
     }
 }
 
+/// 删除进度按已收到成功响应数计算，不复用下载字节速率或 ETA。
+public struct DeviceDeleteProgress: Sendable, Equatable {
+    public var completedFiles: Int
+    public var totalFiles: Int
+    public var currentIndex: Int
+    public var currentFileID: String?
+
+    public var overallFraction: Double {
+        totalFiles > 0 ? min(1, Double(completedFiles) / Double(totalFiles)) : 0
+    }
+
+    public init(completedFiles: Int, totalFiles: Int, currentIndex: Int, currentFileID: String?) {
+        self.completedFiles = completedFiles
+        self.totalFiles = totalFiles
+        self.currentIndex = currentIndex
+        self.currentFileID = currentFileID
+    }
+}
+
+public enum DeviceDeleteStopReason: Sendable, Equatable {
+    case completed
+    case unsupported
+    case busy
+    case storage
+    case badRequest
+    case internalFailure
+    case timeout
+    case disconnected
+}
+
+public struct DeviceDeleteFailure: Sendable, Equatable {
+    public var fileID: String
+    public var message: String
+
+    public init(fileID: String, message: String) {
+        self.fileID = fileID
+        self.message = message
+    }
+}
+
+/// 一次删除任务的运行期结果。remainingIDs 只在对账成功后填充；unresolvedIDs
+/// 非空表示还需重连／刷新，不得据此宣称文件仍存在或已删除。
+public struct DeviceDeleteResult: Sendable, Equatable {
+    public var requestedIDs: [String]
+    public var deletedIDs: [String]
+    public var failures: [DeviceDeleteFailure]
+    public var unexecutedIDs: [String]
+    public var remainingIDs: [String]
+    public var unresolvedIDs: [String]
+    public var isReconciled: Bool
+    public var releasedBytes: Int
+    public var reason: DeviceDeleteStopReason
+
+    public init(
+        requestedIDs: [String], deletedIDs: [String], failures: [DeviceDeleteFailure],
+        unexecutedIDs: [String], remainingIDs: [String], unresolvedIDs: [String],
+        isReconciled: Bool, releasedBytes: Int, reason: DeviceDeleteStopReason
+    ) {
+        self.requestedIDs = requestedIDs
+        self.deletedIDs = deletedIDs
+        self.failures = failures
+        self.unexecutedIDs = unexecutedIDs
+        self.remainingIDs = remainingIDs
+        self.unresolvedIDs = unresolvedIDs
+        self.isReconciled = isReconciled
+        self.releasedBytes = releasedBytes
+        self.reason = reason
+    }
+}
+
 /// 引擎快照（state/rows/progress/deviceInfo 聚合；去重后发射）。
 public struct SyncSnapshot: Sendable, Equatable {
     public var state: SyncState
     public var rows: [DeviceFileRow]
     /// 同步中进度；非下载态为 nil
     public var progress: SyncProgress?
+    public var deleteProgress: DeviceDeleteProgress?
+    public var deleteResult: DeviceDeleteResult?
     public var deviceInfo: BuzzLinkDeviceInfo?
     /// 设备存储占用 >90%（同步前警告条，ux §4）
     public var isStorageNearlyFull: Bool
@@ -135,11 +209,15 @@ public struct SyncSnapshot: Sendable, Equatable {
         rows: [DeviceFileRow],
         progress: SyncProgress?,
         deviceInfo: BuzzLinkDeviceInfo?,
-        isStorageNearlyFull: Bool
+        isStorageNearlyFull: Bool,
+        deleteProgress: DeviceDeleteProgress? = nil,
+        deleteResult: DeviceDeleteResult? = nil
     ) {
         self.state = state
         self.rows = rows
         self.progress = progress
+        self.deleteProgress = deleteProgress
+        self.deleteResult = deleteResult
         self.deviceInfo = deviceInfo
         self.isStorageNearlyFull = isStorageNearlyFull
     }

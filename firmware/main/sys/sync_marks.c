@@ -15,7 +15,7 @@ static void *s_ctx;
 static bool s_save_ok = true;
 
 // 编码 scratch：约 8.45KB 必须静态——调用方 buzz_cmds 任务栈仅 4KB，栈分配必溢出
-//（M5.4 复查实锤）。**单上下文约定**：add/init 不得并发调用（设备端 buzz_cmds
+//（M5.4 复查实锤）。**单上下文约定**：add/remove/clear/init 不得并发调用（设备端 buzz_cmds
 // 任务串行下发 DL_END、init 在启动期早于一切任务，天然满足；宿主单测同线程）。
 static uint8_t s_blob_buf[BLOB_HDR + SYNC_MARKS_MAX * (1u + SYNC_MARKS_NAME_MAX)];
 
@@ -118,6 +118,23 @@ int sync_marks_add(const char *name)
                 (SYNC_MARKS_MAX - 1u) * sizeof(s_names[0]));
         snprintf(s_names[SYNC_MARKS_MAX - 1u], sizeof(s_names[0]), "%s", name);
     }
+    return persist() < 0 ? -2 : 0;
+}
+
+int sync_marks_remove(const char *name)
+{
+    if (name == NULL || name[0] == '\0' || strlen(name) > SYNC_MARKS_NAME_MAX) {
+        return -1;
+    }
+    const int existing = find_index(name);
+    if (existing < 0) {
+        return 0;
+    }
+    const uint32_t idx = (uint32_t)existing;
+    memmove(&s_names[idx], &s_names[idx + 1u],
+            (s_count - idx - 1u) * sizeof(s_names[0]));
+    s_count--;
+    memset(&s_names[s_count], 0, sizeof(s_names[0]));
     return persist() < 0 ? -2 : 0;
 }
 

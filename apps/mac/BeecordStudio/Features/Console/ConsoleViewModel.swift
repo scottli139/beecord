@@ -7,7 +7,7 @@ import os
 
 /// 协议控制台视图模型（T7 Phase B）：订阅 FrameTapTransport 事件流驱动帧日志；
 /// 预置命令/自定义 hex 发送（sendRaw）、过滤、行展开、导出、发送区门控
-/// （未连接/同步中禁用）、自定义 hex 同 session RX 3s 高亮。
+/// （未连接/同步或删除中禁用）、自定义 hex 同 session RX 3s 高亮。
 ///
 /// 线程模型：@MainActor @Observable；buffer 为值语义 struct，append 后整体回写触发刷新。
 /// 性能：派生展示行（过滤+聚合）为 O(n)（n ≤ 5000），每事件重算实测 <1ms；
@@ -83,7 +83,7 @@ final class ConsoleViewModel {
     /// 发送区门控：同步中 > 未连接
     var sendGate: SendGate? {
         switch deviceViewModel.snapshot.state {
-        case .syncing, .cancelling:
+        case .syncing, .deleting, .cancelling:
             return .syncing
         case .idle:
             return .disconnected

@@ -36,10 +36,15 @@ cd firmware/test_host && make test
 与 `firmware-build` 覆盖固件宿主测试和目标构建；`asr-bridge` 在原生桥、CArchive、
 模型目录或模型存储相关 PR 上运行 `tools/asr-bridge/validate-release.sh`。
 
-**当前规模（2026-12-03 源码与门禁日志复核）**：SwiftPM 六个 test target 共 **286 项**；
-默认运行有 **3 项按环境跳过**（BLE 活体、loopback 活体、2 小时波形基准），其余通过。
-Xcode scheme 共 **32 个场景**：9 个骨架/设置、12 个设备/录音库、4 个控制台、7 个 Accessibility Audit。
-计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
+**当前规模（2026-12-07 源码与门禁日志复核）**：SwiftPM 六个 test target 共 **315 项**；
+默认运行有 **4 项按环境跳过**（BLE 活体、loopback 活体、真实删除、2 小时波形基准），其余通过。
+Xcode scheme 共 **38 个场景**：9 个骨架/设置、18 个设备/录音库、4 个控制台、7 个 Accessibility Audit；
+其中设备删除新增 6 个 AX 场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
+
+2026-12-07 删除功能本机跑批：`DeviceSyncUITests` **19/19 通过**（含新增 6 项），并另对混合选择／下载
+选择保留做了单用例复跑。完整 scheme 的本机运行遇到菜单通知、键盘注入及 7 个 Accessibility Audit
+系统超时（Code=-56，与既有环境记录一致）；因此本次完整 Xcode 命令不得写成全绿，留待稳定环境／CI
+复核，不删除场景或放宽审计规则。
 
 > 调试附记：`swift test` 输出重定向到文件/管道时 XCTest stdout 为块缓冲，
 > 不可流式观察（T2 调试期实测）；需要实时输出时直接前台跑。
@@ -202,9 +207,18 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 
 每条注入场景至少有一个 L2/L3 自动化用例或 AI 手工测试脚本。
 
-2026-12-07 已规划、待实施评审的设备文件批量删除还须增加：指定 ID 删除失败、第 N 条后断连、
-重连不续删、旧固件 4003、剩余项重新选择与二次确认。以上是新增测试要求，不代表当前 Sim
-已支持删除；完整矩阵见项目任务计划。
+2026-12-07 设备文件批量删除故障注入已落地：`deleteUnsupported`（旧固件 4003）、
+`deleteStorageErrorIDs`（指定 ID 4500）、`deleteSilentAt`（第 N 条执行后丢响应）和
+`disconnectAfterDelete`（第 N 条执行后由壳层真断连）。自动化覆盖串行停止、LIST 对账、
+重连不续删、剩余项重新选择与二次确认；130+ 条由合成 Sim 回归覆盖。
+
+真实 BLE 删除用例 `SyncEngineDeleteTests/testRealBLEDeleteExplicitTestFiles` 默认跳过，只在
+`BLE_LIVE_DELETE_IDS` 传入本轮创建的至少 20 个逗号分隔 ID 时运行。另设
+`BLE_LIVE_DELETE_INTERRUPT=1` 可在首条成功后主动断连，验证重连对账和再次确认。测试使用
+独立临时录音库，先下载前三条并在设备删除前后逐字节对拍；不得传入用户既有文件 ID。
+本轮实机完成 22 条 OGG/WAV 混合删除、主动断连后重连对账与二次确认，以及下载／录音 busy、
+幂等重删和路径穿越；无卡删除实测 4500、INFO 容量为 0。所有新增样本均清理，既有录音保持不变；
+断电插回并重启后，卡挂载、原有 24 条与剩余空间复核通过。
 
 ## 6. 提交门禁（DoD 的测试部分）
 

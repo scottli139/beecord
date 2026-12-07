@@ -2,10 +2,12 @@
 #include "buzz_cmds.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "audio/buzz_recorder.h"
 #include "bsp/esp32_s3_touch_amoled_2_06.h" // BSP_SD_MOUNT_POINT
@@ -126,7 +128,7 @@ static void jput(jbuf_t *j, const char *fmt, ...)
     j->pos += (size_t)n;
 }
 
-// ---------- file_index 的 FATFS/VFS 五件套实现 ----------
+// ---------- file_index 的 FATFS/VFS 读写与 unlink 适配 ----------
 
 static void *vfs_open(void *ctx, const char *id)
 {
@@ -178,6 +180,20 @@ static long vfs_listdir(void *ctx, buzz_file_dirent_cb_t cb, void *cb_ctx)
     return n;
 }
 
+static int vfs_unlink(void *ctx, const char *id)
+{
+    (void)ctx;
+    char path[sizeof(BSP_SD_MOUNT_POINT) + 1u + BUZZ_FILE_ID_MAX_LEN];
+    snprintf(path, sizeof(path), "%s/%s", BSP_SD_MOUNT_POINT, id);
+    if (unlink(path) == 0) {
+        return 0;
+    }
+    if (errno == ENOENT) {
+        return 1;
+    }
+    return errno == EROFS ? -2 : -1;
+}
+
 static void *vfs_index_realloc(void *ctx, void *ptr, size_t size)
 {
     (void)ctx;
@@ -197,6 +213,7 @@ static const buzz_file_io_t s_file_io = {
     .size = vfs_size,
     .close = vfs_close,
     .listdir = vfs_listdir,
+    .unlink = vfs_unlink,
     .realloc = vfs_index_realloc,
     .free = vfs_index_free,
 };
@@ -326,6 +343,29 @@ static void refresh_model(bool scan)
     }
     s_model_build.refreshing = false;
     device_model_publish(&s_model_build);
+}
+
+static void model_note_file_deleted(const char *id, const buzz_file_delete_result_t *result)
+{
+    device_model_snapshot(&s_model_build);
+    if (result->audio_existed && result->audio_size > 0u && s_model_build.total_count > 0u) {
+        s_model_build.total_count--;
+    }
+    for (uint32_t i = 0; i < s_model_build.file_count; i++) {
+        if (strcmp(s_model_build.files[i].id, id) != 0) {
+            continue;
+        }
+        const uint32_t remaining = s_model_build.file_count - i - 1u;
+        memmove(&s_model_build.files[i], &s_model_build.files[i + 1u],
+                remaining * sizeof(s_model_build.files[0]));
+        s_model_build.file_count--;
+        memset(&s_model_build.files[s_model_build.file_count], 0,
+               sizeof(s_model_build.files[0]));
+        break;
+    }
+    device_model_recount(&s_model_build);
+    device_model_publish(&s_model_build);
+    refresh_model(false); // 只补容量与公共状态，不做全卡扫描
 }
 
 static void handle_local_setting(buzz_local_setting_t setting)
@@ -657,6 +697,52 @@ static int handle_file_info(const char *json, char *resp, size_t resp_cap, int *
     return (int)j.pos;
 }
 
+// FILE_DELETE（§8.6 v0.4）：单文件幂等删除。音频 unlink 是主提交点；
+// sidecar/sync mark 的次要清理失败只记录，响应仍如实确认音频已不存在。
+static int handle_file_delete(const char *json, char *resp, size_t resp_cap)
+{
+    char id[BUZZ_FILE_ID_MAX_LEN + 1u];
+    const int parse_rc = buzz_json_get_str(json, "id", id, sizeof(id));
+    if (parse_rc != BUZZ_OK || !buzz_file_index_id_match(id) || strchr(id, '/') != NULL ||
+        strchr(id, '\\') != NULL) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_BAD_REQUEST,
+                                     "invalid file id");
+    }
+    if (s_reject_storage_io || s_formatting || buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
+        buzz_dl_busy()) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_BUSY, "busy");
+    }
+    if (!buzz_sdcard_mounted()) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_STORAGE, "storage error");
+    }
+
+    buzz_file_delete_result_t result;
+    const int rc = buzz_file_index_delete(id, &result);
+    if (rc == BUZZ_INDEX_ERR_BUSY) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_BUSY, "storage read-only");
+    }
+    if (rc == BUZZ_INDEX_ERR_IO) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_STORAGE, "storage error");
+    }
+    if (rc != BUZZ_OK) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_INTERNAL, "internal");
+    }
+    if (result.cleanup_failed) {
+        ESP_LOGE(TAG, "delete %s: audio gone, sidecar cleanup failed", id);
+    }
+    const int mark_rc = sync_marks_remove(id);
+    if (mark_rc < 0) {
+        ESP_LOGE(TAG, "delete %s: sync mark cleanup failed rc=%d", id, mark_rc);
+    }
+    model_note_file_deleted(id, &result);
+
+    const int n = snprintf(resp, resp_cap, "{\"status\":\"ok\"}");
+    if (n < 0 || (size_t)n >= resp_cap) {
+        return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_INTERNAL, "internal");
+    }
+    return n;
+}
+
 // 控制通道分发（buzz_server 回调）：req payload 非 NUL 结尾，先拷入本地缓冲。
 // 返回 ≥0 响应字节数；<0 由 server 层自动发 ERROR 帧（err_code/err_msg）。
 static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
@@ -687,10 +773,7 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
     case BUZZ_TYPE_TIME_SET_REQ:
         return handle_time_set(json, out, resp_cap, err_code, err_msg);
     case BUZZ_TYPE_FILE_DELETE_REQ:
-        // P1 命令，v1 不支持：ERROR 帧 4003（§9）
-        *err_code = BUZZ_ERR_CODE_FORBIDDEN;
-        *err_msg = "delete not supported in v1";
-        return -1;
+        return handle_file_delete(json, out, resp_cap);
     default:
         // 未知控制类型：server 分发层已拦截（response_type 映射为 0 静默忽略），
         // 此处仅防御

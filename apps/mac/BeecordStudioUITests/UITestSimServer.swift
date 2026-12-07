@@ -28,6 +28,7 @@ final class UITestSimServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.beeuc.beecord.uitest-sim")
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio.uitests", category: "simserver")
     private var engine: SimEngine
+    private var receivedDeleteCommandCount = 0
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var ingress: [ObjectIdentifier: Ingress] = [:]
@@ -37,6 +38,14 @@ final class UITestSimServer: @unchecked Sendable {
 
     init(engine: SimEngine) {
         self.engine = engine
+    }
+
+    var deleteRequestCount: Int {
+        queue.sync { receivedDeleteCommandCount }
+    }
+
+    func updateFaults(_ mutate: (inout SimFaults) -> Void) {
+        queue.sync { mutate(&engine.faults) }
     }
 
     deinit {
@@ -168,7 +177,19 @@ final class UITestSimServer: @unchecked Sendable {
         while let frame = context.parser.nextFrame() {
             do {
                 if let message = try context.reassembler.accept(frame) {
-                    send(engine.handle(message, now: Self.now()))
+                    if message.type == BuzzLinkFrameType.fileDeleteReq.rawValue {
+                        receivedDeleteCommandCount += 1
+                    }
+                    let outputs = engine.handle(message, now: Self.now())
+                    if engine.consumeDisconnectRequest() {
+                        let active = Array(connections.values)
+                        connections.removeAll()
+                        ingress.removeAll()
+                        engine.reset()
+                        for connection in active { connection.cancel() }
+                    } else {
+                        send(outputs)
+                    }
                 }
             } catch {
                 logger.error("分片重组失败：\(error.localizedDescription)")

@@ -234,6 +234,56 @@ static void test_clear_empty_repeat_and_save_failure(void)
     CHECK(!sync_marks_last_save_ok());
 }
 
+static void test_remove_persists_and_preserves_lru_order(void)
+{
+    backend_reset();
+    sync_marks_init(&s_store, NULL);
+    sync_marks_add("REC_0001.OGG");
+    sync_marks_add("REC_0002.OGG");
+    sync_marks_add("REC_0003.OGG");
+    CHECK_EQ_INT(sync_marks_remove("REC_0002.OGG"), 0);
+    CHECK_EQ_INT(sync_marks_remove("REC_0002.OGG"), 0);
+    CHECK_EQ_INT(sync_marks_count(), 2u);
+    CHECK(strcmp(sync_marks_at(0), "REC_0001.OGG") == 0);
+    CHECK(strcmp(sync_marks_at(1), "REC_0003.OGG") == 0);
+    sync_marks_init(&s_store, NULL);
+    CHECK_EQ_INT(sync_marks_count(), 2u);
+    CHECK(!sync_marks_has("REC_0002.OGG"));
+    CHECK(sync_marks_has("REC_0003.OGG"));
+}
+
+static void test_remove_save_failure_keeps_runtime_removal(void)
+{
+    backend_reset();
+    sync_marks_init(&s_store, NULL);
+    sync_marks_add("REC_0001.OGG");
+    sync_marks_add("REC_0002.OGG");
+    s_fail_save = true;
+    CHECK_EQ_INT(sync_marks_remove("REC_0001.OGG"), -2);
+    CHECK(!sync_marks_has("REC_0001.OGG"));
+    CHECK(sync_marks_has("REC_0002.OGG"));
+    CHECK(!sync_marks_last_save_ok());
+    s_fail_save = false;
+    sync_marks_init(&s_store, NULL);
+    CHECK(sync_marks_has("REC_0001.OGG"));
+    CHECK(sync_marks_has("REC_0002.OGG"));
+}
+
+static void test_remove_rejects_invalid_names_without_write(void)
+{
+    backend_reset();
+    sync_marks_init(&s_store, NULL);
+    sync_marks_add("REC_0001.OGG");
+    CHECK_EQ_INT(sync_marks_remove(NULL), -1);
+    CHECK_EQ_INT(sync_marks_remove(""), -1);
+    char long_name[SYNC_MARKS_NAME_MAX + 2u];
+    memset(long_name, 'a', sizeof(long_name) - 1u);
+    long_name[sizeof(long_name) - 1u] = '\0';
+    CHECK_EQ_INT(sync_marks_remove(long_name), -1);
+    CHECK_EQ_INT(sync_marks_count(), 1u);
+    CHECK(sync_marks_last_save_ok());
+}
+
 int main(void)
 {
     RUN_TEST(test_add_has_count);
@@ -249,5 +299,8 @@ int main(void)
     RUN_TEST(test_capacity_boundary_exact);
     RUN_TEST(test_clear_persists_empty_and_allows_new_marks);
     RUN_TEST(test_clear_empty_repeat_and_save_failure);
+    RUN_TEST(test_remove_persists_and_preserves_lru_order);
+    RUN_TEST(test_remove_save_failure_keeps_runtime_removal);
+    RUN_TEST(test_remove_rejects_invalid_names_without_write);
     return test_report();
 }

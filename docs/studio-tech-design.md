@@ -1,7 +1,7 @@
 # Beecord Studio 技术设计（macOS）
 
-> 状态：**v1.18（2026-12-07，设备文件批量删除实施计划已制定、待评审）**：明确 FILE_DELETE、
-> SyncEngine 串行删除与断连对账、Studio 设备页交互及测试边界；当前代码尚未实现该能力。
+> 状态：**v1.19（2026-12-07，设备文件批量删除已实现）**：FILE_DELETE、SyncEngine 串行删除与
+> 断连对账、Studio 设备页交互及故障注入均已落地；测试规模与实机证据见 TESTING 和项目任务计划。
 > v1.17（2026-12-03，实现一致性复核）：同步当前六个 SwiftPM 测试 target、32 个 Xcode 场景、
 > 本地/云端转写实现与 AI 纪要占位状态；修正目录、波形缓存、窗口结构和测试口径。
 > 主窗口恢复真实 AX 标题；三个透明几何锚点按精确 id 登记 Other 角色限制，不使用匿名容器宽泛豁免。
@@ -130,14 +130,14 @@ apps/mac/
 pendingCommands/ResponseWaiter、超时沿用 commandTimeout、门控与高层命令同源）；协议控制台
 预置命令与自定义 hex 共用。beginDownload/chunk 流/endVerify **细粒度命令 API 仍未做**
 ——T7 旁听链（FrameTapTransport）已覆盖"逐帧观察"需求，细粒度 API 留档按需再补；
-`FILE_DELETE` 已于 2026-12-07 制定实施计划（待评审），其他写命令仍按需评估。
+`FILE_DELETE` 已于 2026-12-07 实现，其他写命令仍按需评估。
 
 **T5 A 阶段已补合作式即时取消**（2026-10-16）：`downloadWithRetries`/chunk 循环头与
 `runCommand` 返回后插 `Task.checkCancellation()`——取消即时中断在飞下载并走
 `DL_ABORT` 清理（不再依赖 ≤10s 超时兜底）；SyncEngine 侧 `.cancelling` 态有界收敛
 （默认 3s，超时兜底断开重连）。取消语义详见 BuzzLinkClient/SyncEngine 头注释。
 
-**设备文件批量删除目标设计（v0.4 规划稿，2026-12-07 待评审，尚未实现）**：
+**设备文件批量删除实现（v0.4，2026-12-07）**：
 
 - Client 增加 `deleteFile(id:)`，复用控制通道、session 匹配与 5s 超时；不在 Client 内做批量循环。
 - SyncEngine 新增 deleting 状态和串行队列，统一管理进度、确定错误停止与结果；断连自动重连只做
@@ -146,7 +146,7 @@ pendingCommands/ResponseWaiter、超时沿用 commandTimeout、门控与高层�
 - 安全副本判定沿用 recordingID／deviceID 来源键，并要求本地原始音频存在、非零且大小匹配；
   不只凭设备历史同步标记宣称 Mac 副本保留。
 - 协议幂等、固件主提交顺序、测试矩阵和真实硬件验收以 BUZZLINK §8.6 与项目任务计划为准。
-  当前 Client、SyncEngine、Sim 和设备页仍保持现有未实现状态。
+  Client、SyncEngine、Sim 与设备页代码均已实现；故障矩阵和实机证据见 TESTING 与项目任务计划。
 
 ### 4.3 可靠性策略（P0）
 
@@ -349,15 +349,16 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 - 每个视图提交前自检：可交互控件都有 `accessibilityIdentifier`？动态行用稳定业务 id？
   图标按钮有中文 label？进度/开关暴露 AXValue？（对应 R1-R4、R6）
 - 波形等自定义绘制包 `accessibilityElement`（R5）；快捷键表按 R7；Toast 走 `common.toast`（R8）；
-- **UITests target 当前为 32 个场景**：9 个骨架/设置、12 个设备/录音库、4 个控制台和
+- **UITests target 当前为 38 个场景**：9 个骨架/设置、18 个设备/录音库、4 个控制台和
   7 个 Accessibility Audit。设备源使用进程内 `UITestSimServer`；覆盖同步入列、播放/跳转/倍速、
-  自然播完直接重播、删除重下、历史时间、云端同意、控制台收发与向量导出等。
-  控制台用例前置开发者模式门控，发送断言等 `console.sendGateTip` 消失（同步中门控解除）；
+  自然播完直接重播、设备混合删除/4003/部分失败/断连重试、本地删除重下、历史时间、云端同意、
+  控制台收发与向量导出等。
+  控制台用例前置开发者模式门控，发送断言等 `console.sendGateTip` 消失（同步或删除结束后解除）；
   P0 全主流程（启动→发现 Sim→连接→列表→下载→校验→库内播放→控制台收发）已覆盖。
   **T8 已完成（2026-10-18）**：Accessibility Audit 门禁化（`AccessibilityAuditUITests`
   7 场景 `performAccessibilityAudit(for: .all)`，handler 按豁免表判定——命中豁免抑制、
   未豁免即 fail；豁免表见代码与 DESIGN_SYSTEM §4 R10 豁免登记制度）。
-  当时为 17 个功能场景 + 7 个审计；当前 25 + 7 的规模以 TESTING §2 为准，最新结果以 CI 为准。
+  当时为 17 个功能场景 + 7 个审计；当前 31 + 7 的规模以 TESTING §2 为准，最新结果以 CI 为准。
 - **BuzzLinkSim 支持故障注入**（丢块/限速/中途断连），异常路径同样可脚本化验证；
 - Accessibility Inspector Audit 无 error 级问题纳入 P0 验收。
 

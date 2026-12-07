@@ -25,6 +25,11 @@ struct DeviceView: View {
         .onAppear {
             viewModel.onAppear()
         }
+        .overlay {
+            if viewModel.pendingDeleteIDs != nil {
+                deleteDialog
+            }
+        }
     }
 
     // MARK: - 头部
@@ -115,12 +120,19 @@ struct DeviceView: View {
                 FileTableView(
                     rows: viewModel.snapshot.rows,
                     selectedIDs: viewModel.selectedIDs,
+                    selectionEnabled: viewModel.canEditSelection,
                     onToggle: viewModel.toggleSelection,
                     onRetry: viewModel.retryTapped
                 )
                 .padding(.horizontal, DesignTokens.Space.s5)
             }
+            deleteResultBanner
             stateBanner
+            if let progress = viewModel.snapshot.deleteProgress {
+                DeviceDeleteProgressBar(progress: progress)
+                    .padding(.horizontal, DesignTokens.Space.s5)
+                    .padding(.bottom, DesignTokens.Space.s4)
+            }
             if let progress = viewModel.snapshot.progress {
                 SyncProgressBar(
                     progress: progress,
@@ -134,34 +146,164 @@ struct DeviceView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: DesignTokens.Space.s3) {
-            Toggle("全选", isOn: Binding(
-                get: { viewModel.isSelectAll },
-                set: { _ in viewModel.toggleSelectAll() }
-            ))
-            .toggleStyle(.checkbox)
-            .controlSize(.regular)
-            .frame(height: DesignTokens.Metrics.buttonHeight)
-            .accessibilityIdentifier("device.selectAllCheckbox")
-            DSButton(title: viewModel.downloadButtonTitle, style: .primary, isEnabled: !viewModel.selectedIDs.isEmpty,
-                     accessibilityID: "device.downloadButton") {
-                viewModel.downloadSelectedTapped()
+        VStack(spacing: DesignTokens.Space.s2) {
+            HStack(spacing: DesignTokens.Space.s3) {
+                Toggle("全选", isOn: Binding(
+                    get: { viewModel.isSelectAll },
+                    set: { _ in viewModel.toggleSelectAll() }
+                ))
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .frame(height: DesignTokens.Metrics.smallButtonHeight)
+                .accessibilityIdentifier("device.selectAllCheckbox")
+                .disabled(!viewModel.canEditSelection)
+                DSButton(title: "选择已校验", style: .secondary, size: .small,
+                         isEnabled: viewModel.canEditSelection,
+                         accessibilityID: "device.selectVerifiedButton") {
+                    viewModel.selectVerifiedTapped()
+                }
+                .fixedSize()
+                Text("\(viewModel.snapshot.rows.count) 个文件")
+                    .font(DesignTokens.FontToken.toolRow)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                Spacer()
+                Toggle("自动同步", isOn: Binding(
+                    get: { viewModel.settings.autoSyncEnabled },
+                    set: { viewModel.setAutoSync($0) }
+                ))
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .frame(height: DesignTokens.Metrics.smallButtonHeight)
+                .accessibilityIdentifier("device.autoSyncToggle")
+                .disabled(!viewModel.canEditSelection)
+                DSIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "刷新文件列表",
+                             accessibilityID: "device.refreshButton") {
+                    viewModel.refreshTapped()
+                }
+                .disabled(!viewModel.canRefresh)
             }
-            .fixedSize()
-            Toggle("自动同步", isOn: Binding(
-                get: { viewModel.settings.autoSyncEnabled },
-                set: { viewModel.setAutoSync($0) }
-            ))
-            .toggleStyle(.checkbox)
-            .controlSize(.regular)
-            .frame(height: DesignTokens.Metrics.buttonHeight)
-            .accessibilityIdentifier("device.autoSyncToggle")
-            Spacer()
-            DSIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "刷新文件列表",
-                         accessibilityID: "device.refreshButton") {
-                viewModel.refreshTapped()
+            HStack(spacing: DesignTokens.Space.s3) {
+                Text(viewModel.selectionSummaryText)
+                    .font(DesignTokens.FontToken.control)
+                    .foregroundStyle(viewModel.isOperationBusy
+                                     ? DesignTokens.ColorToken.stateWarning
+                                     : DesignTokens.ColorToken.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("device.selectionSummary")
+                Spacer(minLength: DesignTokens.Space.s2)
+                DSButton(title: viewModel.downloadButtonTitle, style: .primary,
+                         isEnabled: viewModel.canEditSelection && !viewModel.downloadableIDs.isEmpty,
+                         accessibilityID: "device.downloadButton") {
+                    viewModel.downloadSelectedTapped()
+                }
+                .fixedSize()
+                DSButton(title: viewModel.deleteButtonTitle, style: .destructive,
+                         isEnabled: viewModel.canEditSelection && !viewModel.deletableIDs.isEmpty,
+                         accessibilityID: "device.deleteButton") {
+                    viewModel.deleteTapped()
+                }
+                .fixedSize()
             }
         }
+    }
+
+    @ViewBuilder
+    private var deleteResultBanner: some View {
+        if let result = viewModel.snapshot.deleteResult,
+           let title = viewModel.deleteResultTitle,
+           let detail = viewModel.deleteResultDetail {
+            HStack(alignment: .center, spacing: DesignTokens.Space.s3) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                    Text(title)
+                        .font(DesignTokens.FontToken.body.weight(.semibold))
+                        .accessibilityIdentifier("device.deleteResult.title")
+                    Text(detail)
+                        .font(DesignTokens.FontToken.control)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("device.deleteResult.copy")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if result.isReconciled && !result.remainingIDs.isEmpty {
+                    DSButton(title: "选择剩余文件", style: .secondary, size: .small,
+                             accessibilityID: "device.deleteRetryButton") {
+                        viewModel.selectRemainingDeleteFilesTapped()
+                    }
+                    .fixedSize()
+                }
+            }
+            .padding(DesignTokens.Space.s3)
+            .background(
+                result.isReconciled && result.remainingIDs.isEmpty && result.failures.isEmpty
+                    ? DesignTokens.ColorToken.successSoft
+                    : DesignTokens.ColorToken.warningSoft,
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+            )
+            .padding(.horizontal, DesignTokens.Space.s5)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("device.deleteResult")
+        }
+    }
+
+    private var deleteDialog: some View {
+        ZStack {
+            DesignTokens.ColorToken.scrim
+                .ignoresSafeArea()
+                .onTapGesture { viewModel.cancelDeleteTapped() }
+            DSPanel(padding: DesignTokens.Space.s5) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
+                    Text("从手表删除 \(viewModel.pendingDeleteRows.count) 条录音？")
+                        .font(DesignTokens.FontToken.sectionTitle)
+                    Text("仅删除手表中的文件，不会删除 Mac 录音库。")
+                        .font(DesignTokens.FontToken.control)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    HStack(spacing: DesignTokens.Space.s2) {
+                        deleteStat("\(viewModel.pendingDeleteVerifiedCount)", label: "Mac 副本已校验")
+                        deleteStat("\(viewModel.pendingDeleteUnsafeCount)", label: "未下载或未校验")
+                        deleteStat(DeviceViewModel.sizeText(viewModel.pendingDeleteByteCount), label: "预计释放")
+                    }
+                    Text(viewModel.pendingDeleteUnsafeCount > 0
+                         ? "其中 \(viewModel.pendingDeleteUnsafeCount) 条未下载或未校验，删除后无法恢复。"
+                         : "所有选中录音均已在 Mac 录音库中校验，Mac 副本会保留。")
+                        .font(DesignTokens.FontToken.control)
+                        .foregroundStyle(viewModel.pendingDeleteUnsafeCount > 0
+                                         ? DesignTokens.ColorToken.stateWarning
+                                         : DesignTokens.ColorToken.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: DesignTokens.Space.s2) {
+                        Spacer()
+                        DSButton(title: "删除手表文件", style: .destructive,
+                                 isEnabled: viewModel.canEditSelection && !viewModel.pendingDeleteRows.isEmpty,
+                                 accessibilityID: "device.deleteConfirmButton") {
+                            viewModel.confirmDeleteTapped()
+                        }
+                        .fixedSize()
+                        DSButton(title: "取消", style: .primary,
+                                 accessibilityID: "device.deleteCancelButton") {
+                            viewModel.cancelDeleteTapped()
+                        }
+                        .fixedSize()
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("device.deleteDialog")
+            }
+            .frame(width: 420)
+        }
+    }
+
+    private func deleteStat(_ value: String, label: String) -> some View {
+        VStack(spacing: DesignTokens.Space.s1) {
+            Text(value)
+                .font(DesignTokens.FontToken.body.weight(.semibold))
+            Text(label)
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, DesignTokens.Space.s2)
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
     }
 
     /// 连接态提示条：卡片级失败 / 自动重连中。

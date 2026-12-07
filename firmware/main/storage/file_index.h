@@ -40,12 +40,13 @@ extern "C" {
 // 本模块自有错误码（其余复用 buzz_proto.h 的 BUZZ_OK/BUZZ_ERR_NULL/BUZZ_ERR_ARG/
 // BUZZ_ERR_SIZE）
 #define BUZZ_INDEX_ERR_NOT_FOUND (-6) // 文件不存在（open 失败一律归此，含路径非法）
-#define BUZZ_INDEX_ERR_IO (-7)        // 已打开文件的读/取大小失败
+#define BUZZ_INDEX_ERR_IO (-7)        // 已打开文件的读/取大小或底层删除失败
+#define BUZZ_INDEX_ERR_BUSY (-9)      // 删除时存储只读／写保护
 
 // 目录枚举交付回调：name 为条目名（不含路径），仅在回调体内有效。
 typedef void (*buzz_file_dirent_cb_t)(void *cb_ctx, const char *name);
 
-// 文件 IO 注入表（五件套）。ctx 为各回调共享的上下文（由实现方解释，可为 NULL）。
+// 文件 IO 注入表（基础五件套 + 可选 unlink）。ctx 为各回调共享的上下文（由实现方解释，可为 NULL）。
 // 所有回调均在调用方（buzz 服务任务）上下文同步执行，实现方须保证其可重入安全
 // （单文件句柄内串行使用即可）。
 typedef struct {
@@ -61,6 +62,10 @@ typedef struct {
     void (*close)(void *ctx, void *fh);
     // 枚举目录全部条目，对每条调用 cb(cb_ctx, name)。返回交付条数；<0 = 出错。
     long (*listdir)(void *ctx, buzz_file_dirent_cb_t cb, void *cb_ctx);
+    // 可选删除裸文件名对应的普通文件：0=删除成功，1=不存在，-2=只读／写保护，
+    // 其他负值=底层 IO 错。
+    // 实现方只能使用 unlink 语义，不得把目录删除暴露在通用 remove 路径中。
+    int (*unlink)(void *ctx, const char *id);
     // 可选索引扩容分配器；仅服务任务重建索引时调用。NULL 使用 libc realloc/free。
     void *(*realloc)(void *ctx, void *ptr, size_t size);
     void (*free)(void *ctx, void *ptr);
@@ -120,6 +125,18 @@ int buzz_file_index_info(const char *id, buzz_file_info_t *out);
 // id 合法性校验（file_index 内部与调用方共用）：以 "REC_" 前缀 + .WAV/.OGG
 // 扩展名（扩展名大小写不敏感）且长度 ≤ BUZZ_FILE_ID_MAX_LEN。
 bool buzz_file_index_id_match(const char *name);
+
+typedef struct {
+    bool audio_existed;   // 本次 unlink 命中音频；用于增量修正设备模型，不包括幂等重删
+    bool cleanup_failed;  // 音频已删除／不存在后，sidecar 次要清理失败
+    uint32_t audio_size;  // 删除前可读到的音频大小；0 字节文件不进入 LIST/设备总数
+} buzz_file_delete_result_t;
+
+// FILE_DELETE 的硬件无关主流程：校验裸录音 ID → 音频 unlink（主提交点）→
+// 失效该 ID 的全部 CRC 缓存 → 删除同主名 sidecar。音频不存在与重复删除均成功；
+// 音频删除失败返回 BUZZ_INDEX_ERR_IO，且不得继续清理 sidecar。音频已删除／不存在后，
+// sidecar 删除失败仍返回 BUZZ_OK，经 result（可 NULL）报告实际命中与次要清理失败。
+int buzz_file_index_delete(const char *id, buzz_file_delete_result_t *result);
 
 // 启动孤儿清理的选择规则：仅普通文件、0 字节、合法录音文件名。
 bool buzz_file_orphan_candidate(const char *name, uint32_t size, bool is_regular);

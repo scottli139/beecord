@@ -11,7 +11,7 @@
 //     buzz_server_feed / buzz_server_send 的上下文，文件 I/O 在此发生；
 //   - 单连接（D9）：全部状态静态持有，零运行期 malloc（队列/任务启动期创建）。
 //
-// 文件存储经 file_index（读取回调注入，本模块提供 FATFS/VFS 五件套实现）。
+// 文件存储经 file_index（读写回调注入，本模块提供 FATFS/VFS 与 unlink 薄适配）。
 #pragma once
 
 #include <stdbool.h>

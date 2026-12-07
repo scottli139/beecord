@@ -29,6 +29,7 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
     private let throttleBytesPerSecond: Int?
     /// 入站消息帧按 type 的计数（锁内维护，测试断言用）
     private var frameTypeCounts: [UInt8: Int] = [:]
+    private var deleteRequestIDs: [String] = []
     private var connectAttempts = 0
 
     /// 最后接受的 TIME_SET（v0.2 §8.4；透传引擎状态，测试断言用）
@@ -62,6 +63,10 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
     /// 入站消息帧按 type 的计数（锁内快照；区分帧类型的时序无关断言用）
     public var receivedFrameTypeCounts: [UInt8: Int] {
         lock.withLock { frameTypeCounts }
+    }
+
+    public var receivedDeleteRequestIDs: [String] {
+        lock.withLock { deleteRequestIDs }
     }
 
     /// 实际 connect 调用次数（休眠不得自动重连等回归断言用）
@@ -106,19 +111,37 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
     }
 
     public func send(_ bytes: Data) async throws {
-        let result = lock.withLock { () -> (outputs: [SimOutboundFrame], disconnected: Bool) in
-            guard !isDisconnected else { return ([], true) }
+        let result = lock.withLock { () -> (
+            outputs: [SimOutboundFrame], disconnected: Bool, disconnectAfterDelete: Bool
+        ) in
+            guard !isDisconnected else { return ([], true, false) }
             parser.append(bytes)
             var collected: [SimOutboundFrame] = []
             while let frame = parser.nextFrame() {
                 guard let message = try? reassembler.accept(frame) else { continue }
                 frameTypeCounts[message.type, default: 0] += 1
+                if message.type == BuzzLinkFrameType.fileDeleteReq.rawValue {
+                    struct DeleteRequest: Decodable { let id: String }
+                    if let request = try? JSONDecoder().decode(DeleteRequest.self, from: message.payload) {
+                        deleteRequestIDs.append(request.id)
+                    }
+                }
                 collected.append(contentsOf: engine.handle(message, now: now()))
             }
-            return (collected, false)
+            let disconnectAfterDelete = engine.consumeDisconnectRequest()
+            if disconnectAfterDelete {
+                isDisconnected = true
+                engine.reset()
+            }
+            return (collected, false, disconnectAfterDelete)
         }
         if result.disconnected {
             throw BuzzLinkError.disconnected
+        }
+        if result.disconnectAfterDelete {
+            pumpTask?.cancel()
+            stateContinuation.yield(.disconnected)
+            return
         }
         deliver(result.outputs)
     }

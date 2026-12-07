@@ -143,6 +143,65 @@ final class SimEngineIntegrationTests: XCTestCase {
         await client.disconnect()
     }
 
+    // MARK: - 删除（FILE_DELETE v0.4）
+
+    func testDeleteRemovesOnlyTargetAndLeavesOtherDownloadable() async throws {
+        let first = makeFile(id: "REC_0001.OGG", durationMs: 1_000, size: 100, seed: 1)
+        let second = makeFile(id: "REC_0002.WAV", durationMs: 2_000, size: 200, seed: 2)
+        let (client, transport) = try await makeClient(engine: SimEngine(files: [first, second]))
+        try await client.deleteFile(id: first.id)
+        try await client.deleteFile(id: first.id)
+        let page = try await client.listFiles()
+        XCTAssertEqual(page.files.map(\.id), [second.id])
+        let downloaded = try await client.download(fileID: second.id)
+        XCTAssertEqual(downloaded.data, second.data)
+        XCTAssertEqual(transport.receivedFrameTypeCounts[BuzzLinkFrameType.fileDeleteReq.rawValue], 2)
+        await client.disconnect()
+    }
+
+    func testDeleteResponseLossIsNotRetriedAndListReconciles() async throws {
+        let first = makeFile(id: "REC_0001.OGG", durationMs: 1_000, size: 100, seed: 1)
+        let second = makeFile(id: "REC_0002.OGG", durationMs: 1_000, size: 100, seed: 2)
+        var faults = SimFaults()
+        faults.deleteSilentAt = 1
+        let (client, transport) = try await makeClient(
+            engine: SimEngine(files: [first, second], faults: faults), commandTimeout: 0.05
+        )
+        do {
+            try await client.deleteFile(id: first.id)
+            XCTFail("静默删除应超时")
+        } catch BuzzLinkError.commandTimeout {
+        } catch {
+            XCTFail("意外错误：\(error)")
+        }
+        XCTAssertEqual(transport.receivedFrameTypeCounts[BuzzLinkFrameType.fileDeleteReq.rawValue], 1)
+        let page = try await client.listFiles()
+        XCTAssertEqual(page.files.map(\.id), [second.id], "对账反映实际已删除，而非盲目重发")
+        await client.disconnect()
+    }
+
+    func testDeleteDisconnectStopsCommandAndReconnectKeepsActualState() async throws {
+        let first = makeFile(id: "REC_0001.OGG", durationMs: 1_000, size: 100, seed: 1)
+        let second = makeFile(id: "REC_0002.OGG", durationMs: 1_000, size: 100, seed: 2)
+        var faults = SimFaults()
+        faults.disconnectAfterDelete = 1
+        let (client, transport) = try await makeClient(engine: SimEngine(files: [first, second], faults: faults))
+        do {
+            try await client.deleteFile(id: first.id)
+            XCTFail("删除后断连不应收到成功响应")
+        } catch BuzzLinkError.disconnected {
+        } catch {
+            XCTFail("意外错误：\(error)")
+        }
+        let settled = await pollClientUntil(timeout: 1) { await client.state == .disconnected }
+        XCTAssertTrue(settled)
+        try await client.connect()
+        let page = try await client.listFiles()
+        XCTAssertEqual(page.files.map(\.id), [second.id])
+        XCTAssertEqual(transport.receivedFrameTypeCounts[BuzzLinkFrameType.fileDeleteReq.rawValue], 1)
+        await client.disconnect()
+    }
+
     // MARK: - 下载（真实 ogg 样本）
 
     func testDownloadAllBundledSamples() async throws {
@@ -286,6 +345,18 @@ final class SimEngineIntegrationTests: XCTestCase {
         XCTAssertGreaterThan(values.count, 1, "限速下应产生多个进度回调")
         XCTAssertEqual(values.map(\.receivedBytes), values.map(\.receivedBytes).sorted())
         await client.disconnect()
+    }
+
+    private func pollClientUntil(
+        timeout: TimeInterval,
+        _ predicate: @escaping () async -> Bool
+    ) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if await predicate() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return await predicate()
     }
 
     // MARK: - 种子搜索辅助

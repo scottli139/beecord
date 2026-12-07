@@ -4,7 +4,7 @@
 // （目标侧 NVS blob 适配在 sync_marks_esp.c，宿主单测注入内存表）。禁 esp_* 头。
 //
 // 持久化格式（blob，定长头 + 变长串）：[u16 LE count][u8 len + len 字节]×count。
-// 新增/刷新/淘汰后整表重写；blob 超过后端容量时 save 失败——运行态完整保留、
+// 新增/刷新/淘汰/移除/清空后整表重写；blob 超过后端容量时 save 失败——运行态完整保留、
 // 持久态为上次成功版本（sync_marks_last_save_ok 观测）。
 #pragma once
 
@@ -30,6 +30,10 @@ void sync_marks_init(const sync_marks_store_t *store, void *ctx);
 // 打标记（DL_END 完整结束调用方保证）。返回：0=新增 1=已存在并刷新为最新
 // -1=非法 name（NULL/空/超长） -2=持久化失败（运行态仍已更新）
 int sync_marks_add(const char *name);
+
+// 移除标记并整表持久化；不存在时不产生写入。返回 0=已移除或本就不存在，
+// -1=非法 name，-2=保存失败（运行态仍已移除，重启可恢复上次持久态）。
+int sync_marks_remove(const char *name);
 
 bool sync_marks_has(const char *name);
 uint32_t sync_marks_count(void);
