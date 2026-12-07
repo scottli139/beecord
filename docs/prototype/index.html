@@ -111,21 +111,40 @@
   .meter{height:6px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:6px}
   .meter>i{display:block;height:100%;background:var(--accent);border-radius:3px}
   /* 文件表 */
-  .files-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:13px}
+  .files-toolbar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;font-size:13px}
+  .files-toolbar-row{display:flex;align-items:center;gap:10px;min-height:28px;flex-wrap:wrap}
   .files-toolbar .grow{flex:1}
+  .files-toolbar .selection-summary{font-size:12px;color:var(--text2);white-space:nowrap}
+  .files-toolbar .selection-summary.warning{color:var(--warn)}
+  .files-toolbar button{white-space:nowrap}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th{font-size:11px;color:var(--text3);text-align:left;font-weight:500;padding:4px 8px;border-bottom:1px solid var(--border)}
   td{padding:7px 8px;border-bottom:1px solid rgba(0,0,0,.05)}
   tr:last-child td{border-bottom:none}
   tr.sel td{background:rgba(10,132,255,.06)}
+  tr.busy td{color:var(--text3)}
   .st{font-size:12px;color:var(--text3);white-space:nowrap}
   .st.ok{color:var(--ok)}
   .st.dl{color:var(--accent)}
+  .st.bad{color:var(--danger)}
+  .st.warn{color:var(--warn)}
   .st .mini{display:inline-block;width:80px;height:4px;background:rgba(0,0,0,.1);border-radius:2px;vertical-align:middle;margin-right:6px;overflow:hidden}
   .st .mini>i{display:block;height:100%;background:var(--accent)}
   .dl-footer{display:none;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--text2)}
   .dl-footer .bar{flex:1;height:6px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden}
   .dl-footer .bar>i{display:block;height:100%;background:var(--accent);width:0%}
+  .device-op-result{display:none;align-items:flex-start;gap:12px;padding:10px 12px;margin-bottom:12px;border:1px solid rgba(255,159,10,.35);border-radius:8px;background:rgba(255,159,10,.08)}
+  .device-op-result.ok{border-color:rgba(40,167,69,.25);background:rgba(40,167,69,.07)}
+  .device-op-result .result-copy{flex:1;min-width:0;font-size:12px;color:var(--text2);line-height:1.55}
+  .device-op-result .result-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px}
+  .device-op-result button{flex:none}
+  .device-delete-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+  .device-delete-stats>div{padding:9px 6px;border-radius:7px;background:rgba(0,0,0,.035);text-align:center}
+  .device-delete-stats b{display:block;font-size:15px;font-weight:600;color:var(--text)}
+  .device-delete-stats span{font-size:11px;color:var(--text2)}
+  .device-delete-warning{font-size:12px;line-height:1.6;color:var(--warn);margin-bottom:16px}
+  .device-delete-warning.safe{color:var(--text2)}
+  .window.device-delete-review .proto-note{display:none}
   /* 开关 */
   .switch{position:relative;width:34px;height:20px;display:inline-block;vertical-align:middle}
   .switch input{display:none}
@@ -461,12 +480,15 @@
       <span class="library-window-title">录音库</span>
     </div>
     <span id="window-page-title">Beecord Studio</span>
-    <span class="proto">交互原型 v1.27 · 侧栏光学尺寸微调 · mock</span>
+    <span class="proto">交互原型 v1.31 · 设备文件批量删除（已定案） · mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
         <option value="no-device">未发现设备</option>
         <option value="device-empty">已连接 · 设备无录音</option>
+        <option value="device-delete-selection">设备 · 批量删除选择（已定案）</option>
+        <option value="device-delete-confirm">设备 · 删除确认（已定案）</option>
+        <option value="device-delete-partial">设备 · 部分失败 / 断连恢复（已定案）</option>
         <option value="library-empty">录音库为空</option>
         <option value="library-no-selection">录音库未选择</option>
         <option value="library-time-unknown">录音库 · 历史时间未知 / 手动修正（已评审）</option>
@@ -547,13 +569,25 @@
 
           <div class="card">
             <div class="files-toolbar">
-              <label><input type="checkbox" id="ck-all"> 全选</label>
-              <span style="color:var(--text3)">设备文件（<span id="file-total">0</span>）</span>
-              <span class="grow"></span>
-              <label style="font-size:12px;color:var(--text2)">自动同步新录音
-                <span class="switch"><input type="checkbox" checked><i></i></span></label>
-              <button class="primary" id="btn-dl" disabled>下载所选(0)</button>
-              <button class="sm" id="btn-refresh">刷新</button>
+              <div class="files-toolbar-row">
+                <label><input type="checkbox" id="ck-all"> 全选</label>
+                <button class="sm" id="btn-select-verified">选择已校验</button>
+                <span style="color:var(--text3)">设备文件（<span id="file-total">0</span>）</span>
+                <span class="grow"></span>
+                <label style="font-size:12px;color:var(--text2)">自动同步新录音
+                  <span class="switch"><input type="checkbox" checked><i></i></span></label>
+                <button class="sm" id="btn-refresh">刷新</button>
+              </div>
+              <div class="files-toolbar-row">
+                <span class="selection-summary" id="file-selection-summary">勾选文件后可下载或删除手表文件</span>
+                <span class="grow"></span>
+                <button class="primary" id="btn-dl" disabled>下载所选（0）</button>
+                <button class="danger" id="btn-device-delete" disabled>删除手表文件（0）</button>
+              </div>
+            </div>
+            <div class="device-op-result" id="device-delete-result" role="status">
+              <div class="result-copy"><div class="result-title" id="device-delete-result-title"></div><div id="device-delete-result-copy"></div></div>
+              <button class="sm" id="btn-device-delete-retry">选择剩余文件</button>
             </div>
             <div class="empty" id="files-empty" style="display:none">
               <svg class="state-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -571,6 +605,10 @@
               <span id="dl-text">准备中…</span>
               <div class="bar"><i id="dl-bar"></i></div>
               <button class="sm" id="btn-cancel-dl">取消</button>
+            </div>
+            <div class="dl-footer" id="device-delete-footer" role="status">
+              <span id="device-delete-text">正在删除…</span>
+              <div class="bar"><i id="device-delete-bar"></i></div>
             </div>
           </div>
         </div>
@@ -850,6 +888,22 @@
         </div>
       </div>
     </div>
+    <div class="alert-mask" id="device-delete-mask" style="display:none" role="dialog" aria-modal="true" aria-labelledby="device-delete-title">
+      <div class="alert-box" style="width:420px">
+        <div class="at" id="device-delete-title">从手表删除 0 个录音？</div>
+        <div class="am" style="margin-bottom:0">仅删除手表中的文件，不会删除 Mac 录音库。</div>
+        <div class="device-delete-stats">
+          <div><b id="device-delete-verified">0</b><span>Mac 副本已校验</span></div>
+          <div><b id="device-delete-unsafe">0</b><span>未下载或未校验</span></div>
+          <div><b id="device-delete-size">0 KB</b><span>预计释放</span></div>
+        </div>
+        <div class="device-delete-warning" id="device-delete-warning"></div>
+        <div class="alert-btns">
+          <button class="danger" id="btn-device-delete-confirm">删除手表文件</button>
+          <button class="focused" id="btn-device-delete-cancel">取消</button>
+        </div>
+      </div>
+    </div>
     <div class="alert-mask" id="tr-cloud-mask" style="display:none">
       <div class="alert-box">
         <div class="at">允许将录音上传到云端转写？</div>
@@ -893,19 +947,30 @@ const NPR_LIB=[
   {t:"NPR 新闻 2m", m:"10-16 16:00 · 2:00", dur:120, tc:"ready", tr:"none"},
   {t:"NPR 新闻 30s", m:"10-15 15:00 · 0:30", dur:30, tc:"ready", tr:"none"},
 ];
+const DEFAULT_FILES=[
+  {name:"2026-10-13 16_50_55.ogg",dur:"34s",bytes:188*1024,status:"notDownloaded"},
+  {name:"2026-10-13 13_48_28.ogg",dur:"15s",bytes:83*1024,status:"notDownloaded"},
+  {name:"2026-10-13 12_11_33.ogg",dur:"16s",bytes:89*1024,status:"notDownloaded"},
+  {name:"2026-10-13 12_09_16.ogg",dur:"10s",bytes:56*1024,status:"notDownloaded"},
+  {name:"2026-10-13 12_07_53.ogg",dur:"10s",bytes:55*1024,status:"notDownloaded"},
+  {name:"2026-10-13 12_13_02.ogg",dur:"2s",bytes:12*1024,status:"notDownloaded"},
+  {name:"2026-10-13 11_17_52.ogg",dur:"20s",bytes:112*1024,status:"notDownloaded"},
+];
+const DELETE_REVIEW_FILES=[
+  {name:"REC_20261207_090000_A1B2.OGG",dur:"22:08",bytes:12400000,status:"verified",selected:true},
+  {name:"REC_20261206_143000_C3D4.OGG",dur:"15:21",bytes:8600000,status:"verified",selected:true},
+  {name:"REC_20261206_091500_E5F6.OGG",dur:"09:12",bytes:5200000,status:"notDownloaded",selected:true},
+  {name:"REC_20261205_180000_A7B8.OGG",dur:"06:45",bytes:3800000,status:"incomplete",selected:true},
+  {name:"REC_20261205_074500_C9D0.OGG",dur:"03:36",bytes:2000000,status:"failed"},
+  {name:"REC_20261204_162000_E1F2.OGG",dur:"11:24",bytes:6400000,status:"verified"},
+];
+function cloneFiles(rows){ return rows.map(r=>({selected:false,...r})); }
 const S = {
   connected:false, scanned:false, devMode:true,
-  files:[
-    {name:"2026-10-13 16_50_55.ogg",dur:"34s",size:"188 KB",dl:false},
-    {name:"2026-10-13 13_48_28.ogg",dur:"15s",size:"83 KB",dl:false},
-    {name:"2026-10-13 12_11_33.ogg",dur:"16s",size:"89 KB",dl:false},
-    {name:"2026-10-13 12_09_16.ogg",dur:"10s",size:"56 KB",dl:false},
-    {name:"2026-10-13 12_07_53.ogg",dur:"10s",size:"55 KB",dl:false},
-    {name:"2026-10-13 12_13_02.ogg",dur:"2s",size:"12 KB",dl:false},
-    {name:"2026-10-13 11_17_52.ogg",dur:"20s",size:"112 KB",dl:false},
-  ],
+  files:cloneFiles(DEFAULT_FILES),
   lib:DEFAULT_LIB.map(r=>({...r})),
   curLib:null, playing:false, playT:0, speed:1, timer:null, dlCancel:false, scanTimer:null,
+  syncBusy:false, deleting:false, deleteResult:null,
 };
 const $ = id => document.getElementById(id);
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
@@ -915,7 +980,7 @@ const fmtT = s => {
   const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
   return h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
 };
-const SCENARIOS=new Set(["normal","no-device","device-empty","library-empty","library-no-selection","library-time-unknown","library-detail-compact","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
+const SCENARIOS=new Set(["normal","no-device","device-empty","device-delete-selection","device-delete-confirm","device-delete-partial","library-empty","library-no-selection","library-time-unknown","library-detail-compact","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
 const FLOW_SCENARIO=false;
@@ -995,69 +1060,190 @@ $("btn-disconnect").onclick = ()=>{
   S.scanned=true;
   showDeviceStage("empty");
 };
-function refreshFiles(){ renderFiles(); toast(S.files.length?"文件列表已刷新":"设备上仍没有录音"); }
+function formatFileSize(bytes){
+  if(bytes>=1000000) return `${(bytes/1000000).toFixed(1)} MB`;
+  return `${Math.max(1,Math.round(bytes/1024))} KB`;
+}
+function refreshFiles(){
+  S.deleteResult=null;
+  renderFiles();
+  toast(S.files.length?"文件列表已刷新":"设备上仍没有录音");
+}
 $("btn-refresh").onclick=refreshFiles;
 $("btn-empty-refresh").onclick=refreshFiles;
 $("btn-open-bluetooth").onclick=()=>toast("原型演示：将打开 macOS 蓝牙设置");
 $("btn-bluetooth-retry").onclick=()=>toast("蓝牙仍不可用（当前评审场景）");
 
+function hasActiveTransfer(){ return S.syncBusy||S.files.some(f=>f.status==="downloading"); }
+function canSelectFile(f){ return f.status!=="downloading"&&!S.syncBusy&&!S.deleting; }
+function selectedIdx(){
+  return S.files.map((f,i)=>f.selected&&f.status!=="downloading"?i:-1).filter(i=>i>=0);
+}
+function downloadableIdx(){
+  return selectedIdx().filter(i=>["notDownloaded","failed","incomplete"].includes(S.files[i].status));
+}
+function fileStatusHTML(f,i){
+  if(f.status==="verified") return `<span class="st ok" id="st-${i}">✓ 已校验</span>`;
+  if(f.status==="failed") return `<span class="st bad" id="st-${i}">失败 · 可重试下载</span>`;
+  if(f.status==="incomplete") return `<span class="st warn" id="st-${i}">未完成</span>`;
+  if(f.status==="downloading"){
+    const pct=Math.round((f.progress||0)*100);
+    return `<span class="st dl" id="st-${i}"><span class="mini"><i style="width:${pct}%"></i></span>${pct}%</span>`;
+  }
+  return `<span class="st" id="st-${i}">未下载</span>`;
+}
 function renderFiles(){
   const tb=$("file-tbody"); tb.innerHTML="";
   const hasFiles=S.files.length>0;
   $("file-total").textContent=S.files.length;
   $("file-table").style.display=hasFiles?"":"none";
   $("files-empty").style.display=hasFiles?"none":"flex";
-  $("ck-all").disabled=!hasFiles;
-  if(!hasFiles) $("ck-all").checked=false;
   S.files.forEach((f,i)=>{
+    if(f.status==="downloading") f.selected=false;
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td><input type="checkbox" data-i="${i}" ${f.dl?"disabled":""}></td>
-      <td>${f.name}</td><td>${f.dur}</td><td>${f.size}</td>
-      <td><span class="st ${f.dl?"ok":""}" id="st-${i}">${f.dl?"✓ 已校验":"未下载"}</span></td>`;
+    tr.classList.toggle("sel",!!f.selected);
+    tr.classList.toggle("busy",f.status==="downloading");
+    tr.innerHTML=`<td><input type="checkbox" aria-label="选择录音 ${f.name}" data-i="${i}" ${f.selected?"checked":""} ${canSelectFile(f)?"":"disabled"}></td>
+      <td>${f.name}</td><td>${f.dur}</td><td>${formatFileSize(f.bytes)}</td>
+      <td>${fileStatusHTML(f,i)}</td>`;
     tb.appendChild(tr);
   });
   tb.querySelectorAll("input[type=checkbox]").forEach(ck=>{
-    ck.onchange=()=>{ ck.closest("tr").classList.toggle("sel",ck.checked); updateDlBtn(); };
+    ck.onchange=()=>{
+      const f=S.files[+ck.dataset.i];
+      f.selected=ck.checked;
+      ck.closest("tr").classList.toggle("sel",f.selected);
+      updateFileActions();
+    };
   });
-  updateDlBtn();
+  renderDeleteResult();
+  updateFileActions();
 }
-function selectedIdx(){ return [...document.querySelectorAll("#file-tbody input[type=checkbox]")]
-  .filter(c=>c.checked&&!c.disabled).map(c=>+c.dataset.i); }
-function updateDlBtn(){
-  const n=selectedIdx().length;
-  $("btn-dl").textContent=`下载所选(${n})`; $("btn-dl").disabled=n===0;
+function updateFileActions(){
+  const selected=selectedIdx(), downloadable=downloadableIdx();
+  const eligible=S.files.map((f,i)=>canSelectFile(f)?i:-1).filter(i=>i>=0);
+  const selectedEligible=eligible.filter(i=>S.files[i].selected);
+  const busy=hasActiveTransfer();
+  $("ck-all").disabled=!eligible.length||S.syncBusy||S.deleting;
+  $("ck-all").checked=eligible.length>0&&selectedEligible.length===eligible.length;
+  $("ck-all").indeterminate=selectedEligible.length>0&&selectedEligible.length<eligible.length;
+  $("btn-select-verified").disabled=busy||S.deleting||!S.files.some(f=>f.status==="verified");
+  $("btn-refresh").disabled=busy||S.deleting;
+  $("btn-dl").textContent=`下载所选（${downloadable.length}）`;
+  $("btn-dl").disabled=!downloadable.length||busy||S.deleting;
+  $("btn-device-delete").textContent=`删除手表文件（${selected.length}）`;
+  $("btn-device-delete").disabled=!selected.length||busy||S.deleting;
+  const summary=$("file-selection-summary");
+  summary.classList.toggle("warning",busy&&selected.length>0);
+  if(!selected.length) summary.textContent=busy?"同步中，完成后可删除手表文件":"勾选文件后可下载或删除手表文件";
+  else{
+    const bytes=selected.reduce((sum,i)=>sum+S.files[i].bytes,0);
+    summary.textContent=`已选 ${selected.length} 条 · ${formatFileSize(bytes)}${busy?" · 同步完成后可删除":""}`;
+  }
 }
-$("ck-all").onchange = e=>{
-  document.querySelectorAll("#file-tbody input[type=checkbox]").forEach(c=>{
-    if(!c.disabled){ c.checked=e.target.checked; c.closest("tr").classList.toggle("sel",c.checked); }
-  });
-  updateDlBtn();
+$("ck-all").onchange=e=>{
+  S.files.forEach(f=>{ if(canSelectFile(f)) f.selected=e.target.checked; });
+  renderFiles();
 };
-$("btn-cancel-dl").onclick = ()=>{ S.dlCancel=true; };
-$("btn-dl").onclick = async ()=>{
-  const list=selectedIdx(); if(!list.length) return;
-  S.dlCancel=false;
-  $("btn-dl").disabled=true; $("ck-all").disabled=true;
+$("btn-select-verified").onclick=()=>{
+  S.files.forEach(f=>{ f.selected=f.status==="verified"; });
+  S.deleteResult=null;
+  renderFiles();
+  toast(`已选择 ${selectedIdx().length} 条已校验录音`);
+};
+$("btn-cancel-dl").onclick=()=>{ S.dlCancel=true; };
+$("btn-dl").onclick=async()=>{
+  const list=downloadableIdx(); if(!list.length) return;
+  S.dlCancel=false; S.syncBusy=true; S.deleteResult=null;
+  $("dl-bar").style.width="0%";
   $("dl-footer").style.display="flex";
+  renderFiles();
   for(let k=0;k<list.length;k++){
-    const i=list[k], f=S.files[i], st=$("st-"+i);
-    st.className="st dl"; st.innerHTML=`<span class="mini"><i style="width:0%"></i></span>0%`;
+    const i=list[k], f=S.files[i];
+    f.status="downloading"; f.progress=0; f.selected=false;
+    renderFiles();
     for(let p=0;p<=100;p+=4){
-      if(S.dlCancel){ st.className="st"; st.textContent="未下载";
-        $("dl-footer").style.display="none"; $("ck-all").disabled=false; toast("已取消");
-        return; }
+      if(S.dlCancel){
+        f.status="notDownloaded"; f.progress=undefined; S.syncBusy=false;
+        $("dl-footer").style.display="none";
+        renderFiles(); toast("已取消");
+        return;
+      }
+      f.progress=p/100;
+      const st=$("st-"+i);
       st.innerHTML=`<span class="mini"><i style="width:${p}%"></i></span>${p}%`;
       $("dl-text").textContent=`${k+1}/${list.length} · ${f.name} · 52 KB/s · 剩余 ${Math.ceil((100-p)/28)}s`;
       $("dl-bar").style.width=((k+p/100)/list.length*100)+"%";
       await new Promise(r=>setTimeout(r,45));
     }
-    S.files[i].dl=true;
-    st.className="st ok"; st.textContent="✓ 已校验";
-    const ck=document.querySelector(`#file-tbody input[data-i="${i}"]`);
-    ck.checked=false; ck.disabled=true; ck.closest("tr").classList.remove("sel");
+    f.status="verified"; f.progress=undefined;
+    renderFiles();
   }
-  $("dl-footer").style.display="none"; $("ck-all").disabled=false; $("ck-all").checked=false;
+  S.syncBusy=false;
+  $("dl-footer").style.display="none";
+  renderFiles();
   toast(`同步完成：${list.length} 个文件，CRC 全部通过`);
+};
+
+function openDeviceDeleteDialog(){
+  const list=selectedIdx(); if(!list.length||hasActiveTransfer()||S.deleting) return;
+  const verified=list.filter(i=>S.files[i].status==="verified").length;
+  const unsafe=list.length-verified;
+  const bytes=list.reduce((sum,i)=>sum+S.files[i].bytes,0);
+  S.pendingDeleteNames=list.map(i=>S.files[i].name);
+  $("device-delete-title").textContent=`从手表删除 ${list.length} 条录音？`;
+  $("device-delete-verified").textContent=verified;
+  $("device-delete-unsafe").textContent=unsafe;
+  $("device-delete-size").textContent=formatFileSize(bytes);
+  const warning=$("device-delete-warning");
+  warning.classList.toggle("safe",unsafe===0);
+  warning.textContent=unsafe?`其中 ${unsafe} 条未下载或未校验，删除后无法恢复。`:"所有选中录音均已在 Mac 录音库中校验，Mac 副本会保留。";
+  $("device-delete-mask").style.display="flex";
+  $("btn-device-delete-cancel").focus();
+}
+function closeDeviceDeleteDialog(){ $("device-delete-mask").style.display="none"; }
+function renderDeleteResult(){
+  const box=$("device-delete-result"), result=S.deleteResult;
+  if(!result){ box.style.display="none"; return; }
+  box.classList.toggle("ok",!!result.ok);
+  $("device-delete-result-title").textContent=result.title;
+  $("device-delete-result-copy").textContent=result.copy;
+  $("btn-device-delete-retry").style.display=result.retryNames?.length?"":"none";
+  box.style.display="flex";
+}
+$("btn-device-delete").onclick=openDeviceDeleteDialog;
+$("btn-device-delete-cancel").onclick=closeDeviceDeleteDialog;
+$("device-delete-mask").onclick=e=>{ if(e.target.id==="device-delete-mask") closeDeviceDeleteDialog(); };
+$("btn-device-delete-retry").onclick=()=>{
+  const names=S.deleteResult?.retryNames||[];
+  S.files.forEach(f=>{ f.selected=names.includes(f.name); });
+  S.deleteResult=null;
+  renderFiles();
+  toast(selectedIdx().length?`已选择 ${selectedIdx().length} 条剩余录音`:"剩余文件已不在设备上");
+};
+$("btn-device-delete-confirm").onclick=async()=>{
+  const names=(S.pendingDeleteNames||[]).slice(); if(!names.length) return;
+  closeDeviceDeleteDialog();
+  S.deleting=true; S.deleteResult=null;
+  $("device-delete-bar").style.width="0%";
+  $("device-delete-footer").style.display="flex";
+  renderFiles();
+  let deleted=0, bytes=0;
+  for(let k=0;k<names.length;k++){
+    const name=names[k], i=S.files.findIndex(f=>f.name===name);
+    $("device-delete-text").textContent=`正在从手表删除 ${k+1}/${names.length} · ${name}`;
+    if(i>=0){
+      await new Promise(r=>setTimeout(r,350));
+      bytes+=S.files[i].bytes;
+      S.files.splice(i,1); deleted++;
+    }
+    $("device-delete-bar").style.width=((k+1)/names.length*100)+"%";
+  }
+  S.deleting=false;
+  $("device-delete-footer").style.display="none";
+  S.deleteResult={ok:true,title:`已从手表删除 ${deleted} 条录音`,copy:`释放 ${formatFileSize(bytes)}；Mac 录音库未发生变化。`,retryNames:[]};
+  renderFiles();
+  toast(`已删除 ${deleted} 条手表文件`);
 };
 
 /* ================= 录音库 ================= */
@@ -2030,6 +2216,7 @@ $("btn-ai-test").onclick=async ()=>{
 function applyScenario(){
   // 统一重置：候选场景会覆盖 S.lib / 操作行 / 详情列宽，其余场景从这里恢复默认
   document.querySelector(".window").classList.toggle("flow-review",FLOW_SCENARIO);
+  document.querySelector(".window").classList.toggle("device-delete-review",SCENARIO.startsWith("device-delete-"));
   S.lib=DEFAULT_LIB.map(r=>({...r})); S.curLib=null;
   $("width-switch").style.display="none";
   $("lib-time-card").style.display="none";
@@ -2039,6 +2226,20 @@ function applyScenario(){
     S.scanned=true; showView("device"); showDeviceStage("empty");
   }else if(SCENARIO==="device-empty"){
     S.files=[]; setConnectedUI(true); showView("device"); showDeviceStage("connected"); renderFiles();
+  }else if(SCENARIO.startsWith("device-delete-")){
+    S.files=cloneFiles(DELETE_REVIEW_FILES);
+    if(SCENARIO==="device-delete-partial"){
+      S.files=S.files.slice(2);
+      S.files.forEach(f=>{ f.selected=false; });
+      S.deleteResult={
+        ok:false,
+        title:"已删除 2 条，2 条未处理",
+        copy:"连接曾中断，现已重连并刷新。未处理文件仍保留在手表，Mac 录音库不受影响。",
+        retryNames:["REC_20261206_091500_E5F6.OGG","REC_20261205_180000_A7B8.OGG"]
+      };
+    }
+    setConnectedUI(true); showView("device"); showDeviceStage("connected"); renderFiles();
+    if(SCENARIO==="device-delete-confirm") openDeviceDeleteDialog();
   }else if(SCENARIO==="library-empty"){
     S.lib=[]; S.curLib=null; renderLib(); showView("library"); startScan();
   }else if(SCENARIO==="library-no-selection"){

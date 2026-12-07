@@ -1,6 +1,8 @@
 # Beecord Studio 技术设计（macOS）
 
-> 状态：**v1.17（2026-12-03，实现一致性复核）**：同步当前六个 SwiftPM 测试 target、32 个 Xcode 场景、
+> 状态：**v1.18（2026-12-07，设备文件批量删除实施计划已制定、待评审）**：明确 FILE_DELETE、
+> SyncEngine 串行删除与断连对账、Studio 设备页交互及测试边界；当前代码尚未实现该能力。
+> v1.17（2026-12-03，实现一致性复核）：同步当前六个 SwiftPM 测试 target、32 个 Xcode 场景、
 > 本地/云端转写实现与 AI 纪要占位状态；修正目录、波形缓存、窗口结构和测试口径。
 > 主窗口恢复真实 AX 标题；三个透明几何锚点按精确 id 登记 Other 角色限制，不使用匿名容器宽泛豁免。
 > v1.16（2026-12-03）：`DSProgressSlider` 改用原生 `Slider`，提供真实 `AXSlider` 与连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行增加显式状态标签，覆盖播放、转码与转写状态。
@@ -128,12 +130,23 @@ apps/mac/
 pendingCommands/ResponseWaiter、超时沿用 commandTimeout、门控与高层命令同源）；协议控制台
 预置命令与自定义 hex 共用。beginDownload/chunk 流/endVerify **细粒度命令 API 仍未做**
 ——T7 旁听链（FrameTapTransport）已覆盖"逐帧观察"需求，细粒度 API 留档按需再补；
-删除等写命令 P1 评估不变。
+`FILE_DELETE` 已于 2026-12-07 制定实施计划（待评审），其他写命令仍按需评估。
 
 **T5 A 阶段已补合作式即时取消**（2026-10-16）：`downloadWithRetries`/chunk 循环头与
 `runCommand` 返回后插 `Task.checkCancellation()`——取消即时中断在飞下载并走
 `DL_ABORT` 清理（不再依赖 ≤10s 超时兜底）；SyncEngine 侧 `.cancelling` 态有界收敛
 （默认 3s，超时兜底断开重连）。取消语义详见 BuzzLinkClient/SyncEngine 头注释。
+
+**设备文件批量删除目标设计（v0.4 规划稿，2026-12-07 待评审，尚未实现）**：
+
+- Client 增加 `deleteFile(id:)`，复用控制通道、session 匹配与 5s 超时；不在 Client 内做批量循环。
+- SyncEngine 新增 deleting 状态和串行队列，统一管理进度、确定错误停止与结果；断连自动重连只做
+  INFO/TIME_SET/LIST 对账，不自动续删，剩余项必须重新选择与确认。
+- 设备页复用现有文件表，勾选变为下载／删除共用选择；已校验行可选，下载与删除按钮分别计数。
+- 安全副本判定沿用 recordingID／deviceID 来源键，并要求本地原始音频存在、非零且大小匹配；
+  不只凭设备历史同步标记宣称 Mac 副本保留。
+- 协议幂等、固件主提交顺序、测试矩阵和真实硬件验收以 BUZZLINK §8.6 与项目任务计划为准。
+  当前 Client、SyncEngine、Sim 和设备页仍保持现有未实现状态。
 
 ### 4.3 可靠性策略（P0）
 

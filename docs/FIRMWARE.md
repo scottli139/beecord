@@ -118,6 +118,13 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
 
+## 已确认的下一项能力（2026-12-07，待实施）
+
+- Mac Studio 设备页远程批量删除手表文件的交互已评审通过；手表端删除入口暂缓。
+- BuzzLink v0.4 §8.6 规划稿已定义单文件删除、幂等、互斥与断连对账契约，frame version 不变；待实施评审。
+- **当前固件仍未实现 FILE_DELETE**，下方 4003 注记继续有效；只有完成宿主、目标构建和真实 BLE
+  验收后，才能把该能力改为已实现。
+
 ## 里程碑补充（M5.4，2026-10-30）
 
 - settings NVS：质量/增益/提示音/熄屏时间启动应用并持久化，亮度仅存值待背光方案；非法值回默认。已同步标记在 DL_END 成功后写入，256 项 LRU，重启保留。
@@ -245,7 +252,7 @@ WAV 格式保留并存（`rec start wav`）。
   复位计时，15s PING 不复位）；下载中拒绝手动关闭，避免因省电中断传输；
   0 字节文件下载合法（totalChunks=0，CRC=0xFFFF）。M5.4 起 INFO 电量取真实 AXP 快照，
   仅未知时 battery=-1；DL_END 完整结束后写入持久化已同步标记。
-- **FILE_DELETE**：v1 未实现，应答 ERROR 帧 `{"code":4003,"message":"delete not supported in v1"}`。
+- **FILE_DELETE**：当前固件未实现，应答 ERROR 帧 `{"code":4003,"message":"delete not supported in v1"}`；v0.4 §8.6 是待实施目标契约，不代表当前设备已支持。
 - **已知客户端兼容注记**：macOS CoreBluetooth 偶发丢失订阅后首帧 write-without-response
   （~1/4 概率）；`tools/buzzlink_cli.py` 以 `canSendWriteWithoutResponse` 轮询 + PING 握手
   重试规避。

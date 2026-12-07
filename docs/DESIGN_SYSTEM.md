@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.30
+# Beecord UX 设计系统（Design System）v1.31
 
-> 状态：**v1.30（2026-12-03：实现一致性复核）**：校正标题 17pt、侧栏 Phosphor 图标、DSMenuButton/原生 Slider 和当前 AX 锚点规则；补充窗口真实 AX 标题与精确审计豁免，不改变既有视觉。
+> 状态：**v1.31（2026-12-07：设备文件批量删除定案）**：设备页新增双行批量操作、独立删除确认与部分完成结果规范；原型已确认，功能待实施。
+> v1.30（2026-12-03：实现一致性复核）：校正标题 17pt、侧栏 Phosphor 图标、DSMenuButton/原生 Slider 和当前 AX 锚点规则；补充窗口真实 AX 标题与精确审计豁免，不改变既有视觉。
 > v1.29（2026-12-03：原生 Slider 与行状态标签定案）：播放进度使用原生 `Slider` 暴露连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行显式提供标题、时间与当前状态的可读标签。
 > v1.28（2026-12-03：AX 容器几何锚点定案）：带子控件的容器同时保留稳定 id 与真实外框；透明几何锚点承载容器 id，实际控件作为兄弟子元素暴露，避免 id 吞并和 AX frame 退化。视觉布局不变。
 > v1.27（2026-12-03：侧栏光学尺寸微调）：品牌行在原 52pt 内下移 2pt，改为 22＋28＋2；折叠图标 22pt，其余侧栏功能图标 20pt。Logo、8pt 间距、216／72 宽度与业务行为不变，不添加自定义焦点框。
@@ -186,16 +187,18 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 侧栏脚标行 | 状态点 8 + 12px 状态文字（截断）+ 右侧设置齿轮（13px，次色，hover `fill.hover` 底 r6）；透明底 + 顶部发丝线；齿轮=打开标准 Settings 窗口 | `sidebar.deviceStatus`、`sidebar.settingsButton` |
 | 主按钮 | h28，r7，accent 填充白字（`.borderedProminent`）；disabled 系统灰化（§2.2） | `device.downloadButton` |
 | 次按钮 | h28，r7，`controlBorder` 0.5～1px 边框 + `controlBackground` 底；disabled 系统灰化。控件描边比普通 separator 深一档，禁止用近乎隐形的分隔线代替按钮边 | `device.refreshButton` |
-| 危险按钮 | 红字；确认对话框内才允许红填充 | `library.deleteButton` |
+| 危险按钮 | 红字；确认对话框内才允许红填充 | `library.deleteButton` / `device.deleteButton` |
 | 小按钮 | h24，12px 字；仅辅助工具行使用，录音详情导出仍为 regular h28 | `console.typeFilter` |
 | 下拉按钮（Menu） | 触发钮 = 次按钮样式 h28 + SF Symbol 导出图标与下拉箭头；菜单：13px 左对齐、行高 6px 10px、分隔线 1px 4px 边距；破坏性项红字置底（分隔线上）。**适用范围：仅纯 Button 菜单项**——菜单弹层内 Toggle 的 AX id 不透传（Button 可；TESTING.md §4 固化），多选/复合控件用内联展开面板 | 触发钮 `library.exportButton`；菜单项 `library.exportMenuItem.{m4a,wav,ogg}` |
 | 内联展开多选面板 | 触发钮（工具行 small 级，标题带选中数"（N）▾"）→ 面板内联过滤行下方展开：网格 3 列、行距 2px、面板卡 s3 内边距；**完成钮内联过滤行**（触发钮旁——`Text+Spacer+尾部按钮` 标题行结构尾部钮在 CI 测试窗 AX 缺席，run 39102093567）；勾选态即 AX value | 触发钮 `console.typeFilter`；面板 `console.typeFilter.panel`；项 `console.typeFilter.item.{TYPE}`；完成 `console.typeFilter.done` |
-| 工具行控件 | **辅助/过滤/发送类工具行统一 `.controlSize(.small)`**（h24 级）；文字 `toolRow`（12/400）；等宽输入用 `toolRowMono`；间距 s2；主操作类按钮（发送/确认）允许 `.borderedProminent` 提级但**尺寸仍 small**。**例外（不算工具行，保持 regular 默认）**：内容主操作（设备页【下载所选】、走带播放钮、空态卡主按钮、设置行控件） | 过滤行/操作行/发送行（`console.*`、`library.exportButton.*`、`device.selectAllCheckbox` 等） |
+| 工具行控件 | **辅助/过滤/发送类工具行统一 `.controlSize(.small)`**（h24 级）；文字 `toolRow`（12/400）；等宽输入用 `toolRowMono`；间距 s2；主操作类按钮（发送/确认）允许 `.borderedProminent` 提级但**尺寸仍 small**。**例外（不算工具行，保持 regular 默认）**：内容主操作（设备页【下载所选】【删除手表文件】、走带播放钮、空态卡主按钮、设置行控件） | 过滤行/操作行/发送行（`console.*`、`library.exportButton.*`、`device.selectAllCheckbox` / `device.selectVerifiedButton` 等） |
 | 开关 / 复选 | 系统控件，不改样式 | `settings.autoSyncToggle`、`device.selectAllCheckbox` |
 | 卡片 | r10，1px 边框，padding 16，卡间距 16 | — |
-| 文件表行 | h28；选中 accent 6% 底；状态右对齐 | `device.fileTable.row.{fileName}` |
+| 文件表行 | h28；选中 accent 6% 底；状态右对齐。删除方案落地后，勾选表示通用行选择，下载中行不可选，其他状态均可选 | `device.fileTable.row.{fileName}` |
+| 设备批量操作行 | 两行：选择／同步、选择摘要／动作；摘要显示已选条数与逻辑大小。下载与删除分别按可用项计数，同步中禁用删除 | `device.selectAllCheckbox` / `device.selectVerifiedButton` / `device.selectionSummary` / `device.deleteButton` |
 | 状态徽标 | 12px 文字：未下载 secondary（R10） / 下载中 accent / ✓已校验 success / 失败 danger | `device.fileTable.row.{fileName}.status` |
-| 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress`（AXValue 0-1） |
+| 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress` / `device.deleteProgress`（AXValue 0-1） |
+| 设备删除结果 | 卡内结果条：标题 13/600 + 说明 12 secondary；部分完成为 warning 浅色底，全部成功为 success 浅色底；剩余项重试为右侧 small 次按钮 | `device.deleteResult` / `device.deleteRetryButton` |
 | 标签页 | **原生分段样式**：h32，灰底 r6，选项 104×28；active 为 controlBackground 白底 + 主文字 + 轻阴影，非 active 为 secondary；不使用整宽下划线 | `library.detailTabs` |
 | 播放器 | v1.21 起无卡片容器：单层主波形 h96 + 走带 h44 + 2pt 全程进度轨道；固定 20ms/柱，默认 6 秒居中视口；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；已播 accent、未播 88% accent；倍速 1/1.5/2；±15s SF Symbols | `library.player.playButton`、`.progressSlider` |
 | Toast | 底部居中胶囊，12px，2s（错误 3s） | `common.toast` |
@@ -205,6 +208,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 权限面罩 | 全局面罩：图标 40 + 标题 15/600 + 说明 13 + 主按钮（跳系统设置）+ 次按钮（重试） | `common.permissionOverlay`（蓝牙实例 `device.bluetoothOverlay`） |
 | 库列表行 | 列表列宽 280；行 h60、r6、padding 10×12；标题 13/600 单行截断；meta 11 secondary。未选中透明底 + 发丝行分隔，无卡片描边；选中 accent 实底白字；hover `fill.hover`。就绪时只显示转写状态，已转写为绿色小图标 + secondary 文字；转码未就绪保留文字状态 | `library.recordingTable.row.{id}` / `.title` / `.meta` / `.transcodeBadge` / `.transcribeBadge` |
 | 确认对话框（自绘） | NSAlert 语义：图标? 无；标题 14/600；描述 12 secondary；按钮右对齐——破坏性动词红字（"删除"）+ **取消默认聚焦**（accent 3px 聚焦环）；遮罩 rgba(0,0,0,.16) | `common.confirmDialog`（按钮 `library.deleteConfirmButton` / `library.deleteCancelButton`） |
+| 设备删除确认框 | 复用自绘 NSAlert 语义，w420；标题明确“从手表删除 N 条录音？”，三列汇总已校验／未校验数与预计释放空间；含未校验项用 warning 文案，取消默认聚焦。与录音库删除状态、AX id 均独立 | `device.deleteDialog` / `device.deleteConfirmButton` / `device.deleteCancelButton` |
 
 ### 2.1 页面骨架与布局规则（Mac / SwiftUI）
 
