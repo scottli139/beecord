@@ -30,7 +30,7 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 - [ESP-IDF](https://github.com/espressif/esp-idf) **v5.4.x**（本机开发验证 5.4.4；CI 用 `espressif/idf:v5.4` 容器）
 - 首次构建需网络：组件管理器自动从 [组件仓库](https://components.espressif.com/) 拉取
   BSP 与音频抽象层（版本锁定见 `main/idf_component.yml` + `dependencies.lock`）
-- 升级探针已用 **IDF 5.5.6** 通过 2.16 最小 BSP 构建和 2.06 独立副本全量构建。2.06 已完成一轮 5.5.6 实机核心链路验证：664.38 秒长录、BLE 下载、Studio 同步与实机删除通过；RTC 持续无效日历异常尚未关闭，因此默认构建与 CI 仍保持 5.4.x，详见 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。
+- 升级探针已用 **IDF 5.5.6** 通过 2.16 最小 BSP 构建和 2.06 独立副本全量构建。2.06 已完成一轮 5.5.6 实机核心链路验证：664.38 秒长录、BLE 下载、Studio 同步与实机删除通过；随后累计 2108.54 秒的加长验证又复现 RTC 计数器／读取异常，因此默认构建与 CI 仍保持 5.4.x，详见 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。
 
 ## 2.06 构建与烧录
 

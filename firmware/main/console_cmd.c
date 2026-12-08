@@ -479,6 +479,18 @@ static int cmd_pwr(int argc, char **argv)
 
 static int cmd_rtc(int argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "config") == 0) {
+        uint8_t config[4] = {0};
+        const esp_err_t ret = rtc_pcf_debug_read_config(config);
+        if (ret != ESP_OK) {
+            printf("RTC 配置读取失败: %s\n", esp_err_to_name(ret));
+            return 1;
+        }
+        printf("Control_1=0x%02X Control_2=0x%02X Offset=0x%02X RAM=0x%02X\n",
+               config[0], config[1], config[2], config[3]);
+        return 0;
+    }
+
     // rtc set <epochMs> <utcOffsetMin>：严格解析与范围校验（同 §8.4）
     if (argc >= 2 && strcmp(argv[1], "set") == 0) {
         if (argc < 4) {

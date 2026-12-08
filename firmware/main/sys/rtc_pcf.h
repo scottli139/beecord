@@ -23,6 +23,9 @@ esp_err_t rtc_pcf_read(rtc_datetime_t *out, bool *os_stopped);
 // 写本地日历时间（写前停振、写完起振并读回校验，清 OS；失败尽力恢复起振）。
 esp_err_t rtc_pcf_write(const rtc_datetime_t *local);
 
+// 诊断：读取 Control_1/2、Offset、RAM 四个连续寄存器；不改变 RTC 状态。
+esp_err_t rtc_pcf_debug_read_config(uint8_t out[4]);
+
 // ---------- 表盘时钟服务（M5.4 收尾） ----------
 // 1Hz 低频任务读 RTC 维护"最后有效本地时间"快照；scr_home 经 UI 侧定时器拉取
 // 渲染（避免 LVGL 任务内做 I2C）。须在 rtc_pcf_init 后调用。

@@ -99,6 +99,13 @@ esp_err_t rtc_pcf_read(rtc_datetime_t *out, bool *os_stopped)
     return ESP_OK;
 }
 
+esp_err_t rtc_pcf_debug_read_config(uint8_t out[4])
+{
+    ESP_RETURN_ON_FALSE(s_inited && out != NULL, ESP_ERR_INVALID_STATE, TAG,
+                        "rtc not init");
+    return read_regs(0u, out, 4u);
+}
+
 // 写时间主体（STOP 已置位后调用）
 static esp_err_t write_time_regs(const rtc_datetime_t *local)
 {
