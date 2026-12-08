@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beecord 2.16 桌面端交互原型</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#171719;--card:#1c1c1e;--card2:#2c2c2e;--text:#ececf1;--text2:#9a9aa2;--red:#e5484d;--green:#30d158;--blue:#0a84ff;--amber:#f5a623;--orange:#ff9f0a;--ink:#101014}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:24px;background:#101012;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+button,select{font:inherit}
+button{user-select:none;-webkit-user-select:none}
+.review-head{max-width:1120px;margin:0 auto 20px;display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.review-head h1{font-size:22px;line-height:1.3}
+.review-head p{margin-top:6px;color:var(--text2);font-size:13px;line-height:1.6}
+.draft-badge{flex:none;padding:6px 10px;border:1px solid #6b511f;border-radius:8px;color:var(--amber);font-size:12px}
+.stage{max-width:1120px;margin:0 auto;display:flex;align-items:flex-start;justify-content:center;gap:36px}
+.device-area{flex:none}
+.device-shell{position:relative;width:512px;height:512px;padding:16px;border-radius:36px;background:linear-gradient(145deg,#303239,#141518);box-shadow:0 20px 54px rgba(0,0,0,.45),inset 0 0 0 2px #383a42}
+.device-shell:before{content:"";position:absolute;inset:8px;border:1px solid #111214;border-radius:30px;pointer-events:none}
+.hardware-key{position:absolute;right:-4px;top:116px;width:5px;height:58px;border-radius:3px;background:#3b3d44;box-shadow:0 74px 0 #303239}
+.screen{position:relative;width:480px;height:480px;overflow:hidden;border-radius:28px;background:#000;color:var(--text);isolation:isolate}
+.device-caption{display:flex;justify-content:space-between;margin-top:14px;padding:0 6px;color:var(--text2);font-size:12px;letter-spacing:.5px}
+.device-caption b{color:var(--text);font-weight:500}
+.panel{width:340px;display:flex;flex-direction:column;gap:12px}
+.panel-card{padding:14px;border:1px solid #2b2b2f;border-radius:14px;background:var(--panel)}
+.panel-card h2{margin-bottom:10px;color:var(--text2);font-size:12px;font-weight:600;letter-spacing:.4px}
+.panel-card p,.panel-card li{color:var(--text2);font-size:12px;line-height:1.65}
+.panel-card ul{padding-left:17px}
+.scene-select{width:100%;height:38px;padding:0 10px;border:1px solid #3a3a3f;border-radius:9px;background:var(--card2);color:var(--text);font-size:12px}
+.scene-groups{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.panel-button{min-height:36px;padding:7px 9px;border:1px solid #3a3a3f;border-radius:9px;background:var(--card2);color:var(--text);font-size:12px;cursor:pointer}
+.panel-button:hover{background:#3a3a3e}
+.panel-button.wide{grid-column:1/-1}
+.status-readout{color:var(--amber);font-size:12px;line-height:1.7;word-break:break-word}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;padding:20px 24px 88px;background:#000}
+.statusbar{height:28px;flex:0 0 28px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;color:var(--text2);font-size:12px}
+.status-group{display:flex;align-items:center;gap:6px}
+.status-dot{width:7px;height:7px;border:1.5px solid var(--text2);border-radius:50%}
+.status-dot.on{border-color:var(--blue);background:var(--blue)}
+.status-dot.window{border-color:var(--amber);background:var(--amber)}
+.battery{position:relative;width:21px;height:11px;border:1.5px solid currentColor;border-radius:3px;padding:2px}
+.battery:after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:4px;border-radius:0 1px 1px 0;background:currentColor}
+.battery i{display:block;height:100%;border-radius:1px;background:var(--green)}
+.battery.low i{background:var(--orange)}
+.home-content{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.clock{padding-top:2px;text-align:center}
+.clock-time{font-size:56px;font-weight:200;line-height:58px;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.clock-date{margin-top:4px;color:var(--text2);font-size:13px;line-height:20px}
+.record-button{width:100%;height:68px;flex:0 0 68px;display:flex;align-items:center;gap:12px;padding:0 18px;border:0;border-radius:16px;background:var(--amber);color:var(--ink);text-align:left;cursor:pointer}
+.record-button .record-icon{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(16,16,20,.12)}
+.record-button .record-icon .icon{width:22px;height:22px;stroke-width:2}
+.record-button b{display:block;font-size:17px;font-weight:650}
+.record-button small{display:block;margin-top:3px;font-size:11px;font-weight:500;opacity:.76}
+.record-button .record-arrow{margin-left:auto;font-size:22px}
+.record-button.active{background:#321719;color:#ffb3b6;box-shadow:inset 0 0 0 1px var(--red)}
+.record-button.active .record-icon{background:var(--red);color:#fff}
+.record-button.unavailable{background:var(--card2);color:var(--text2)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;height:62px;flex:0 0 62px}
+.stat{padding:10px 13px;border-radius:13px;background:var(--card)}
+.stat-label{color:var(--text2);font-size:11px}
+.stat-value{margin-top:5px;font-size:16px;font-weight:600;line-height:20px}
+.stat-value.danger{color:#ff8b90}
+.recent{height:54px;flex:0 0 54px;margin-top:auto;display:flex;align-items:center;gap:11px;padding:8px 13px;border-radius:13px;background:var(--card)}
+.recent .icon{color:var(--text2)}
+.recent-main{min-width:0;flex:1}
+.recent-main b{display:block;overflow:hidden;color:var(--text);font-size:12px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.recent-main span{display:block;margin-top:4px;color:var(--text2);font-size:11px}
+.sync-check{color:var(--green);font-size:12px;white-space:nowrap}
+.notice{min-height:34px;flex:0 0 34px;display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;background:#302711;color:#ffd48a;font-size:12px;line-height:18px}
+.notice.danger{background:#321719;color:#ffb3b6}
+.notice .icon{width:16px;height:16px}
+.page-head{height:48px;flex:0 0 48px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.page-title{font-size:18px;font-weight:600;line-height:26px}
+.page-subtitle{margin-left:8px;color:var(--text2);font-size:12px;font-weight:400}
+.page-meta{padding-top:5px;color:var(--text2);font-size:11px;white-space:nowrap}
+.page-content{flex:1;min-height:0;display:flex;flex-direction:column}
+.nav{position:absolute;z-index:20;left:16px;right:16px;bottom:12px;height:64px;display:grid;grid-template-columns:repeat(4,1fr);padding:4px;border:1px solid #29292d;border-radius:19px;background:#121214}
+.nav.five{grid-template-columns:repeat(5,1fr)}
+.nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:14px;background:transparent;color:var(--text2);font-size:11px;cursor:pointer}
+.nav button.active{background:#2b2417;color:var(--amber)}
+.nav button:active{background:var(--card2)}
+.nav .icon{width:20px;height:20px}
+.list-summary{height:28px;flex:0 0 28px;display:flex;align-items:center;justify-content:space-between;color:var(--text2);font-size:11px}
+.list-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#48484d transparent}
+.list-rows{display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
+.file-row{height:64px;flex:0 0 64px;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--card)}
+.file-main{min-width:0;flex:1}
+.file-name{display:block;overflow:hidden;font-size:13px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.file-meta{display:block;margin-top:6px;color:var(--text2);font-size:12px;white-space:nowrap}
+.file-state{width:48px;flex:none;text-align:right;color:var(--text2);font-size:10px}
+.file-state.synced{color:var(--green)}
+.list-footer{height:22px;flex:0 0 22px;padding-top:7px;color:var(--text2);text-align:center;font-size:10px}
+.empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.empty>.icon{width:38px;height:38px;margin-bottom:14px;color:var(--text2)}
+.empty h3{font-size:16px;font-weight:600}
+.empty p{max-width:280px;margin-top:8px;color:var(--text2);font-size:12px;line-height:1.7}
+.empty .primary-small{height:48px;margin-top:18px;padding:0 24px;border:0;border-radius:12px;background:var(--amber);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer}
+.sync-stack{display:flex;flex-direction:column;gap:10px}
+.sync-card{padding:12px 14px;border-radius:14px;background:var(--card)}
+.sync-state-row{display:flex;align-items:center;gap:8px}
+.sync-state-row .icon{width:20px;height:20px;color:var(--blue)}
+.sync-state-row b{font-size:15px;font-weight:600}
+.sync-state-row .state-pill{margin-left:auto;padding:3px 7px;border-radius:6px;background:var(--card2);color:var(--text2);font-size:10px}
+.sync-description{min-height:18px;margin-top:5px;color:var(--text2);font-size:12px;line-height:18px}
+.sync-button{width:100%;height:48px;margin-top:8px;border:0;border-radius:11px;background:var(--blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.sync-button.off{background:var(--card2);color:var(--text)}
+.sync-button:disabled{background:var(--card2);color:var(--text2);cursor:default}
+.sync-mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sync-mini{height:58px;padding:9px 12px;border-radius:12px;background:var(--card)}
+.sync-mini span{color:var(--text2);font-size:10px}
+.sync-mini b{display:block;margin-top:5px;font-size:14px;font-weight:600}
+.transfer-card{min-height:82px;padding:11px 13px;border-radius:12px;background:var(--card)}
+.transfer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.transfer-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.transfer-head b{flex:none;color:var(--blue);font-weight:600}
+.transfer-file{margin-top:6px;overflow:hidden;color:var(--text2);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.progress{height:5px;margin-top:10px;overflow:hidden;border-radius:3px;background:var(--card2)}
+.progress i{display:block;height:100%;border-radius:3px;background:var(--blue)}
+.transfer-note{color:var(--text2);font-size:11px;line-height:1.7}
+.settings-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;scrollbar-width:none}
+.setting-row{width:100%;height:48px;flex:0 0 48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 13px;border:0;border-radius:11px;background:var(--card);color:var(--text);font-size:13px;text-align:left}
+button.setting-row{cursor:pointer}
+.setting-value{min-width:0;overflow:hidden;color:var(--text2);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.back-button{height:48px;display:inline-flex;align-items:center;gap:3px;padding:0 8px 0 0;border:0;background:transparent;color:var(--amber);font-size:12px;cursor:pointer}
+.back-button .icon{width:17px;height:17px}
+.about-hero{padding:18px;border-radius:14px;background:var(--card);text-align:center}
+.about-logo{color:var(--amber);font-size:25px;font-weight:700;letter-spacing:-.5px}
+.about-hero p{margin-top:5px;color:var(--text2);font-size:11px;letter-spacing:1.2px}
+.about-rows{margin-top:12px;overflow:hidden;border-radius:14px;background:var(--card)}
+.about-row{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid #2a2a2d;font-size:12px}
+.about-row:last-child{border:0}
+.about-row span{color:var(--text2)}
+.about-row b{max-width:245px;text-align:right;font-weight:500}
+.about-note{margin-top:12px;color:var(--text2);text-align:center;font-size:10px;line-height:1.7}
+.widget-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.widget-card{min-height:126px;padding:14px;border:0;border-radius:14px;background:var(--card);color:var(--text);text-align:left;cursor:pointer}
+.widget-card:active{background:var(--card2)}
+.widget-card.featured{grid-column:1/-1;min-height:126px}
+.widget-card-head{display:flex;align-items:center;gap:8px}
+.widget-card-head .icon{width:22px;height:22px;color:var(--amber)}
+.widget-card-head h3{font-size:14px;font-weight:600}
+.widget-card-head .record-arrow{margin-left:auto;color:var(--text2);font-size:18px}
+.widget-card p{margin-top:9px;color:var(--text2);font-size:11px;line-height:1.55}
+.widget-state{display:block;margin-top:8px;color:var(--text);font-size:15px;font-weight:600;line-height:1.3}
+.widget-state small{color:var(--text2);font-size:10px;font-weight:400}
+.widget-footnote{margin-top:auto;padding-top:12px;color:var(--text2);text-align:center;font-size:10px;line-height:1.5}
+.subpage-content{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#48484d transparent}
+.dose-card{padding:14px;border-radius:14px;background:var(--card)}
+.dose-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dose-head h2{font-size:16px;font-weight:600}
+.dose-head span{color:var(--amber);font-size:11px}
+.dose-items{margin-top:8px;color:var(--text2);font-size:12px;line-height:1.7}
+.med-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.med-actions button{height:48px;border:0;border-radius:10px;background:var(--card2);color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
+.med-actions button.primary{background:var(--amber);color:var(--ink)}
+.med-actions button:disabled,.calibrate-button:disabled{opacity:.45;cursor:default}
+.inline-warning{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:9px 11px;border-radius:10px;background:#302711;color:#ffd48a;font-size:11px;line-height:1.5}
+.inline-warning .icon{width:17px;height:17px}
+.schedule-title{margin:10px 0 6px;color:var(--text2);font-size:11px}
+.schedule-row{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px;border-bottom:1px solid #2a2a2d;font-size:12px}
+.schedule-row:last-child{border:0}
+.schedule-row span{color:var(--text2)}
+.schedule-row b{font-size:11px;font-weight:500}
+.medical-note{margin-top:8px;color:var(--text2);text-align:center;font-size:10px;line-height:1.6}
+.power-hero{padding:14px;border-radius:14px;background:var(--card);text-align:center}
+.power-hero span{display:block;color:var(--text2);font-size:11px}
+.power-hero b{display:block;margin-top:4px;color:var(--green);font-size:40px;font-weight:300;line-height:1.15;font-variant-numeric:tabular-nums}
+.power-hero small{display:block;margin-top:5px;color:var(--text2);font-size:11px}
+.level-board{position:relative;height:150px;overflow:hidden;border-radius:14px;background:var(--card)}
+.level-board:before,.level-board:after{content:"";position:absolute;background:#3a3a3f}
+.level-board:before{left:24px;right:24px;top:50%;height:1px}
+.level-board:after{top:20px;bottom:20px;left:50%;width:1px}
+.level-center{position:absolute;left:50%;top:50%;width:56px;height:56px;transform:translate(-50%,-50%);border:1px solid #56565c;border-radius:50%}
+.level-bubble{position:absolute;left:47%;top:46%;width:30px;height:30px;transform:translate(-50%,-50%);border:2px solid var(--amber);border-radius:50%;background:rgba(245,166,35,.18)}
+.level-values{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.level-value{padding:9px 12px;border-radius:11px;background:var(--card);color:var(--text2);font-size:11px}
+.level-value b{float:right;color:var(--text);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.calibrate-button{width:100%;height:48px;margin-top:12px;border:0;border-radius:11px;background:var(--amber);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer}
+.med-quiet{display:inline-block;margin-top:8px;padding:4px 8px;border-radius:7px;background:#302711;color:#ffd48a;font-size:10px}
+.rec-view{position:absolute;inset:0;display:flex;flex-direction:column;padding:20px 24px 20px;background:#000}
+.rec-head{height:48px;flex:0 0 48px;display:flex;align-items:center;justify-content:space-between}
+.rec-head .back-button{width:90px}
+.rec-head-title{font-size:15px;font-weight:600}
+.rec-head-status{width:90px;text-align:right;color:var(--text2);font-size:11px}
+.rec-body{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:5px}
+.rec-state{display:flex;align-items:center;gap:8px;height:22px;color:var(--red);font-size:13px;font-weight:600;letter-spacing:1px}
+.rec-state i{width:9px;height:9px;border-radius:50%;background:currentColor;animation:pulse 1.2s infinite}
+.rec-state.paused{color:var(--amber)}
+.rec-state.paused i{animation:none}
+.rec-state.failed{color:var(--text2)}
+.rec-state.failed i{animation:none}
+.rec-time{margin-top:8px;font-size:56px;font-weight:200;line-height:62px;font-variant-numeric:tabular-nums}
+.rec-format{margin-top:3px;color:var(--text2);font-size:11px}
+.level{height:70px;width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:4px}
+.level i{width:7px;min-height:5px;border-radius:4px;background:var(--red);opacity:.9;transition:height .2s}
+.level.paused i{height:5px!important;background:var(--card2)}
+.mark-track{position:relative;width:100%;height:20px;margin-top:5px;border-top:3px solid var(--card2)}
+.mark-tick{position:absolute;top:-6px;width:3px;height:9px;border-radius:2px;background:var(--amber)}
+.mark-label{position:absolute;top:5px;left:50%;transform:translateX(-50%);color:var(--amber);font-size:10px;white-space:nowrap}
+.rec-controls{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.rec-control{height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:0;border-radius:14px;background:var(--card);color:var(--text);font-size:13px;cursor:pointer}
+.rec-control .icon{width:20px;height:20px}
+.rec-control.stop{border:1px solid var(--red);background:#321719;color:#ffb3b6}
+.rec-hint{margin-top:12px;color:var(--text2);text-align:center;font-size:10px;line-height:1.6}
+.overlay{position:absolute;z-index:60;inset:0;display:flex;align-items:center;justify-content:center;padding:28px;background:rgba(0,0,0,.76)}
+.dialog{width:100%;padding:22px;border-radius:20px;background:var(--card);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.dialog-icon{width:40px;height:40px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#3a1b1e;color:#ff8b90}
+.dialog-icon .icon{width:22px;height:22px}
+.dialog h2{font-size:17px;font-weight:600;line-height:1.4}
+.dialog p{margin-top:9px;color:var(--text2);font-size:12px;line-height:1.7}
+.dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.dialog-actions button{height:48px;border:0;border-radius:11px;background:var(--card2);color:var(--text);font-size:13px;font-weight:550;cursor:pointer}
+.dialog-actions button.primary{background:var(--amber);color:var(--ink)}
+.dialog-actions button.danger{background:var(--red);color:#fff}
+.dialog-actions.single{grid-template-columns:1fr}
+.indeterminate{height:5px;margin-top:18px;overflow:hidden;border-radius:3px;background:var(--card2)}
+.indeterminate i{display:block;width:35%;height:100%;border-radius:3px;background:var(--amber);animation:loading 1.2s ease-in-out infinite}
+.power-overlay{position:absolute;z-index:80;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;text-align:center}
+.power-overlay .icon{width:32px;height:32px;margin-bottom:18px;color:var(--orange)}
+.power-overlay h2{font-size:18px;font-weight:600}
+.power-count{margin-top:14px;font-size:56px;font-weight:200;font-variant-numeric:tabular-nums}
+.power-overlay p{margin-top:10px;color:var(--text2);font-size:11px}
+.screen-off{position:absolute;z-index:100;inset:0;background:#000}
+.toast{position:absolute;z-index:90;top:16px;left:50%;max-width:420px;transform:translateX(-50%);padding:9px 15px;border:1px solid #414146;border-radius:20px;background:rgba(44,44,46,.97);color:var(--text);font-size:12px;line-height:18px;text-align:center;white-space:nowrap}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes loading{0%{transform:translateX(-110%)}100%{transform:translateX(400%)}}
+body.capture-screen{width:480px;min-height:480px;height:480px;padding:0;overflow:hidden;background:#000}
+.capture-screen .review-head,.capture-screen .panel,.capture-screen .device-caption,.capture-screen .hardware-key{display:none}
+.capture-screen .stage{display:block;width:480px;height:480px;margin:0}
+.capture-screen .device-shell{width:480px;height:480px;padding:0;border-radius:0;background:#000;box-shadow:none}
+.capture-screen .device-shell:before{display:none}
+.capture-screen .screen{border-radius:0}
+@media(max-width:940px){.stage{flex-wrap:wrap}.panel{width:512px}.review-head{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9.5 20v-6h5v6"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M8 7h11l-3-3M16 17H5l3 3M19 7l-3 3M5 17l3-3"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7a7 7 0 0 0-.7-1.7l.9-1.9-2.1-2.1-1.9.9a7 7 0 0 0-1.7-.7L10.5 2h-3l-.7 2.3a7 7 0 0 0-1.2 1L4.5 6 3 8.6l1.6 1.7a7 7 0 0 0 0 3.4L3 15.4 4.5 18l1.1.7a7 7 0 0 0 1.2 1l.7 2.3h3l.7-2.3a7 7 0 0 0 1.7-.7l1.9.9 2.1-2.1-.9-1.9a7 7 0 0 0 .7-1.7Z" transform="translate(1.5 0) scale(.88 1)"/></symbol>
+<symbol id="i-widgets" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-pill" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="m8.5 15.5 7-7"/></symbol>
+<symbol id="i-level" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="13" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
+<symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 21V4m0 1h11l-3 4 3 4H6"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4ZM12 9v5M12 17h.01"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10M6.3 5.8a8 8 0 1 0 11.4 0"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+</svg>
+<header class="review-head">
+<div><h1>Beecord 2.16 桌面端交互原型</h1><p>480×480 实尺寸 · 桌面摆件／桌面录音终端 · 全部数据为排版 mock，未操作真实设备</p></div>
+<span class="draft-badge">核心已确认 · 小组件草案未确认</span>
+</header>
+<main class="stage">
+<section class="device-area">
+<div class="device-shell">
+<span class="hardware-key"></span>
+<div class="screen" id="screen"><div id="ui"></div></div>
+</div>
+<div class="device-caption"><b>2.16 · DESKTOP</b><span>480 × 480 · 1:1</span></div>
+</section>
+<aside class="panel">
+<section class="panel-card">
+<h2>评审场景</h2>
+<select class="scene-select" id="scene-select" aria-label="选择评审场景"></select>
+<div class="scene-groups">
+<button class="panel-button" data-scene="home">桌面常态</button>
+<button class="panel-button" data-scene="rec">录音会话</button>
+<button class="panel-button" data-scene="list-long">长文件名</button>
+<button class="panel-button" data-scene="sync-download">同步中</button>
+<button class="panel-button" data-scene="format-confirm">格式化确认</button>
+<button class="panel-button" data-scene="home-low">低电状态</button>
+<button class="panel-button" data-scene="widgets">小组件网格</button>
+<button class="panel-button" data-scene="med-reminder-recording">录音中用药提醒</button>
+</div>
+</section>
+<section class="panel-card">
+<h2>候选实体键（待硬件验证）</h2>
+<div class="scene-groups">
+<button class="panel-button" id="key-record">KEY3 · 单击</button>
+<button class="panel-button" id="key-double">KEY3 · 双击</button>
+<button class="panel-button" id="key-mark">KEY3 · 长按标记</button>
+<button class="panel-button" id="key-power">PWR · 亮／熄屏</button>
+<button class="panel-button" id="key-home">PWR · 双击回桌面</button>
+<button class="panel-button" id="key-boot">BOOT · 保留</button>
+</div>
+</section>
+<section class="panel-card">
+<h2>Mac 环境模拟</h2>
+<div class="scene-groups">
+<button class="panel-button" id="mac-connect">连接／断开 Mac</button>
+<button class="panel-button" id="mac-sync">Mac 发起同步</button>
+<button class="panel-button wide" data-scene="sync-window">打开 60 秒连接窗口</button>
+</div>
+</section>
+<section class="panel-card"><h2>当前状态</h2><div class="status-readout" id="status-readout">—</div></section>
+<section class="panel-card"><h2>原型边界</h2><ul><li>本期四项固定导航；小组件草案显示五项。</li><li>小组件全部未确认，生产入口默认隐藏。</li><li>触屏停止需确认；候选录音键单击直接停止。</li><li>首版无设备端播放、转写和删除。</li><li>版本、文件与进度均为 mock；实体键映射未获硬件确认。</li></ul></section>
+</aside>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+if(params.get("capture")==="screen")document.body.classList.add("capture-screen");
+const icon=(name,cls="")=>`<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const p2=n=>String(Math.max(0,Math.floor(n))).padStart(2,"0");
+function duration(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?p2(h)+":":"")+p2(m)+":"+p2(x)}
+const sceneGroups=[
+["桌面",[["home","桌面 · 常态"],["home-unset","桌面 · 未对时"],["home-recording","桌面 · 后台录音"],["home-low","桌面 · 低电"],["home-no-card","桌面 · 无存储卡"],["home-recovered","桌面 · 断电恢复"]]],
+["录音",[["rec","录音 · 进行中与标记"],["rec-paused","录音 · 已暂停"],["rec-stop","录音 · 停止确认"],["rec-error","录音 · 异常停止"]]],
+["录音列表",[["list","列表 · 多页滚动"],["list-empty","列表 · 空态"],["list-long","列表 · 长文件名"],["list-no-card","列表 · 无存储卡"]]],
+["同步",[["sync-off","同步 · 已关闭"],["sync-window","同步 · 60 秒窗口"],["sync-connected","同步 · 已连接"],["sync-download","同步 · 下载中"],["sync-wait","同步 · 等待完成确认"],["sync-error","同步 · 开启失败"]]],
+["小组件草案（未确认，本期隐藏）",[["widgets","小组件 · 网格"],["widgets-recording","小组件 · 录音中"],["med-today","吃药打卡 · 今日列表"],["med-reminder-recording","吃药提醒 · 录音中静默"],["med-unset","吃药打卡 · 未对时"],["power","电源状态 · 诊断"],["level","水平仪"]]],
+["设置与系统",[["settings","设置"],["about","关于"],["settings-no-card","设置 · 无存储卡"],["storage-format-confirm","设置 · 手动格式化确认"],["storage-format-busy","设置 · 格式化忙碌"],["format-confirm","格式化 · 确认／取消"],["formatting","格式化 · 执行中"],["format-failed","格式化 · 失败重试"],["power-warning","电源 · 关机警告"]]]
+];
+const sceneNames=Object.fromEntries(sceneGroups.flatMap(([,items])=>items));
+const widgetSceneNames=new Set(["widgets","widgets-recording","med-today","med-reminder-recording","med-unset","power","level"]);
+$("scene-select").innerHTML=sceneGroups.map(([label,items])=>`<optgroup label="${label}">${items.map(([value,name])=>`<option value="${value}">${name}</option>`).join("")}</optgroup>`).join("");
+function makeFiles(){return Array.from({length:24},(_,i)=>({name:`REC_${String(24-i).padStart(4,"0")}.${i%5===4?"WAV":"OGG"}`,date:`12-${String(8-Math.floor(i/6)).padStart(2,"0")} ${p2(14-Math.floor(i/3))}:${p2(18+i%3*7)}`,seconds:i===0?767:305+i*97,size:i===0?"4.2 MB":(1.6+i*.7).toFixed(1)+" MB",synced:i>1}))}
+let S;
+let toastTimer=null,formatTimer=null,syncTimer=null;
+const levels=[22,38,64,42,76,54,31,68,88,48,26,58,80,46,70,36,62,92,54,28,74,50,34,66,84,44,24,60];
+function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:{processed:0,status:"pending",snoozed:false},level:{pitch:.4,roll:-.8,calibrated:false},showWidgets:false}}
+function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);toastTimer=null;formatTimer=null;syncTimer=null}
+function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name);
+if(name==="home-unset")S.timeValid=false;
+if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
+if(name==="home-low")S.battery=12;
+if(name==="home-no-card")S.storage="unavailable";
+if(name==="home-recovered"){S.toast="已恢复未保存录音";S.toastSticky=true}
+if(name==="rec"||name==="rec-paused"||name==="rec-stop"||name==="rec-error"){S.page="rec";S.rec={elapsed:767,paused:name==="rec-paused",marks:[192],failed:name==="rec-error"};if(name==="rec-stop")S.overlay="stop";if(name==="rec-error"){S.overlay="rec-error";S.storage="error"}}
+if(name.startsWith("list")){S.page="list";if(name==="list-empty")S.files=[];if(name==="list-long")S.files[0].name="REC_20261208_143208_PRODUCT_REVIEW_WITH_CLIENT_NOTES.OGG";if(name==="list-no-card")S.storage="unavailable"}
+if(name.startsWith("sync")){S.page="sync";S.ble={ "sync-off":"off","sync-window":"window","sync-connected":"connected","sync-download":"download","sync-wait":"wait","sync-error":"error"}[name];S.progress=name==="sync-download"?68:name==="sync-wait"?100:0}
+if(name==="widgets")S.page="widgets";
+if(name==="widgets-recording"){S.page="widgets";S.rec={elapsed:767,paused:false,marks:[192],failed:false}}
+if(name==="med-today"||name==="med-unset"){S.page="med";if(name==="med-unset")S.timeValid=false}
+if(name==="med-reminder-recording"){S.page="rec";S.rec={elapsed:767,paused:false,marks:[192],failed:false};S.overlay="med-reminder"}
+if(name==="power")S.page="power";
+if(name==="level")S.page="level";
+if(name==="settings-no-card"){S.page="settings";S.storage="unavailable"}
+if(name==="storage-format-confirm"){S.page="settings";S.overlay="manual-format"}
+if(name==="storage-format-busy"){S.page="settings";S.rec={elapsed:767,paused:false,marks:[],failed:false};S.toast="录音或同步中，暂不可格式化";S.toastSticky=true}
+if(name==="settings"||name==="about")S.page=name;
+if(name.startsWith("format")){S.storage="candidate";S.overlay={"format-confirm":"format-confirm","formatting":"formatting","format-failed":"format-failed"}[name]}
+if(name==="power-warning")S.overlay="power";
+$("scene-select").value=S.scene;render()}
+function pending(){return S.storage==="mounted"?S.files.filter(f=>!f.synced).length:0}
+function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.toastSticky=sticky;render();if(!sticky)toastTimer=setTimeout(()=>{S.toast="";render()},1800)}
+function statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window";return`<div class="statusbar"><div class="status-group"><i class="status-dot ${bleOn?"on":bleWindow?"window":""}"></i><span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></div><div class="status-group"><span>${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span></div></div>`}
+function nav(active){const items=[["home","home","桌面"],["list","list","录音"],["sync","sync","同步"],["settings","settings","设置"]];if(S.showWidgets)items.splice(2,0,["widgets","widgets","小组件"]);return`<nav class="nav ${S.showWidgets?"five":""}" aria-label="主导航">${items.map(([page,ic,label])=>`<button data-page="${page}" class="${active===page?"active":""}" aria-current="${active===page?"page":"false"}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`}
+function pageHead(title,count=""){return`<div class="page-head"><h1 class="page-title">${title}${count?`<span class="page-subtitle">${count}</span>`:""}</h1><span class="page-meta">${S.battery}% · ${S.ble==="off"?"BLE 关闭":"BLE 开启"}</span></div>`}
+function home(){let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
+const unavailable=S.storage!=="mounted";
+const record=S.rec?`<button class="record-button active" data-action="open-rec"><span class="record-icon">${icon("mic")}</span><span><b>录音中 · <span data-rec-clock>${duration(S.rec.elapsed)}</span></b><small>返回录音页查看、暂停或标记</small></span><span class="record-arrow">›</span></button>`:`<button class="record-button ${unavailable?"unavailable":""}" data-action="start-rec" aria-disabled="${unavailable}"><span class="record-icon">${icon("mic")}</span><span><b>开始录音</b><small>${unavailable?"请先检查存储卡":"轻点开始，或按录音键"}</small></span><span class="record-arrow">›</span></button>`;
+const recent=S.storage==="mounted"?S.files[0]:null;return`<section class="view">${statusbar()}<div class="home-content"><div class="clock"><div class="clock-time">${S.timeValid?"14:32:08":"--:--:--"}</div><div class="clock-date">${S.timeValid?"12月8日 周二 · 桌面就绪":"未对时 · 连接 Studio 自动对时"}</div></div>${notice}${record}<div class="stats"><div class="stat"><div class="stat-label">存储</div><div class="stat-value ${unavailable?"danger":""}">${S.storage==="mounted"?"38% 可用":S.storage==="unavailable"?"无存储卡":"需检查"}</div></div><div class="stat"><div class="stat-label">待同步</div><div class="stat-value">${S.storage==="mounted"?pending()+" 条":"--"}</div></div></div><div class="recent">${icon("list")}<div class="recent-main"><b>${recent?recent.name:S.storage==="mounted"?"还没有录音":"存储不可用"}</b><span>${recent?`${recent.date} · ${duration(recent.seconds)}`:S.storage==="mounted"?"轻点上方按钮录下第一段":"检查存储卡后可读取录音"}</span></div>${recent?`<span class="${recent.synced?"sync-check":"file-state"}">${recent.synced?"✓ 已同步":"待同步"}</span>`:""}</div></div></section>${nav("home")}`}
+function list(){let content;if(S.storage!=="mounted")content=`<div class="empty">${icon("alert")}<h3>${S.storage==="unavailable"?"无存储卡":"存储读取失败"}</h3><p>${S.storage==="unavailable"?"请插入 FAT32 存储卡并检查设备状态。无卡与空录音库是两种不同状态。":"请重新进入本页或重启设备后再试。"}</p></div>`;else if(!S.files.length)content=`<div class="empty">${icon("mic")}<h3>还没有录音</h3><p>回到桌面轻点“开始录音”，第一段录音会出现在这里。</p><button class="primary-small" data-action="start-rec">开始录音</button></div>`;else content=`<div class="list-summary"><span>已同步 ${S.files.length-pending()} · 待同步 ${pending()}</span><span>新到旧</span></div><div class="list-scroll" id="list-scroll"><div class="list-rows">${S.files.map(f=>`<div class="file-row"><div class="file-main"><b class="file-name" title="${f.name}">${f.name}</b><span class="file-meta">${f.date} · ${duration(f.seconds)} · ${f.size}</span></div><span class="file-state ${f.synced?"synced":""}">${f.synced?"✓ 已同步":"待同步"}</span></div>`).join("")}</div></div><div class="list-footer" id="list-footer">纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Mac Studio 进行</div>`;return`<section class="view">${pageHead("录音",S.storage==="mounted"?`${S.files.length} 条`:"")}<div class="page-content">${content}</div></section>${nav("list")}`}
+function bleCopy(){return{off:["蓝牙已关闭","按需模式 · 开启后 60 秒内可用 Mac 连接","开启蓝牙"],window:["等待 Mac 连接",`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`,"关闭蓝牙"],connected:["已连接 Studio","自动对时完成 · 业务空闲后自动关闭","关闭蓝牙"],download:["正在同步","连接与下载期间保持蓝牙开启","同步中，暂不可关"],wait:["等待完成确认","当前文件已入队，尚未标记已同步","同步中，暂不可关"],error:["蓝牙开启失败","本地录音和设置不受影响，可重试开启","重试开启"]}[S.ble]}
+function sync(){const[state,desc,button]=bleCopy(),active=["download","wait"].includes(S.ble),off=S.ble==="off"||S.ble==="error";return`<section class="view">${pageHead("同步")}<div class="page-content"><div class="sync-stack"><div class="sync-card"><div class="sync-state-row">${icon("sync")}<b>${state}</b><span class="state-pill">${S.settings.bleMode}</span></div><div class="sync-description">${desc}</div><button class="sync-button ${off?"off":""}" data-action="ble-toggle" ${active?"disabled":""}>${button}</button></div><div class="sync-mini-grid"><div class="sync-mini"><span>待同步</span><b>${pending()} 条</b></div><div class="sync-mini"><span>上次对时</span><b>${["connected","download","wait"].includes(S.ble)?"14:30":"本次未对时"}</b></div></div><div class="transfer-card">${active?`<div class="transfer-head"><span>${S.ble==="wait"?"等待 Mac 完成确认":"当前文件发送进度"}</span><b>${S.progress}%</b></div><div class="transfer-file">REC_0024.OGG · 等待 Mac 校验并确认</div><div class="progress"><i style="width:${S.progress}%"></i></div>`:`<div class="transfer-head"><span>由 Mac Studio 发起文件同步</span>${icon("check")}</div><div class="transfer-note" style="margin-top:7px">连接后自动对时；同步完成后会更新录音状态。</div>`}</div></div></div></section>${nav("sync")}`}
+function settings(){const rows=[["timeout","熄屏时间",S.settings.timeout===0?"永不":S.settings.timeout+" 秒"],["quality","录音质量",S.settings.quality],["beep","提示音",S.settings.beep?"开":"关"],["bleMode","蓝牙模式",S.settings.bleMode]];const formatBusy=Boolean(S.rec)||["download","wait"].includes(S.ble);return`<section class="view">${pageHead("设置")}<div class="page-content"><div class="settings-list">${rows.map(([key,label,value])=>`<button class="setting-row" data-setting="${key}"><span>${label}</span><span class="setting-value">${value} ›</span></button>`).join("")}<button class="setting-row" data-action="format-manual"><span>格式化存储卡</span><span class="setting-value">${S.storage!=="mounted"?"无可用存储卡":formatBusy?"任务完成后可操作":"全部数据将清除"} ›</span></button><div class="setting-row"><span>对时状态</span><span class="setting-value">${S.timeValid?"自动 · 12-08 14:30":"本次启动未对时"}</span></div><button class="setting-row" data-page="about"><span>关于</span><span class="setting-value">Beecord · 2.16 ›</span></button></div></div></section>${nav("settings")}`}
+function about(){return`<section class="view"><div class="page-head"><button class="back-button" data-page="settings">${icon("back")}设置</button><span class="page-meta">关于</span></div><div class="page-content"><div class="about-hero"><div class="about-logo">Beecord</div><p>DESKTOP RECORDER</p></div><div class="about-rows"><div class="about-row"><span>目标板型</span><b>ESP32-S3-Touch-AMOLED-2.16</b></div><div class="about-row"><span>显示</span><b>480 × 480 · AMOLED</b></div><div class="about-row"><span>固件版本</span><b>FW 0.6.0</b></div><div class="about-row"><span>硬件信息</span><b>-- · 待读取</b></div></div><p class="about-note">Beecord · 本地录音 · BuzzLink<br>录音与转写数据由用户自行管理</p></div></section>${nav("settings")}`}
+function subHead(title){return`<div class="page-head"><button class="back-button" data-page="widgets">${icon("back")}小组件</button><span class="page-meta">${title}</span></div>`}
+function widgets(){const next=S.med.snoozed?"10 分钟后":S.med.status==="pending"?"08:00":"12:30",nextMeta=S.med.status==="pending"||S.med.snoozed?"早餐后 · 2 项":"午餐后 · 1 项";return`<section class="view">${pageHead("小组件")}<div class="page-content"><div class="widget-grid"><button class="widget-card featured" data-page="med"><div class="widget-card-head">${icon("pill")}<h3>吃药打卡</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.med.snoozed?"已稍后":`下一项 ${next}`} <small>${nextMeta}</small></span><p>今日 ${S.med.processed}/3 已记录 · 到点后可一键打卡</p></button><button class="widget-card" data-page="power"><div class="widget-card-head">${icon("power")}<h3>电源状态</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.battery}% <small>${S.battery<15?"电量偏低":"未充电"}</small></span><p>电压与供电诊断</p></button><button class="widget-card" data-page="level"><div class="widget-card-head">${icon("level")}<h3>水平仪</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.rec?"录音中暂停":`${S.level.pitch.toFixed(1)}° <small>俯仰</small>`}</span><p>${S.rec?"停止录音后可使用":"横滚 "+S.level.roll.toFixed(1)+"°"}</p></button></div><div class="widget-footnote">录音优先 · 录音中提醒仅显示，不播放提示音</div></div></section>${nav("widgets")}`}
+function med(){const statusNames={pending:"待打卡",taken:"已服用",skipped:"已跳过"},status=statusNames[S.med.status];const actions=S.med.status==="pending"?`<div class="med-actions"><button class="primary" data-action="med-taken" ${S.timeValid?"":"disabled"}>已服用</button><button data-action="med-skip" ${S.timeValid?"":"disabled"}>跳过</button><button data-action="med-later" ${S.timeValid?"":"disabled"}>稍后 10 分钟</button></div>`:`<div class="inline-warning" style="margin:12px 0 0">${icon("check")}<span>本时段已记录：${status}，可在历史记录中补登或回改。</span></div>`;return`<section class="view">${subHead("吃药打卡")}<div class="subpage-content">${S.timeValid?"":`<div class="inline-warning">${icon("alert")}<span>时间未确认，提醒已暂停。连接 Studio 对时后恢复计划。</span></div>`}<div class="dose-card"><div class="dose-head"><h2>早餐后 · 08:00</h2><span>${S.timeValid?status:"等待对时"}</span></div><div class="dose-items">维生素 D3 · 1 粒<br>鱼油 · 1 粒</div>${actions}</div><div class="schedule-title">今日计划 · ${S.med.processed}/3 已记录</div><div class="about-rows" style="margin-top:0"><div class="schedule-row"><span>午餐后 · 12:30</span><b>未到时</b></div><div class="schedule-row"><span>晚餐后 · 18:30</span><b>未到时</b></div></div><p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p></div></section>${nav("widgets")}`}
+function power(){return`<section class="view">${subHead("电源状态")}<div class="subpage-content"><div class="power-hero"><span>电池电量</span><b style="color:${S.battery<15?"var(--orange)":"var(--green)"}">${S.battery}%</b><small>${S.battery<15?"低电 · 请连接电源":"未充电 · 电池供电"}</small></div><div class="about-rows"><div class="about-row"><span>电池电压</span><b>3.92 V</b></div><div class="about-row"><span>VBUS / VSYS</span><b>-- / 4.55 V</b></div><div class="about-row"><span>PMIC 芯片温度</span><b>36.8 °C</b></div></div><p class="medical-note">芯片温度不代表环境温度 · 不预测剩余续航</p></div></section>${nav("widgets")}`}
+function level(){const paused=Boolean(S.rec);return`<section class="view">${subHead("水平仪")}<div class="subpage-content">${paused?`<div class="inline-warning">${icon("mic")}<span>录音进行中，水平仪已暂停，停止录音后可继续使用。</span></div>`:""}<div class="level-board"><i class="level-center"></i><i class="level-bubble" style="left:${S.level.calibrated?50:47}%;top:${S.level.calibrated?50:46}%"></i></div><div class="level-values"><div class="level-value">俯仰<b>${S.level.pitch.toFixed(1)}°</b></div><div class="level-value">横滚<b>${S.level.roll.toFixed(1)}°</b></div></div><button class="calibrate-button" data-action="level-calibrate" ${paused?"disabled":""}>校准当前位置</button><p class="medical-note">仅显示俯仰与横滚，不提供指南针或航向角<br>熄屏、进入后台或录音时停止采样</p></div></section>${nav("widgets")}`}
+function recording(){const r=S.rec||{elapsed:0,paused:false,marks:[],failed:false},state=r.failed?"已停止":r.paused?"已暂停":"录音中";return`<section class="rec-view"><div class="rec-head"><button class="back-button" data-action="minimize-rec">${icon("back")}桌面</button><span class="rec-head-title">录音</span><span class="rec-head-status">${S.battery}% · ${S.settings.quality.split(" ")[0]}</span></div><div class="rec-body"><div class="rec-state ${r.failed?"failed":r.paused?"paused":""}"><i></i>${state}</div><div class="rec-time" data-rec-clock>${duration(r.elapsed)}</div><div class="rec-format">Ogg Opus · 16 kHz · 单声道 · ${S.settings.quality}</div><div class="level ${r.paused||r.failed?"paused":""}" data-level>${levels.map((h,i)=>`<i data-bar="${i}" style="height:${r.paused||r.failed?5:h}%"></i>`).join("")}</div><div class="mark-track">${r.marks.map((m,i)=>`<i class="mark-tick" style="left:${Math.min(96,8+i*20)}%"></i>`).join("")}<span class="mark-label">${r.marks.length?`◆ ${r.marks.map(duration).join(" · ")}`:"轻点“标记”记录重点"}</span></div><div class="rec-controls"><button class="rec-control" data-action="pause-rec" ${r.failed?"disabled":""}>${icon(r.paused?"play":"pause")}<span>${r.paused?"继续":"暂停"}</span></button><button class="rec-control" data-action="mark-rec" ${r.failed?"disabled":""}>${icon("mark")}<span>标记</span></button><button class="rec-control stop" data-action="stop-request" ${r.failed?"disabled":""}>${icon("stop")}<span>停止</span></button></div><p class="rec-hint">返回桌面不会停止录音 · 触屏停止需确认<br>录音键：单击停止 · 双击暂停 · 长按标记</p></div></section>`}
+function overlay(){if(!S.overlay)return"";if(S.overlay==="power")return`<div class="power-overlay">${icon("power")}<h2>即将关机…</h2><div class="power-count">2</div><p>继续按住电源键将关闭设备</p></div>`;
+if(S.overlay==="med-reminder")return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:#342a16;color:var(--amber)">${icon("pill")}</div><h2>早餐后用药 · 2 项</h2><p>维生素 D3 · 1 粒<br>鱼油 · 1 粒</p><span class="med-quiet">录音中 · 仅显示提醒，不播放提示音</span><div class="med-actions"><button class="primary" data-action="med-taken">已服用</button><button data-action="med-skip">跳过</button><button data-action="med-later">稍后 10 分钟</button></div></div></div>`;
+if(S.overlay==="stop")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("stop")}</div><h2>停止并保存？</h2><p>已录制 ${duration(S.rec.elapsed)}。停止后可在录音列表查看，并通过 Mac Studio 同步。</p><div class="dialog-actions"><button class="primary" data-action="stop-cancel">继续录音</button><button class="danger" data-action="stop-confirm">停止并保存</button></div></div></div>`;
+if(S.overlay==="rec-error")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>录音异常停止</h2><p>存储写入失败，录音已停止。请检查存储卡后重试，并在录音列表中检查已生成的文件。</p><div class="dialog-actions single"><button class="primary" data-action="alert-close">查看存储状态</button></div></div></div>`;
+if(S.overlay==="manual-format")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>格式化存储卡？</h2><p>将清除卡上全部录音和其他数据，未同步录音将永久丢失。Mac 上已经保存的副本不会被此操作删除。</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">格式化</button></div></div></div>`;
+if(S.overlay==="formatting")return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:#342a16;color:var(--amber)">${icon("settings")}</div><h2>正在格式化…</h2><p>请勿断电或拔出存储卡。格式化完成前请保持设备开启。</p><div class="indeterminate"><i></i></div></div></div>`;
+const failed=S.overlay==="format-failed";return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>${failed?"格式化失败":"无法识别存储卡"}</h2><p>${failed?"卡上数据可能仍不可用。请检查存储卡后显式重试，不会自动循环擦写。":"格式化为 FAT32？卡上全部数据将被清除。取消不会写入存储卡。"}</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">${failed?"重试":"格式化"}</button></div></div></div>`}
+function render(){if(!S)return;let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;updateReadout()}
+function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",sync:"同步",settings:"设置",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.screenOff?" ｜ 已熄屏":""}`}
+function startRec(){if(S.rec){S.page="rec";render();return}if(S.storage!=="mounted"){showToast(S.storage==="unavailable"?"无存储卡，无法开始录音":"请先检查存储卡");return}S.rec={elapsed:0,paused:false,marks:[],failed:false};S.page="rec";S.overlay=null;S.screenOff=false;render()}
+function stopRec(){if(!S.rec)return;S.files.unshift({name:`REC_${String(S.files.length+1).padStart(4,"0")}.OGG`,date:"12-08 14:32",seconds:Math.max(1,Math.floor(S.rec.elapsed)),size:"0.1 MB",synced:false});S.rec=null;S.overlay=null;S.page="home";showToast("已保存录音")}
+function formatExecute(){S.overlay="formatting";render();formatTimer=setTimeout(()=>{S.storage="mounted";S.files=[];S.overlay=null;S.page="home";showToast("格式化完成")},1200)}
+const actions={
+"start-rec":startRec,"open-rec":()=>{if(S.rec){S.page="rec";render()}else startRec()},"minimize-rec":()=>{S.page="home";render()},
+"pause-rec":()=>{if(S.rec&&!S.rec.failed){S.rec.paused=!S.rec.paused;render()}},
+"mark-rec":()=>{if(S.rec&&!S.rec.failed){S.rec.marks.push(Math.floor(S.rec.elapsed));showToast(`已添加标记 ${duration(S.rec.elapsed)}`)}},
+"stop-request":()=>{if(S.rec&&!S.rec.failed){S.overlay="stop";render()}},
+"stop-cancel":()=>{S.overlay=null;render()},"stop-confirm":stopRec,
+"ble-toggle":()=>{if(S.ble==="off"||S.ble==="error"){S.ble="window";S.windowRemaining=60}else if(!["download","wait"].includes(S.ble))S.ble="off";render()},
+"med-taken":()=>{if(S.med.status!=="pending"||!S.timeValid)return;S.med.status="taken";S.med.processed=Math.min(3,S.med.processed+1);S.med.snoozed=false;S.overlay=null;showToast("已记录为已服用")},
+"med-skip":()=>{if(S.med.status!=="pending"||!S.timeValid)return;S.med.status="skipped";S.med.processed=Math.min(3,S.med.processed+1);S.med.snoozed=false;S.overlay=null;showToast("已记录为跳过")},
+"med-later":()=>{if(S.med.status!=="pending"||!S.timeValid)return;S.med.snoozed=true;S.overlay=null;showToast("已稍后 10 分钟提醒")},
+"level-calibrate":()=>{if(S.rec)return;S.level={pitch:0,roll:0,calibrated:true};showToast("已校准当前位置")},
+"format-manual":()=>{if(S.rec||["download","wait"].includes(S.ble)){showToast("录音或同步中，暂不可格式化");return}if(S.storage!=="mounted"){showToast("无可用存储卡，无法格式化");return}S.overlay="manual-format";render()},
+"format-cancel":()=>{S.overlay=null;showToast("已取消，未写入存储卡")},"format-confirm":formatExecute,
+"alert-close":()=>{S.overlay=null;S.page="list";render()}
+};
+$("screen").addEventListener("scroll",e=>{if(e.target.id!=="list-scroll")return;const footer=$("list-footer");if(!footer)return;const atEnd=e.target.scrollTop+e.target.clientHeight>=e.target.scrollHeight-4;footer.textContent=atEnd?`已到末条 · 共 ${S.files.length} 条`:`纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Mac Studio 进行`},true);
+$("screen").addEventListener("click",e=>{if(S.screenOff)return;const el=e.target.closest("button");if(!el||el.disabled)return;if(el.dataset.page){S.page=el.dataset.page;S.overlay=null;render();return}if(el.dataset.setting){const key=el.dataset.setting;if(key==="timeout"){const a=[30,60,10,0],i=a.indexOf(S.settings.timeout);S.settings.timeout=a[(i+1)%a.length]}if(key==="quality")S.settings.quality=S.settings.quality.startsWith("标准")?"省空间 24kbps":"标准 44kbps";if(key==="beep")S.settings.beep=!S.settings.beep;if(key==="bleMode")S.settings.bleMode=S.settings.bleMode==="按需"?"常开":"按需";render();return}const action=actions[el.dataset.action];if(action)action()});
+$("scene-select").addEventListener("change",e=>{const q=new URLSearchParams(location.search);q.set("scene",e.target.value);history.replaceState(null,"","?"+q.toString());applyScene(e.target.value)});
+document.querySelectorAll("[data-scene]").forEach(el=>el.addEventListener("click",()=>{const q=new URLSearchParams(location.search);q.set("scene",el.dataset.scene);history.replaceState(null,"","?"+q.toString());applyScene(el.dataset.scene)}));
+$("key-record").onclick=()=>{S.screenOff=false;if(S.rec)stopRec();else startRec()};
+$("key-double").onclick=()=>{if(S.rec){S.rec.paused=!S.rec.paused;S.screenOff=false;render()}else showToast("空闲态双击无操作")};
+$("key-mark").onclick=()=>{if(S.rec){S.rec.marks.push(Math.floor(S.rec.elapsed));S.screenOff=false;showToast(`已添加标记 ${duration(S.rec.elapsed)}`)}else showToast("空闲态长按无操作")};
+$("key-power").onclick=()=>{S.screenOff=!S.screenOff;render()};
+$("key-home").onclick=()=>{S.page="home";S.screenOff=false;S.overlay=null;render()};
+$("key-boot").onclick=()=>showToast("BOOT 保留给下载／恢复，不分配日常业务");
+$("mac-connect").onclick=()=>{if(S.ble==="window"){S.ble="connected";showToast("已连接 Beecord Studio · 自动对时")}else if(["connected","download","wait"].includes(S.ble)){clearInterval(syncTimer);S.ble="window";S.windowRemaining=60;S.progress=0;showToast("连接断开，当前文件仍未同步；保留重连窗口")}else showToast("请先在同步页开启蓝牙")};
+$("mac-sync").onclick=()=>{if(S.ble!=="connected"){showToast("请先连接 Mac，且等待当前文件确认完成");return}if(!pending()){showToast("没有待同步录音");return}S.page="sync";S.ble="download";S.progress=0;render();syncTimer=setInterval(()=>{S.progress=Math.min(100,S.progress+10);if(S.progress===100){S.ble="wait";clearInterval(syncTimer);syncTimer=setTimeout(()=>{const f=S.files.find(f=>!f.synced);if(f)f.synced=true;S.ble="connected";S.progress=0;showToast("当前文件已确认同步")},900)}render()},240)};
+setInterval(()=>{if(!S)return;if(S.rec&&!S.rec.paused&&!S.rec.failed){S.rec.elapsed+=1;document.querySelectorAll("[data-rec-clock]").forEach(el=>el.textContent=duration(S.rec.elapsed));document.querySelectorAll("[data-bar]").forEach((el,i)=>{const wave=(S.rec.elapsed*7+i*11)%17;el.style.height=Math.min(100,levels[i]+wave-8)+"%"});updateReadout()}if(S.ble==="window"){S.windowRemaining=Math.max(0,S.windowRemaining-1);if(S.windowRemaining===0){S.ble="off";render()}else if(S.page==="sync"){const d=document.querySelector(".sync-description");if(d)d.textContent=`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`}}},1000);
+applyScene(params.get("scene")||"home");
+</script>
+</body>
+</html>

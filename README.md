@@ -126,7 +126,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** the board has been ordered and the port is planned, but code porting and hardware acceptance have not started. It is a **desktop recorder, not a watch**, so it needs its own desktop interaction design and 480×480 prototype review rather than inheriting the watch UX. The two boards will use separate firmware images; a 2.06 image must not be flashed onto 2.16 hardware. See the [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** the board has been ordered. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) now has 29 approved core states, including manual storage formatting from Settings. Seven additional widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. The build probe, code porting, and hardware acceptance have not started. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. The two boards will use separate firmware images; a 2.06 image must not be flashed onto 2.16 hardware. See the [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -142,6 +142,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Port the firmware to ESP32-S3-Touch-AMOLED-2.16 as a desktop recorder with its own UX, prototype review, hardware acceptance, and firmware image; the board has been ordered, but compatibility is not yet claimed.
+- After the core desktop recorder is accepted, medication check-ins remain the preferred first widget direction, followed by power diagnostics and a level tool. Widgets are not part of this development cycle: their entry stays hidden and every widget prototype is undecided until its own review. Recording remains the core product, and no watch widget work is scheduled. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
@@ -182,13 +183,13 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
-- [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md)
+- [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md) · [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md)
 - [Release changelog](CHANGELOG.md)
 - [Model download troubleshooting and offline packages](docs/MODEL_DOWNLOADS.md)
 - [BuzzLink protocol specification](docs/BUZZLINK.md)
 - [Beecord Studio technical design](docs/studio-tech-design.md)
 - [Testing requirements and workflows](docs/TESTING.md)
-- [Studio UX](docs/ux-design.md) · [Watch UX](docs/ux-device.md) · [Design system](docs/DESIGN_SYSTEM.md)
+- [Studio UX](docs/ux-design.md) · [Watch UX](docs/ux-device.md) · [2.16 Desktop UX (approved core)](docs/ux-desktop-2.16.md) · [Design system](docs/DESIGN_SYSTEM.md)
 - [Commercial use considerations](docs/COMMERCIAL.md)
 
 ## Contributing

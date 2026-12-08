@@ -1,6 +1,7 @@
 # Beecord UX 设计系统（Design System）v1.31
 
 > 状态：**v1.31（2026-12-07：设备文件批量删除定案）**：设备页新增双行批量操作、独立删除确认与部分完成结果规范；原型已确认，生产实现已落地；验收记录见测试文档。
+> 2.16 增补（2026-12-08）：§3A 的 **29 个核心场景已确认**，可作为核心 LVGL 实施基线；另有 7 个小组件场景为未确认草案，本期隐藏入口、不实施。小组件后续优先级见 [专项规划](WIDGETS_AMOLED_2_16.md)。
 > v1.30（2026-12-03：实现一致性复核）：校正标题 17pt、侧栏 Phosphor 图标、DSMenuButton/原生 Slider 和当前 AX 锚点规则；补充窗口真实 AX 标题与精确审计豁免，不改变既有视觉。
 > v1.29（2026-12-03：原生 Slider 与行状态标签定案）：播放进度使用原生 `Slider` 暴露连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行显式提供标题、时间与当前状态的可读标签。
 > v1.28（2026-12-03：AX 容器几何锚点定案）：带子控件的容器同时保留稳定 id 与真实外框；透明几何锚点承载容器 id，实际控件作为兄弟子元素暴露，避免 id 吞并和 AX frame 退化。视觉布局不变。
@@ -69,7 +70,7 @@
 > 适用范围：**Beecord Studio（macOS）** 与 **手表固件 UI（LVGL）**。
 > 本文是 UI 实现的唯一依据；实现与本文冲突时，先改文档再写代码。
 > 关系：[`BRAND.md`](BRAND.md)（品牌：为什么长这样）→ **本文**（令牌+组件：长什么样）
-> → [`ux-design.md`](ux-design.md) / [`ux-device.md`](ux-device.md)（流程：怎么用）。
+> → [`ux-design.md`](ux-design.md) / [`ux-device.md`](ux-device.md) / [`ux-desktop-2.16.md`](ux-desktop-2.16.md)（流程：怎么用；桌面核心已确认，小组件草案未确认）。
 > 图版：§7 三张 PNG（源文件 SVG 同目录）。
 > 演进储备：[UI 与主题架构演进储备](UI_THEME_STRATEGY.md)（非现行规范；后续实施须独立评审）。
 
@@ -335,6 +336,35 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 触控目标：可点区域 **≥48×48px**；主操作 ≥64px。无 hover 态；按压态=缩放 0.95 或加深 10%。
 
+## 3A. 2.16 桌面组件规范（核心已确认，小组件草案未确认）
+
+> 本节核心规范已经用户评审，可作为 2.16 核心 LVGL 实现基线；小组件部分仅为未确认草案，本期隐藏入口。
+> 完整流程、实体键验证门槛与场景入口见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) 和
+> [`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。2.16 是桌面录音终端，不继承手表的表盘、隐藏横滑、抬腕或佩戴语义。
+
+屏幕模型：480×480，纯黑背景；页面内容安全区初值上 20／左右 24／下 20，固定导航独立距左右 16、距底 12。
+上述尺寸均为原型基线，外壳圆角和实际裁切待到货复核。
+
+| 组件 | 候选规格 | 备注 |
+|---|---|---|
+| 状态栏 | h28，12px；BLE 点 7px，电池 21×11 | 未对时、无卡和低电必须有文字，不只换颜色 |
+| 桌面大时间 | Montserrat 56/200，HH:MM:SS，等宽数字 | 未对时显示 `--:--:--`，不伪造时间 |
+| 固定底部导航 | h64，本期四项等宽；20px 图标＋11px 中文；当前项琥珀 | 桌面／录音／同步／设置；不依赖横滑；小组件启动前不增加第五项 |
+| 小组件卡片（草案） | 两列网格，圆角 14，状态优先于装饰；W1 允许通栏卡 | **未确认、本期隐藏**；仅存档，不作为实现依据 |
+| 页面标题 | 18/600，标题区 h48 | 列表／同步／设置；返回目标同样至少 48px 高 |
+| 主页录音主按钮 | h68，r16，琥珀底墨黑字 | 录音中改为红边状态卡，显示计时并提供返回录音页入口 |
+| 录音计时 | Montserrat 56/200；REC 红点；格式摘要 11px | 暂停时停计时、电平归零并取消闪烁 |
+| 录音操作 | 三枚等高等宽按钮，h64；暂停／标记／停止 | 触屏停止弹确认；候选实体键单击直接停止 |
+| 文件行 | h64，r12；文件名 13＋元信息 12；同步状态独立列 | 长文件名单行省略；纵向复用滚动；首版无播放／删除 |
+| 同步状态卡 | r14，padding 12～14；主按钮 h48 | 保留按需 60s、同步禁关和等待 DL_END 语义 |
+| 设置行 | h48，r11；左 13／右 12 secondary | 桌面默认熄屏 30s；包含手动格式化存储卡入口，超出一屏纵向滚动 |
+| 确认／告警浮层 | 居中卡片，r20，padding 22；按钮 h48 | 格式化显式确认；执行期显示不确定进度；失败可重试 |
+| 电平历史带 | 28 根，w7，r4，录音红 | 真实 RMS 历史，不绘制伪频谱 |
+| Toast | 顶部居中胶囊，12px | 重要状态须配合文字页面，不仅靠瞬时 Toast |
+
+触控目标：所有可点区域 **≥48×48px**；同排按钮必须等高等宽。间距沿用 4px 刻度，卡片不加阴影、发光或渐变。
+实现后逐页对照 480×480 原型截图，同时保留 2.06 同场景截图检查共享样式回退。
+
 ## 4. 无障碍（AX）与可测试性（Mac）
 
 **双目标**：① VoiceOver 基本可用；② **P0 流程 100% 可由 AX 树驱动**（不依赖坐标/截图识别），
@@ -427,3 +457,5 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | [`design-system/ds-tokens.png`](design-system/ds-tokens.png) | 色彩 / 字体 / 间距圆角 / 动效令牌 |
 | [`design-system/ds-mac-components.png`](design-system/ds-mac-components.png) | Mac 组件库（含状态与关键测量） |
 | [`design-system/ds-watch-components.png`](design-system/ds-watch-components.png) | 手表组件库（410×502 1:1 解剖 + 组件） |
+| 2.16 桌面核心原型（已确认）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；29 个核心场景已确认 |
+| 2.16 小组件草案（**全部未确认**）：[入口](images/prototype-desktop-widgets.png) · [吃药打卡](images/prototype-desktop-medication.png) · [录音中提醒](images/prototype-desktop-medication-recording.png) · [电源](images/prototype-desktop-power.png) · [水平仪](images/prototype-desktop-level.png) | 本期不开发、入口隐藏；专项启动后重新评审，不纳入 2.06 |
