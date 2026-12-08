@@ -70,7 +70,11 @@ esp_err_t rtc_pcf_read(rtc_datetime_t *out, bool *os_stopped)
     ESP_RETURN_ON_FALSE(s_inited && out != NULL, ESP_ERR_INVALID_STATE, TAG,
                         "rtc not init");
     uint8_t t[7] = { 0 };
-    ESP_RETURN_ON_ERROR(read_regs(REG_SECONDS, t, sizeof(t)), TAG, "read time failed");
+    const esp_err_t read_err = read_regs(REG_SECONDS, t, sizeof(t));
+    if (read_err != ESP_OK) {
+        ESP_LOGE(TAG, "read time failed: %s", esp_err_to_name(read_err));
+        return read_err;
+    }
 
     out->second = rtc_bcd2bin(t[0] & (uint8_t)~SEC_OS);
     out->minute = rtc_bcd2bin(t[1]);
@@ -85,6 +89,11 @@ esp_err_t rtc_pcf_read(rtc_datetime_t *out, bool *os_stopped)
     // 垃圾态防御：OS 置位或日历非法 → 数据不可信（调用方按"无效"处理，
     // 绝不把 2000/1970 默认值当真时间）
     if (os || !rtc_datetime_valid(out)) {
+        ESP_LOGW(TAG, "invalid calendar raw=%02X %02X %02X %02X %02X %02X %02X "
+                      "decoded=%04u-%02u-%02u %02u:%02u:%02u OS=%u",
+                 t[0], t[1], t[2], t[3], t[4], t[5], t[6], (unsigned)out->year,
+                 (unsigned)out->month, (unsigned)out->day, (unsigned)out->hour,
+                 (unsigned)out->minute, (unsigned)out->second, (unsigned)os);
         return ESP_ERR_INVALID_RESPONSE;
     }
     return ESP_OK;
