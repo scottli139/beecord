@@ -303,8 +303,9 @@ void scr_rec_create(void)
     lv_obj_set_style_pad_all(bars, 0, 0);
     lv_obj_set_flex_flow(bars, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(bars, REC_BAR_GAP, 0);
+    // track_cross_place 必须 END：track 高度=最高 bar，CENTER 会让基线随电平漂移（#21）
     lv_obj_set_flex_align(bars, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END,
-                          LV_FLEX_ALIGN_CENTER);
+                          LV_FLEX_ALIGN_END);
     lv_obj_set_scrollable(bars, false);
     for (uint8_t i = 0; i < REC_BARS; i++) {
         s_bars[i] = lv_obj_create(bars);
