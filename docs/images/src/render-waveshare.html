@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 微雪项目展示图</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root{--card:#1c1c1e;--text:#ececf1;--text2:#9a9aa2;--red:#e5484d;--amber:#f5a623}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;
+    font:24px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .page{display:none;position:absolute;inset:0;overflow:hidden}
+  .page.active{display:block}
+  .light{background:radial-gradient(900px 600px at 90% 0%,#eef4ff 0%,rgba(238,244,255,0) 70%),#f5f6f8;color:#1d1d1f}
+  .dark{background:radial-gradient(1000px 680px at 82% 20%,rgba(245,166,35,.16),rgba(245,166,35,0) 66%),#11141a;color:#f5f5f7}
+  h1{font-size:48px;line-height:1.2;letter-spacing:-.5px;font-weight:700}
+  .subtitle{margin-top:12px;font-size:25px;color:#6e6e73}
+  .dark .subtitle{color:#a6a7ad}
+  .head{position:absolute;left:80px;top:48px}
+  .shot{display:block;background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:18px;overflow:hidden;
+    box-shadow:0 24px 65px rgba(30,35,45,.16)}
+  .shot img{display:block;width:100%;height:auto}
+  .note{position:absolute;left:80px;right:80px;bottom:24px;font-size:18px;color:#77777e}
+  .logo{height:72px;width:auto;display:block}
+  .cover-copy{position:absolute;left:88px;top:118px;width:660px;z-index:3}
+  .cover-title{margin-top:58px;font-size:64px;line-height:1.15;font-weight:700;letter-spacing:-1px}
+  .cover-accent{margin-top:28px;color:#f5a623;font-size:28px}
+  .cover-desc{margin-top:28px;color:#b0b1b7;font-size:25px;line-height:1.65}
+  .cover-app{position:absolute;left:790px;top:122px;width:1040px;z-index:1}
+  .cover-app img{border-radius:16px}
+  .badges{position:absolute;left:88px;bottom:184px;display:flex;gap:16px;z-index:3}
+  .badge{font-size:20px;padding:9px 18px;border:1px solid rgba(245,166,35,.55);color:#f5a623;border-radius:999px}
+  .cover-footer{position:absolute;left:88px;bottom:72px;color:#8f9199;font-size:21px;line-height:1.8;z-index:3}
+  .cover-devices{position:absolute;left:1040px;top:540px;gap:56px;--zoom:.65;z-index:2}
+  .studio-shot{position:absolute;left:190px;top:176px;width:1540px;height:812px}
+  .studio-note{font-size:19px;color:#707078}
+  .transcript-shot{position:absolute;left:64px;top:168px;width:1180px;height:836px}
+  .features{position:absolute;left:1300px;top:210px;width:540px}
+  .feature{margin-bottom:26px;padding:24px 26px;border:1px solid #e1e3e8;border-radius:16px;background:rgba(255,255,255,.78)}
+  .feature h2{font-size:25px;line-height:1.35;margin-bottom:8px}
+  .feature p{font-size:20px;line-height:1.55;color:#6e6e73}
+  .feature .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#f5a623;margin-right:12px}
+
+  .device-row{display:flex;align-items:flex-end}
+  .device{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .device .zm{zoom:var(--zoom)}
+  .device-label{height:28px;line-height:28px;margin-top:12px;color:#a7a8af;font-size:18px;font-weight:600;letter-spacing:1px;white-space:nowrap}
+  .watch{position:relative;background:linear-gradient(160deg,#24262c,#101012);border-radius:58px;padding:16px;
+    box-shadow:0 22px 60px rgba(0,0,0,.65),inset 0 0 0 2px #34363e;width:442px;height:534px}
+  .watch .knob{position:absolute;right:-3px;top:92px;width:5px;height:30px;border-radius:3px;background:linear-gradient(90deg,#26262b,#464852)}
+  .watch .kbtn{position:absolute;right:-3px;top:146px;width:5px;height:54px;border-radius:3px;background:linear-gradient(90deg,#26262b,#464852)}
+  .screen{width:410px;height:502px;border-radius:44px;overflow:hidden;background:#000}
+  .desktop{width:500px;height:500px;padding:16px;border-radius:32px;background:linear-gradient(155deg,#30333c,#121318);
+    box-shadow:0 22px 60px rgba(0,0,0,.65),inset 0 0 0 2px #3a3d47}
+  .desktop-screen{width:468px;height:468px;border-radius:20px;overflow:hidden;
+    background:radial-gradient(330px 260px at 50% 45%,rgba(229,72,77,.055),rgba(229,72,77,0) 75%),#000}
+  .recording-page{width:100%;height:100%;padding:18px 16px 22px;display:flex;flex-direction:column;align-items:center}
+  .rec-wrap{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+  .rec-dot{display:flex;align-items:center;gap:8px;color:var(--red);font-size:14px;font-weight:600;letter-spacing:2px}
+  .rec-dot i{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 14px rgba(229,72,77,.45)}
+  .rec-time{font-family:Montserrat,-apple-system,sans-serif;font-size:56px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.12}
+  .rec-bars{display:flex;gap:3px;align-items:flex-end;justify-content:center;height:56px;width:100%}
+  .rec-bars i{width:6px;background:var(--red);border-radius:3px;opacity:.88;min-height:4px}
+  .rec-marks{display:flex;gap:6px;font-size:10px;color:var(--amber);min-height:14px}
+  .rec-ops{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:6px;width:100%}
+  .rop{height:64px;background:var(--card);border:1px solid rgba(255,255,255,.025);border-radius:14px;padding:8px 16px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-size:14px;text-align:center;color:var(--text);box-shadow:0 4px 12px rgba(0,0,0,.2)}
+  .rop small{display:block;font-size:10px;color:var(--text2);margin-top:2px;white-space:nowrap}
+  .rop.stop{background:#3a1518;border:1px solid var(--red);color:#ffb3b6;min-width:98px}
+  .rec-hint{font-size:10px;color:var(--text2);margin-top:8px;text-align:center}
+  .desktop .recording-page{padding:18px 18px 20px}
+  .desktop .rec-wrap{position:relative;top:-16px;gap:12px}
+  .desktop .rec-time{font-size:64px}
+  .desktop .rec-bars{height:62px;gap:4px}
+  .desktop .rec-bars i{width:7px}
+  .desktop .rec-ops{gap:10px}
+  .desktop .rop{padding:8px 12px;font-size:14px}
+  .desktop .rop.stop{min-width:96px}
+  .desktop .rec-hint{font-size:11px}
+
+  .watch-gallery-shot{position:absolute;left:40px;top:240px;width:1840px;height:auto}
+  .watch-gallery-strip{position:absolute;left:80px;right:80px;bottom:70px;height:84px;border:1px solid rgba(255,255,255,.09);
+    border-radius:18px;background:rgba(255,255,255,.045);display:flex;align-items:center;justify-content:center;
+    color:#d4d5da;font-size:21px}
+  .showcase-head{position:absolute;left:80px;top:58px}
+  .showcase-head h1{font-size:54px}
+  .showcase-devices{position:absolute;left:500px;top:240px;gap:120px;--zoom:.85}
+  .showcase-strip{position:absolute;left:320px;right:320px;bottom:96px;height:88px;border:1px solid rgba(255,255,255,.09);
+    border-radius:18px;background:rgba(255,255,255,.045);display:flex;align-items:center;justify-content:center;gap:48px;
+    color:#d4d5da;font-size:22px}
+  .showcase-strip i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--amber);margin-right:12px}
+  .showcase-note{color:#858892;font-size:16px;text-align:center}
+</style>
+</head>
+<body>
+<section id="cover" class="page dark">
+  <div class="cover-copy">
+    <svg class="logo" viewBox="0 0 440 128" xmlns="http://www.w3.org/2000/svg">
+      <defs><linearGradient id="amber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFCE5C"/><stop offset="1" stop-color="#F0980A"/></linearGradient></defs>
+      <polygon points="120,64 92,112.5 36,112.5 8,64 36,15.5 92,15.5" fill="url(#amber)" stroke="url(#amber)" stroke-width="12" stroke-linejoin="round"/>
+      <g fill="#FFFFFF"><rect x="23" y="51" width="10" height="26" rx="5"/><rect x="41" y="42" width="10" height="44" rx="5"/><rect x="59" y="33" width="10" height="62" rx="5"/><rect x="77" y="42" width="10" height="44" rx="5"/><rect x="95" y="51" width="10" height="26" rx="5"/></g>
+      <text x="156" y="88" font-family="Helvetica Neue, Arial, sans-serif" font-size="58" font-weight="700" fill="#F7F7F8">Beecord</text>
+    </svg>
+    <div class="cover-title">开源 AI 录音设备</div>
+    <div class="cover-accent">独立录音 · BLE 同步 · Mac 本地转写</div>
+    <div class="cover-desc">微雪 2.06 手表与 2.16 桌面设备<br>腕上 / 桌面录音 + Mac 本地语音工作台</div>
+  </div>
+  <div class="badges"><span class="badge">Ogg Opus / WAV</span><span class="badge">Apache-2.0</span></div>
+  <div class="cover-footer">固件 + macOS 客户端 + 开放 BuzzLink 协议<br>本地优先 · 录音与转写数据由你掌握</div>
+  <div class="shot cover-app"><img src="../studio-sidebar-expanded.png" alt="Beecord Studio 真实窗口"></div>
+  <div class="device-row cover-devices">
+    <div class="device"><div class="zm"><div class="watch"><div class="knob"></div><div class="kbtn"></div><div class="screen"><div class="recording-page"><div class="rec-wrap">
+      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
+      <div class="rec-ops"><div class="rop">暂停<small>或双击功能键</small></div><div class="rop">标记<small>或长按功能键</small></div><div class="rop stop">按住停止</div></div>
+      <div class="rec-hint">10s 无操作自动熄屏，录音继续</div>
+    </div></div></div></div></div><div class="device-label">2.06 · WATCH</div></div>
+    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen"><div class="recording-page"><div class="rec-wrap">
+      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
+      <div class="rec-ops"><div class="rop">暂停</div><div class="rop">标记</div><div class="rop stop">按住停止</div></div>
+      <div class="rec-hint">Ogg Opus · 16 kHz · 单声道</div>
+    </div></div></div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
+  </div>
+</section>
+
+<section id="watch" class="page dark">
+  <div class="head"><h1>手表端：独立录音与文件同步</h1>
+    <div class="subtitle">表盘、录音、BLE 同步和录音列表均使用真实固件界面</div></div>
+  <img class="watch-gallery-shot" src="../watch-screens.png" alt="2.06 手表的表盘、录音、同步与录音列表">
+  <div class="watch-gallery-strip">BOOT 单击开始/停止 · 双击暂停/继续 · 长按 1.5 秒标记 · PWR 控制亮熄屏</div>
+</section>
+
+<section id="devices" class="page dark">
+  <div class="showcase-head"><h1>两种形态，同一套录音体验</h1>
+    <div class="subtitle">2.06 手表与 2.16 桌面设备 · 独立录音、暂停、标记与安全停止</div></div>
+  <div class="device-row showcase-devices">
+    <div class="device"><div class="zm"><div class="watch"><div class="knob"></div><div class="kbtn"></div><div class="screen"><div class="recording-page"><div class="rec-wrap">
+      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
+      <div class="rec-ops"><div class="rop">暂停<small>或双击功能键</small></div><div class="rop">标记<small>或长按功能键</small></div><div class="rop stop">按住停止</div></div>
+      <div class="rec-hint">10s 无操作自动熄屏，录音继续</div>
+    </div></div></div></div></div><div class="device-label">2.06 · WATCH</div></div>
+    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen"><div class="recording-page"><div class="rec-wrap">
+      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
+      <div class="rec-ops"><div class="rop">暂停</div><div class="rop">标记</div><div class="rop stop">按住停止</div></div>
+      <div class="rec-hint">Ogg Opus · 16 kHz · 单声道</div>
+    </div></div></div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
+  </div>
+  <div class="showcase-strip"><span><i></i>Ogg Opus / WAV</span><span><i></i>TF 卡本地存储</span><span><i></i>BuzzLink BLE 同步</span></div>
+  <div class="note showcase-note">实际录音内容 · 2.16 为 480×480 桌面界面效果图</div>
+</section>
+
+<section id="studio" class="page light">
+  <div class="head"><h1>Beecord Studio：录音库与本地语音转写</h1>
+    <div class="subtitle">BLE 同步 · 局部波形播放 · 多格式导出 · FireRedASR2 本地转写</div></div>
+  <div class="shot studio-shot"><img src="../studio-sidebar-expanded.png" alt="局部波形与完整转写"></div>
+  <div class="note studio-note">真实 Studio 窗口 · 45 秒合成语音 · 7 段示例转写 · 未使用个人录音</div>
+</section>
+
+<section id="transcription" class="page light">
+  <div class="head"><h1>从录音到可阅读、可检索的文字</h1>
+    <div class="subtitle">局部波形与转写同屏对照，原始音频和文字都留在本机</div></div>
+  <div class="shot transcript-shot"><img src="../studio-transcription.png" alt="转写详情特写"></div>
+  <div class="features">
+    <div class="feature"><h2><span class="dot"></span>本地语音转写</h2><p>FireRedASR2-AED 在 Mac 上处理音频，模型按需下载。</p></div>
+    <div class="feature"><h2><span class="dot"></span>自动标点恢复</h2><p>转写结果带时间戳，便于对照波形阅读与定位。</p></div>
+    <div class="feature"><h2><span class="dot"></span>数据由你掌握</h2><p>原始音频与转写本机保存；云端转写逐次显式确认。</p></div>
+  </div>
+  <div class="note">展示素材为 macOS 合成语音及与其一致的示例转写，用于界面说明，不代表模型识别准确率。</div>
+</section>
+
+<script>
+  const page = new URLSearchParams(location.search).get("page") || "cover";
+  document.getElementById(page).classList.add("active");
+  const heights=[30,52,78,44,92,66,38,84,58,26,70,96,48,34,74,88,40,62,20,80,54,36,68,46];
+  document.querySelectorAll(".rec-bars").forEach(bars=>{
+    bars.innerHTML=heights.map(h=>`<i style="height:${h}%"></i>`).join("");
+  });
+</script>
+</body>
+</html>

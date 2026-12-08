@@ -161,7 +161,7 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
    --entitlements <无 sandbox 的 plist>`）或以未签名产物直接运行可执行文件。
 2. `open -a <DerivedData 下的 BeecordStudio.app>` → 等目标状态稳定
    （空态需等自动连接失败回落，约 15s）→ AppleScript 取窗口框
-   （AX 里进程名**有空格**）：
+   （进程名按当前运行目标读取；2026-12-08 实测为 **BeecordStudio，无空格**，不要沿用旧的带空格写法）：
    `osascript -e 'tell application "System Events" to tell process "BeecordStudio" to get {position, size} of window 1'`
    → `screencapture -Rx,y,w,h -o /tmp/shot.png` → ReadMediaFile 检查。
 3. 原型对照：headless Chrome 截同场景（场景值见原型页面右上角场景选择器）：
@@ -231,7 +231,11 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 
 ## 7. L4 实机验收清单（维护者执行）
 
-板卡到位后、每个里程碑出口前执行：烧录 → 按需模式确认开机不可见 → 同步页/`ble on` 开启后
+以下为 2.06 的现有清单。2.16 是桌面摆件／桌面录音终端，已立项且设备已下单，但尚未开始代码移植或
+硬件验收；其独立构建、桌面端交互与 480×480 截图、按键映射、TF 总线和双板回归门槛见
+[2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)，不得把本节的 2.06 实测结果记到 2.16 名下。
+
+2.06 板卡到位后、每个里程碑出口前执行：烧录 → 按需模式确认开机不可见 → 同步页/`ble on` 开启后
 广播可见（服务 UUID）→ Studio 连接 → 同步 ≥ 3 个不同长度录音（含 >10min）→ CRC 全过 →
 活动同步断连恢复 → 空闲 60s 自动完整关闭且 Studio 不自动重连 → 连续启停与同步无异常 →
 自动熄屏后 PWR 唤醒、BOOT 录音/停止 → 记录吞吐（KB/s）、失败率和同场景功耗 A/B 到里程碑记录。

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="Beecord — Record on your wrist. Transcribe on your Mac.">
+  <img src="docs/images/hero.png" alt="Beecord — 2.06 watch, 2.16 desktop recorder, and transcription on Mac.">
 </p>
 
 # Beecord
@@ -23,6 +23,8 @@ BuzzLinkSim 虚拟设备。
 倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
+ESP32-S3-Touch-AMOLED-2.16 已下单并进入适配规划；它定位为桌面录音终端而非手表，
+将有独立的桌面交互评审与固件镜像，当前尚未声明兼容。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
@@ -59,9 +61,13 @@ AI 纪要生成尚未实现，目前只有设置项和界面占位。
 
 ## Beecord Studio
 
-![Beecord Studio recording library with a collapsible sidebar, recording list, waveform player, and transcription area](docs/images/studio-sidebar-expanded.png)
+![Beecord Studio recording library with a collapsible sidebar, local waveform, and completed example transcript](docs/images/studio-sidebar-expanded.png)
 
 Browse synchronized recordings, inspect and edit recording time metadata, play and seek through a waveform, transcribe, and export without giving up access to the underlying files. A collapsible navigation sidebar also provides device sync and a developer-mode protocol console.
+
+![Close-up of local waveform playback and timestamped transcript segments](docs/images/studio-transcription.png)
+
+*Screenshots use locally synthesized speech and a matching example transcript. No personal recordings are included; the content is illustrative, not a model-accuracy benchmark.*
 
 ## How it works
 
@@ -102,7 +108,7 @@ Local transcription is optional and currently requires an **Apple silicon Mac**.
 
 Hardware and tools:
 
-- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board
+- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board — currently the only implemented and hardware-tested target
 - A **FAT32-formatted microSD card** and a USB-C data cable
 - **ESP-IDF 5.4.x**; the first build needs network access to fetch locked component dependencies
 
@@ -120,6 +126,8 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
+**ESP32-S3-Touch-AMOLED-2.16 status:** the board has been ordered and the port is planned, but code porting and hardware acceptance have not started. It is a **desktop recorder, not a watch**, so it needs its own desktop interaction design and 480×480 prototype review rather than inheriting the watch UX. The two boards will use separate firmware images; a 2.06 image must not be flashed onto 2.16 hardware. See the [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+
 ## Privacy and data control
 
 - **Local storage:** recordings and transcripts stay in the local Studio library. The original Ogg file is retained alongside playback and transcription artifacts.
@@ -133,6 +141,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 ## Roadmap
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
+- Port the firmware to ESP32-S3-Touch-AMOLED-2.16 as a desktop recorder with its own UX, prototype review, hardware acceptance, and firmware image; the board has been ordered, but compatibility is not yet claimed.
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
@@ -171,6 +180,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md)
 - [Release changelog](CHANGELOG.md)
 - [Model download troubleshooting and offline packages](docs/MODEL_DOWNLOADS.md)
 - [BuzzLink protocol specification](docs/BUZZLINK.md)

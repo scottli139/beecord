@@ -1,6 +1,7 @@
 # Beecord 固件
 
-录音手表固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
+录音设备固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
+当前 2.06 为手表形态；规划中的 2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
 当前版本：**0.5.2-m5**（2026-12-07；BuzzLink v0.4、Mac 批量删除与真实硬件验收）。
 M0（骨架/协议层/宿主单测）、M1（到货自检：Flash 实测 32MB、自定义分区表、USB 控制台、
 SDMMC 双卡实测）、M2（音频采集：ES7210 → 混单声道 → WAV 写 TF 卡 + 串口 REPL 录控）、
@@ -12,13 +13,23 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 自动窗口/空闲休眠和真实下载验证；同步中禁关实机命中、Studio 休眠界面与仪器功耗 A/B 待专项验收。
 下一步 M5.6 端到端收官与稳定性审计。
 
-## 构建前提
+## 硬件支持状态
+
+| 板型 | 状态 | 说明 |
+|---|---|---|
+| ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
+| ESP32-S3-Touch-AMOLED-2.16 | **已立项，设备已下单，等待到货** | 桌面摆件／桌面录音终端，非手表；仅完成资料核对与规划，尚无代码移植、目标构建或硬件验收 |
+
+2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
+[2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。**两块板分别构建和上传独立 bin，不共用镜像。**
+
+## 2.06 构建前提
 
 - [ESP-IDF](https://github.com/espressif/esp-idf) **v5.4.x**（本机开发验证 5.4.4；CI 用 `espressif/idf:v5.4` 容器）
 - 首次构建需网络：组件管理器自动从 [组件仓库](https://components.espressif.com/) 拉取
   BSP 与音频抽象层（版本锁定见 `main/idf_component.yml` + `dependencies.lock`）
 
-## 构建与烧录
+## 2.06 构建与烧录
 
 ```bash
 . ~/esp/esp-idf/export.sh        # 按你的 IDF 安装路径调整
@@ -35,7 +46,7 @@ idf.py -p /dev/cu.usbmodemXXXX flash monitor    # USB-C 直连，端口名按实
   关机（PWR 长按 ~6s）→ **按住 BOOT（右上侧键）再插 USB 上电** → 松手后执行 flash。
   下载模式下屏幕黑屏属正常。
 
-## Flash 与分区表
+## 2.06 Flash 与分区表
 
 Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 
@@ -118,6 +129,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M4 BuzzLink BLE 服务** | NimBLE GATT + 全命令 + 下载流 | ✅ 已完成（2026-10-20）：Studio 列文件/查信息/下载/CRC 验收全通过（含 9.7MB 全量落库），实测吞吐 42~54KB/s |
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
+| **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | 设备已下单，[规划已建立](HARDWARE_PORT_AMOLED_2_16.md)，尚未开始代码移植 |
 
 ## 设备文件删除（BuzzLink v0.4，2026-12-07）
 
