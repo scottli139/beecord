@@ -2,6 +2,13 @@
 // 单实例。解析规则与容错约定见 file_index.h 头注释。
 #include "file_index.h"
 
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define FILE_INDEX_EXT_RAM EXT_RAM_BSS_ATTR
+#else
+#define FILE_INDEX_EXT_RAM
+#endif
+
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h> // strcasecmp
@@ -72,9 +79,9 @@ static uint8_t s_chunk[4096];           // OGG 尾扫块
 static uint8_t s_page_hdr[27u + 255u]; // OGG 候选页头 + 段表
 
 // 流式 CRC 读缓冲：16 KB 大块读摊薄 FAT/SD 每簇开销（512B 实测 ~4 MB/s）。
-// 兼作 WAV 头扫描窗口（BUZZ_WAV_SCAN_CAP 仅取前 1 KB）。
+// 兼作 WAV 头扫描窗口（BUZZ_WAV_SCAN_CAP 仅取前 1 KB）；目标侧落 PSRAM。
 #define BUZZ_CRC_IO_BUF_LEN 16384u
-static uint8_t s_io_buf[BUZZ_CRC_IO_BUF_LEN];
+static FILE_INDEX_EXT_RAM uint8_t s_io_buf[BUZZ_CRC_IO_BUF_LEN];
 
 // ---------- 小端读取 ----------
 

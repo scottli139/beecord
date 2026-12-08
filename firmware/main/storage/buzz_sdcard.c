@@ -8,6 +8,7 @@
 
 #include "bsp/esp32_s3_touch_amoled_2_06.h"
 #include "esp_log.h"
+#include "esp_idf_version.h"
 #include "esp_vfs_fat.h"
 #include "file_index.h"
 #include "rec_meta_esp.h"
@@ -26,7 +27,12 @@ static esp_err_t mount_card(bool format_if_mount_failed)
         .max_files = 5,
         .allocation_unit_size = 16 * 1024,
     };
-    const sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    // 预留单扇区 DMA 缓冲，避免 BLE 启动后内部 RAM 紧张时临时分配失败。
+    host.flags = SDMMC_HOST_FLAG_ALLOC_ALIGNED_BUF;
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+    host.unaligned_multi_block_rw_max_chunk_size = 1;
+#endif
     const sdmmc_slot_config_t slot_config = {
         .clk = BSP_SD_CLK,
         .cmd = BSP_SD_CMD,
