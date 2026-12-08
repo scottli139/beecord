@@ -151,7 +151,9 @@ The detailed firmware milestones and Studio design history remain in the [docume
 
 ### Test gates
 
-Run these commands from the repository root. None of them requires the watch board:
+Select suites by change scope using [TESTING.md §2](docs/TESTING.md). Documentation- and image-only changes do not require these automated suites; use link/asset checks, render and inspect affected images, and pass `git diff --check`. CI still runs the complete workflows.
+
+For changes that need automated coverage, run the relevant commands from the repository root. None of them requires the watch board:
 
 ```bash
 # BuzzLink protocol, sync, audio, and transcription tests
@@ -191,7 +193,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 
 ## Contributing
 
-Code, documentation, design, and issue reports are welcome. You do not need the watch board: start with BuzzLinkSim and the host test suites. Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request, follow the test gates above, and sign off each commit with `git commit -s` to certify the DCO.
+Code, documentation, design, and issue reports are welcome. You do not need the watch board: start with BuzzLinkSim and the host test suites. Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request, follow the change-specific checks above, and sign off each commit with `git commit -s` to certify the DCO.
 
 Please do not submit real recordings, personal data, API keys, or proprietary material. Synthetic fixtures are sufficient for protocol and audio tests.
 

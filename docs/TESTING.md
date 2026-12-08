@@ -18,7 +18,23 @@ L1-L3 全部不依赖硬件，任何贡献者本机可跑；L4 由维护者在�
 > clang——本地要跑真 gcc 用 `make CC=gcc-16 test`（Homebrew `gcc` 包）。CI（Linux）的
 > gcc 是真 gcc，两类编译器的告警集不同（如 gcc 的 `-Wtype-limits`），以 CI 为准。
 
-## 2. 标准命令
+## 2. 变更范围门禁与标准命令
+
+本地提交前**按变更范围选择检查，不要求每次全量运行三条自动化命令**。所有提交都必须通过
+`git diff --check`；纯文档与展示素材不得虚构自动化测试记录。各类变更的本地门禁如下：
+
+| 变更范围 | 提交前必须完成的检查 |
+|---|---|
+| 纯 Markdown 文档、发布说明（不含协议向量） | 相对链接与引用检查、`git diff --check`；**不跑 Swift／Xcode／固件自动化测试** |
+| 图片、截图、封面、HTML 排版源 | 受影响素材重新渲染并 ReadMediaFile 读图，检查乱码／裁切／布局与文件引用；**不跑产品自动化测试** |
+| 固件 C、CMake、sdkconfig、组件依赖或分区配置 | `make -C firmware/test_host test` + 对应目标 `idf.py build`；涉及硬件行为时追加 L4 |
+| SwiftPM 源码或其测试代码 | `swift test`；影响 Studio 集成时再加 Xcode 门禁 |
+| Studio / BuzzLinkSim App、SwiftUI、Xcode UI 测试代码 | `swift test` + 完整 `xcodebuild test` |
+| 协议向量、测试数据或测试工具 | 对应的协议回放与受影响测试套件；即使未改产品代码也不得跳过 |
+| 原生 ASR 桥、CArchive、模型目录或模型存储 | `tools/asr-bridge/validate-release.sh` 及受影响测试 |
+| 多种类型同时变化 | 取上述门禁并集；不能只按文档或图片变更处理 |
+
+标准自动化命令：
 
 ```bash
 # Mac 端 L1：全部 SwiftPM 测试（独立于 Xcode 工程）
@@ -31,10 +47,10 @@ cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macO
 cd firmware/test_host && make test
 ```
 
-本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令；
-三个命令都必须在提交前本地通过。CI 的 `mac-test` 执行前两条，`firmware-host-test`
-与 `firmware-build` 覆盖固件宿主测试和目标构建；`asr-bridge` 在原生桥、CArchive、
-模型目录或模型存储相关 PR 上运行 `tools/asr-bridge/validate-release.sh`。
+本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令。
+上述命令按表选择，不再作为所有提交的统一前置条件；**CI 的完整工作流不变**，`mac-test` 执行前两条，
+`firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
+本地按范围减少重复跑批不等于可以合并红色 CI。
 
 **当前规模（2026-12-07 源码与门禁日志复核）**：SwiftPM 六个 test target 共 **315 项**；
 默认运行有 **4 项按环境跳过**（BLE 活体、loopback 活体、真实删除、2 小时波形基准），其余通过。
@@ -223,7 +239,8 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 
 ## 6. 提交门禁（DoD 的测试部分）
 
-1. `xcodebuild test` 与 `make test` 全绿；
+1. 按 §2 的变更范围完成门禁；涉及 Studio 时 `xcodebuild test`、涉及固件时 `make test` 等对应套件全绿，
+   纯文档/图片按表中的链接、素材和差异检查验收，不强行跑产品自动化测试；
 2. 新增/变更逻辑带测试：**协议层无测试不合并**；
 3. P0 流程脚本（受影响的）重跑通过；Accessibility Inspector Audit 无 error 级问题；
 4. 覆盖率目标：BuzzLinkCore 行覆盖 ≥ 90%（帧编解码、CRC、重组要求 100%）；

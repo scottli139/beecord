@@ -48,9 +48,15 @@ Firmware protocol-layer code (`firmware/main/proto/`) is deliberately free of
 ESP-IDF dependencies and builds/runs as host unit tests on macOS — see the
 third gate below.
 
-## Test gates (must pass before submitting)
+## Test gates (selected by change scope)
 
-Three commands, all runnable without hardware:
+Select the required checks using [TESTING.md §2](docs/TESTING.md). **Documentation- and image-only
+changes do not require the automated suites below**: run the relative-link/asset checks, render and
+inspect affected images, and pass `git diff --check`. Code, test code, protocol vectors, and mixed
+changes still need their relevant suites. CI continues to run the complete workflows regardless of
+which checks were necessary locally.
+
+For changes that need automated coverage, these commands all run without hardware:
 
 ```bash
 # Gate 1 — all BuzzLink SwiftPM tests (independent of the Xcode project)
@@ -76,7 +82,7 @@ ASR bridge, archive support or model storage/catalog must also run
 2. Keep commits small and single-purpose; write commit messages in English,
    imperative mood (`Add frame reassembly`), explaining *why* in the body when
    it isn't obvious (CODING_STANDARDS §6).
-3. Make sure the test gates above pass locally.
+3. Make sure the checks required for your change scope pass locally, then keep CI green.
 4. Open a PR against `main` and fill in the PR template.
 5. Respond to review feedback; maintainers will merge when green.
 
