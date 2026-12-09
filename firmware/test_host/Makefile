@@ -32,7 +32,7 @@ PIPE_HDRS   := $(AUDIO)/opus_enc.h $(AUDIO)/rec_pipe.h
 
 SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC)
 HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) test.h
-TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_buzz_sdcard_format
+TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_ui_format test_buzz_sdcard_format
 
 ifeq ($(HAVE_OPUS),1)
 TESTS += test_rec_pipe
@@ -92,6 +92,11 @@ test_device_model: test_device_model.c $(UI)/device_model.c $(UI)/device_model.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(UI) -I$(BLE) -o $(BUILD)/$@ $< $(UI)/device_model.c
 
+# ui_format（桌面/手表共享格式化）：纯逻辑，仅链自身
+test_ui_format: test_ui_format.c $(UI)/ui_format.c $(UI)/ui_format.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(UI) -o $(BUILD)/$@ $< $(UI)/ui_format.c
+
 test_ble_policy: test_ble_policy.c $(BLE)/buzz_ble_policy.c $(BLE)/buzz_ble_policy.h test.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(BLE) -o $(BUILD)/$@ $< $(BLE)/buzz_ble_policy.c
@@ -129,7 +134,7 @@ test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
 endif
 
 # test_rec_pipe/keyd/beep 从模式规则中剔除，避免与上方显式规则重复给配方（macOS make 3.81 下同）
-$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_dl test_buzz_sdcard_format,$(TESTS)): %: %.c $(SRCS) $(HDRS)
+$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_dl test_ui_format test_buzz_sdcard_format,$(TESTS)): %: %.c $(SRCS) $(HDRS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(PROTO) -I$(AUDIO) -I$(BLE) -I$(STORAGE) -I$(SYS) -I$(GENERATED) -o $(BUILD)/$@ $< $(SRCS)
 

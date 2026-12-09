@@ -18,7 +18,7 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 | 板型 | 状态 | 说明 |
 |---|---|---|
 | ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
-| ESP32-S3-Touch-AMOLED-2.16 | **正式固件可构建，未做硬件验证；设备等待到货** | 桌面摆件／桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1 完整构建通过；桌面页面实拍、按键映射与外设验收未完成 |
+| ESP32-S3-Touch-AMOLED-2.16 | **正式固件可构建 + 桌面 UI 宿主仿真通过，未做硬件验证；设备等待到货** | 桌面摆件／桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1 完整构建通过；29 个桌面核心场景已实现并经 `firmware/sim/` 宿主 LVGL 仿真逐场景截图自检；桌面页面实机实拍、按键映射与外设验收未完成 |
 
 2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。桌面端候选交互见
@@ -68,10 +68,12 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" set-target esp32s3
 idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 ```
 
-产物为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`，当前大小 `0x188cb0`。
-这是 2026-12-09 的本机构建记录，不是正式发布版本。板级显示/触控/音频封装、16MB Flash 配置
-和独立分区表均已进入真实 C/C++ 编译与链接，但**桌面页面尚未实拍，按键保持未映射，所有外设
-与端到端功能都未在 2.16 上验收**；不得将“可构建”写成“已支持”。
+产物为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`。板级显示/触控/音频封装、
+16MB Flash 配置和独立分区表均已进入真实 C/C++ 编译与链接；29 个桌面核心场景已实现为
+`main/ui/desktop/` 真实固件页面（2.16 构建经 `BEECORD_BOARD` 选择桌面 UI 源，2.06 保持手表
+页面不变），并经 `firmware/sim/` 宿主 LVGL 仿真逐场景截图自检（命令与边界见
+[`firmware/sim/README.md`](../firmware/sim/README.md)）。**桌面页面尚未实机实拍，按键保持未映射，
+所有外设与端到端功能都未在 2.16 上验收**；不得将“可构建/仿真通过”写成“已支持”。
 
 板型选择只发生在构建期，不做运行期探测。每块板使用独立 `-B` 目录，sdkconfig 默认位于该目录；
 若试图在已配置的目录换板，构建会报错，防止旧 Flash／分区配置混入新镜像。
@@ -113,6 +115,9 @@ firmware/
 │   ├── sys/                      # 按键/提示音、settings+sync_marks（NVS）、AXP2101、PCF85063
 │   ├── ble/                      # NimBLE 可重复启停、按需策略、GATT、协议服务、TIME_SET、下载推流
 │   └── ui/                       # LVGL 页面/浮层、主题字体、熄屏与快照测试
+│       ├── desktop/              # 2.16 桌面页面（固定四项导航；BEECORD_BOARD 构建期二选一）
+│       └── fonts/                # 思源黑体/Montserrat 子集（含桌面 18b 标题与品牌字）
+├── sim/                          # 2.16 桌面宿主 LVGL 仿真器（SDL 窗口 + 无头场景截图，见 sim/README.md）
 └── test_host/                    # 宿主单测（详见下节）
 ```
 

@@ -1,0 +1,32 @@
+// 宿主仿真板级接口（board.h）：只声明仿真所需子集；显示/锁由 sim_board.c 实现，
+// 触控返回未找到（指针输入由 SDL 鼠标承担）。
+#ifndef BOARD_H
+#define BOARD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "board_config.h"
+#include "esp_err.h"
+#include "esp_lcd_panel_io.h"
+#include "esp_lcd_touch.h"
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
+                             lv_display_t **out_display);
+bool board_display_lock(uint32_t timeout_ms);
+void board_display_unlock(void);
+esp_err_t board_display_brightness_init(void);
+void board_display_brightness_set(uint8_t brightness);
+esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
+                          esp_lcd_panel_io_handle_t *out_io);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // BOARD_H

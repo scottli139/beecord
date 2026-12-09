@@ -27,6 +27,8 @@ typedef enum {
 typedef enum {
     KEYD_KEY_BOOT = 0, // 功能键（GPIO0，低=按下）
     KEYD_KEY_PWR,      // 电源键（GPIO10，高=按下，M5.2 实机验证）
+    KEYD_KEY_KEY3,     // 2.16 候选录音键（仅语义 id；GPIO 绑定与电气行为待到货验证，
+                       // 见 ux-desktop-2.16.md §2/§9——当前仅仿真与桌面 UI 分发使用）
     KEYD_KEY_COUNT,
 } keyd_key_id_t;
 

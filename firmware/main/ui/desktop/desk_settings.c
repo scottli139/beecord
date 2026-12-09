@@ -1,0 +1,307 @@
+// Beecord 2.16 桌面设置与关于页实现（desk_settings.c）。
+#include "desk_settings.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "audio/buzz_recorder.h"
+#include "buzz_cmds.h"
+#include "desk_icons.h"
+#include "desk_metrics.h"
+#include "desk_overlay.h"
+#include "desk_shell.h"
+#include "fw_version.h"
+#include "theme.h"
+#include "ui_toast.h"
+
+#ifndef BOARD_MODEL_SHORT
+#error "board_config.h 必须提供 BOARD_MODEL_SHORT（关于页/设置行展示）"
+#endif
+
+// ---------- 设置页 ----------
+
+static lv_obj_t *s_head_meta;
+static lv_obj_t *s_values[7];
+static lv_obj_t *s_rows[7];
+
+typedef enum {
+    ROW_SCREEN_OFF = 0,
+    ROW_QUALITY,
+    ROW_BEEP,
+    ROW_BLE_MODE,
+    ROW_FORMAT,
+    ROW_TIME_STATUS,
+    ROW_ABOUT,
+    ROW_COUNT,
+} setting_row_id_t;
+
+static void setting_row_clicked(lv_event_t *e)
+{
+    const setting_row_id_t row = (setting_row_id_t)(intptr_t)lv_event_get_user_data(e);
+    switch (row) {
+    case ROW_SCREEN_OFF:
+        (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_SCREEN_OFF);
+        break;
+    case ROW_QUALITY:
+        (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_QUALITY);
+        break;
+    case ROW_BEEP:
+        (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_BEEP);
+        break;
+    case ROW_BLE_MODE:
+        (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_BLE_MODE);
+        break;
+    case ROW_FORMAT: {
+        device_snapshot_t snap;
+        device_model_snapshot(&snap);
+        const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
+                          snap.transfer_state != DEVICE_TRANSFER_IDLE;
+        if (busy) {
+            ui_toast_show("录音或同步中，暂不可格式化", true);
+            return;
+        }
+        if (snap.storage_state != DEVICE_STORAGE_MOUNTED) {
+            ui_toast_show("无可用存储卡，无法格式化", true);
+            return;
+        }
+        desk_overlay_show_manual_format();
+        break;
+    }
+    case ROW_ABOUT:
+        desk_shell_navigate(DESK_PAGE_ABOUT);
+        break;
+    default:
+        break;
+    }
+}
+
+static lv_obj_t *setting_row_create(lv_obj_t *parent, setting_row_id_t id, const char *name,
+                                    bool clickable)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    s_rows[id] = row;
+    lv_obj_set_size(row, LV_PCT(100), DESK_SETTING_ROW_H);
+    lv_obj_set_style_bg_color(row, UI_COLOR_CARD, 0);
+    lv_obj_set_style_radius(row, 11, 0); // 原型 .setting-row r11
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_hor(row, 13, 0);
+    lv_obj_set_style_pad_ver(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 12, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_set_clickable(row, false);
+    if (clickable) {
+        lv_obj_set_clickable(row, true);
+        lv_obj_add_event_cb(row, setting_row_clicked, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)id);
+    }
+    lv_obj_t *label = lv_label_create(row);
+    ui_theme_apply_text(label, FONT_BODY, UI_COLOR_TEXT_PRIMARY);
+    lv_label_set_text(label, name);
+    lv_obj_t *value = lv_label_create(row);
+    s_values[id] = value;
+    ui_theme_apply_text(value, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_width(value, 0);
+    lv_obj_set_flex_grow(value, 1);
+    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+    return row;
+}
+
+void desk_settings_create(lv_obj_t *page)
+{
+    lv_obj_t *meta = desk_page_head_create(page, "设置", NULL);
+    s_head_meta = meta;
+
+    lv_obj_t *list = lv_obj_create(page);
+    lv_obj_set_size(list, LV_PCT(100), 0);
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_style_bg_opa(list, 0, 0);
+    lv_obj_set_style_border_width(list, 0, 0);
+    lv_obj_set_style_pad_all(list, 0, 0);
+    lv_obj_set_style_pad_row(list, DESK_SETTING_ROW_GAP, 0);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER); // 超出一屏纵向滚动（§4.5）
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+
+    setting_row_create(list, ROW_SCREEN_OFF, "熄屏时间", true);
+    setting_row_create(list, ROW_QUALITY, "录音质量", true);
+    setting_row_create(list, ROW_BEEP, "提示音", true);
+    setting_row_create(list, ROW_BLE_MODE, "蓝牙模式", true);
+    setting_row_create(list, ROW_FORMAT, "格式化存储卡", true);
+    setting_row_create(list, ROW_TIME_STATUS, "对时状态", false);
+    setting_row_create(list, ROW_ABOUT, "关于", true);
+}
+
+void desk_settings_render(const device_snapshot_t *snapshot)
+{
+    desk_page_head_set_meta(s_head_meta, snapshot);
+    char buf[48];
+    if (snapshot->screen_off_s == 0u) {
+        lv_label_set_text(s_values[ROW_SCREEN_OFF], "永不 ›");
+    } else {
+        snprintf(buf, sizeof(buf), "%u 秒 ›", (unsigned)snapshot->screen_off_s);
+        lv_label_set_text(s_values[ROW_SCREEN_OFF], buf);
+    }
+    lv_label_set_text(s_values[ROW_QUALITY],
+                      snapshot->rec_quality == 0u ? "标准 44kbps ›" : "省空间 24kbps ›");
+    lv_label_set_text(s_values[ROW_BEEP], snapshot->beep_enabled ? "开 ›" : "关 ›");
+    lv_label_set_text(s_values[ROW_BLE_MODE],
+                      snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND ? "按需 ›" : "常开 ›");
+
+    const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
+                      snapshot->transfer_state != DEVICE_TRANSFER_IDLE;
+    if (snapshot->storage_state != DEVICE_STORAGE_MOUNTED) {
+        lv_label_set_text(s_values[ROW_FORMAT], "无可用存储卡 ›");
+    } else if (busy) {
+        lv_label_set_text(s_values[ROW_FORMAT], "任务完成后可操作 ›");
+    } else {
+        lv_label_set_text(s_values[ROW_FORMAT], "全部数据将清除 ›");
+    }
+
+    if (snapshot->time_set_valid) {
+        snprintf(buf, sizeof(buf), "自动 · %02u-%02u %02u:%02u",
+                 (unsigned)snapshot->time_month, (unsigned)snapshot->time_day,
+                 (unsigned)snapshot->time_hour, (unsigned)snapshot->time_minute);
+        lv_label_set_text(s_values[ROW_TIME_STATUS], buf);
+    } else {
+        lv_label_set_text(s_values[ROW_TIME_STATUS], "本次启动未对时");
+    }
+    snprintf(buf, sizeof(buf), "Beecord · %s ›", BOARD_MODEL_SHORT);
+    lv_label_set_text(s_values[ROW_ABOUT], buf);
+}
+
+void desk_settings_debug_click(uint16_t index)
+{
+    if (index < (uint16_t)ROW_COUNT && s_rows[index] != NULL) {
+        lv_obj_send_event(s_rows[index], LV_EVENT_CLICKED, NULL);
+    }
+}
+
+// ---------- 关于页 ----------
+
+static void about_back_clicked(lv_event_t *e)
+{
+    (void)e;
+    desk_shell_navigate(DESK_PAGE_SETTINGS);
+}
+
+static void about_row_create(lv_obj_t *parent, const char *name, const char *value,
+                             bool last)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_set_size(row, LV_PCT(100), DESK_ABOUT_ROW_MIN_H); // 原型 .about-row min-h 48
+    lv_obj_set_style_bg_opa(row, 0, 0);
+    lv_obj_set_style_border_width(row, last ? 0 : 1, 0);
+    lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_color(row, UI_DESK_ROW_SEPARATOR, 0);
+    lv_obj_set_style_pad_hor(row, 13, 0);
+    lv_obj_set_style_pad_ver(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 12, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_t *n = lv_label_create(row);
+    ui_theme_apply_text(n, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    lv_label_set_text(n, name);
+    lv_obj_t *v = lv_label_create(row);
+    ui_theme_apply_text(v, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
+    lv_obj_set_width(v, 245); // 原型 .about-row b max-width 245
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
+    lv_label_set_text(v, value);
+}
+
+void desk_about_create(lv_obj_t *page)
+{
+    // 页头：返回设置 + 右侧"关于"
+    lv_obj_t *head = lv_obj_create(page);
+    lv_obj_set_size(head, LV_PCT(100), DESK_PAGE_HEAD_H);
+    lv_obj_set_style_bg_opa(head, 0, 0);
+    lv_obj_set_style_border_width(head, 0, 0);
+    lv_obj_set_style_pad_all(head, 0, 0);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(head, 0, 0);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_scrollable(head, false);
+
+    lv_obj_t *back = lv_obj_create(head);
+    lv_obj_set_size(back, LV_SIZE_CONTENT, DESK_TOUCH_MIN);
+    lv_obj_set_style_bg_opa(back, 0, 0);
+    lv_obj_set_style_border_width(back, 0, 0);
+    lv_obj_set_style_pad_all(back, 0, 0);
+    lv_obj_set_style_pad_right(back, 8, 0);
+    lv_obj_set_style_pad_column(back, 3, 0);
+    lv_obj_set_flex_flow(back, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(back, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scrollable(back, false);
+    lv_obj_set_clickable(back, true);
+    lv_obj_add_event_cb(back, about_back_clicked, LV_EVENT_CLICKED, NULL);
+    desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, UI_COLOR_BRAND);
+    lv_obj_t *back_lab = lv_label_create(back);
+    ui_theme_apply_text(back_lab, FONT_CALLOUT, UI_COLOR_BRAND);
+    lv_label_set_text(back_lab, "设置");
+
+    lv_obj_t *about_meta = lv_label_create(head);
+    ui_theme_apply_text(about_meta, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_style_margin_top(about_meta, 5, 0);
+    lv_label_set_text(about_meta, "关于");
+
+    lv_obj_t *hero = lv_obj_create(page);
+    lv_obj_set_size(hero, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(hero, UI_COLOR_CARD, 0);
+    lv_obj_set_style_radius(hero, 14, 0);
+    lv_obj_set_style_border_width(hero, 0, 0);
+    lv_obj_set_style_pad_all(hero, 18, 0);
+    lv_obj_set_flex_flow(hero, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(hero, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(hero, 5, 0);
+    lv_obj_set_scrollable(hero, false);
+    lv_obj_t *logo = lv_label_create(hero);
+    ui_theme_apply_text(logo, FONT_BRAND, UI_COLOR_BRAND);
+    lv_label_set_text(logo, "Beecord");
+    lv_obj_t *hero_sub = lv_label_create(hero);
+    ui_theme_apply_text(hero_sub, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_style_text_letter_space(hero_sub, 1, 0); // 原型 letter-spacing 1.2
+    lv_label_set_text(hero_sub, "DESKTOP RECORDER");
+
+    lv_obj_t *rows = lv_obj_create(page);
+    lv_obj_set_size(rows, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_margin_top(rows, 12, 0);
+    lv_obj_set_style_bg_color(rows, UI_COLOR_CARD, 0);
+    lv_obj_set_style_radius(rows, 14, 0);
+    lv_obj_set_style_border_width(rows, 0, 0);
+    lv_obj_set_style_pad_all(rows, 0, 0);
+    lv_obj_set_flex_flow(rows, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(rows, 0, 0); // 默认主题 card 样式带 ~10px pad_row，必须显式清零
+    lv_obj_set_scrollable(rows, false);
+    about_row_create(rows, "目标板型", BOARD_NAME, false);
+    char display[24];
+    snprintf(display, sizeof(display), "%d × %d · AMOLED", BOARD_LCD_H_RES,
+             BOARD_LCD_V_RES);
+    about_row_create(rows, "显示", display, false);
+    char fw[24];
+    snprintf(fw, sizeof(fw), "FW %s", FW_VERSION);
+    about_row_create(rows, "固件版本", fw, false);
+    about_row_create(rows, "硬件信息", "-- · 待读取", true); // 未取得真实数据，不伪造
+
+    lv_obj_t *note = lv_label_create(page);
+    ui_theme_apply_text(note, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_width(note, LV_PCT(100));
+    lv_obj_set_style_margin_top(note, 12, 0);
+    lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_line_space(note, 4, 0);
+    lv_label_set_text(note, "Beecord · 本地录音 · BuzzLink\n录音与转写数据由用户自行管理");
+}
+
+void desk_about_render(const device_snapshot_t *snapshot)
+{
+    (void)snapshot; // 关于页内容静态（板型/显示/版本），无模型驱动项
+}

@@ -3,3 +3,8 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32_s3_touch_amoled_2_16/partitions.csv"
 
 # esp_lvgl_adapter 不需要 2.06 的 BSP_DISPLAY_LVGL_BUF_HEIGHT 配置。
+
+# 桌面 UI 图标：LV_SYMBOL_* 内置 FontAwesome 字形（DESIGN_SYSTEM §1.5 优先），
+# 状态栏/导航/浮层用 16/20 两档；2.06 手表不引用这两档字体，默认不开启。
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_20=y

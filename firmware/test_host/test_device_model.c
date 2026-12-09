@@ -101,6 +101,25 @@ static void test_format_invalid_completion_rejected(void)
                  DEVICE_STORAGE_FORMAT_FAILED);
 }
 
+// 设置页手动格式化（ux-desktop §4.5）：确认层由 UI 本地完成，模型收到
+// CONFIRM 时从 MOUNTED 直接进 FORMATTING；忙碌拒绝；取消不经过模型。
+static void test_format_manual_confirm_from_mounted(void)
+{
+    CHECK_EQ_INT(device_format_transition(DEVICE_STORAGE_MOUNTED,
+                                          DEVICE_FORMAT_EVT_CONFIRM, false),
+                 DEVICE_STORAGE_FORMATTING);
+    CHECK_EQ_INT(device_format_transition(DEVICE_STORAGE_MOUNTED,
+                                          DEVICE_FORMAT_EVT_CONFIRM, true),
+                 DEVICE_STORAGE_MOUNTED);
+    // 手动流程取消不落地模型状态（UI 本地 dismiss）；REQUEST 依旧不接受 MOUNTED
+    CHECK_EQ_INT(device_format_transition(DEVICE_STORAGE_MOUNTED,
+                                          DEVICE_FORMAT_EVT_CANCEL, false),
+                 DEVICE_STORAGE_MOUNTED);
+    CHECK_EQ_INT(device_format_transition(DEVICE_STORAGE_MOUNTED,
+                                          DEVICE_FORMAT_EVT_REQUEST, true),
+                 DEVICE_STORAGE_MOUNTED);
+}
+
 static void test_publish_leaves_current_snapshot_available_during_build(void)
 {
     device_model_init();
@@ -137,6 +156,7 @@ int main(void)
     RUN_TEST(test_format_cancel_and_success);
     RUN_TEST(test_format_busy_repeat_and_failure);
     RUN_TEST(test_format_invalid_completion_rejected);
+    RUN_TEST(test_format_manual_confirm_from_mounted);
     RUN_TEST(test_publish_leaves_current_snapshot_available_during_build);
     RUN_TEST(test_active_file_requires_active_session);
     return test_report();

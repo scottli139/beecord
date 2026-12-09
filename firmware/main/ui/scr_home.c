@@ -286,7 +286,7 @@ void scr_home_render(const device_snapshot_t *snapshot)
         snprintf(buf, sizeof(buf), "%u", (unsigned)snapshot->pending_count);
         lv_label_set_text(s_pending_value, buf);
         if (snapshot->file_count > 0u) {
-            scr_format_duration(snapshot->files[0].duration_ms, buf, sizeof(buf));
+            ui_format_duration(snapshot->files[0].duration_ms, buf, sizeof(buf));
             lv_label_set_text(s_recent_value, buf);
         } else {
             lv_label_set_text(s_recent_value, "—");
@@ -314,7 +314,7 @@ void scr_home_render(const device_snapshot_t *snapshot)
     lv_obj_set_style_border_color(s_ble_dot, ble_color, 0);
 
     char duration[16];
-    scr_format_duration(buzz_recorder_elapsed_ms(), duration, sizeof(duration));
+    ui_format_duration(buzz_recorder_elapsed_ms(), duration, sizeof(duration));
     snprintf(buf, sizeof(buf), "录音中 %s", duration);
     lv_label_set_text(s_banner_text, buf);
 }

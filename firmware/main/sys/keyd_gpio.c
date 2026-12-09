@@ -43,6 +43,7 @@ static keyd_t s_keys[KEYD_KEY_COUNT];
 static const char *s_key_names[KEYD_KEY_COUNT] = {
     [KEYD_KEY_BOOT] = "BOOT",
     [KEYD_KEY_PWR] = "PWR",
+    [KEYD_KEY_KEY3] = "KEY3", // 2.16 候选录音键（未绑定 GPIO 时仅作日志名）
 };
 static const char *s_evt_names[] = {
     [KEYD_EVENT_NONE] = "none",

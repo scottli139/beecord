@@ -19,13 +19,18 @@ typedef struct {
     float def_float;
 } setting_desc_t;
 
+// 桌面端（2.16）默认熄屏 30s（ux-desktop §4.5）；由板型构建定义覆盖，缺省保持手表 10s。
+#ifndef SETTINGS_DEFAULT_SCREEN_OFF_S
+#define SETTINGS_DEFAULT_SCREEN_OFF_S 10u
+#endif
+
 // 默认值表（默认行为 = M5.4 之前现状，见头文件注）
 static const setting_desc_t s_desc[SETTINGS_ID_COUNT] = {
     [SETTINGS_REC_QUALITY] = { SETTING_T_U8, 0u, 0.0f },
     [SETTINGS_MIC_GAIN_DB] = { SETTING_T_FLOAT, 0u, 33.0f },
     [SETTINGS_BEEP_ENABLED] = { SETTING_T_U8, 1u, 0.0f },
     [SETTINGS_BRIGHTNESS] = { SETTING_T_U8, 100u, 0.0f },
-    [SETTINGS_SCREEN_OFF_S] = { SETTING_T_U8, 10u, 0.0f },
+    [SETTINGS_SCREEN_OFF_S] = { SETTING_T_U8, SETTINGS_DEFAULT_SCREEN_OFF_S, 0.0f },
     [SETTINGS_TIME_CONTEXT] = { SETTING_T_TIME_CONTEXT, 0u, 0.0f },
     [SETTINGS_BLE_MODE] = { SETTING_T_U8, 0u, 0.0f },
 };

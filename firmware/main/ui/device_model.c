@@ -103,7 +103,12 @@ device_storage_state_t device_format_transition(device_storage_state_t state,
         }
         return state;
     case DEVICE_FORMAT_EVT_CONFIRM:
-        return !busy && state == DEVICE_STORAGE_FORMAT_CONFIRM ? DEVICE_STORAGE_FORMATTING : state;
+        // CONFIRM 态确认 = 未识别卡流程；MOUNTED 态确认 = 设置页手动格式化
+        // （桌面端 UX §4.5：确认层由 UI 本地完成，模型直接进执行态）。
+        return !busy && (state == DEVICE_STORAGE_FORMAT_CONFIRM ||
+                         state == DEVICE_STORAGE_MOUNTED)
+                   ? DEVICE_STORAGE_FORMATTING
+                   : state;
     case DEVICE_FORMAT_EVT_SUCCEEDED:
         return state == DEVICE_STORAGE_FORMATTING ? DEVICE_STORAGE_MOUNTED : state;
     case DEVICE_FORMAT_EVT_FAILED:

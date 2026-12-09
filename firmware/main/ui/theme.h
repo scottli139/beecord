@@ -77,6 +77,8 @@ extern const lv_font_t ui_font_cjk13;  // 思源黑体 CN 13/400（body）
 extern const lv_font_t ui_font_cjk13b; // 思源黑体 CN 13/700（bodyStrong；代设计 600 档）
 extern const lv_font_t ui_font_cjk14;  // 思源黑体 CN 14/400（subtitle：日期/次按钮）
 extern const lv_font_t ui_font_cjk15b; // 思源黑体 CN 15/700（title；代设计 600 档）
+extern const lv_font_t ui_font_cjk18b; // 思源黑体 CN 18/700（桌面页面标题/浮层标题，§3A）
+extern const lv_font_t ui_font_brand25; // 思源黑体 CN Bold 25（关于页品牌字，仅 "Becord" 子集）
 extern const lv_font_t ui_font_num56;  // Montserrat Light 56（timer）
 extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 
@@ -87,6 +89,8 @@ extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 #define FONT_BODY_STRONG (&ui_font_cjk13b)
 #define FONT_SUBTITLE (&ui_font_cjk14)
 #define FONT_TITLE (&ui_font_cjk15b)
+#define FONT_PAGE_TITLE (&ui_font_cjk18b) // 桌面页面/浮层标题（§3A 18/600）
+#define FONT_BRAND (&ui_font_brand25)     // 关于页品牌字
 #define FONT_TIMER (&ui_font_num56)
 #define FONT_DISPLAY (&ui_font_num64)
 
@@ -116,6 +120,40 @@ extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 #define UI_CARD_GAP 10
 #define UI_CARD_TITLE_GAP UI_SPACE_2
 #define UI_CARD_KV_PAD_Y 3
+
+// ---------- Toast 度量（板型可覆盖；缺省为 2.06 手表实测值，2.16 由 board_config 给桌面值） ----------
+// 桌面原型：顶部居中胶囊 top 16、r20、1px #414146 描边、card2 97% 底（ux-desktop §6 / 原型 .toast）
+#ifndef UI_TOAST_TOP
+#define UI_TOAST_TOP (UI_SAFE_TOP + UI_SPACE_1)
+#endif
+#ifndef UI_TOAST_RADIUS
+#define UI_TOAST_RADIUS UI_RADIUS_FULL
+#endif
+#ifndef UI_TOAST_BORDER_W
+#define UI_TOAST_BORDER_W 0
+#endif
+#ifndef UI_TOAST_BORDER_HEX
+#define UI_TOAST_BORDER_HEX 0x2C2C2E // 默认 card2（ BORDER_W=0 时不生效）
+#endif
+#ifndef UI_TOAST_BG_HEX
+#define UI_TOAST_BG_HEX 0x1C1C1E // 默认 card
+#endif
+#ifndef UI_TOAST_BG_OPA
+#define UI_TOAST_BG_OPA LV_OPA_90
+#endif
+
+// ---------- 2.16 桌面令牌（ux-desktop §6 / 已确认原型；仅 ui/desktop/ 使用） ----------
+#define UI_DESK_INK lv_color_hex(0x101014)             // 琥珀底上的墨黑文字
+#define UI_DESK_NOTICE_BG lv_color_hex(0x302711)       // 提示条：琥珀深底
+#define UI_DESK_NOTICE_TEXT lv_color_hex(0xFFD48A)     // 提示条：琥珀文字
+#define UI_DESK_DANGER_BG lv_color_hex(0x321719)       // 危险/录音中：深红底
+#define UI_DESK_DANGER_TEXT lv_color_hex(0xFFB3B6)     // 危险/录音中：浅红文字
+#define UI_DESK_NAV_BG lv_color_hex(0x121214)          // 底部导航底
+#define UI_DESK_NAV_BORDER lv_color_hex(0x29292D)      // 底部导航描边
+#define UI_DESK_NAV_ACTIVE_BG lv_color_hex(0x2B2417)   // 导航当前项琥珀深底
+#define UI_DESK_DIALOG_ICON_BG lv_color_hex(0x3A1B1E)  // 浮层图标红底
+#define UI_DESK_DIALOG_ICON_AMBER_BG lv_color_hex(0x342A16) // 浮层图标琥珀底
+#define UI_DESK_ROW_SEPARATOR lv_color_hex(0x2A2A2D)   // 关于页行分隔线
 
 // 常用文字样式速设（须在持有 LVGL 锁时调用）
 void ui_theme_apply_screen(lv_obj_t *screen);           // 纯黑背景

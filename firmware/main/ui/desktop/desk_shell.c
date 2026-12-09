@@ -1,0 +1,256 @@
+// Beecord 2.16 桌面外壳实现（desk_shell.c）。
+#include "desk_shell.h"
+
+#include <stdio.h>
+
+#include "desk_home.h"
+#include "desk_icons.h"
+#include "desk_list.h"
+#include "desk_metrics.h"
+#include "desk_settings.h"
+#include "desk_sync.h"
+#include "theme.h"
+
+static lv_obj_t *s_pages[DESK_PAGE_COUNT];
+static lv_obj_t *s_nav;
+static lv_obj_t *s_nav_items[4]; // 桌面/录音/同步/设置
+static desk_page_t s_current = DESK_PAGE_HOME;
+static uint8_t s_power_pct = 0xFFu;
+static bool s_power_charging;
+
+// ---------- 底部导航 ----------
+
+typedef struct {
+    desk_page_t page;
+    const char *symbol; // LV_SYMBOL_*（DS §1.5 优先）
+    const char *label;
+} nav_def_t;
+
+static const nav_def_t s_nav_defs[4] = {
+    { DESK_PAGE_HOME, LV_SYMBOL_HOME, "桌面" },
+    { DESK_PAGE_LIST, LV_SYMBOL_LIST, "录音" },
+    { DESK_PAGE_SYNC, LV_SYMBOL_REFRESH, "同步" },
+    { DESK_PAGE_SETTINGS, LV_SYMBOL_SETTINGS, "设置" },
+};
+
+static void nav_clicked(lv_event_t *e)
+{
+    const desk_page_t page = (desk_page_t)(intptr_t)lv_event_get_user_data(e);
+    desk_shell_navigate(page);
+}
+
+static void nav_update(void)
+{
+    const desk_page_t active = s_current == DESK_PAGE_ABOUT ? DESK_PAGE_SETTINGS : s_current;
+    for (uint8_t i = 0; i < 4u; i++) {
+        const bool on = s_nav_defs[i].page == active;
+        lv_obj_t *item = s_nav_items[i];
+        lv_obj_set_style_bg_color(item, on ? UI_DESK_NAV_ACTIVE_BG : UI_DESK_NAV_BG, 0);
+        lv_obj_set_style_bg_opa(item, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_t *icon = lv_obj_get_child(item, 0);
+        lv_obj_t *label = lv_obj_get_child(item, 1);
+        const lv_color_t color = on ? UI_COLOR_BRAND : UI_COLOR_TEXT_SECONDARY;
+        lv_obj_set_style_text_color(icon, color, 0);
+        lv_obj_set_style_text_color(label, color, 0);
+    }
+}
+
+static void nav_create(lv_obj_t *screen)
+{
+    s_nav = lv_obj_create(screen);
+    lv_obj_set_size(s_nav, DESK_SCREEN_W - 2 * DESK_NAV_SIDE, DESK_NAV_H);
+    lv_obj_align(s_nav, LV_ALIGN_BOTTOM_MID, 0, -DESK_NAV_BOTTOM);
+    lv_obj_set_style_bg_color(s_nav, UI_DESK_NAV_BG, 0);
+    lv_obj_set_style_border_color(s_nav, UI_DESK_NAV_BORDER, 0);
+    lv_obj_set_style_border_width(s_nav, 1, 0);
+    lv_obj_set_style_radius(s_nav, 19, 0); // 原型 .nav r19（§6 组件规格）
+    lv_obj_set_style_pad_all(s_nav, DESK_NAV_PAD, 0);
+    lv_obj_set_style_pad_column(s_nav, 0, 0);
+    lv_obj_set_flex_flow(s_nav, LV_FLEX_FLOW_ROW);
+    lv_obj_set_scrollable(s_nav, false);
+
+    for (uint8_t i = 0; i < 4u; i++) {
+        lv_obj_t *item = lv_obj_create(s_nav);
+        lv_obj_set_size(item, 0, LV_PCT(100));
+        lv_obj_set_flex_grow(item, 1);
+        lv_obj_set_style_radius(item, 14, 0); // 原型 .nav button r14
+        lv_obj_set_style_border_width(item, 0, 0);
+        lv_obj_set_style_pad_all(item, 0, 0);
+        lv_obj_set_style_pad_row(item, 3, 0); // 原型 gap 3
+        lv_obj_set_flex_flow(item, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(item, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_scrollable(item, false);
+        lv_obj_set_clickable(item, true);
+        lv_obj_add_event_cb(item, nav_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+        desk_symbol_create(item, s_nav_defs[i].symbol, &lv_font_montserrat_20,
+                           UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *label = lv_label_create(item);
+        lv_label_set_text(label, s_nav_defs[i].label);
+        ui_theme_apply_text(label, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        s_nav_items[i] = item;
+    }
+    nav_update();
+}
+
+// ---------- 页面容器 ----------
+
+static lv_obj_t *page_obj_create(lv_obj_t *parent)
+{
+    lv_obj_t *page = lv_obj_create(parent);
+    lv_obj_set_size(page, DESK_SCREEN_W, DESK_SCREEN_H);
+    lv_obj_set_style_bg_opa(page, 0, 0);
+    lv_obj_set_style_border_width(page, 0, 0);
+    lv_obj_set_style_radius(page, 0, 0);
+    lv_obj_set_style_pad_hor(page, DESK_SAFE_HOR, 0);
+    lv_obj_set_style_pad_top(page, DESK_SAFE_TOP, 0);
+    lv_obj_set_style_pad_bottom(page, DESK_CONTENT_PAD_BOTTOM, 0);
+    lv_obj_set_style_pad_row(page, 0, 0);
+    lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scrollable(page, false);
+    lv_obj_set_hidden(page, true);
+    return page;
+}
+
+void desk_shell_create(lv_obj_t *screen)
+{
+    lv_obj_t *container = lv_obj_create(screen);
+    lv_obj_set_size(container, DESK_SCREEN_W, DESK_SCREEN_H);
+    lv_obj_set_style_bg_opa(container, 0, 0);
+    lv_obj_set_style_border_width(container, 0, 0);
+    lv_obj_set_style_pad_all(container, 0, 0);
+    lv_obj_set_scrollable(container, false);
+
+    s_pages[DESK_PAGE_HOME] = page_obj_create(container);
+    desk_home_create(s_pages[DESK_PAGE_HOME]);
+    s_pages[DESK_PAGE_LIST] = page_obj_create(container);
+    desk_list_create(s_pages[DESK_PAGE_LIST]);
+    s_pages[DESK_PAGE_SYNC] = page_obj_create(container);
+    desk_sync_create(s_pages[DESK_PAGE_SYNC]);
+    s_pages[DESK_PAGE_SETTINGS] = page_obj_create(container);
+    desk_settings_create(s_pages[DESK_PAGE_SETTINGS]);
+    s_pages[DESK_PAGE_ABOUT] = page_obj_create(container);
+    desk_about_create(s_pages[DESK_PAGE_ABOUT]);
+
+    nav_create(screen); // 导航最后创建，z 序在页面之上
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
+void desk_shell_navigate(desk_page_t page)
+{
+    if (page >= DESK_PAGE_COUNT || s_pages[page] == NULL) {
+        return;
+    }
+    s_current = page;
+    for (uint8_t i = 0; i < (uint8_t)DESK_PAGE_COUNT; i++) {
+        lv_obj_set_hidden(s_pages[i], i != (uint8_t)page);
+    }
+    nav_update();
+}
+
+desk_page_t desk_shell_current(void)
+{
+    return s_current;
+}
+
+void desk_shell_set_power(uint8_t pct, bool charging)
+{
+    s_power_pct = pct;
+    s_power_charging = charging;
+    desk_home_set_power(pct, charging);
+}
+
+uint8_t desk_shell_power_pct(void)
+{
+    return s_power_pct;
+}
+
+bool desk_shell_power_charging(void)
+{
+    return s_power_charging;
+}
+
+void desk_shell_render(const device_snapshot_t *snapshot)
+{
+    desk_home_render(snapshot);
+    desk_list_render(snapshot);
+    desk_sync_render(snapshot);
+    desk_settings_render(snapshot);
+    desk_about_render(snapshot);
+}
+
+// ---------- 共享助手 ----------
+
+lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **subtitle_out)
+{
+    lv_obj_t *head = lv_obj_create(page);
+    lv_obj_set_size(head, LV_PCT(100), DESK_PAGE_HEAD_H);
+    lv_obj_set_style_bg_opa(head, 0, 0);
+    lv_obj_set_style_border_width(head, 0, 0);
+    lv_obj_set_style_pad_all(head, 0, 0);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(head, 0, 0);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_scrollable(head, false);
+
+    lv_obj_t *left = lv_obj_create(head);
+    lv_obj_set_size(left, 0, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(left, 1);
+    lv_obj_set_style_bg_opa(left, 0, 0);
+    lv_obj_set_style_border_width(left, 0, 0);
+    lv_obj_set_style_pad_all(left, 0, 0);
+    lv_obj_set_style_pad_column(left, 8, 0); // 原型 .page-subtitle margin-left 8
+    lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END,
+                          LV_FLEX_ALIGN_END); // 副标题贴标题基线（flex 无 baseline，底对齐近似）
+    lv_obj_set_scrollable(left, false);
+
+    lv_obj_t *title_lab = lv_label_create(left);
+    lv_label_set_text(title_lab, title);
+    ui_theme_apply_text(title_lab, FONT_PAGE_TITLE, UI_COLOR_TEXT_PRIMARY);
+    if (subtitle_out != NULL) {
+        lv_obj_t *subtitle = lv_label_create(left);
+        ui_theme_apply_text(subtitle, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+        lv_label_set_text(subtitle, "");
+        *subtitle_out = subtitle;
+    }
+
+    lv_obj_t *meta = lv_label_create(head);
+    ui_theme_apply_text(meta, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_set_style_margin_top(meta, 5, 0); // 原型 .page-meta padding-top 5
+    lv_label_set_text(meta, "");
+    return meta;
+}
+
+bool desk_ble_is_on(const device_snapshot_t *snapshot)
+{
+    return snapshot->ble_state != BUZZ_BLE_STATE_OFF &&
+           snapshot->ble_state != BUZZ_BLE_STATE_ERROR;
+}
+
+const char *desk_ble_status_text(const device_snapshot_t *snapshot)
+{
+    switch (snapshot->ble_state) {
+    case BUZZ_BLE_STATE_CONNECTED:
+        return "BLE 已连接";
+    case BUZZ_BLE_STATE_DISCOVERABLE:
+        return "BLE 可连接";
+    default:
+        return "BLE";
+    }
+}
+
+void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot)
+{
+    char buf[24];
+    if (desk_shell_power_pct() == 0xFFu) {
+        snprintf(buf, sizeof(buf), "--%% · BLE %s",
+                 desk_ble_is_on(snapshot) ? "开启" : "关闭");
+    } else {
+        snprintf(buf, sizeof(buf), "%u%% · BLE %s", (unsigned)desk_shell_power_pct(),
+                 desk_ble_is_on(snapshot) ? "开启" : "关闭");
+    }
+    lv_label_set_text(meta, buf);
+}

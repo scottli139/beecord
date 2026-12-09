@@ -1,4 +1,4 @@
-// Beecord 手表 UI Toast 实现（ui_toast.c，M5.3）。
+// Beecord 设备 UI Toast 实现（ui_toast.c，M5.3）。
 #include "ui_toast.h"
 
 #include <stdio.h>
@@ -78,17 +78,19 @@ static void toast_ensure_created(void)
     lv_obj_t *top = lv_layer_top();
     s_toast = lv_obj_create(top);
     lv_obj_set_size(s_toast, LV_SIZE_CONTENT, 32);
-    lv_obj_set_style_bg_color(s_toast, UI_COLOR_CARD, 0);
-    lv_obj_set_style_bg_opa(s_toast, LV_OPA_90, 0);
-    lv_obj_set_style_radius(s_toast, UI_RADIUS_FULL, 0);
-    lv_obj_set_style_border_width(s_toast, 0, 0);
+    lv_obj_set_style_bg_color(s_toast, lv_color_hex(UI_TOAST_BG_HEX), 0);
+    lv_obj_set_style_bg_opa(s_toast, UI_TOAST_BG_OPA, 0);
+    lv_obj_set_style_radius(s_toast, UI_TOAST_RADIUS, 0);
+    lv_obj_set_style_border_width(s_toast, UI_TOAST_BORDER_W, 0);
+    lv_obj_set_style_border_color(s_toast, lv_color_hex(UI_TOAST_BORDER_HEX), 0);
     lv_obj_set_style_pad_hor(s_toast, UI_SPACE_4, 0);
     lv_obj_set_style_pad_ver(s_toast, 0, 0);
     lv_obj_set_scrollable(s_toast, false);
     lv_obj_set_clickable(s_toast, false);
-    lv_obj_align(s_toast, LV_ALIGN_TOP_MID, 0, UI_SAFE_TOP + UI_SPACE_1);
+    lv_obj_align(s_toast, LV_ALIGN_TOP_MID, 0, UI_TOAST_TOP);
 
     s_label = lv_label_create(s_toast);
     ui_theme_apply_text(s_label, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
+    lv_obj_center(s_label);
     lv_obj_set_hidden(s_toast, true);
 }

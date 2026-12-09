@@ -9,6 +9,8 @@
 #   main/ui/fonts/ui_font_cjk13b.c   思源黑体 CN Bold    13px（bodyStrong：卡片/告警标题，代 600）
 #   main/ui/fonts/ui_font_cjk14.c    思源黑体 CN Regular 14px（subtitle：表盘日期/次按钮）
 #   main/ui/fonts/ui_font_cjk15b.c   思源黑体 CN Bold    15px（title：页面标题/小件值，代 600）
+#   main/ui/fonts/ui_font_cjk18b.c   思源黑体 CN Bold    18px（2.16 桌面页面/浮层标题，§3A）
+#   main/ui/fonts/ui_font_brand25.c  思源黑体 CN Bold    25px（关于页品牌字，"Becord" 子集）
 #   main/ui/fonts/ui_font_num56.c    Montserrat Light  56px（timer：录音计时，数字+冒号+连字符）
 #   main/ui/fonts/ui_font_num64.c    Montserrat Light  64px（display：表盘时间，数字+冒号+连字符）
 #
@@ -81,6 +83,10 @@ conv "$VENDOR/$SHANS_REG"   13 ui_font_cjk13  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  13 ui_font_cjk13b "$CHARS"
 conv "$VENDOR/$SHANS_REG"   14 ui_font_cjk14  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  15 ui_font_cjk15b "$CHARS"
+# 2.16 桌面：页面/浮层标题 18/600（ux-desktop §6、DESIGN_SYSTEM §3A）
+conv "$VENDOR/$SHANS_BOLD"  18 ui_font_cjk18b "$CHARS"
+# 关于页品牌字 "Beecord"：仅所需字母子集，体积可忽略
+conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
 
 # 大数字覆盖计时数字、冒号与未对时占位符连字符
 NUM_CHARS="0123456789:-"
@@ -89,6 +95,16 @@ conv "$VENDOR/$MONTS_LIGHT" 64 ui_font_num64 "$NUM_CHARS"
 
 # Montserrat 源字体是比例数字：统一 0–9 advance 并将原始字形居中，避免时间/计时跳动。
 python3 "$GEN_DIR/tabularize.py" "$OUT_DIR/ui_font_num56.c" "$OUT_DIR/ui_font_num64.c"
+
+# lv_font_conv 会在末尾保留额外空行，统一为单个换行以通过新增文件的 diff 检查。
+python3 - "$OUT_DIR"/ui_font_*.c <<'PY'
+from pathlib import Path
+import sys
+
+for name in sys.argv[1:]:
+    path = Path(name)
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + "\n", encoding="utf-8")
+PY
 
 echo ">> 完成，产物："
 ls -l "$OUT_DIR"/ui_font_*.c

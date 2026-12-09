@@ -47,30 +47,6 @@ static buzz_ble_state_t s_ble_view_state;
 static lv_obj_t *s_setting_values[6];
 static lv_obj_t *s_setting_rows[6];
 
-void scr_format_duration(uint32_t duration_ms, char *out, size_t cap)
-{
-    const uint32_t seconds = duration_ms / 1000u;
-    const uint32_t hours = seconds / 3600u;
-    const uint32_t minutes = (seconds / 60u) % 60u;
-    const uint32_t secs = seconds % 60u;
-    if (hours > 0u) {
-        snprintf(out, cap, "%02" PRIu32 ":%02" PRIu32 ":%02" PRIu32, hours, minutes, secs);
-    } else {
-        snprintf(out, cap, "%02" PRIu32 ":%02" PRIu32, minutes, secs);
-    }
-}
-
-void scr_format_size(uint32_t size, char *out, size_t cap)
-{
-    if (size >= 1024u * 1024u) {
-        snprintf(out, cap, "%.1f MB", (double)size / (1024.0 * 1024.0));
-    } else if (size >= 1024u) {
-        snprintf(out, cap, "%" PRIu32 " KB", (size + 1023u) / 1024u);
-    } else {
-        snprintf(out, cap, "%" PRIu32 " B", size);
-    }
-}
-
 lv_obj_t *scr_page_begin(lv_obj_t *tile)
 {
     lv_obj_set_style_bg_opa(tile, 0, 0);
@@ -242,8 +218,8 @@ static void list_visible_update(void)
         char duration[16];
         char size[20];
         char meta[40];
-        scr_format_duration(file->duration_ms, duration, sizeof(duration));
-        scr_format_size(file->size, size, sizeof(size));
+        ui_format_duration(file->duration_ms, duration, sizeof(duration));
+        ui_format_size(file->size, size, sizeof(size));
         snprintf(meta, sizeof(meta), "%s · %s", duration, size);
         lv_label_set_text(widgets->sub, meta);
         lv_label_set_text(widgets->sync, file->synced ? "✓" : "");

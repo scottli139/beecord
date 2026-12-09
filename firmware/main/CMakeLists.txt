@@ -1,3 +1,33 @@
+# 板型 UI 形态选择（顶层 CMakeLists 的 BEECORD_BOARD 缓存变量在此可见）：
+# 2.06 = 手表 tileview 页面（scr_*/ui_task）；2.16 = 桌面固定导航页面（desktop/desk_*）。
+# 公共业务（协议/录音/存储/设置/RTC/电源/BLE 策略）与 UI 基础设施两板完全共享。
+if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
+    set(BEECORD_UI_FORM_SRCS
+        "ui/desktop/desk_task.c"
+        "ui/desktop/desk_shell.c"
+        "ui/desktop/desk_home.c"
+        "ui/desktop/desk_list.c"
+        "ui/desktop/desk_sync.c"
+        "ui/desktop/desk_settings.c"
+        "ui/desktop/desk_rec.c"
+        "ui/desktop/desk_overlay.c"
+        "ui/desktop/desk_model.c"
+        "ui/desktop/desk_icons.c"
+        "ui/desktop/desk_console.c")
+    set(BEECORD_UI_FORM_INCLUDES "ui/desktop")
+else()
+    set(BEECORD_UI_FORM_SRCS
+        "ui/ui_task.c"
+        "ui/scr_home.c"
+        "ui/scr_shell.c"
+        "ui/scr_format.c"
+        "ui/ui_model.c"
+        "ui/ui_console.c"
+        "ui/ui_shutdown.c"
+        "ui/scr_rec.c")
+    set(BEECORD_UI_FORM_INCLUDES "")
+endif()
+
 idf_component_register(SRCS "main.c"
                             "proto/crc16.c"
                             "proto/buzz_proto.c"
@@ -24,17 +54,10 @@ idf_component_register(SRCS "main.c"
                             "ble/buzz_dl.c"
                             "ui/device_model.c"
                             "ui/theme.c"
-                            "ui/ui_task.c"
-                            "ui/scr_home.c"
-                            "ui/scr_shell.c"
-                            "ui/scr_format.c"
-                            "ui/ui_model.c"
+                            "ui/ui_format.c"
                             "ui/screen_pwr.c"
                             "ui/ui_snapshot.c"
-                            "ui/ui_console.c"
                             "ui/touch_indev.c"
-                            "ui/scr_rec.c"
-                            "ui/ui_shutdown.c"
                             "ui/ui_rec.c"
                             "ui/ui_toast.c"
                             "ui/fonts/ui_font_cjk10.c"
@@ -44,6 +67,8 @@ idf_component_register(SRCS "main.c"
                             "ui/fonts/ui_font_cjk13b.c"
                             "ui/fonts/ui_font_cjk14.c"
                             "ui/fonts/ui_font_cjk15b.c"
+                            "ui/fonts/ui_font_cjk18b.c"
+                            "ui/fonts/ui_font_brand25.c"
                             "ui/fonts/ui_font_num56.c"
                             "ui/fonts/ui_font_num64.c"
                             "sys/keyd.c"
@@ -59,14 +84,21 @@ idf_component_register(SRCS "main.c"
                             "sys/rtc.c"
                             "sys/rtc_pcf.c"
                             "console_cmd.c"
+                            ${BEECORD_UI_FORM_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
                                     "audio"
                                     "storage"
                                     "ble"
                                     "ui"
+                                    ${BEECORD_UI_FORM_INCLUDES}
                                     "sys")
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
 # 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
 target_compile_definitions(${COMPONENT_LIB} PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
+
+# 2.16 桌面端默认熄屏 30s（ux-desktop-2.16.md §4.5；settings.c 缺省 10s 保持手表不变）
+if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SETTINGS_DEFAULT_SCREEN_OFF_S=30u)
+endif()

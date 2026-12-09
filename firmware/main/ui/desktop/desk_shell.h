@@ -1,0 +1,53 @@
+// Beecord 2.16 桌面外壳（desk_shell.h）。
+// 职责：主屏页面容器 + 固定底部四项导航（桌面/录音/同步/设置）+ 页面切换 +
+// 电源状态存取 + 页头/状态栏共享助手。布局依据 ux-desktop-2.16.md §3/§6。
+// 线程约定：所有 lv_* 调用须持有 board_display_lock（与手表一致）。
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "device_model.h"
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    DESK_PAGE_HOME = 0,
+    DESK_PAGE_LIST,
+    DESK_PAGE_SYNC,
+    DESK_PAGE_SETTINGS,
+    DESK_PAGE_ABOUT, // 设置二级页；导航高亮仍归设置
+    DESK_PAGE_COUNT,
+} desk_page_t;
+
+// 在主屏上建页面容器与底部导航，并创建各页面内容（ui_init 流程调用一次）
+void desk_shell_create(lv_obj_t *screen);
+
+// 页面切换（导航点击/ PWR 双击回桌面）；about 归设置高亮
+void desk_shell_navigate(desk_page_t page);
+desk_page_t desk_shell_current(void);
+
+// 电源状态（UI_MSG_SRC_PWR 写入；各页面 render 读取）
+void desk_shell_set_power(uint8_t pct, bool charging); // pct=0xFF 未知
+uint8_t desk_shell_power_pct(void);
+bool desk_shell_power_charging(void);
+
+// 100ms 模型泵分发：各页面 render + 导航态
+void desk_shell_render(const device_snapshot_t *snapshot);
+
+// ---------- 共享助手 ----------
+// 页头（h48：左标题 18/600 + 可选副标题计数；右 meta "68% · BLE 关闭"），返回 meta 标签
+lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **subtitle_out);
+void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot);
+
+// 状态栏 BLE 文案：off/error→"BLE"，窗口→"BLE 可连接"，连接/下载/待确认→"BLE 已连接"
+const char *desk_ble_status_text(const device_snapshot_t *snapshot);
+// 页头 meta 的 BLE 开关归并：off/error→false，其余→true
+bool desk_ble_is_on(const device_snapshot_t *snapshot);
+
+#ifdef __cplusplus
+}
+#endif

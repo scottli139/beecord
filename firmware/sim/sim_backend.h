@@ -1,0 +1,54 @@
+// 宿主仿真假后端（sim_backend.h）：以依赖注入提供 RTC/电量/存储/录音/BLE/文件
+// 列表状态，并实现固件 UI 依赖的服务 API（buzz_cmds/buzz_recorder/rtc_pcf/
+// buzz_sdcard/beep/buzz_ble 的宿主替身）。不触碰真实录音库、TF 卡与业务协议。
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "audio/buzz_recorder.h"
+#include "device_model.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// 初始化默认状态（桌面常态基线）并发布首份快照；建后台 1s/传输定时器。
+// 在 lv_init 之后、ui_init 之前调用。
+void sim_backend_init(void);
+
+// 重置为桌面常态基线（24 条录音、已对时、68% 电量、卡挂载、BLE 关闭）；
+// 场景装配前调用（不重建定时器）。
+void sim_backend_reset(void);
+
+// 无头冻结：RTC 不走字、窗口倒计时/传输动画/格式化完成不推进（截图确定性）
+void sim_backend_set_frozen(bool frozen);
+bool sim_backend_frozen(void);
+
+// ---------- 场景装配 ----------
+// 可写快照（改完调 sim_backend_commit 发布）
+device_snapshot_t *sim_backend_edit(void);
+void sim_backend_commit(void);
+void sim_backend_set_storage(device_storage_state_t state);
+void sim_backend_set_rec(buzz_rec_state_t state, uint32_t elapsed_ms,
+                         const uint32_t *marks, uint32_t mark_count);
+void sim_backend_add_file(const char *id, uint32_t size, uint32_t duration_ms,
+                          bool synced);
+void sim_backend_clear_files(void);
+void sim_backend_notice(device_notice_t notice);
+void sim_backend_invalidate_rtc(void); // RTC 无效（未对时场景）
+// 电量注入：与 power_axp 同一 UI_MSG_SRC_PWR 消息路径（含低电事件位）
+void sim_backend_set_power(uint8_t pct, bool charging);
+// 仿真注入：下一次格式化以失败完成（操作流回归的失败路径；仅仿真侧）
+void sim_backend_set_format_fail(bool fail);
+// 仿真注入：格式化即时完成（FORMATTING 与终态落在同一渲染泵周期，
+// 覆盖"泵错过 FORMATTING 窗口"的确认层收敛路径；仅仿真侧）
+void sim_backend_set_format_instant(bool instant);
+
+// Mac 环境模拟（交互模式键盘触发；语义对齐原型评审面板）
+void sim_backend_mac_connect(void);
+void sim_backend_mac_sync(void);
+
+#ifdef __cplusplus
+}
+#endif

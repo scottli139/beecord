@@ -1,0 +1,92 @@
+// 宿主仿真键盘映射实现（sim_keys.c）。
+// 语义键经 UI_MSG_SRC_KEY 投递（与 keyd 实机事件同一入口）；场景/ Mac 模拟为
+// 仿真专用快捷键，不进入固件。
+#include "sim_keys.h"
+
+#include <stdio.h>
+
+#include "sim_backend.h"
+#include "sim_scene.h"
+#include "sys/keyd.h"
+#include "ui_task.h"
+
+static uint32_t s_scene_index;
+
+void sim_keys_set_scene_index(uint32_t index)
+{
+    s_scene_index = index;
+}
+
+static void post_key(keyd_key_id_t key, keyd_event_t ev)
+{
+    const ui_msg_t msg = { .src = UI_MSG_SRC_KEY, .code = (int32_t)key, .value = (int32_t)ev };
+    (void)ui_msg_post(&msg);
+}
+
+static void apply_scene_at(uint32_t index)
+{
+    const sim_scene_t *scene = sim_scene_at(index);
+    if (scene == NULL) {
+        return;
+    }
+    s_scene_index = index;
+    sim_scene_apply(scene);
+    printf("[sim] scene -> %s\n", scene->name);
+}
+
+static void on_key(lv_event_t *e)
+{
+    lv_indev_t *indev = (lv_indev_t *)lv_event_get_target(e);
+    const uint32_t key = lv_indev_get_key(indev);
+    switch (key) {
+    // 候选实体键（ux-desktop §2 候选映射；KEY3 GPIO 待到货验证）
+    case '1':
+        post_key(KEYD_KEY_KEY3, KEYD_EVENT_CLICK);
+        break;
+    case '2':
+        post_key(KEYD_KEY_KEY3, KEYD_EVENT_DOUBLE_CLICK);
+        break;
+    case '3':
+        post_key(KEYD_KEY_KEY3, KEYD_EVENT_LONG_PRESS_1_5S);
+        break;
+    case '4':
+        post_key(KEYD_KEY_PWR, KEYD_EVENT_CLICK);
+        break;
+    case '5':
+        post_key(KEYD_KEY_PWR, KEYD_EVENT_DOUBLE_CLICK);
+        break;
+    case '6':
+        post_key(KEYD_KEY_PWR, KEYD_EVENT_LONG_PRESS_4_5S);
+        break;
+    case '7':
+        post_key(KEYD_KEY_BOOT, KEYD_EVENT_CLICK); // BOOT 保留：桌面不分配业务
+        break;
+    // Mac 环境模拟（对齐原型评审面板）
+    case 'c':
+        sim_backend_mac_connect();
+        break;
+    case 's':
+        sim_backend_mac_sync();
+        break;
+    // 场景切换
+    case '[':
+        apply_scene_at(s_scene_index == 0 ? sim_scene_count() - 1u : s_scene_index - 1u);
+        break;
+    case ']':
+        apply_scene_at((s_scene_index + 1u) % sim_scene_count());
+        break;
+    case 'r':
+        apply_scene_at(s_scene_index);
+        break;
+    default:
+        break;
+    }
+}
+
+void sim_keys_init(lv_indev_t *kbd_indev)
+{
+    if (kbd_indev == NULL) {
+        return;
+    }
+    lv_indev_add_event_cb(kbd_indev, on_key, LV_EVENT_KEY, NULL);
+}

@@ -5,6 +5,7 @@
 
 #include "device_model.h"
 #include "lvgl.h"
+#include "ui_format.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,9 +13,6 @@ extern "C" {
 
 lv_obj_t *scr_page_begin(lv_obj_t *tile);
 void scr_page_title(lv_obj_t *page, const char *title);
-
-void scr_format_duration(uint32_t duration_ms, char *out, size_t cap);
-void scr_format_size(uint32_t size, char *out, size_t cap);
 
 void scr_list_create(lv_obj_t *tile);
 void scr_sync_create(lv_obj_t *tile);
