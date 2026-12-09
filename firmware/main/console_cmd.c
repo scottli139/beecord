@@ -13,6 +13,7 @@
 #include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
+#include "sdkconfig.h"
 #include "esp_attr.h"
 #include "esp_console.h"
 #include "esp_heap_caps.h"
@@ -310,6 +311,46 @@ static int cmd_heap(int argc, char **argv)
            (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     return 0;
 }
+
+// ---------- tasks（M5.6 性能内存审计：任务栈水位 + 分域堆余量，只读） ----------
+// 依赖 CONFIG_FREERTOS_USE_TRACE_FACILITY（uxTaskGetSystemState）；未开启时
+// 命令不注册，产品默认构建行为不变。诊断构建在 sdkconfig 追加
+// CONFIG_FREERTOS_USE_TRACE_FACILITY=y 后可用。
+
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY
+static int cmd_tasks(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    const uint32_t count = uxTaskGetNumberOfTasks();
+    TaskStatus_t *stats = calloc(count, sizeof(*stats));
+    if (stats == NULL) {
+        printf("任务快照分配失败（%u 项）\n", (unsigned)count);
+        return 1;
+    }
+    uint32_t total_runtime = 0;
+    const uint32_t n = uxTaskGetSystemState(stats, count, &total_runtime);
+    static const char *const states[] = {"run", "rdy", "blk", "sus", "del", "inv"};
+    printf("%-16s %-4s %4s %8s\n", "name", "stat", "prio", "hwm(B)");
+    for (uint32_t i = 0; i < n; i++) {
+        const unsigned st = (unsigned)stats[i].eCurrentState;
+        printf("%-16s %-4s %4u %8u\n",
+               stats[i].pcTaskName,
+               st < sizeof(states) / sizeof(states[0]) ? states[st] : "?",
+               (unsigned)stats[i].uxCurrentPriority,
+               (unsigned)(stats[i].usStackHighWaterMark * sizeof(StackType_t)));
+    }
+    free(stats);
+    printf("tasks: %u\n", (unsigned)n);
+    printf("internal: free=%" PRIu32 " min=%" PRIu32 "\n",
+           (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    printf("psram:    free=%" PRIu32 " min=%" PRIu32 "\n",
+           (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+           (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
+    return 0;
+}
+#endif // CONFIG_FREERTOS_USE_TRACE_FACILITY
 
 // ---------- i2cscan（M5.2：PWR 键扩展器候选探测） ----------
 
@@ -620,6 +661,14 @@ esp_err_t console_cmd_start_repl(void)
         .hint = NULL,
         .func = &cmd_heap,
     };
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY
+    const esp_console_cmd_t tasks_cmd = {
+        .command = "tasks",
+        .help = "任务栈水位与分域堆余量（M5.6 审计，只读）",
+        .hint = NULL,
+        .func = &cmd_tasks,
+    };
+#endif
     const esp_console_cmd_t i2cscan_cmd = {
         .command = "i2cscan",
         .help = "扫描共享 I2C 总线未知地址（PWR 扩展器候选探测）",
@@ -680,6 +729,9 @@ esp_err_t console_cmd_start_repl(void)
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&gain_cmd), TAG, "register gain failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ble_cmd), TAG, "register ble failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&heap_cmd), TAG, "register heap failed");
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&tasks_cmd), TAG, "register tasks failed");
+#endif
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&i2cscan_cmd), TAG, "register i2cscan failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&keylvl_cmd), TAG, "register keylvl failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&quality_cmd), TAG, "register quality failed");

@@ -157,8 +157,10 @@ recordingID，不得再单独用文件 ID 做全局去重。旧记录没有该�
 
 1. `DL_BEGIN_REQ(id)` → `DL_BEGIN_RESP`：客户端记录 `chunkDataLen`（设备声明，≤ 230，
    **默认 224**；客户端必须按声明值处理，不得假设）、`totalChunks`、`size`、`fileCrc16`；
-2. 设备顺序推送 `DL_CHUNK`（seq 从 0 递增；末块 data 长度 = `size - (totalChunks-1)*chunkDataLen`，
-   可能为 0–chunkDataLen 之间任意值；**除末块外每块恰好 chunkDataLen 字节**）；
+2. 设备顺序推送 `DL_CHUNK`（逻辑块号从 0 递增；线格式 `seq` 为 u16，逻辑块号超过 65535 后按
+   65536 取模回绕，`totalChunks` 仍使用完整 u32；接收端按顺序流累计逻辑块号并校验其低 16 位。
+   末块 data 长度 = `size - (totalChunks-1)*chunkDataLen`，可能为 0–chunkDataLen 之间任意值；
+   **除末块外每块恰好 chunkDataLen 字节**）；
 3. 客户端收齐 `totalChunks` 块 → 按 seq 重组为 size 字节 → 计算文件 CRC16；
 4. `DL_END_REQ(id)` → `DL_END_RESP`：比对三处 CRC（本地计算 / BEGIN 携带 / END 返回），
    全等则验收通过；不等按 §7 重试。
@@ -172,7 +174,7 @@ recordingID，不得再单独用文件 ID 做全局去重。旧记录没有该�
 
 | 异常 | 处理 |
 |---|---|
-| seq 跳号/重复 | 记录并继续接收；重复块忽略；最终以文件 CRC 裁决 |
+| seq 跳号/重复 | 记录并继续接收；重复块忽略；最终以文件 CRC 裁决。超过一个 u16 回绕周期后，任意跨周期乱序无法仅凭线序号消歧，接收端按 §6.2 的顺序流恢复逻辑块号；异常流最终超时或由 CRC 拒绝 |
 | chunk 间隔超时（10 s） | 本次下载失败；可 `DL_ABORT` 清理设备侧状态后重试 |
 | 文件 CRC 不等 | 整文件重新下载，最多 2 次；仍失败上报错误 |
 | 命令响应超时（普通命令 5 s；DL_BEGIN 30 s） | 该命令失败，可重发（新 session）；FILE_DELETE 另受 §8.6 的批量恢复约束 |

@@ -24,7 +24,7 @@ public struct SimStreamState: Equatable, Sendable {
     public var chunkDataLen: Int
     /// 总块数
     public var totalChunks: Int
-    /// 下一块 seq（已决策未发送的块也算在内；丢块只跳发送不跳序号）
+    /// 下一逻辑块号（已决策未发送的块也算在内；线上 seq 按 u16 回绕）
     public var nextSeq: Int
     /// 实际已发出的块数（丢块 < nextSeq）
     public var sentChunks: Int
@@ -200,7 +200,7 @@ public struct SimEngine: Sendable {
             let end = min(start + stream.chunkDataLen, file.data.count)
             var payload = Data()
             payload.reserveCapacity(2 + (end - start))
-            payload.appendSimLE16(UInt16(seq))
+            payload.appendSimLE16(UInt16(truncatingIfNeeded: seq))
             payload.append(file.data.subdata(in: start..<end))
             stream.sentChunks += 1
             let isFinal = stream.nextSeq == stream.totalChunks

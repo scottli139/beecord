@@ -551,7 +551,8 @@ public actor BuzzLinkClient {
         return BuzzLinkDownloadResult(fileID: fileID, data: assembled, size: assembled.count, crc16: localCRC)
     }
 
-    /// 记录一块 DL_CHUNK：容忍跳号/重复/乱序（§7），重复块忽略，最终以 CRC 裁决。
+    /// 记录一块 DL_CHUNK：单周期内容忍跳号/重复/乱序（§7），重复块忽略，最终以 CRC 裁决。
+    /// 超过 65536 块时线序号按 u16 回绕；设备顺序推送，按已收数量恢复逻辑块号。
     private func recordChunk(
         _ message: BuzzLinkFrame,
         in ctx: DownloadContext,
@@ -561,7 +562,14 @@ public actor BuzzLinkClient {
         ctx.lastChunkAt = Self.now()
         guard message.type == BuzzLinkFrameType.dlChunk.rawValue, message.session == ctx.session else { return }
         guard message.payload.count >= 2 else { return }
-        let seq = Int(message.payload.readClientLE16(at: message.payload.startIndex))
+        let wireSeq = Int(message.payload.readClientLE16(at: message.payload.startIndex))
+        let seq: Int
+        if ctx.totalChunks > Int(UInt16.max) + 1 {
+            seq = ctx.chunks.count
+            guard wireSeq == (seq & 0xFFFF) else { return }
+        } else {
+            seq = wireSeq
+        }
         let data = message.payload.dropFirst(2)
         guard seq < ctx.totalChunks, data.count <= ctx.chunkDataLen else { return }
         guard ctx.chunks[seq] == nil else { return }
@@ -1120,7 +1128,7 @@ private final class DownloadContext: @unchecked Sendable {
     let chunkStream: AsyncStream<BuzzLinkFrame>
     let chunkContinuation: AsyncStream<BuzzLinkFrame>.Continuation
 
-    /// 已收块（seq → 数据）；跳号/乱序容忍，重复忽略（§7）
+    /// 已收块（逻辑块号 → 数据）；单周期内跳号/乱序容忍，重复忽略（§7）
     var chunks: [Int: Data] = [:]
     var receivedBytes = 0
     var lastChunkAt: TimeInterval

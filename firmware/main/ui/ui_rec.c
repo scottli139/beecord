@@ -21,7 +21,7 @@
 
 static const char *TAG = "ui_rec";
 
-#define UI_REC_TASK_STACK 3072
+#define UI_REC_TASK_STACK 4096
 #define UI_REC_TASK_PRIO 2
 #define UI_REC_Q_LEN 8
 

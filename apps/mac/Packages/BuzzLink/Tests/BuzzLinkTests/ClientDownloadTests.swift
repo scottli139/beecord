@@ -124,7 +124,7 @@ final class ClientDownloadTests: XCTestCase {
                 let start = seq * chunkDataLen
                 let end = min(start + chunkDataLen, data.count)
                 guard let chunk = try? TestResponseBytes.dlChunk(
-                    session: session, seq: UInt16(seq), data: data.subdata(in: start..<end)
+                    session: session, seq: UInt16(truncatingIfNeeded: seq), data: data.subdata(in: start..<end)
                 ) else { continue }
                 transport.emitInbound(chunk)
                 if duplicateSeqs.contains(seq) {
@@ -223,6 +223,23 @@ final class ClientDownloadTests: XCTestCase {
         let result = try await client.download(fileID: fileID) { collector.record($0) }
         XCTAssertEqual(result.data, data)
         XCTAssertEqual(collector.values.map(\.receivedBytes), [200, 400, 500])
+        await client.disconnect()
+    }
+
+    func testDownloadWrapsSequenceAfter65535Chunks() async throws {
+        // 用 1 字节块制造 65539 个逻辑块，覆盖 u16 回绕而无需构造大文件。
+        let fileID = "REC_20260102_130000"
+        let data = makeFileData(size: 65_539, seed: 15)
+        let device = DownloadDevice(fileID: fileID, data: data)
+        device.chunkDataLen = 1
+        let (client, _) = try await makeConnected(device: device, commandTimeout: 2, chunkTimeout: 5)
+
+        let result = try await client.download(fileID: fileID)
+        XCTAssertEqual(result.data, data)
+        XCTAssertEqual(result.crc16, CRC16.ccittFalse(data))
+        XCTAssertEqual(device.beginCount, 1)
+        XCTAssertEqual(device.endCount, 1)
+        XCTAssertEqual(device.abortCount, 0)
         await client.disconnect()
     }
 

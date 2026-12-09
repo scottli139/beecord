@@ -72,9 +72,10 @@ static esp_err_t sample_once(void)
 static void power_poll_task(void *arg)
 {
     (void)arg;
-    TickType_t last = xTaskGetTickCount();
     for (;;) {
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(POLL_PERIOD_MS));
+        // 相对延时，不用 vTaskDelayUntil：理由同 rtc clock_task——总线故障后
+        // 补拍会无间隔连读共享 I2C，1Hz 电源巡检无需补拍
+        vTaskDelay(pdMS_TO_TICKS(POLL_PERIOD_MS));
         if (sample_once() != ESP_OK) {
             s_read_errs++;
             if (s_read_errs % FAIL_LOG_EVERY == 1u) {

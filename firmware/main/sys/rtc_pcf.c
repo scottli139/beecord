@@ -201,9 +201,11 @@ esp_err_t rtc_pcf_write(const rtc_datetime_t *local)
 static void clock_task(void *arg)
 {
     (void)arg;
-    TickType_t last = xTaskGetTickCount();
     for (;;) {
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(1000));
+        // 相对延时，不用 vTaskDelayUntil：共享 I2C 故障可让单次读取阻塞数十秒
+        // （实测 301s），周期债会在解除阻塞后驱动无间隔补读，冲击带病总线并把
+        // 连续失败计数瞬时推过失效阈值（表盘误显示"未对时"）；1Hz 巡检无需补拍
+        vTaskDelay(pdMS_TO_TICKS(1000));
         rtc_datetime_t dt;
         bool os = false;
         if (rtc_pcf_read(&dt, &os) == ESP_OK) {

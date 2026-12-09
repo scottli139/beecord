@@ -398,11 +398,15 @@ async def cmd_download(dev: BuzzDevice, args: argparse.Namespace) -> None:
             await probe_mid_download(dev)
         data = await dev.wait_message(TYPE_DL_CHUNK, session, timeout=CHUNK_TIMEOUT_S)
         (seq,) = struct.unpack_from("<H", data, 0)
-        check(seq == expected_seq, f"seq gap/dup: got {seq}, want {expected_seq}")
+        # 线上 seq 为 u16（§5.1），设备按 (uint16_t)逻辑序号 发送；totalChunks >
+        # 65536 时回绕。有序流按 expected_seq 低 16 位校验；整周期丢块无法凭
+        # seq 区分，最终仍由 size 与文件 CRC16 裁决。
+        check(seq == (expected_seq & 0xFFFF),
+              f"seq gap/dup: got {seq}, want {expected_seq} (wire {expected_seq & 0xFFFF})")
         body = data[2:]
-        want_len = chunk_len if seq < total - 1 else size - (total - 1) * chunk_len
+        want_len = chunk_len if expected_seq < total - 1 else size - (total - 1) * chunk_len
         check(len(body) == want_len,
-              f"chunk {seq}: len={len(body)}, want {want_len}")
+              f"chunk {expected_seq}: len={len(body)}, want {want_len}")
         buf += body
         expected_seq += 1
         if args.abort_after is not None and expected_seq == args.abort_after:
