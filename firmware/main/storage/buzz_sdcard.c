@@ -73,7 +73,7 @@ uint32_t buzz_sdcard_cleanup_orphans(void)
     uint32_t removed = 0;
     struct dirent *ent;
     while ((ent = readdir(dir)) != NULL) {
-        char full[280];
+        char full[sizeof(BOARD_SD_MOUNT_POINT) + sizeof(ent->d_name)];
         snprintf(full, sizeof(full), "%s/%s", BOARD_SD_MOUNT_POINT, ent->d_name);
         struct stat st;
         if (stat(full, &st) != 0) {
