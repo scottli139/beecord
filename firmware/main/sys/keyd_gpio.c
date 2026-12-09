@@ -37,6 +37,11 @@ static const keyd_gpio_desc_t s_gpio[KEYD_KEY_COUNT] = {
         .gpio = BOARD_KEY_PWR_GPIO,
         .active_level = BOARD_KEY_PWR_ACTIVE_LEVEL,
     },
+    [KEYD_KEY_KEY3] = {
+        .enabled = BOARD_KEY_KEY3_ENABLED,
+        .gpio = BOARD_KEY_KEY3_GPIO,
+        .active_level = BOARD_KEY_KEY3_ACTIVE_LEVEL,
+    },
 };
 static keyd_t s_keys[KEYD_KEY_COUNT];
 
@@ -123,11 +128,13 @@ esp_err_t keyd_gpio_init(void)
 void keyd_gpio_dump_levels(void)
 {
     for (int k = 0; k < KEYD_KEY_COUNT; k++) {
-        if (s_gpio[k].enabled) {
-            printf("%s(GPIO%d)=%d\n", s_key_names[k], s_gpio[k].gpio,
-                   (int)gpio_get_level(s_gpio[k].gpio));
-        } else {
+        const keyd_gpio_desc_t *desc = &s_gpio[k];
+        if (desc->gpio == GPIO_NUM_NC) {
             printf("%s=unmapped\n", s_key_names[k]);
+            continue;
         }
+        printf("%s(GPIO%d)=%d%s\n", s_key_names[k], desc->gpio,
+               (int)gpio_get_level(desc->gpio),
+               desc->enabled ? "" : " action=unmapped");
     }
 }

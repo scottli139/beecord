@@ -73,7 +73,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 | `boards/esp32_s3_touch_amoled_2_06/` | 2.06 配置与已验证驱动路径的封装 |
 | `boards/esp32_s3_touch_amoled_2_16/` | 2.16 配置与候选驱动封装，未做硬件验证 |
 | `test_host/` | macOS / Linux 宿主单测，无需开发板 |
-| `tools/` | 向量转换、字体生成与字库检查 |
+| `tools/` | REPL、2.16 到货日志采集、向量转换与字体工具 |
 
 ## 测试
 

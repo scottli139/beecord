@@ -677,7 +677,7 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t keylvl_cmd = {
         .command = "keylvl",
-        .help = "打印 BOOT/PWR 键当前电平（PWR 检测验证用）",
+        .help = "打印按键原始电平（未映射候选只读，不启用动作）",
         .hint = NULL,
         .func = &cmd_keylvl,
     };

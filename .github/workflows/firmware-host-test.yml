@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
     paths: ['firmware/main/proto/**', 'firmware/main/audio/**', 'firmware/main/ui/**',
+            'firmware/main/storage/**', 'firmware/main/ble/**', 'firmware/main/sys/**',
             'firmware/test_host/**', 'firmware/tools/**', 'tools/**',
             'apps/mac/Packages/BuzzLink/Tests/**', '.github/workflows/firmware-host-test.yml']
   pull_request:
     paths: ['firmware/main/proto/**', 'firmware/main/audio/**', 'firmware/main/ui/**',
+            'firmware/main/storage/**', 'firmware/main/ble/**', 'firmware/main/sys/**',
             'firmware/test_host/**', 'firmware/tools/**', 'tools/**',
             'apps/mac/Packages/BuzzLink/Tests/**', '.github/workflows/firmware-host-test.yml']
 
