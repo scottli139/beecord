@@ -20,8 +20,10 @@ static const char *TAG = "rtc";
 #define C1_STOP (1u << 5)
 #define SEC_OS (1u << 7)
 
+static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static bool s_inited;
+static uint32_t s_bus_reset_count;
 
 // 表盘时钟服务状态（M5.4 收尾）：低频任务写、UI 定时器读——瞬态字宽快照，
 // 无需加锁（秒级时间显示对单次撕裂读不敏感）
@@ -34,15 +36,29 @@ static uint32_t s_clock_read_errs;
 #define CLOCK_FAIL_LOG_EVERY 32u
 #define CLOCK_TASK_STACK 4096u // I2C + ESP 日志调用链；2048 实机触发栈保护
 
+static esp_err_t recover_shared_bus_after_timeout(esp_err_t ret)
+{
+    if (ret == ESP_ERR_TIMEOUT && s_bus != NULL) {
+        // IDF 5.4 的 NACK 后 bus_busy 循环无软件超时；用公开复位尝试促使持锁方退出。
+        const esp_err_t reset_ret = i2c_master_bus_reset(s_bus);
+        s_bus_reset_count++;
+        ESP_LOGW(TAG, "I2C timeout; bus reset #%lu: %s", (unsigned long)s_bus_reset_count,
+                 esp_err_to_name(reset_ret));
+    }
+    return ret;
+}
+
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
-    return i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100));
+    return recover_shared_bus_after_timeout(
+        i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100)));
 }
 
 static esp_err_t write_reg(uint8_t reg, uint8_t val)
 {
     const uint8_t tx[2] = { reg, val };
-    return i2c_master_transmit(s_dev, tx, sizeof(tx), pdMS_TO_TICKS(100));
+    return recover_shared_bus_after_timeout(
+        i2c_master_transmit(s_dev, tx, sizeof(tx), pdMS_TO_TICKS(100)));
 }
 
 esp_err_t rtc_pcf_init(void)
@@ -60,6 +76,7 @@ esp_err_t rtc_pcf_init(void)
     };
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus, &cfg, &s_dev), TAG,
                         "rtc device add failed");
+    s_bus = bus;
     s_inited = true;
     ESP_LOGI(TAG, "PCF85063 up (0x51)");
     return ESP_OK;
@@ -118,7 +135,8 @@ static esp_err_t write_time_regs(const rtc_datetime_t *local)
     t[5] = rtc_weekday(local);
     t[6] = rtc_bin2bcd(local->month);
     t[7] = rtc_bin2bcd((uint8_t)(local->year - 2000u));
-    return i2c_master_transmit(s_dev, t, sizeof(t), pdMS_TO_TICKS(100));
+    return recover_shared_bus_after_timeout(
+        i2c_master_transmit(s_dev, t, sizeof(t), pdMS_TO_TICKS(100)));
 }
 
 esp_err_t rtc_pcf_write(const rtc_datetime_t *local)

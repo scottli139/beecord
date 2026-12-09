@@ -25,9 +25,8 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     touch_indev_ctx_t *ctx = &s_ctx;
     ctx->read_total++;
 
-    // 读失败不 abort（esp_lvgl_port 胶层会）：保留上次坐标/状态，
-    // 错误计数 + 每 N 次警告日志。FT5x06 无触点 NACK / 总线竞争偶发
-    // ESP_ERR_INVALID_STATE（M5.2 实机实锤），下一轮自恢复。
+    // 对能够返回的读错误不 abort（esp_lvgl_port 胶层会）：保留上次坐标/状态并计数。
+    // IDF 5.4 内部若卡在不返回的 NACK/busy 循环，由 rtc_pcf 发起共享总线恢复尝试。
     esp_err_t r = esp_lcd_touch_read_data(ctx->tp);
     if (r == ESP_OK) {
         esp_lcd_touch_point_data_t pt[1] = {0};
