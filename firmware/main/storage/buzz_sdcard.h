@@ -25,6 +25,10 @@ esp_err_t buzz_sdcard_last_error(void);
 uint32_t buzz_sdcard_cleanup_orphans(void);
 
 // 仅供显式确认后的服务任务调用；绝不自动格式化。
+// 两条路径：未挂载（未识别卡候选）经 format_if_mount_failed 重挂；
+// 已挂载（2.16 设置页手动格式化）经 esp_vfs_fat_sdcard_format 卸载+mkfs+重挂，
+// 并以根目录可打开性复核真实挂载态（IDF 重挂失败也可能返回 ESP_OK）。
+// 失败返回非 ESP_OK 并如实维护挂载态/last_error，不循环自动擦写。
 esp_err_t buzz_sdcard_format(void);
 
 #ifdef __cplusplus

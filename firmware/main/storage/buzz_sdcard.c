@@ -97,10 +97,39 @@ uint32_t buzz_sdcard_cleanup_orphans(void)
 
 esp_err_t buzz_sdcard_format(void)
 {
-    if (s_mounted) {
-        return ESP_ERR_INVALID_STATE;
-    }
     ESP_LOGW(TAG, "explicit format requested");
+    if (s_mounted) {
+        // 已挂载健康卡（2.16 设置页手动格式化，ux-desktop §4.5）：
+        // esp_vfs_fat_sdcard_format 内部先卸载、mkfs、再重挂（IDF 语义，两个
+        // 目标 IDF 5.4/5.5 均具备）。注意 IDF 在"mkfs 成功但重挂失败"时也返回
+        // ESP_OK（资源已回收、卡实际未挂载）——必须以根目录可打开性复核真实
+        // 挂载态，不能只看返回值。
+        const esp_err_t ret =
+            esp_vfs_fat_sdcard_format(BOARD_SD_MOUNT_POINT, board_sdcard_get());
+        DIR *dir = opendir(BOARD_SD_MOUNT_POINT);
+        if (dir != NULL) {
+            closedir(dir);
+            s_mounted = true; // mkfs 失败时旧 FS 通常仍挂载（可显式重试）
+        } else {
+            // 重挂失败/资源已回收：不调用 board_sdcard_unmount（卡句柄可能已
+            // 被 IDF 回收，避免悬垂解引用），仅如实标记未挂载。
+            s_mounted = false;
+        }
+        s_last_error = ret;
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "format failed: %s (mounted=%d)", esp_err_to_name(ret),
+                     (int)s_mounted);
+            return ret;
+        }
+        if (!s_mounted) {
+            ESP_LOGE(TAG, "format wrote but remount failed; card left unmounted");
+            s_last_error = ESP_FAIL;
+            return ESP_FAIL;
+        }
+        ESP_LOGI(TAG, "manual format complete (card was mounted)");
+        return ESP_OK;
+    }
+    // 未识别卡（挂载失败候选，2.06 既有流程）：format_if_mount_failed 重挂
     esp_err_t ret = mount_card(true);
     s_last_error = ret;
     s_mounted = ret == ESP_OK;
