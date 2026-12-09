@@ -23,8 +23,10 @@ public actor BuzzLinkClient {
 
     // MARK: - 配置与可观测状态
 
-    /// 命令响应超时（§3.4：5 s）
+    /// 普通命令响应超时（§3.4：5 s）
     public let commandTimeout: TimeInterval
+    /// DL_BEGIN 冷计算整文件 CRC 的响应超时（§3.4：30 s）
+    public let downloadBeginTimeout: TimeInterval
     /// 下载中相邻 DL_CHUNK 间隔超时（§3.4：10 s）
     public let chunkTimeout: TimeInterval
     /// 整文件下载最大尝试趟数（含首趟）
@@ -69,11 +71,13 @@ public actor BuzzLinkClient {
     public init(
         transport: any BuzzLinkTransport,
         commandTimeout: TimeInterval = BuzzLinkConstants.commandTimeout,
+        downloadBeginTimeout: TimeInterval = BuzzLinkConstants.downloadBeginTimeout,
         chunkTimeout: TimeInterval = BuzzLinkConstants.chunkIntervalTimeout,
         maxDownloadAttempts: Int = BuzzLinkConstants.maxFileDownloadRetries + 1
     ) {
         self.transport = transport
         self.commandTimeout = commandTimeout
+        self.downloadBeginTimeout = downloadBeginTimeout
         self.chunkTimeout = chunkTimeout
         self.maxDownloadAttempts = max(1, maxDownloadAttempts)
         let stateStream = AsyncStream<BuzzLinkClientState>.makeStream()
@@ -369,7 +373,7 @@ public actor BuzzLinkClient {
     /// 下载进行中控制通道命令仍可并行（§3.4）；并发第二个下载会因状态守卫或设备 busy 失败。
     /// 取消语义（合作式即时取消）：收块循环每块、每趟出发前、BEGIN 成立开工前检查任务取消；
     /// 命中即中断本趟，尽力发 DL_ABORT 清理设备侧推流，状态收敛回 `.ready`，抛 `CancellationError`。
-    /// 在飞的单个命令等待不被打断（≤ 命令超时兜底回收）；末段 DL_END 握手期间到达的取消
+    /// 在飞的单个命令等待不被打断（≤ 对应命令超时兜底回收）；末段 DL_END 握手期间到达的取消
     /// 不再拦截（文件已验收完成，按成功返回）。
     ///
     /// - Parameters:
@@ -446,7 +450,7 @@ public actor BuzzLinkClient {
                 pendingBeginSession = nil
             }
         }
-        let beginResponse = try await runCommand(timeout: commandTimeout) { session in
+        let beginResponse = try await runCommand(timeout: downloadBeginTimeout) { session in
             self.pendingBeginSession = session
             return BuzzLinkFrame(
                 type: BuzzLinkFrameType.dlBeginReq.rawValue,
@@ -724,7 +728,7 @@ public actor BuzzLinkClient {
         }
     }
 
-    /// 超时：移除等待方并以 commandTimeout 完成（恰好一次）。
+    /// 超时：移除等待方并完成一次；具体时限由普通命令或 DL_BEGIN 的调用方给出。
     private func timeoutCommand(session: UInt8) {
         guard let waiter = pendingCommands.removeValue(forKey: session) else { return }
         waiter.settle(with: .failure(BuzzLinkError.commandTimeout(session: session)))

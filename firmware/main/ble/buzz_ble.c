@@ -8,6 +8,7 @@
 #include "buzz_ble.h"
 
 #include <inttypes.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -41,6 +42,7 @@ static char s_device_id[13];
 static uint8_t s_own_addr_type = BLE_OWN_ADDR_PUBLIC;
 static uint16_t s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
 static uint16_t s_att_mtu = BLE_ATT_MTU_DFLT; // 23：BLE 默认值
+static atomic_uint s_conn_generation;
 static bool s_notify_subscribed;
 static buzz_ble_evt_cb_t s_evt_cb; // 单一订阅方（buzz_cmds）
 static void *s_evt_cb_ctx;
@@ -64,6 +66,7 @@ static void reset_link_state(void)
     s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
     s_att_mtu = BLE_ATT_MTU_DFLT;
     s_notify_subscribed = false;
+    atomic_fetch_add_explicit(&s_conn_generation, 1u, memory_order_release);
 }
 
 // 启动可连接非定向广播；ble_gap_adv_start 注册的 gap event 回调即下方
@@ -130,13 +133,14 @@ static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_CONNECT: {
         if (event->connect.status != 0) {
             ESP_LOGI(TAG, "connection failed status=%d, re-advertise", event->connect.status);
-            s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
+            reset_link_state();
             advertise_and_emit();
             break;
         }
         s_conn_handle = event->connect.conn_handle;
         s_att_mtu = BLE_ATT_MTU_DFLT;
         s_notify_subscribed = false;
+        atomic_fetch_add_explicit(&s_conn_generation, 1u, memory_order_release);
         if (ble_gap_conn_find(s_conn_handle, &desc) == 0) {
             ESP_LOGI(TAG,
                      "connected handle=%" PRIu16 " peer=%02X:%02X:%02X:%02X:%02X:%02X "
@@ -181,9 +185,7 @@ static int buzz_ble_gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "disconnected handle=%" PRIu16 " reason=%u", s_conn_handle,
                  (unsigned)event->disconnect.reason);
-        s_conn_handle = BUZZ_BLE_CONN_HANDLE_NONE;
-        s_att_mtu = BLE_ATT_MTU_DFLT;
-        s_notify_subscribed = false;
+        reset_link_state();
         advertise_and_emit();
         buzz_ble_emit(BUZZ_BLE_EVT_DISCONNECT);
         break;
@@ -379,6 +381,11 @@ uint16_t buzz_ble_conn_handle(void)
 uint16_t buzz_ble_mtu(void)
 {
     return s_att_mtu;
+}
+
+uint32_t buzz_ble_conn_generation(void)
+{
+    return atomic_load_explicit(&s_conn_generation, memory_order_acquire);
 }
 
 bool buzz_ble_notify_subscribed(void)

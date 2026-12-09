@@ -255,8 +255,10 @@ WAV 格式保留并存（`rec start wav`）。
   无配对绑定、2M PHY preferred、连接后请求 interval 15~30ms/latency 0/timeout 2s。
   按需模式开机不启动射频，同步页开启 60s 窗口；连接取消窗口，异常断连保留 60s 重连窗口。
   关闭走 `nimble_port_stop + deinit`，不是仅停广播；常开模式保留原持续广播行为。
-- **MTU 自适应**：MTU 事件后 `set_max_payload(att_mtu-15)`——分片大小与
-  `chunkDataLen = min(224, att_mtu-17)` 均随实际协商值（macOS 实测 247）。
+- **MTU 自适应与连接归属**：MTU 事件后 `set_max_payload(att_mtu-15)`；`DL_BEGIN` 在请求入口
+  固定连接代次与 MTU，`chunkDataLen = min(224, att_mtu-17)` 不再于冷 CRC 后改读全局链路。
+  CRC 后、推流及 END/ABORT 均校验代次；断连或同句柄重连后作废旧请求/传输，不发送空响应，
+  也不向新连接发送旧会话块。队列命令亦携带写入时的连接代次。
 - **推流流控（实测修正）**：`BLE_GAP_EVENT_NOTIFY_TX` 在本 NimBLE 移植于"入队尝试"时
   即触发（非发送完成），不能作信用信号；改为服务任务 2ms 滴答轮询泵——贪婪发至
   `BLE_HS_ENOMEM` 停发、控制器释放 mbuf 后下一 tick 续发。设备泵速与对端收速双端
@@ -266,7 +268,9 @@ WAV 格式保留并存（`rec start wav`）。
   DLE、2M PHY、间隔请求均已调优，固件侧手段穷尽；iOS/ESP 中央预期更高。
 - **SD 读速物理上限**：BSP 固定 SDMMC 1-bit 20MHz，实测 ~1MB/s。55MB 文件冷算 CRC
   ~80s，故 `file_index` 带 RAM CRC 缓存（32 项，key=id+size——录音文件写后不改）；
-  产品路径（FILE_INFO 一次→DL_BEGIN 命中）稳态 ~47ms。持久化索引列 M6。
+  产品路径（FILE_INFO 一次→DL_BEGIN 命中）稳态 ~47ms。普通命令超时保持 5s，直接下载的
+  DL_BEGIN 独立为 30s，覆盖常见大文件冷算；55MB 等超出该窗口的冷文件不在本次修复范围内，
+  持久化索引列 M6，不能把 30s 窗口写成任意大小文件保障。
 - **决策落地**（M4_BLE_PLAN D1~D10）：id = 文件名含扩展名（`REC_0014.OGG`）；
   录音中 DL_BEGIN 回 busy；业务空闲 60s 后按需完整关闭、常开仅断连（控制/文件命令和出向进度
   复位计时，15s PING 不复位）；下载中拒绝手动关闭，避免因省电中断传输；

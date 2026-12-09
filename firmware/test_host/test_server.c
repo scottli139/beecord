@@ -113,7 +113,7 @@ static int mock_handle(mock_t *m, const buzz_frame_t *req, uint8_t *resp, size_t
         return -1;
     }
     memcpy(resp, m->resp_body, m->resp_len);
-    return m->ret; // ret ≥0 时为响应字节数（resp_len 为实际拷贝长度，二者可不同以模拟契约违反）
+    return m->ret; // ret=0 静默取消；ret>0 为响应字节数（resp_len 可与 ret 不同以模拟契约违反）
 }
 
 static int ctl_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp, size_t resp_cap,
@@ -459,6 +459,9 @@ static void test_frag_size_follows_max_payload(void)
 static void test_fragmented_request_reassembled(void)
 {
     fixture(true);
+    memcpy(ctl_mock.resp_body, "{}", 2);
+    ctl_mock.resp_len = 2;
+    ctl_mock.ret = 2;
     static const char j[] = "{\"offset\":7,\"limit\":3}"; // 23B
     uint8_t b0[64], b1[64];
     const int n0 = buzz_frag_encode(b0, sizeof(b0), BUZZ_TYPE_LIST_REQ, 0x2c,
@@ -483,6 +486,9 @@ static void test_fragmented_request_reassembled(void)
 static void test_interleaved_ping_during_frag_request(void)
 {
     fixture(true);
+    memcpy(ctl_mock.resp_body, "{}", 2);
+    ctl_mock.resp_len = 2;
+    ctl_mock.ret = 2;
     static const char j[] = "{\"offset\":7,\"limit\":3}";
     uint8_t b0[64], b1[64];
     const int n0 = buzz_frag_encode(b0, sizeof(b0), BUZZ_TYPE_LIST_REQ, 0x2c,
@@ -500,7 +506,7 @@ static void test_interleaved_ping_during_frag_request(void)
     CHECK_EQ_INT(cap.f[0].session, 0x2a);
     CHECK_EQ_INT(cap.f[1].type, BUZZ_TYPE_LIST_RESP);
     CHECK_EQ_INT(cap.f[1].session, 0x2c);
-    CHECK_EQ_INT(cap.f[1].length, 0); // mock 默认空响应
+    CHECK_EQ_INT(cap.f[1].length, 2);
     CHECK_EQ_INT(ctl_mock.calls, 1);
 }
 
@@ -650,6 +656,16 @@ static void test_handler_over_cap_contract_violation(void)
     check_error_frame(&cap, 0x2b, 4999, "internal");
 }
 
+static void test_zero_handler_response_suppresses_frame(void)
+{
+    fixture(true);
+    file_mock.ret = 0; // 请求已在 CRC 期间断连：不得发送空 DL_BEGIN_RESP
+    CHECK_EQ_INT(buzz_server_feed(&srv, V3_DL_BEGIN_REQ, sizeof(V3_DL_BEGIN_REQ)), BUZZ_OK);
+    CHECK_EQ_INT(file_mock.calls, 1);
+    CHECK_EQ_INT(txlog.frames, 0);
+    CHECK_EQ_INT(txlog.len, 0);
+}
+
 // ---------- DL_ABORT 映射 / 主动发送 ----------
 
 static void test_dl_abort_maps_to_dl_end_resp(void)
@@ -796,6 +812,7 @@ int main(void)
     RUN_TEST(test_file_handler_error_frame);
     RUN_TEST(test_unregistered_control_handler_error_4999);
     RUN_TEST(test_handler_over_cap_contract_violation);
+    RUN_TEST(test_zero_handler_response_suppresses_frame);
     // 映射/主动发送
     RUN_TEST(test_dl_abort_maps_to_dl_end_resp);
     RUN_TEST(test_proactive_info_session0);

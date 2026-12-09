@@ -65,6 +65,7 @@ typedef struct {
     uint8_t kind;
     uint8_t storage_busy;
     uint16_t len;
+    uint32_t conn_generation; // CMD：写入时的连接代次；其余项忽略
     uint8_t data[BUZZ_CMDS_Q_SLOT];
 } buzz_cmds_item_t;
 
@@ -566,7 +567,7 @@ static int handle_time_set(const char *json, char *resp, size_t resp_cap, int *e
     if (n < 0 || (size_t)n >= resp_cap) {
         *err_code = BUZZ_ERR_CODE_INTERNAL;
         *err_msg = "time_set resp overflow";
-        return 0;
+        return -1;
     }
     return n;
 }
@@ -744,7 +745,7 @@ static int handle_file_delete(const char *json, char *resp, size_t resp_cap)
 }
 
 // 控制通道分发（buzz_server 回调）：req payload 非 NUL 结尾，先拷入本地缓冲。
-// 返回 ≥0 响应字节数；<0 由 server 层自动发 ERROR 帧（err_code/err_msg）。
+// 返回 >0 响应字节数，0 静默取消；<0 由 server 层自动发 ERROR 帧（err_code/err_msg）。
 static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                            size_t resp_cap, int *err_code, const char **err_msg)
 {
@@ -981,6 +982,7 @@ static void on_gatt_write(const uint8_t *data, uint16_t len, void *ctx)
     buzz_cmds_item_t item = {0};
     item.kind = BUZZ_CMDS_ITEM_CMD;
     item.storage_busy = __atomic_load_n(&s_formatting, __ATOMIC_ACQUIRE);
+    item.conn_generation = buzz_ble_conn_generation();
     item.len = len;
     memcpy(item.data, data, len);
     if (xQueueSend(s_queue, &item, 0) != pdPASS) {
@@ -1070,6 +1072,13 @@ static void buzz_cmds_task(void *arg)
             buzz_dl_busy() ? pdMS_TO_TICKS(2) : pdMS_TO_TICKS(1000);
         if (xQueueReceive(s_queue, &item, wait) == pdPASS) {
             if (item.kind == BUZZ_CMDS_ITEM_CMD) {
+                if (!buzz_ble_is_connected() ||
+                    item.conn_generation != buzz_ble_conn_generation()) {
+                    ESP_LOGW(TAG, "stale command dropped generation=%lu current=%lu",
+                             (unsigned long)item.conn_generation,
+                             (unsigned long)buzz_ble_conn_generation());
+                    continue;
+                }
                 const bool was_busy = buzz_dl_busy();
                 s_reject_storage_io = item.storage_busy != 0u;
                 const int rc = buzz_server_feed(&s_server, item.data, item.len);

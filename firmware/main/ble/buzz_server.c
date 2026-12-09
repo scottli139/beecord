@@ -131,6 +131,9 @@ static void dispatch(buzz_server_t *s, const buzz_frame_t *req)
                    err_msg != NULL ? err_msg : "internal");
         return;
     }
+    if (n == 0) {
+        return; // 请求所属连接已失效等业务静默取消，不发送空响应
+    }
     if ((size_t)n > BUZZ_SERVER_RESP_CAP) {
         send_error(s, req->session, BUZZ_ERR_CODE_INTERNAL, "internal"); // 回调契约违反
         return;

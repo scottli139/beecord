@@ -20,8 +20,9 @@
 // NOTIFY_TX 事件在"入队尝试"时即触发而非发送完成时，不能作完成信用，
 // 故采用轮询；详见 M4.4 报告）。断连由 pump 内连接态检查识别并作废传输。
 //
-// 线程模型：BEGIN/END/ABORT 处理与 pump 均在服务任务上下文（server 分发
-// 同步调用 + 任务主动泵）；buzz_ble 回调上下文只许调 buzz_dl_cancel。
+// 线程模型：BEGIN/END/ABORT 处理、pump 与 cancel 均在服务任务上下文（server 分发
+// 同步调用 + 任务主动泵）；buzz_ble 回调只推事件队列。冷 CRC 阻塞期间连接代次仍可
+// 由 host 任务推进，BEGIN 完成后须复核，失配则返回 0 静默取消且不建立推流状态。
 #pragma once
 
 #include <stdbool.h>
@@ -42,7 +43,7 @@ int buzz_dl_init(buzz_server_t *server);
 // 文件通道请求分发（注册为 buzz_server 的 file 回调）：处理 DL_BEGIN_REQ /
 // DL_END_REQ / DL_ABORT，响应为 13B/3B 定长二进制（status 语义见 buzz_proto.h）。
 // 文件通道错误一律在 payload 内编 status 字节（本层不返回 <0，server 不会
-// 发 JSON ERROR 帧到控制通道）。返回响应字节数。
+// 发 JSON ERROR 帧到控制通道）。返回响应字节数；0 = 请求所属连接失效，静默取消。
 int buzz_dl_handle_request(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                            size_t resp_cap, int *err_code, const char **err_msg);
 
@@ -52,8 +53,8 @@ int buzz_dl_handle_request(void *ctx, const buzz_frame_t *req, uint8_t *resp,
 // DL_BEGIN 被服务任务处理完后会立即泵一次，尽快出首块。
 int buzz_dl_pump(void);
 
-// 作废当前传输并释放文件句柄（不发送任何帧）：断连时由 buzz_cmds 调用。
-// 幂等；任意上下文可调用（仅触碰本模块静态状态，无 IO 发送）。
+// 作废当前传输并释放文件句柄（不发送任何帧）：断连时由 buzz_cmds 服务任务调用。
+// 幂等；close 经 file_index 注入表执行，不从 NimBLE host 回调直接调用。
 void buzz_dl_cancel(void);
 
 typedef struct {

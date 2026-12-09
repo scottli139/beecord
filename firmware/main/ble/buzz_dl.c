@@ -33,6 +33,7 @@ static uint32_t s_total_chunks;
 static uint16_t s_chunk_len; // DL_BEGIN_RESP 声明的 chunkDataLen（D3）
 static uint32_t s_seq;       // 下一块序号
 static uint8_t s_session;    // DL_BEGIN 的 session，DL_CHUNK 沿用（§3.4）
+static uint32_t s_conn_generation; // BEGIN 发起时的连接代次
 static uint16_t s_crc16;     // BEGIN 携带的整文件 CRC（END 回执同一值）
 static int64_t s_start_us;   // BEGIN 受理时刻（吞吐统计）
 static uint8_t s_chunk_buf[BUZZ_DL_CHUNK_BUF_LEN];
@@ -111,8 +112,24 @@ static int resp_begin(uint8_t *resp, size_t cap, uint8_t status, uint16_t chunk_
     return 13;
 }
 
+static bool link_is_current(uint32_t generation)
+{
+    return buzz_ble_is_connected() && generation == buzz_ble_conn_generation();
+}
+
+static bool active_link_lost(void)
+{
+    return s_state != BUZZ_DL_STATE_IDLE && !link_is_current(s_conn_generation);
+}
+
 static int handle_begin(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
 {
+    if (!buzz_ble_is_connected()) {
+        return 0;
+    }
+    if (active_link_lost()) {
+        close_transfer();
+    }
     char id[BUZZ_FILE_ID_MAX_LEN + 1u];
     if (parse_id_payload(req, id, sizeof(id)) != BUZZ_OK) {
         return resp_begin(resp, resp_cap, BUZZ_STATUS_BAD_REQUEST, 0u, 0u, 0u, 0u);
@@ -122,6 +139,12 @@ static int handle_begin(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
     }
     if (buzz_recorder_state() == BUZZ_REC_STATE_RECORDING) {
         return resp_begin(resp, resp_cap, BUZZ_STATUS_BUSY, 0u, 0u, 0u, 0u); // D8
+    }
+
+    const uint32_t conn_generation = buzz_ble_conn_generation();
+    const uint16_t att_mtu = buzz_ble_mtu();
+    if (att_mtu <= 17u) {
+        return 0;
     }
 
     const buzz_file_io_t *io = buzz_file_index_io();
@@ -138,25 +161,28 @@ static int handle_begin(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
         return resp_begin(resp, resp_cap, BUZZ_STATUS_STORAGE_ERROR, 0u, 0u, 0u, 0u);
     }
 
+    // chunkDataLen 必须来自请求发起时的连接；冷 CRC 期间不得改读另一连接的 MTU。
+    uint32_t chunk_len = (uint32_t)att_mtu - 15u - 2u;
+    if (chunk_len > BUZZ_CHUNK_DATA_LEN_DEFAULT) {
+        chunk_len = BUZZ_CHUNK_DATA_LEN_DEFAULT;
+    }
+
     // 整文件 CRC：经 file_index 缓存入口（FILE_INFO 与 DL_BEGIN 共享），
     // 冷算读全文件（16KB 块流式），热算零 IO。
     uint16_t crc16 = 0;
     const int crc_rc = buzz_file_index_crc16(id, (uint32_t)fsize, &crc16);
+    if (!link_is_current(conn_generation) || buzz_ble_mtu() != att_mtu) {
+        io->close(io->ctx, fh);
+        ESP_LOGW(TAG, "begin cancelled: link changed during CRC id=%s", id);
+        return 0;
+    }
     if (crc_rc != BUZZ_OK) { // NOT_FOUND（size 不符）/ IO 错统一归存储错误
         io->close(io->ctx, fh);
         ESP_LOGW(TAG, "begin crc failed id=%s rc=%d", id, crc_rc);
         return resp_begin(resp, resp_cap, BUZZ_STATUS_STORAGE_ERROR, 0u, 0u, 0u, 0u);
     }
 
-    // chunkDataLen（D3）：min(224, att_mtu-15-2)；max_payload = att_mtu-15，
-    // 故 DL_CHUNK payload = 2+chunkDataLen ≤ max_payload，永不触发分片。
-    uint32_t chunk_len = (uint32_t)buzz_ble_mtu() - 15u - 2u;
-    if ((int32_t)chunk_len <= 0) {
-        chunk_len = 1u; // att_mtu < 18 不存在（BLE 最小 23），防御
-    }
-    if (chunk_len > BUZZ_CHUNK_DATA_LEN_DEFAULT) {
-        chunk_len = BUZZ_CHUNK_DATA_LEN_DEFAULT;
-    }
+    // max_payload = att_mtu-15，故 DL_CHUNK payload = 2+chunkDataLen ≤ max_payload。
     const uint32_t total_chunks =
         (uint32_t)fsize == 0u ? 0u : ((uint32_t)fsize + chunk_len - 1u) / chunk_len;
 
@@ -168,6 +194,7 @@ static int handle_begin(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
     s_chunk_len = (uint16_t)chunk_len;
     s_seq = 0u;
     s_session = req->session;
+    s_conn_generation = conn_generation;
     s_crc16 = crc16;
     s_start_us = esp_timer_get_time();
     s_state = total_chunks == 0u ? BUZZ_DL_STATE_WAIT_END : BUZZ_DL_STATE_STREAMING;
@@ -205,6 +232,10 @@ static uint8_t match_active_transfer(const buzz_frame_t *req, char *id, size_t i
 
 static int handle_end(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
 {
+    if (active_link_lost()) {
+        close_transfer();
+        return 0;
+    }
     char id[BUZZ_FILE_ID_MAX_LEN + 1u];
     const uint8_t match = match_active_transfer(req, id, sizeof(id));
     if (match != BUZZ_STATUS_OK || s_state != BUZZ_DL_STATE_WAIT_END) {
@@ -231,6 +262,10 @@ static int handle_end(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
 
 static int handle_abort(const buzz_frame_t *req, uint8_t *resp, size_t resp_cap)
 {
+    if (active_link_lost()) {
+        close_transfer();
+        return 0;
+    }
     char id[BUZZ_FILE_ID_MAX_LEN + 1u];
     const uint8_t match = match_active_transfer(req, id, sizeof(id));
     if (match != BUZZ_STATUS_OK) {
@@ -268,7 +303,7 @@ int buzz_dl_handle_request(void *ctx, const buzz_frame_t *req, uint8_t *resp,
     case BUZZ_TYPE_DL_ABORT:
         return handle_abort(req, resp, resp_cap);
     default:
-        return 0; // server 分发层已拦截未知 type；防御性空响应不应到达
+        return 0; // server 分发层已拦截未知 type；防御性静默取消不应到达
     }
 }
 
@@ -284,6 +319,11 @@ int buzz_dl_pump(void)
     }
     int sent = 0;
     while (s_seq < s_total_chunks) {
+        if (active_link_lost() || buzz_ble_mtu() < (uint32_t)s_chunk_len + 17u) {
+            ESP_LOGW(TAG, "link changed, transfer aborted id=%s", s_id);
+            close_transfer();
+            return -1;
+        }
         const uint32_t off = s_seq * (uint32_t)s_chunk_len;
         uint32_t want = s_size - off;
         if (want > (uint32_t)s_chunk_len) {

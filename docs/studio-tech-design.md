@@ -116,7 +116,7 @@ apps/mac/
 
 - `BuzzLinkClient`（actor）：`connect/disconnect`、`ping`、`getDeviceInfo`、
   `listFiles(offset:limit:)`（分页）、`fileInfo(id:)`、整文件 `download(fileID:progress:)`
-  （内置 BEGIN/CHUNK/END 全流程与重试；默认命令超时 5s、块超时 10s、3 趟，均可注入）；
+  （内置 BEGIN/CHUNK/END 全流程与重试；默认普通命令超时 5s、BEGIN 冷 CRC 超时 30s、块超时 10s、3 趟，均可注入）；
   状态流 `stateUpdates`：`idle → scanning → connecting → ready → downloading → verifying → ready`，
   断连收敛到 `disconnected`（自动重连策略在 SyncEngine 层决定）；
 - `BuzzLinkTransport` 抽象：`LoopbackTransport`（NWConnection → 127.0.0.1:40404，同机主通道）

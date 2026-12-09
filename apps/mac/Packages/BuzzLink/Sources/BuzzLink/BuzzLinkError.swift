@@ -23,7 +23,7 @@ public enum BuzzLinkError: Error, Sendable, Equatable {
 
     // MARK: - 超时（§3.4）
 
-    /// 命令响应超时（5 s）
+    /// 命令响应超时（普通命令默认 5 s；DL_BEGIN 独立计时）
     case commandTimeout(session: UInt8)
     /// 下载中相邻 DL_CHUNK 间隔超时（10 s）
     case chunkTimeout(fileID: String)

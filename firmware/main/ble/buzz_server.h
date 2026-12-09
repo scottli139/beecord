@@ -67,7 +67,8 @@ typedef int (*buzz_send_fn_t)(void *ctx, const uint8_t *frame, size_t len);
 //   err_code  仅返回 <0 时读取：§9 错误码；未填（0）按 BUZZ_ERR_CODE_INTERNAL 处理
 //   err_msg   仅返回 <0 时读取：JSON 安全常量字符串（无引号/反斜杠/控制字符）；
 //             为空按 "internal"
-// 返回 ≥0：响应字节数（必须 ≤ resp_cap），本层按请求 type 映射响应 type
+// 返回 0：静默取消，不发送响应（例如 CRC 期间请求所属连接已失效）；
+// 返回 >0：响应字节数（必须 ≤ resp_cap），本层按请求 type 映射响应 type
 //         （INFO_GET→INFO、LIST_REQ→LIST_RESP、FILE_INFO_REQ→FILE_INFO_RESP、
 //         FILE_DELETE_REQ→FILE_DELETE_RESP、DL_BEGIN_REQ→DL_BEGIN_RESP、
 //         DL_END_REQ/DL_ABORT→DL_END_RESP），回显 session/channel 后发送；

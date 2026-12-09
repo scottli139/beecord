@@ -76,9 +76,14 @@ final class ClientCancellationTests: XCTestCase {
     // MARK: - 2. BEGIN 在飞期间取消：命令超时兜底回收，取消路径补发 DL_ABORT
 
     func testCancelDuringBeginPhase() async throws {
-        // 永不应答的挂起链路（MockTransport 不回包），命令超时注入 0.3s
+        // 永不应答的挂起链路（MockTransport 不回包），BEGIN 专用超时注入 0.3s
         let transport = MockTransport()
-        let client = BuzzLinkClient(transport: transport, commandTimeout: 0.3, chunkTimeout: 0.2)
+        let client = BuzzLinkClient(
+            transport: transport,
+            commandTimeout: 5,
+            downloadBeginTimeout: 0.3,
+            chunkTimeout: 0.2
+        )
         try await client.connect()
 
         // 局部绑定静态常量：@Sendable Task 闭包不捕获 XCTestCase 元类型（Swift 6 区域隔离）

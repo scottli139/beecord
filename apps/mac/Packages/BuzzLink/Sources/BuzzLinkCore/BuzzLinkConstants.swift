@@ -54,8 +54,10 @@ public enum BuzzLinkConstants {
 
     // MARK: - 超时（§3.4）
 
-    /// 命令响应超时（秒）
+    /// 普通命令响应超时（秒）
     public static let commandTimeout: TimeInterval = 5
+    /// DL_BEGIN 响应超时（秒）；设备可能需要冷计算整文件 CRC
+    public static let downloadBeginTimeout: TimeInterval = 30
     /// 下载中相邻 DL_CHUNK 间隔超时（秒）
     public static let chunkIntervalTimeout: TimeInterval = 10
 

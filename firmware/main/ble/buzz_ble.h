@@ -48,6 +48,9 @@ uint16_t buzz_ble_conn_handle(void);
 // 当前协商后 ATT MTU；未连接或未协商返回 BLE 默认值 23。
 uint16_t buzz_ble_mtu(void);
 
+// 连接代次：连接、断开、复位及射频启停时单调变化；用于识别句柄被重用的跨连接请求。
+uint32_t buzz_ble_conn_generation(void);
+
 // Event Notify 特征是否被中心设备订阅。
 bool buzz_ble_notify_subscribed(void);
 

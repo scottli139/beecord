@@ -61,6 +61,8 @@ TYPE_DL_END_RESP = 0x34
 TYPE_DL_ABORT = 0x35
 
 COMMAND_TIMEOUT_S = 5.0
+# DL_BEGIN may need a cold full-file CRC on the device.
+DL_BEGIN_TIMEOUT_S = 30.0
 # Section 7: adjacent DL_CHUNK interval must not exceed 10 s.
 CHUNK_TIMEOUT_S = 10.0
 INFO_PUSH_TIMEOUT_S = 3.0
@@ -379,7 +381,7 @@ async def probe_mid_download(dev: BuzzDevice) -> None:
 async def cmd_download(dev: BuzzDevice, args: argparse.Namespace) -> None:
     id_payload = dl_id_payload(args.id)
     session = await dev.send_raw(TYPE_DL_BEGIN_REQ, CHANNEL_FILE, id_payload)
-    begin = await dev.wait_message(TYPE_DL_BEGIN_RESP, session)
+    begin = await dev.wait_message(TYPE_DL_BEGIN_RESP, session, timeout=DL_BEGIN_TIMEOUT_S)
     status = begin[0]
     check(status == 0,
           f"DL_BEGIN_RESP status={status} ({DL_STATUS_NAMES.get(status, 'unknown')})")
