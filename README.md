@@ -4,7 +4,7 @@
 
 # Beecord
 
-**An open-source, local-first AI voice recorder: watch-form firmware, a native macOS companion app, and a documented BLE sync protocol.**
+**An open-source, local-first AI voice recorder: watch firmware, a desktop-recorder candidate, a native macOS companion app, and a documented BLE sync protocol.**
 
 Record without a computer, synchronize when you choose, then play, transcribe, and export from a Finder-friendly local library. This repository contains the complete device firmware, Beecord Studio, the BuzzLink protocol, and a virtual device for development without hardware.
 
@@ -15,16 +15,17 @@ Record without a computer, synchronize when you choose, then play, transcribe, a
 <details>
 <summary><strong>中文导读</strong></summary>
 
-Beecord 是开源、本地优先的 AI 录音手表项目，包含微雪 ESP32-S3-Touch-AMOLED-2.06
-开发板固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE 文件同步协议，以及无需硬件的
-BuzzLinkSim 虚拟设备。
+Beecord 是开源、本地优先的 AI 录音设备项目，覆盖手表与开发中的桌面终端，包含微雪
+ESP32-S3-Touch-AMOLED-2.06 开发板固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE
+文件同步协议，以及无需硬件的 BuzzLinkSim 虚拟设备和 2.16 LVGL 宿主仿真器。
 
 当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
 倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
-ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音终端而非手表，
-桌面核心原型已确认，独立固件镜像可构建，但尚未做硬件验收，也未声明兼容。
+ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音终端而非手表。
+29 个桌面核心页面已实现并通过真实 LVGL 宿主仿真，独立固件镜像可构建，
+但尚未做硬件验收，也未声明兼容。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
@@ -38,7 +39,7 @@ ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音�
 - **Record independently** — capture 16 kHz mono Ogg Opus or WAV recordings to a microSD card, directly from the watch.
 - **Local-first by design** — keep original audio, playback files, metadata, waveforms, and transcripts in a local file-based library you can inspect in Finder.
 - **An open protocol, not a black box** — BuzzLink specifies framing, fragmentation, CRC checks, file downloads, cancellation, recovery, and time synchronization.
-- **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection.
+- **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection. A separate SDL2-based simulator runs the actual 2.16 LVGL desktop pages and captures 480×480 frame buffers.
 - **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
 
 ## What works today
@@ -46,6 +47,7 @@ ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音�
 | Area | Status | Capabilities |
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
+| Desktop UI (2.16) | Host-verified preview | 29 approved scenes rendered by the real LVGL firmware pages; no hardware support is claimed yet |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
@@ -102,6 +104,8 @@ In Xcode:
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
 
+For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 29 approved scenes to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
+
 Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification and resume are supported. For slow or failed downloads, verified China-friendly mirrors, offline package URLs, SHA-256 values, and the current import scope, see [模型下载慢、失败与离线导入](docs/MODEL_DOWNLOADS.md). The current import button accepts the FireRed archive and then downloads Silero VAD and punctuation models online; it is not yet a full offline installation path for all three models.
 
 ### Build and flash the watch firmware
@@ -126,7 +130,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** the full firmware now builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`, but it has **not been hardware-verified**. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings. Desktop page implementation and device acceptance remain pending; physical keys are deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** the full firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`, but it has **not been hardware-verified**. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings. Those desktop scenes are implemented and exercised by the [host LVGL simulator](firmware/sim/README.md); device acceptance and physical key mapping remain pending, with all physical key actions deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -174,6 +178,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 | Path | Content |
 |---|---|
 | `firmware/` | ESP-IDF firmware, recording pipeline, NimBLE, LVGL UI, power/RTC, and host tests |
+| `firmware/sim/` | SDL2/LVGL host simulator for the 2.16 desktop UI and 480×480 scene captures |
 | `apps/mac/` | Beecord Studio, BuzzLinkSim, and accessibility-driven UI tests |
 | `apps/mac/Packages/BuzzLink/` | Swift packages for protocol, transport, sync, audio, transcription, and simulation |
 | `tools/` | Protocol/audio utilities, synthetic sample generation, and the native ASR bridge |
@@ -183,6 +188,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [2.16 host UI simulator](firmware/sim/README.md)
 - [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md) · [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md)
 - [Release changelog](CHANGELOG.md)
 - [Model download troubleshooting and offline packages](docs/MODEL_DOWNLOADS.md)

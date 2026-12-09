@@ -54,6 +54,7 @@
     box-shadow:0 22px 60px rgba(0,0,0,.65),inset 0 0 0 2px #3a3d47}
   .desktop-screen{width:468px;height:468px;border-radius:20px;overflow:hidden;
     background:radial-gradient(330px 260px at 50% 45%,rgba(229,72,77,.055),rgba(229,72,77,0) 75%),#000}
+  .desktop-shot{display:block;width:100%;height:100%}
   .recording-page{width:100%;height:100%;padding:18px 16px 22px;display:flex;flex-direction:column;align-items:center}
   .rec-wrap{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
   .rec-dot{display:flex;align-items:center;gap:8px;color:var(--red);font-size:14px;font-weight:600;letter-spacing:2px}
@@ -107,7 +108,7 @@
     <div class="cover-desc">微雪 2.06 手表与 2.16 桌面设备<br>腕上 / 桌面录音 + Mac 本地语音工作台</div>
   </div>
   <div class="badges"><span class="badge">Ogg Opus / WAV</span><span class="badge">Apache-2.0</span></div>
-  <div class="cover-footer">固件 + macOS 客户端 + 开放 BuzzLink 协议<br>本地优先 · 录音与转写数据由你掌握</div>
+  <div class="cover-footer">固件 + macOS 客户端 + 开放 BuzzLink 协议<br>本地优先 · 录音与转写数据由你掌握<br>2.16 桌面界面为宿主仿真预览</div>
   <div class="shot cover-app"><img src="../studio-sidebar-expanded.png" alt="Beecord Studio 真实窗口"></div>
   <div class="device-row cover-devices">
     <div class="device"><div class="zm"><div class="watch"><div class="knob"></div><div class="kbtn"></div><div class="screen"><div class="recording-page"><div class="rec-wrap">
@@ -115,11 +116,9 @@
       <div class="rec-ops"><div class="rop">暂停<small>或双击功能键</small></div><div class="rop">标记<small>或长按功能键</small></div><div class="rop stop">按住停止</div></div>
       <div class="rec-hint">10s 无操作自动熄屏，录音继续</div>
     </div></div></div></div></div><div class="device-label">2.06 · WATCH</div></div>
-    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen"><div class="recording-page"><div class="rec-wrap">
-      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
-      <div class="rec-ops"><div class="rop">暂停</div><div class="rop">标记</div><div class="rop stop">按住停止</div></div>
-      <div class="rec-hint">Ogg Opus · 16 kHz · 单声道</div>
-    </div></div></div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
+    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen">
+      <img class="desktop-shot" src="../desktop-home.png" alt="2.16 桌面主页 · 真实 LVGL 宿主仿真">
+    </div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
   </div>
 </section>
 
@@ -139,14 +138,12 @@
       <div class="rec-ops"><div class="rop">暂停<small>或双击功能键</small></div><div class="rop">标记<small>或长按功能键</small></div><div class="rop stop">按住停止</div></div>
       <div class="rec-hint">10s 无操作自动熄屏，录音继续</div>
     </div></div></div></div></div><div class="device-label">2.06 · WATCH</div></div>
-    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen"><div class="recording-page"><div class="rec-wrap">
-      <div class="rec-dot"><i></i>REC</div><div class="rec-time">12:47</div><div class="rec-bars"></div><div class="rec-marks">◆ 03:12</div>
-      <div class="rec-ops"><div class="rop">暂停</div><div class="rop">标记</div><div class="rop stop">按住停止</div></div>
-      <div class="rec-hint">Ogg Opus · 16 kHz · 单声道</div>
-    </div></div></div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
+    <div class="device"><div class="zm"><div class="desktop"><div class="desktop-screen">
+      <img class="desktop-shot" src="../desktop-home.png" alt="2.16 桌面主页 · 真实 LVGL 宿主仿真">
+    </div></div></div><div class="device-label">2.16 · DESKTOP</div></div>
   </div>
   <div class="showcase-strip"><span><i></i>Ogg Opus / WAV</span><span><i></i>TF 卡本地存储</span><span><i></i>BuzzLink BLE 同步</span></div>
-  <div class="note showcase-note">实际录音内容 · 2.16 为 480×480 桌面界面效果图</div>
+  <div class="note showcase-note">2.16 为真实 LVGL 宿主仿真输出 · 实机验收待完成</div>
 </section>
 
 <section id="studio" class="page light">
