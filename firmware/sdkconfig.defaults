@@ -5,16 +5,14 @@ CONFIG_IDF_TARGET="esp32s3"
 # 编码实测明显劣化，M4.4 大文件 CRC 冷算 0.8MB/s → 恢复 240MHz）
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 
-# Flash 大小：M1 实测 32MB（GigaDevice，esptool flash_id 确认）。
-CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+# Flash 大小与分区表文件名由所选板型的 sdkconfig.defaults 提供。
 
 # 控制台：本板无 USB-UART 桥，USB-C 直连 S3 原生 USB，
 # 日志与烧录都走 USB Serial/JTAG（出厂固件会关闭 USB，故烧录需先进入下载模式）。
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
-# 分区表：32MB 自定义布局，见 partitions.csv。
+# 分区表：使用自定义布局，文件名随板型选择。
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
 # FAT 长文件名：录音浏览名使用 REC_YYYYMMDD_HHMMSS_XXXX.OGG；heap 缓冲避免占用服务任务栈。
 CONFIG_FATFS_LFN_HEAP=y
@@ -55,11 +53,9 @@ CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=50
 # - malloc 走 C 库（esp heap），避免 LVGL 内置 64KB 池与音频/BLE 争内部 RAM。
 #   普通 malloc 在 CAPS_ALLOC 模式下不会自动落 PSRAM：大快照缓冲显式 heap_caps
 #   分配；M5.5 的设备模型/虚拟列表快照以 EXT_RAM_BSS_ATTR 落 PSRAM。
-# - LVGL 行缓冲 40 行（BSP 该板型未暴露 PSRAM 缓冲开关，缓冲在内部 RAM：
-#   100 行 ≈82KB → 40 行 ≈33KB，余量留给 BLE/音频）。
+# - LVGL 行缓冲配置见板级 sdkconfig.defaults；两块板的 LVGL 集成组件不同。
 CONFIG_LV_USE_SNAPSHOT=y
 CONFIG_LV_USE_CLIB_MALLOC=y
-CONFIG_BSP_DISPLAY_LVGL_BUF_HEIGHT=40
 
 # LVGL 日志（M5.1 调试期临时开启：定位 ui snap 失败原因，定位后收回）
 # CONFIG_LV_USE_LOG is not set（M5.1 定位崩溃：疑似 LVGL 日志路径触发，二分中）

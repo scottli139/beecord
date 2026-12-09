@@ -1,0 +1,4 @@
+dependencies:
+  espressif/esp_lvgl_adapter: "0.6.4"
+  waveshare/esp32_s3_touch_amoled_2_16: "2.0.1"
+  waveshare/esp_lcd_touch_cst9217: "2.0.0"

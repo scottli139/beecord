@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 #include "lvgl.h"
 
@@ -52,7 +52,7 @@ static void count_cb(lv_timer_t *timer)
 
 void ui_shutdown_warn_show(void)
 {
-    bsp_display_lock(0);
+    board_display_lock(0);
     if (s_layer == NULL) {
         // 挂 layer_top（高于熄屏黑层/页面；z80 语义）：全屏纯黑不可交互
         lv_obj_t *top = lv_layer_top();
@@ -100,5 +100,5 @@ void ui_shutdown_warn_show(void)
     lv_timer_resume(s_hide_timer);
     lv_timer_reset(s_count_timer);
     lv_timer_resume(s_count_timer);
-    bsp_display_unlock();
+    board_display_unlock();
 }

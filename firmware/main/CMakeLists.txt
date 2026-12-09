@@ -14,6 +14,7 @@ idf_component_register(SRCS "main.c"
                             "audio/buzz_audio.c"
                             "audio/buzz_recorder.c"
                             "storage/buzz_sdcard.c"
+                            "storage/board_sdcard.c"
                             "storage/file_index.c"
                             "ble/buzz_ble.c"
                             "ble/buzz_ble_policy.c"
@@ -32,7 +33,6 @@ idf_component_register(SRCS "main.c"
                             "ui/ui_snapshot.c"
                             "ui/ui_console.c"
                             "ui/touch_indev.c"
-                            "ui/touch_io.c"
                             "ui/scr_rec.c"
                             "ui/ui_shutdown.c"
                             "ui/ui_rec.c"
@@ -68,5 +68,5 @@ idf_component_register(SRCS "main.c"
                                     "sys")
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
-# 定义后走 #include "lvgl.h"（本工程 LVGL 组件的 simple 风格，BSP/esp_lvgl_port 同款）
+# 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
 target_compile_definitions(${COMPONENT_LIB} PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)

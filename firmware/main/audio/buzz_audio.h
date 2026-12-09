@@ -1,7 +1,7 @@
 // Beecord 音频采集封装（M2）：BSP 双麦（ES7210）初始化与 codec_dev 会话管理。
 //
 // 初始化序列（BSP 2.0.0 内部惰性完成 I2C/I2S，与官方 05_Spec_Analyzer 同路径）：
-//   bsp_audio_codec_microphone_init() → esp_codec_dev_open(16kHz/16bit/双声道)
+//   board_audio_codec_microphone_init() → esp_codec_dev_open(16kHz/16bit/双声道)
 //   → esp_codec_dev_set_in_gain(33.0)。
 // ES7210 为 I2S Slave，MCLK 由 BSP 供给；双麦默认开 MIC1|MIC2，无需改寄存器。
 #pragma once
@@ -17,7 +17,8 @@ extern "C" {
 #define BUZZ_AUDIO_SAMPLE_RATE 16000u
 #define BUZZ_AUDIO_BITS 16u
 #define BUZZ_AUDIO_CHANNELS 2u
-// 实测定案（M2.4 上板扫频）：24dB 偏低、36dB 近讲削顶，33dB 远近兼顾零削顶
+// 2.06 实测定案（M2.4 上板扫频）：24dB 偏低、36dB 近讲削顶，33dB 远近兼顾零削顶。
+// 2.16 暂复用此候选初值，仍需独立扫频和试听。
 // 开机默认麦克风增益（M3 实机标定：36 近距离爆音、33 正常；M5.3 电平标定复确认）。
 // NVS 持久化归 M5.4（M5_PLAN §9 登记）；REPL `gain` 命令运行期可覆盖。
 #define BUZA_MIC_GAIN_DEFAULT_DB 33.0f

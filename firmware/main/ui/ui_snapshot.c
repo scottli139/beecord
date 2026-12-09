@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -15,7 +15,7 @@
 #include "ui_task.h"
 
 static const char *TAG = "ui_snap";
-#define SNAP_PATH BSP_SD_MOUNT_POINT "/snap.bmp"
+#define SNAP_PATH BOARD_SD_MOUNT_POINT "/snap.bmp"
 #define UI_DEBUG_CODE_SNAPSHOT 1
 
 static void wr16(uint8_t *p, uint16_t v)
@@ -50,7 +50,7 @@ static void bmp_build_header(uint8_t out[54], uint32_t w, uint32_t h, uint32_t i
 static esp_err_t capture_screen(lv_draw_buf_t *shot, uint8_t **buf_out, uint32_t *w, uint32_t *h)
 {
     *buf_out = NULL;
-    if (!bsp_display_lock(2000)) {
+    if (!board_display_lock(2000)) {
         return ESP_ERR_TIMEOUT;
     }
     lv_obj_t *scr = lv_screen_active();
@@ -65,7 +65,7 @@ static esp_err_t capture_screen(lv_draw_buf_t *shot, uint8_t **buf_out, uint32_t
             res = lv_snapshot_take_to_draw_buf(scr, LV_COLOR_FORMAT_RGB565, shot);
         }
     }
-    bsp_display_unlock();
+    board_display_unlock();
     if (buf == NULL || res != LV_RESULT_OK) {
         heap_caps_free(buf);
         ESP_LOGE(TAG, "snapshot failed (buf=%p res=%d)", buf, (int)res);

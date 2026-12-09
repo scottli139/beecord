@@ -25,7 +25,7 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     touch_indev_ctx_t *ctx = &s_ctx;
     ctx->read_total++;
 
-    // 对能够返回的读错误不 abort（esp_lvgl_port 胶层会）：保留上次坐标/状态并计数。
+    // 对能够返回的读错误不 abort（2.06 的 esp_lvgl_port 胶层会）：保留上次坐标/状态并计数。
     // IDF 5.4 内部若卡在不返回的 NACK/busy 循环，由 rtc_pcf 发起共享总线恢复尝试。
     esp_err_t r = esp_lcd_touch_read_data(ctx->tp);
     if (r == ESP_OK) {

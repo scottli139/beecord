@@ -2,7 +2,7 @@
 // bsp_extra_codec_set_fs 同路径，参数取 16kHz/16bit/2ch/33dB（增益为 M2.4 实测定案）。
 #include "buzz_audio.h"
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 
 static const char *TAG = "buzz_audio";
@@ -17,9 +17,9 @@ esp_err_t buzz_audio_open_mic(esp_codec_dev_handle_t *out_handle)
     }
 
     // BSP 内部幂等：首次调用时自行完成 bsp_i2c_init + bsp_audio_init（I2S tx/rx 创建）
-    esp_codec_dev_handle_t mic = bsp_audio_codec_microphone_init();
+    esp_codec_dev_handle_t mic = board_audio_codec_microphone_init();
     if (mic == NULL) {
-        ESP_LOGE(TAG, "bsp_audio_codec_microphone_init failed");
+        ESP_LOGE(TAG, "board_audio_codec_microphone_init failed");
         return ESP_FAIL;
     }
 

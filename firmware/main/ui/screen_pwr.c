@@ -1,17 +1,12 @@
 // 熄屏管理器实现（screen_pwr.c，M5.1）。
 //
-// D6 技术验证（M5_PLAN 要求实机实测，验证项随实机验证清单执行）：
-//   bsp_display_backlight_off() 对本板 AMOLED（SH8601）的行为预期为"面板亮度命令
-//   置 0"（BSP 内 bsp_display_brightness_set(0)，板级无独立背光脚）——视觉全灭、
-//   触摸控制器不受影响、再 on（亮度 100）瞬时恢复，不重建帧缓冲。
-//   注意它不是 panel sleep（esp_lcd_panel_disp_on_off(false)），像素驱动仍工作，
-//   理论上仍有小电流；M5.1 叠加"纯黑覆盖层"双保险（即使亮度语义有差异也是纯黑画面），
-//   熄屏期间无 UI 失效区 → LVGL 无 SPI 刷屏。功耗差未实测（无仪器），留 M5.6 审计。
+// D6：2.06 已验证的熄屏路径为纯黑覆盖层 + 触摸 indev 停用；不重建帧缓冲。
+// 亮度命令因 SPI flush 并发问题暂未接入。2.16 需独立验证，不继承 2.06 的功耗结论。
 #include "screen_pwr.h"
 
 #include <stdio.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_check.h"
 #include "esp_log.h"
 
@@ -25,7 +20,7 @@ static lv_indev_t *s_indev;
 static bool s_off;
 static uint32_t s_off_timeout_ms = UI_SCREEN_OFF_MS; // M5.4：可经 settings 配置
 
-// 熄屏三件套：纯黑覆盖 + 触摸停用 + 亮度 0。
+// 熄屏当前由纯黑覆盖 + 触摸停用完成，亮度命令保持断开。
 // 内部自获取 LVGL 锁：lv_indev_enable/对象操作是 LVGL API；且亮度命令走 SPI 面板 io，
 // 必须与 LVGL flush 互斥——否则 tx_param(同步) 与 tx_color(DMA) 并发会丢完成回调，
 // LVGL 卡死在 wait_for_flushing（taskLVGL 看门狗实锤，M5.1 实机定位）。
@@ -35,14 +30,14 @@ bool screen_pwr_set_on(bool on)
     if (s_black == NULL) {
         return false;
     }
-    bsp_display_lock(0);
+    board_display_lock(0);
     if (on == !s_off) {
         // 已是目标态：on 路径也要重置无操作计时——否则周期性"保持常亮"调用
         // （REPL 调试/未来下载防熄屏）无法推迟自动熄屏（M5.1 实锤的逻辑缺口）
         if (on) {
             lv_display_trigger_activity(lv_display_get_default());
         }
-        bsp_display_unlock();
+        board_display_unlock();
         return s_off;
     }
     if (on) {
@@ -66,7 +61,7 @@ bool screen_pwr_set_on(bool on)
     // wait_for_flushing。M5.1 熄屏先只用纯黑覆盖层（AMOLED 黑像素不发光，
     // 功耗与亮度 0 等效）；亮度命令留待 M5.2 按"渲染帧内发送"或官方修复后再接。
     // bsp_display_backlight_on/off 调用点保留在此注释旁以便恢复。
-    bsp_display_unlock();
+    board_display_unlock();
     return s_off;
 }
 

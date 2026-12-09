@@ -1,4 +1,4 @@
-// Beecord 手表 UI 设计令牌（theme.h）。
+// Beecord 设备 UI 设计令牌（theme.h）。
 // 唯一取色处：所有 scr_*/ui_* 的颜色、间距、圆角、动效一律引用本文件常量，
 // 禁止散落 lv_color_hex(0x...) 字面量（DESIGN_SYSTEM §6 防跑偏规则 1/2/3/7）。
 // 令牌来源：beecord/docs/DESIGN_SYSTEM.md §1（手表列）。
@@ -8,11 +8,12 @@
 extern "C" {
 #endif
 
+#include "board_config.h"
 #include "lvgl.h"
 
-// ---------- 屏幕模型（410×502 AMOLED，圆角 r≈44） ----------
-#define UI_SCREEN_W 410
-#define UI_SCREEN_H 502
+// 屏幕尺寸由构建时板型确定；2.16 桌面布局仍须按已确认原型逐页实现和实拍。
+#define UI_SCREEN_W BOARD_LCD_H_RES
+#define UI_SCREEN_H BOARD_LCD_V_RES
 
 // ---------- 色彩（DESIGN_SYSTEM §1.1 手表列） ----------
 #define UI_COLOR_BRAND lv_color_hex(0xF5A623)        // brand.primary：品牌/主操作

@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "freertos/FreeRTOS.h"
@@ -156,7 +156,7 @@ static esp_err_t prepare_session_files(const char *ext, rec_session_files_t *out
             return ESP_FAIL;
         }
         const int n = snprintf(out->path, sizeof(out->path), "%s/%s",
-                               BSP_SD_MOUNT_POINT, out->name);
+                               BOARD_SD_MOUNT_POINT, out->name);
         if (n <= 0 || (size_t)n >= sizeof(out->path)) {
             return ESP_ERR_NO_MEM;
         }

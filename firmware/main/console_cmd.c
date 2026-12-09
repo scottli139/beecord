@@ -10,7 +10,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_attr.h"
@@ -107,17 +107,17 @@ static int cmd_ls(int argc, char **argv)
 {
     (void)argc;
     (void)argv;
-    DIR *dir = opendir(BSP_SD_MOUNT_POINT);
+    DIR *dir = opendir(BOARD_SD_MOUNT_POINT);
     if (dir == NULL) {
-        printf("无法打开 %s（TF 卡未挂载？）\n", BSP_SD_MOUNT_POINT);
+        printf("无法打开 %s（TF 卡未挂载？）\n", BOARD_SD_MOUNT_POINT);
         return 1;
     }
-    printf("%s:\n", BSP_SD_MOUNT_POINT);
+    printf("%s:\n", BOARD_SD_MOUNT_POINT);
     uint32_t count = 0;
     struct dirent *ent;
     while ((ent = readdir(dir)) != NULL) {
         char full[280]; // 挂载点 + '/' + NAME_MAX(255) + NUL，避免 -Wformat-truncation
-        snprintf(full, sizeof(full), "%s/%s", BSP_SD_MOUNT_POINT, ent->d_name);
+        snprintf(full, sizeof(full), "%s/%s", BOARD_SD_MOUNT_POINT, ent->d_name);
         struct stat st;
         uint32_t size = 0;
         if (stat(full, &st) == 0) {
@@ -133,7 +133,7 @@ static int cmd_ls(int argc, char **argv)
 
     uint64_t total_bytes = 0;
     uint64_t free_bytes = 0;
-    if (esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total_bytes, &free_bytes) == ESP_OK) {
+    if (esp_vfs_fat_info(BOARD_SD_MOUNT_POINT, &total_bytes, &free_bytes) == ESP_OK) {
         printf("%" PRIu32 " 个文件，共 %" PRIu64 " MB / 剩余 %" PRIu64 " MB\n", count,
                total_bytes / (1024u * 1024u), free_bytes / (1024u * 1024u));
     }
@@ -215,7 +215,7 @@ static int cmd_get(int argc, char **argv)
         }
     }
     char full[280];
-    snprintf(full, sizeof(full), "%s/%s", BSP_SD_MOUNT_POINT, argv[1]);
+    snprintf(full, sizeof(full), "%s/%s", BOARD_SD_MOUNT_POINT, argv[1]);
     struct stat st;
     if (stat(full, &st) != 0) {
         printf("文件不存在: %s\n", full);
@@ -313,25 +313,11 @@ static int cmd_heap(int argc, char **argv)
 
 // ---------- i2cscan（M5.2：PWR 键扩展器候选探测） ----------
 
-// 共享总线已知设备（HARDWARE.md）：触控 FT5x06、AXP2101、RTC PCF85063、
-// ES8311、ES7210、IMU；扫出表外未知地址即 PWR 扩展器候选。
-static const struct {
-    uint8_t addr;
-    const char *name;
-} s_i2c_known[] = {
-    {0x18, "ES8311?"}, // 0x18/0x30 为 ES8311 地址绑带两档（0x18 实测应答、0x30 无）
-    {0x30, "ES8311"},
-    {0x34, "AXP2101"},
-    {0x38, "FT5x06 触控"},
-    {0x40, "ES7210"},
-    {0x51, "PCF85063 RTC"},
-    {0x6A, "QMI8658C IMU?"},
-    {0x6B, "QMI8658C IMU?"},
-};
+// 共享总线地址名称由所选板型提供，未知地址只报告、不推断其功能。
 
 static int cmd_i2cscan(int argc, char **argv)
 {
-    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
+    i2c_master_bus_handle_t bus = board_i2c_get_handle();
     if (bus == NULL) {
         printf("I2C 总线未初始化\n");
         return 1;
@@ -356,15 +342,8 @@ static int cmd_i2cscan(int argc, char **argv)
     int found = 0;
     for (uint8_t addr = 0x08; addr <= 0x77; addr++) {
         if (i2c_master_probe(bus, addr, pdMS_TO_TICKS(200)) == ESP_OK) {
-            const char *name = NULL;
-            for (size_t i = 0; i < sizeof(s_i2c_known) / sizeof(s_i2c_known[0]); i++) {
-                if (s_i2c_known[i].addr == addr) {
-                    name = s_i2c_known[i].name;
-                    break;
-                }
-            }
-            printf("  0x%02X  %s%s\n", addr, name != NULL ? name : "未知设备",
-                   name != NULL ? "" : "  <-- 扩展器候选（PWR 检测备选路径）");
+            const char *name = board_i2c_device_name(addr);
+            printf("  0x%02X  %s\n", addr, name != NULL ? name : "未知设备");
             found++;
         }
     }
@@ -373,7 +352,7 @@ static int cmd_i2cscan(int argc, char **argv)
     return 0;
 }
 
-// ---------- keylvl（M5.2：PWR 键 GPIO10 验证观测） ----------
+// ---------- keylvl（板型按键电平观测） ----------
 
 static int cmd_keylvl(int argc, char **argv)
 {

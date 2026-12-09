@@ -13,19 +13,41 @@ concurrency:
 
 jobs:
   build:
-    # espressif/idf 镜像自带完整工具链；注意 GitHub 会覆盖镜像 entrypoint，
-    # 必须在步骤里 source export.sh 才能把 idf.py 放进 PATH（不能用默认 sh，export.sh 需要 bash）
+    name: ${{ matrix.board }}
+    # 过渡期显式保留两个已验证 IDF 基线；统一版本须另行完成 2.06 回归。
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    container: espressif/idf:v5.4
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: esp32_s3_touch_amoled_2_06
+            image: beecord-amoled-2.06
+            idf_version: v5.4.4
+          - board: esp32_s3_touch_amoled_2_16
+            image: beecord-amoled-2.16
+            idf_version: v5.5.6
+    container: espressif/idf:${{ matrix.idf_version }}
     steps:
       - uses: actions/checkout@v6
 
-      # 首次构建需从组件仓库拉取 BSP 等依赖（需网络，锁版本见 main/idf_component.yml）
+      # 每个 job 只解析所选 BSP；配置、依赖锁和构建目录均按板型隔离。
       - name: Build firmware
         shell: bash
         run: |
           source "$IDF_PATH/export.sh"
           cd firmware
-          idf.py set-target esp32s3
-          idf.py build
+          idf.py -B "build/${{ matrix.board }}" \
+            -DBEECORD_BOARD="${{ matrix.board }}" set-target esp32s3 2>&1 | \
+            tee "build-${{ matrix.board }}.log"
+          idf.py -B "build/${{ matrix.board }}" \
+            -DBEECORD_BOARD="${{ matrix.board }}" build 2>&1 | \
+            tee -a "build-${{ matrix.board }}.log"
+          test -f "build/${{ matrix.board }}/${{ matrix.image }}.bin"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-build-${{ matrix.board }}
+          path: firmware/build-${{ matrix.board }}.log

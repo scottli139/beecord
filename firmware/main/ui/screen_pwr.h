@@ -1,7 +1,7 @@
 // 熄屏管理器（screen_pwr.h，M5.1）。
 // 设计依据：DESIGN_SYSTEM v1.6 §3 熄屏层（z60 纯黑/触控关闭）+ M5_PLAN D6。
-// 实现：纯黑覆盖层 + 触摸 indev 停用 + bsp_display_backlight_off() 三件套；
-// 无操作计时取 LVGL 内置 indev inactive time；BOOT 键（GPIO0）临时唤醒方案，
+// 实现：纯黑覆盖层 + 触摸 indev 停用；亮度命令因 SPI 并发问题暂不接入。
+// 无操作计时取 LVGL 内置 indev inactive time；早期 BOOT 键（GPIO0）临时唤醒方案，
 // M5.2 由 keyd 按键子系统事件替换（见 screen_pwr.c 注记）。
 #pragma once
 
@@ -17,7 +17,7 @@ extern "C" {
 // 默认 10s；M5.4 启动时由 settings 载入持久值，运行期可经 screen_pwr_set_timeout_ms 修改
 #define UI_SCREEN_OFF_MS 10000
 
-// 初始化：创建熄屏黑层（叠加在最上层，z 序=创建顺序最后）+ 无操作监视 + BOOT 唤醒轮询。
+// 初始化：创建熄屏黑层（叠加在最上层，z 序=创建顺序最后）+ 无操作监视。
 // 须在 LVGL 锁内、页面构建完成后调用。
 esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev);
 

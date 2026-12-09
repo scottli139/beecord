@@ -1,7 +1,7 @@
-// Beecord 手表 UI 任务与页面框架（ui_task.h，M5.1）。
-// 职责：bsp_display_start + esp_lvgl_port 托管 LVGL 任务、UI 消息队列骨架、
+// Beecord 设备 UI 任务与页面框架（ui_task.h，M5.1）。
+// 职责：board_display_init 托管板级显示与 LVGL 任务、UI 消息队列骨架、
 // 三主页 tileview 横滑 + 上滑设置 + 模态录音页框架 + 页面指示点。
-// 线程约定：LVGL 非线程安全，所有 lv_* 调用必须持有 bsp_display_lock/unlock。
+// 线程约定：LVGL 非线程安全，所有 lv_* 调用必须持有 board_display_lock/unlock。
 #pragma once
 
 #ifdef __cplusplus

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "lvgl.h"
@@ -386,7 +386,7 @@ void scr_rec_show(bool show)
     if (s_screen == NULL) {
         return;
     }
-    bsp_display_lock(0);
+    board_display_lock(0);
     if (show) {
         screen_pwr_set_on(true); // 熄屏直接开始录音时先点亮（ux-device §1 含熄屏）
         s_prev_screen = lv_screen_active();
@@ -405,7 +405,7 @@ void scr_rec_show(bool show)
             lv_screen_load(s_prev_screen);
         }
     }
-    bsp_display_unlock();
+    board_display_unlock();
 }
 
 void scr_rec_on_rec_event(buzz_rec_evt_t evt)
@@ -427,8 +427,8 @@ void scr_rec_on_rec_event(buzz_rec_evt_t evt)
 void scr_rec_set_no_card(bool no_card)
 {
     if (s_no_card_bar != NULL) {
-        bsp_display_lock(0);
+        board_display_lock(0);
         lv_obj_set_hidden(s_no_card_bar, !no_card);
-        bsp_display_unlock();
+        board_display_unlock();
     }
 }

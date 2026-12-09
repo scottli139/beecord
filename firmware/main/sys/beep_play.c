@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -84,7 +84,7 @@ static esp_err_t play_tones(const beep_tone_t *tones, uint8_t tone_count, int vo
         ESP_LOGE(TAG, "pcm buffer alloc failed");
         return ESP_ERR_NO_MEM;
     }
-    esp_codec_dev_handle_t spk = bsp_audio_codec_speaker_init();
+    esp_codec_dev_handle_t spk = board_audio_codec_speaker_init();
     ESP_RETURN_ON_FALSE(spk != NULL, ESP_FAIL, TAG, "speaker init failed");
 
     esp_codec_dev_sample_info_t fs = {

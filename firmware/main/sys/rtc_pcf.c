@@ -7,7 +7,7 @@
 
 #include <string.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -66,9 +66,9 @@ esp_err_t rtc_pcf_init(void)
     if (s_inited) {
         return ESP_OK;
     }
-    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
+    i2c_master_bus_handle_t bus = board_i2c_get_handle();
     ESP_RETURN_ON_FALSE(bus != NULL, ESP_ERR_INVALID_STATE, TAG,
-                        "bsp i2c not ready（须在音频/触控初始化之后）");
+                        "board i2c not ready（须在音频/触控初始化之后）");
     const i2c_device_config_t cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = PCF_ADDR,

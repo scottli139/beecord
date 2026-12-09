@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 #include "audio/buzz_recorder.h"
-#include "bsp/esp32_s3_touch_amoled_2_06.h" // BSP_SD_MOUNT_POINT
+#include "board.h" // BOARD_SD_MOUNT_POINT
 #include "buzz_ble.h"
 #include "buzz_ble_policy.h"
 #include "buzz_dl.h"
@@ -134,8 +134,8 @@ static void jput(jbuf_t *j, const char *fmt, ...)
 static void *vfs_open(void *ctx, const char *id)
 {
     (void)ctx;
-    char path[sizeof(BSP_SD_MOUNT_POINT) + 1u + BUZZ_FILE_ID_MAX_LEN];
-    snprintf(path, sizeof(path), "%s/%s", BSP_SD_MOUNT_POINT, id);
+    char path[sizeof(BOARD_SD_MOUNT_POINT) + 1u + BUZZ_FILE_ID_MAX_LEN];
+    snprintf(path, sizeof(path), "%s/%s", BOARD_SD_MOUNT_POINT, id);
     return fopen(path, "rb");
 }
 
@@ -167,7 +167,7 @@ static void vfs_close(void *ctx, void *fh)
 static long vfs_listdir(void *ctx, buzz_file_dirent_cb_t cb, void *cb_ctx)
 {
     (void)ctx;
-    DIR *dir = opendir(BSP_SD_MOUNT_POINT);
+    DIR *dir = opendir(BOARD_SD_MOUNT_POINT);
     if (dir == NULL) {
         return -1;
     }
@@ -184,8 +184,8 @@ static long vfs_listdir(void *ctx, buzz_file_dirent_cb_t cb, void *cb_ctx)
 static int vfs_unlink(void *ctx, const char *id)
 {
     (void)ctx;
-    char path[sizeof(BSP_SD_MOUNT_POINT) + 1u + BUZZ_FILE_ID_MAX_LEN];
-    snprintf(path, sizeof(path), "%s/%s", BSP_SD_MOUNT_POINT, id);
+    char path[sizeof(BOARD_SD_MOUNT_POINT) + 1u + BUZZ_FILE_ID_MAX_LEN];
+    snprintf(path, sizeof(path), "%s/%s", BOARD_SD_MOUNT_POINT, id);
     if (unlink(path) == 0) {
         return 0;
     }
@@ -284,7 +284,7 @@ static void refresh_model(bool scan)
         s_model_build.storage_error = 0;
         uint64_t total = 0;
         uint64_t free_bytes = 0;
-        if (esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total, &free_bytes) == ESP_OK) {
+        if (esp_vfs_fat_info(BOARD_SD_MOUNT_POINT, &total, &free_bytes) == ESP_OK) {
             s_model_build.storage_total = total;
             s_model_build.storage_free = free_bytes;
         } else {
@@ -483,7 +483,7 @@ static size_t build_info_json(char *buf, size_t cap)
 {
     uint64_t total_bytes = 0;
     uint64_t free_bytes = 0;
-    if (esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total_bytes, &free_bytes) != ESP_OK) {
+    if (esp_vfs_fat_info(BOARD_SD_MOUNT_POINT, &total_bytes, &free_bytes) != ESP_OK) {
         ESP_LOGW(TAG, "fat info failed, report storage 0");
     }
     // 电量快照：power 任务 1Hz 写的静态瞬态值（字宽读，无锁；显示级精度，

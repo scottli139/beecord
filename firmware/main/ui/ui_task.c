@@ -1,4 +1,4 @@
-// Beecord 手表 UI 任务与页面框架（ui_task.c，M5.1）。
+// Beecord 设备 UI 任务与页面框架（ui_task.c，M5.1）。
 // 启动：消息队列/按键 → LVGL/display（任务优先级 3，低于音频 5 与 buzz 4）
 // → 有界 I2C 触控（失败降级为无触控）→ 建页面 → REPL 命令注册。
 #include "ui_task.h"
@@ -6,12 +6,10 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
-#include "bsp/touch.h"
+#include "board.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
-#include "esp_lcd_touch_ft5x06.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -28,7 +26,6 @@
 #include "ui_shutdown.h"
 #include "theme.h"
 #include "touch_indev.h"
-#include "touch_io.h"
 #include "ui_console.h"
 #include "ui_model.h"
 #include "scr_format.h"
@@ -140,10 +137,10 @@ void ui_nav_to_tile(uint8_t col, uint8_t row)
     if (!s_ready) {
         return;
     }
-    bsp_display_lock(0);
+    board_display_lock(0);
     lv_tileview_set_tile_by_index(s_tv, col, row, LV_ANIM_OFF);
     dots_update(col, row == TILE_ROW_MAIN);
-    bsp_display_unlock();
+    board_display_unlock();
 }
 
 void ui_nav_to_home(void)
@@ -305,54 +302,6 @@ static void rounder_event_cb(lv_event_t *e)
     area->y2 = ((area->y2 >> 1) << 1) + 1;
 }
 
-// 显示链路装配：bsp_display_new（SPI 面板初始化）+ lvgl_port_add_disp（SPI 刷新路径）。
-// 不用 bsp_display_start：该封装内部对 SPI 面板走 lvgl_port_add_disp_rgb，会把 RGB 专用
-// 回调注册写进 SH8601 面板句柄（esp_rgb_panel_t 字段偏移越界，堆破坏），属 BSP 缺陷。
-static lv_display_t *display_assemble(void)
-{
-    const bsp_display_config_t bsp_cfg = {
-        .max_transfer_sz = BSP_LCD_H_RES * BSP_LCD_V_RES * BSP_LCD_BITS_PER_PIXEL / 8,
-    };
-    esp_lcd_panel_handle_t panel = NULL;
-    esp_lcd_panel_io_handle_t io = NULL;
-    esp_err_t ret = bsp_display_new(&bsp_cfg, &panel, &io);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "bsp_display_new failed (%s)", esp_err_to_name(ret));
-        return NULL;
-    }
-
-    const lvgl_port_display_cfg_t disp_cfg = {
-        .io_handle = io,
-        .panel_handle = panel,
-        // 40 行（410×40×2B=33KB）：DMA  capable 内部 RAM 池有限，
-        // M5.2 静态新增（beep PCM 等）后 82KB 实测分配失败——33KB 余量充足
-        .buffer_size = BSP_LCD_H_RES * 40,
-        // 单缓冲：每次 flush 完成后 LVGL 才渲染下一区域，SPI io 串行化，
-        // 与出厂示例同款配置（双缓冲 + 每 flush 提前 ready 会把 LVGL 9.6 的
-        // flushing 状态机打爆——实机 taskLVGL 卡死 wait_for_flushing 实锤）
-        .double_buffer = false,
-        .hres = BSP_LCD_H_RES,
-        .vres = BSP_LCD_V_RES,
-        .color_format = LV_COLOR_FORMAT_RGB565,
-        .rotation = {.swap_xy = false, .mirror_x = false, .mirror_y = false},
-        .flags =
-            {
-                .buff_dma = true,   // SPI DMA 只能可靠访问内部 RAM（PSRAM 经 cache 会丢完成中断，
-                                    // 实机实锤 LVGL 卡死 wait_for_flushing）；BSP 同款取舍
-                .buff_spiram = false,
-                .sw_rotate = false,
-                .swap_bytes = true, // BSP_LCD_BIGENDIAN：SH8601 QSPI 需字节交换
-            },
-    };
-    lv_display_t *disp = lvgl_port_add_disp(&disp_cfg);
-    if (disp == NULL) {
-        ESP_LOGE(TAG, "lvgl_port_add_disp failed");
-        return NULL;
-    }
-    lv_display_add_event_cb(disp, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
-    return disp;
-}
-
 esp_err_t ui_init(void)
 {
     ESP_RETURN_ON_FALSE(!s_ready, ESP_ERR_INVALID_STATE, TAG, "ui already init");
@@ -362,37 +311,19 @@ esp_err_t ui_init(void)
     ESP_RETURN_ON_FALSE(s_msg_q != NULL, ESP_ERR_NO_MEM, TAG, "msg queue create failed");
     ESP_RETURN_ON_ERROR(keyd_gpio_init(), TAG, "keyd gpio init failed");
 
-    // LVGL 任务优先级 3：低于音频采集（REC_TASK_PRIO 5）与 buzz 服务（BUZZ_CMDS_TASK_PRIO 4）
-    lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
-    port_cfg.task_priority = UI_TASK_PRIO;
-    port_cfg.task_stack = UI_TASK_STACK;
-    port_cfg.task_max_sleep_ms = 500;
-    ESP_RETURN_ON_ERROR(lvgl_port_init(&port_cfg), TAG, "lvgl_port_init failed");
+    // 板级实现创建 LVGL 任务和显示；任务优先级低于音频与 BuzzLink 服务。
+    lv_display_t *disp = NULL;
+    ESP_RETURN_ON_ERROR(board_display_init(UI_TASK_PRIO, UI_TASK_STACK, &disp), TAG,
+                        "display init failed");
 #if LV_USE_LOG
     lv_log_register_print_cb(lv_log_print_cb);
 #endif
+    lv_display_add_event_cb(disp, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
 
-    lv_display_t *disp = display_assemble();
-    ESP_RETURN_ON_FALSE(disp != NULL, ESP_FAIL, TAG, "display assemble failed");
-
-    // 触摸：复刻 BSP 的 FT5x06 配置但 int_gpio=NC——esp_lvgl_port 对带 INT 的触摸
-    // 会把 indev 设为 LV_INDEV_MODE_EVENT（靠中断唤醒读取，本板 INT 链路未验证，
-    // M5.1 实测该模式下触摸全灭）；先用 LVGL 标准轮询模式，INT 模式 M5.2 再评估。
+    // 各板型创建自己的触摸驱动，公共层统一使用轮询 indev 和读错误降级。
     esp_lcd_panel_io_handle_t tp_io = NULL;
     esp_lcd_touch_handle_t tp = NULL;
-    esp_err_t touch_ret = ui_touch_io_new(bsp_i2c_get_handle(), CONFIG_BSP_I2C_CLK_SPEED_HZ,
-                                          &tp_io);
-    if (touch_ret == ESP_OK) {
-        const esp_lcd_touch_config_t tp_cfg = {
-            .x_max = BSP_LCD_H_RES,
-            .y_max = BSP_LCD_V_RES,
-            .rst_gpio_num = BSP_LCD_TOUCH_RST,
-            .int_gpio_num = GPIO_NUM_NC,
-            .levels = {.reset = 0, .interrupt = 0},
-            .flags = {.swap_xy = 0, .mirror_x = 0, .mirror_y = 0},
-        };
-        touch_ret = esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &tp);
-    }
+    esp_err_t touch_ret = board_touch_new(&tp, &tp_io);
     if (touch_ret == ESP_OK) {
         s_indev = ui_touch_indev_create(disp, tp);
         if (s_indev == NULL) {
@@ -412,11 +343,11 @@ esp_err_t ui_init(void)
         s_tp = tp;
     }
     // 原生 LVGL indev 读回调对共享 I2C 错误只计数告警，不 abort；I2C 事务本身
-    // 由 touch_io 限制在 100ms，避免触控故障永久卡住 LVGL。
+    // 由板级 touch_io 限制在 100ms，避免触控故障永久卡住 LVGL。
 
-    ESP_RETURN_ON_ERROR(bsp_display_brightness_init(), TAG, "brightness init failed");
+    ESP_RETURN_ON_ERROR(board_display_brightness_init(), TAG, "brightness init failed");
 
-    bsp_display_lock(0);
+    board_display_lock(0);
 
     s_scr_main = lv_obj_create(NULL);
     ui_theme_apply_screen(s_scr_main);
@@ -457,18 +388,18 @@ esp_err_t ui_init(void)
     // M5.2 由 keyd 事件替换（screen_pwr.c 有注记）
     esp_err_t pwr_ret = screen_pwr_init(s_scr_main, s_indev);
     if (pwr_ret != ESP_OK) {
-        bsp_display_unlock();
+        board_display_unlock();
         ESP_LOGE(TAG, "screen pwr init failed (%s)", esp_err_to_name(pwr_ret));
         return pwr_ret;
     }
 
     lv_screen_load(s_scr_main);
-    bsp_display_brightness_set(100);
+    board_display_brightness_set(100);
     ui_model_start();
     ESP_LOGI(TAG, "UI model up, internal free=%u bytes",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
-    bsp_display_unlock();
+    board_display_unlock();
 
     // M5.3：录音控制任务 + 事件回调（阻塞式 recorder API 与提示音都在该任务）
     ESP_RETURN_ON_ERROR(ui_rec_init(), TAG, "ui_rec init failed");
@@ -490,7 +421,7 @@ esp_err_t ui_init(void)
     return ESP_OK;
 }
 
-// 触摸调试（`ui touch`）：与 esp_lvgl_port 同一条 esp_lcd_touch 读取路径，
+// 触摸调试（`ui touch`）：与 LVGL indev 同一条 esp_lcd_touch 读取路径，
 // 用于区分硬件/驱动层（此处全 0）与 LVGL 集成层（此处有值而 UI 无反应）问题。
 void ui_debug_touch_dump(void)
 {
@@ -513,7 +444,7 @@ void ui_debug_touch_dump(void)
     printf(" (get=%s)", esp_err_to_name(r2));
 
     // LVGL indev 侧：状态/坐标（state 恒 RELEASED 而 esp_lcd_touch 有触点 = 集成层断）
-    if (bsp_display_lock(500)) {
+    if (board_display_lock(500)) {
         lv_indev_t *indev = lv_indev_get_next(NULL);
         if (indev != NULL) {
             lv_point_t p = {0, 0};
@@ -523,7 +454,7 @@ void ui_debug_touch_dump(void)
         } else {
             printf(" | lvgl: no indev");
         }
-        bsp_display_unlock();
+        board_display_unlock();
     }
     printf("\n");
 }

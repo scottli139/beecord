@@ -6,7 +6,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "buzz_recorder.h"
 #include "scr_shell.h"
 #include "sys/rtc_pcf.h"
@@ -53,12 +53,12 @@ static void draw_bolt(void)
 // 视觉：pct 文本 + 填充宽 = 百分比；<15% 橙（§3）；充电态显琥珀闪电。
 void scr_home_set_power(uint8_t pct, bool charging)
 {
-    bsp_display_lock(0);
+    board_display_lock(0);
     if (pct == 0xFFu) {
         lv_label_set_text(s_pct_label, "--%");
         lv_obj_set_width(s_batt_fill, 0);
         lv_obj_set_hidden(s_bolt_canvas, true);
-        bsp_display_unlock();
+        board_display_unlock();
         return;
     }
     char buf[8];
@@ -69,7 +69,7 @@ void scr_home_set_power(uint8_t pct, bool charging)
     lv_obj_set_style_bg_color(s_batt_fill,
                               pct < 15u ? UI_COLOR_WARNING : UI_COLOR_SUCCESS, 0);
     lv_obj_set_hidden(s_bolt_canvas, !charging);
-    bsp_display_unlock();
+    board_display_unlock();
 }
 
 static void status_bar_create(lv_obj_t *page)
@@ -227,7 +227,7 @@ void scr_home_show_rec_banner(bool show)
     if (s_banner == NULL) {
         return;
     }
-    bsp_display_lock(0);
+    board_display_lock(0);
     if (show) {
         lv_obj_set_hidden(s_banner, false);
         lv_obj_set_hidden(s_rec_dot, false);
@@ -248,7 +248,7 @@ void scr_home_show_rec_banner(bool show)
         lv_obj_set_hidden(s_banner, true);
         lv_obj_set_hidden(s_rec_dot, true);
     }
-    bsp_display_unlock();
+    board_display_unlock();
 }
 
 void scr_home_render(const device_snapshot_t *snapshot)

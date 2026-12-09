@@ -14,7 +14,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "sys/beep_play.h"
 #include "ui_task.h"
 #include "ui_toast.h"
@@ -117,7 +117,7 @@ static esp_err_t check_can_start(void)
     }
     uint64_t total = 0;
     uint64_t free_ = 0;
-    if (esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total, &free_) != ESP_OK) {
+    if (esp_vfs_fat_info(BOARD_SD_MOUNT_POINT, &total, &free_) != ESP_OK) {
         ui_toast_show("存储不可用", true);
         (void)beep_play(BEEP_EVT_ERROR);
         return ESP_FAIL;

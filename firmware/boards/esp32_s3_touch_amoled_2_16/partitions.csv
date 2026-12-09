@@ -1,0 +1,7 @@
+# Beecord 2.16 分区表；16MB 容量以官方标称为起点，待 flash_id 实测复核。
+# Name,     Type, SubType,  Offset,    Size,       Flags
+nvs,        data, nvs,      0x9000,    0x6000,
+phy_init,   data, phy,      0xf000,    0x1000,
+factory,    app,  factory,  0x10000,   0x400000,
+coredump,   data, coredump, 0x410000,  0x10000,
+storage,    data, fat,      0x420000,  0x100000,

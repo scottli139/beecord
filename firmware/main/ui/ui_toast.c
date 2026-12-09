@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 #include "lvgl.h"
 
@@ -47,7 +47,7 @@ void ui_toast_show(const char *text, bool err)
         screen_pwr_set_on(true); // 唤醒后走正常 10s 自动熄屏（off_monitor）
     }
     snprintf(s_text, sizeof(s_text), "%s", text);
-    bsp_display_lock(0);
+    board_display_lock(0);
     toast_ensure_created();
     lv_label_set_text(s_label, s_text);
     lv_obj_set_hidden(s_toast, false);
@@ -55,7 +55,7 @@ void ui_toast_show(const char *text, bool err)
     lv_timer_reset(s_hide_timer);
     lv_timer_set_period(s_hide_timer, err ? 3000 : 1600);
     lv_timer_resume(s_hide_timer);
-    bsp_display_unlock();
+    board_display_unlock();
 }
 
 void ui_toast_init(void)

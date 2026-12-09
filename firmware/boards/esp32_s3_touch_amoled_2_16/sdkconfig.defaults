@@ -1,0 +1,5 @@
+# 官方标称 16MB，到货后仍须用 esptool flash_id 复核。
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32_s3_touch_amoled_2_16/partitions.csv"
+
+# esp_lvgl_adapter 不需要 2.06 的 BSP_DISPLAY_LVGL_BUF_HEIGHT 配置。

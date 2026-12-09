@@ -1,7 +1,7 @@
 // Beecord 固件入口（M5.5）。启动顺序：
 // 版本打印 → NVS → settings/sync_marks（NVS）→ TF 卡挂载 → 音频（bsp i2c 随之就绪）
 // → 设置应用（质量/增益/提示音/熄屏）→ PCF85063 RTC（须在 BLE 前，TIME_SET 窗口竞态）
-// → BLE 身份 + buzz_cmds（按持久模式启动射频）→ display/LVGL/UI/按键/录音控制 → 表盘时钟服务（1Hz）
+// → BLE 身份 + buzz_cmds（按持久模式启动射频）→ display/LVGL/UI/按键/录音控制 → 时钟服务（1Hz）
 // → AXP2101 电源轮询（1Hz，须在 UI 后）→ REPL。
 // 各阶段失败降级：音频失败 rec 不可用；BLE 失败仅失能同步；RTC 失败 TIME_SET 报 4999；
 // REPL 始终启动保证可交互。
@@ -11,6 +11,7 @@
 #include "buzz_cmds.h"
 #include "buzz_recorder.h"
 #include "buzz_sdcard.h"
+#include "board.h"
 #include "console_cmd.h"
 #include "esp_log.h"
 #include "fw_version.h"
@@ -29,7 +30,7 @@ static const char *TAG = "beecord";
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "Beecord firmware %s", FW_VERSION);
+    ESP_LOGI(TAG, "Beecord firmware %s (%s)", FW_VERSION, BOARD_NAME);
 
     // NVS：PHY 校准数据与 NimBLE 持久化的依赖；无可用页/版本不兼容则擦除重建。
     esp_err_t ret = nvs_flash_init();
@@ -99,16 +100,16 @@ void app_main(void)
         ESP_LOGE(TAG, "local commands init failed (%s)", esp_err_to_name(ret));
     }
 
-    // M5.1：display + LVGL + 手表 UI 框架（失败仅无 UI，REPL 仍可用；
+    // M5.1：display + LVGL + 设备 UI 框架（失败仅无 UI，REPL 仍可用；
     // M5.5 由设备模型驱动四页，挂载失败进入格式化确认状态）
     ret = ui_init();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "UI init failed (%s), headless mode", esp_err_to_name(ret));
     }
 
-    // M5.4 收尾：表盘时钟服务（1Hz 读 RTC 维护快照；rtc 本体已在 BLE 前就绪）
+    // M5.4 收尾：时钟服务（1Hz 读 RTC 维护快照；rtc 本体已在 BLE 前就绪）
     if (rtc_pcf_clock_service_start() != ESP_OK) {
-        ESP_LOGE(TAG, "clock service start failed, watchface clock unavailable");
+        ESP_LOGE(TAG, "clock service start failed, clock unavailable");
     }
 
     // M5.4 二阶段：AXP2101 电源轮询（须在 bsp i2c 与 UI 消息队列就绪后）

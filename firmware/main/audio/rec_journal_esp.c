@@ -8,12 +8,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "bsp/esp32_s3_touch_amoled_2_06.h"
+#include "board.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 
 static const char *TAG = "recjrnl";
-#define JOURNAL_PATH BSP_SD_MOUNT_POINT "/RECJRNL"
+#define JOURNAL_PATH BOARD_SD_MOUNT_POINT "/RECJRNL"
 
 esp_err_t rec_journal_save(const rec_journal_t *j)
 {
@@ -80,7 +80,7 @@ esp_err_t rec_journal_check_recovery(char *out_recovered_file, size_t file_cap,
         return ESP_FAIL;
     }
     char path[REC_JOURNAL_PATH_MAX];
-    snprintf(path, sizeof(path), "%s%s", BSP_SD_MOUNT_POINT, relative);
+    snprintf(path, sizeof(path), "%s%s", BOARD_SD_MOUNT_POINT, relative);
     uint64_t actual_size = 0;
     struct stat st;
     if (stat(path, &st) == 0) {

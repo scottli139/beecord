@@ -1,7 +1,7 @@
 # Beecord 固件
 
 录音设备固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
-当前 2.06 为手表形态；规划中的 2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
+当前 2.06 为手表形态；2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
 当前版本：**0.5.2-m5**（2026-12-07；BuzzLink v0.4、Mac 批量删除与真实硬件验收）。
 M0（骨架/协议层/宿主单测）、M1（到货自检：Flash 实测 32MB、自定义分区表、USB 控制台、
 SDMMC 双卡实测）、M2（音频采集：ES7210 → 混单声道 → WAV 写 TF 卡 + 串口 REPL 录控）、
@@ -18,18 +18,21 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 | 板型 | 状态 | 说明 |
 |---|---|---|
 | ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
-| ESP32-S3-Touch-AMOLED-2.16 | **最小 BSP 探针构建通过，未做硬件验证；设备等待到货** | 桌面摆件／桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1 最小构建通过，正式双板构建与业务代码移植尚未开始 |
+| ESP32-S3-Touch-AMOLED-2.16 | **正式固件可构建，未做硬件验证；设备等待到货** | 桌面摆件／桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1 完整构建通过；桌面页面实拍、按键映射与外设验收未完成 |
 
 2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。桌面端候选交互见
 [2.16 桌面 UX（核心已确认）](ux-desktop-2.16.md) 与 [480×480 原型](prototype/desktop-2.16.html)。
 **两块板分别构建和上传独立 bin，不共用镜像。**
 
-## 2.06 构建前提
+## 构建前提与版本
 
-- [ESP-IDF](https://github.com/espressif/esp-idf) **v5.4.x**（本机开发验证 5.4.4；CI 用 `espressif/idf:v5.4` 容器）
+- [ESP-IDF](https://github.com/espressif/esp-idf) **v5.4.x**（本机开发验证 5.4.4；CI 固定 `espressif/idf:v5.4.4` 容器）
 - 首次构建需网络：组件管理器自动从 [组件仓库](https://components.espressif.com/) 拉取
-  BSP 与音频抽象层（版本锁定见 `main/idf_component.yml` + `dependencies.lock`）
+  BSP 与音频抽象层。公共依赖见 `main/idf_component.yml` + `boards/board_api/`，
+  板级依赖见所选 `boards/<板型>/board/idf_component.yml`。
+- 两块板分别使用 `dependencies.<完整板型>.lock`，不共用依赖解析结果。
+- 2.16 使用 IDF **5.5.6**，2.06 默认仍为 5.4.x；过渡期 CI 分别构建，不静默统一基线。
 - 升级探针已用 **IDF 5.5.6** 通过 2.16 最小 BSP 构建和 2.06 独立副本全量构建。2.06 已完成一轮 5.5.6 实机核心链路验证：664.38 秒长录、BLE 下载、Studio 同步与实机删除通过；随后累计 2108.54 秒的加长验证又复现 RTC 计数器／读取异常，因此默认构建与 CI 仍保持 5.4.x，详见 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。
 
 ## 2.06 构建与烧录
@@ -42,12 +45,36 @@ idf.py build
 idf.py -p /dev/cu.usbmodemXXXX flash monitor    # USB-C 直连，端口名按实际调整
 ```
 
+默认板型仍为 2.06，镜像为 `build/beecord-amoled-2.06.bin`。板级抽层后宿主全量测试和
+2.06 目标构建通过；本轮结构性修改的实机回归仍须单独记录，不能复用旧固件结果。
+
 - 本板**无 USB-UART 桥**：USB-C 直连 ESP32-S3 原生 USB，控制台与烧录都走 **USB Serial/JTAG**
   （`sdkconfig.defaults` 已配 `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`）。
 - 本固件运行期保持 USB 枚举，esptool 可自动复位进下载模式，日常刷机**无需按键**。
 - 若板子当前跑的是出厂固件（运行期关闭 USB、系统看不到设备），需先进强制下载模式：
   关机（PWR 长按 ~6s）→ **按住 BOOT（右上侧键）再插 USB 上电** → 松手后执行 flash。
   下载模式下屏幕黑屏属正常。
+
+## 2.16 构建候选
+
+使用 IDF 5.5.6 和独立构建目录：
+
+```bash
+. /path/to/esp-idf-5.5.6/export.sh
+cd firmware
+BOARD=esp32_s3_touch_amoled_2_16
+BUILD_DIR="build/$BOARD"
+idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" set-target esp32s3
+idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
+```
+
+产物为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`，当前大小 `0x188cb0`。
+这是 2026-12-09 的本机构建记录，不是正式发布版本。板级显示/触控/音频封装、16MB Flash 配置
+和独立分区表均已进入真实 C/C++ 编译与链接，但**桌面页面尚未实拍，按键保持未映射，所有外设
+与端到端功能都未在 2.16 上验收**；不得将“可构建”写成“已支持”。
+
+板型选择只发生在构建期，不做运行期探测。每块板使用独立 `-B` 目录，sdkconfig 默认位于该目录；
+若试图在已配置的目录换板，构建会报错，防止旧 Flash／分区配置混入新镜像。
 
 ## 2.06 Flash 与分区表
 
@@ -67,7 +94,12 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 
 ```
 firmware/
-├── CMakeLists.txt / sdkconfig.defaults / partitions.csv / dependencies.lock
+├── CMakeLists.txt / sdkconfig.defaults / partitions.csv
+├── dependencies.<完整板型>.lock   # 每块板独立的依赖解析结果
+├── boards/
+│   ├── board_api/                 # 公共板级接口与 codec/LVGL 依赖
+│   ├── esp32_s3_touch_amoled_2_06/ # 2.06 sdkconfig、BSP/显示/触控封装
+│   └── esp32_s3_touch_amoled_2_16/ # 2.16 sdkconfig、16MB 分区表、候选驱动封装
 ├── main/                         # 固件应用（idf.py build 的 main 组件）
 │   ├── main.c                    # 启动入口：NVS/设置 → SD/音频 → RTC → BLE → UI/电源 → REPL
 │   ├── fw_version.h              # FW_VERSION 单点定义（main 与 INFO 应答共用）
@@ -77,10 +109,10 @@ firmware/
 │   │   ├── buzz_reasm.h/.c       #   FRAG 分片重组
 │   │   └── crc16.h/.c            #   CRC-16/CCITT-FALSE（帧 CRC 与文件 CRC 共用）
 │   ├── audio/                    # ES7210 采集、Opus/Ogg/WAV、录音控制、电平与断电 journal
-│   ├── storage/                  # TF 卡挂载 + file_index 枚举/分页/元数据/流式 CRC
+│   ├── storage/                  # 公共 SDMMC 挂载 + file_index 枚举/分页/元数据/流式 CRC
 │   ├── sys/                      # 按键/提示音、settings+sync_marks（NVS）、AXP2101、PCF85063
 │   ├── ble/                      # NimBLE 可重复启停、按需策略、GATT、协议服务、TIME_SET、下载推流
-│   └── ui/                       # LVGL 表盘/录音页/浮层、主题字体、熄屏与快照测试
+│   └── ui/                       # LVGL 页面/浮层、主题字体、熄屏与快照测试
 └── test_host/                    # 宿主单测（详见下节）
 ```
 
@@ -104,22 +136,23 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   CRC32（含坏页反向验证）
 - roundtrip 用例依赖系统 libopus（本机 `brew install opus`；CI 装 `libopus-dev`），
   无库时跳过并打印提示；CI 必装不允许静默跳过
-- CI：`firmware-host-test`（ubuntu + gcc）与 `firmware-build`
-  （`espressif/idf:v5.4` 容器编译回归）两个 job
+- CI：`firmware-host-test`（ubuntu + gcc）与 `firmware-build` 双板矩阵；后者分别使用
+  `espressif/idf:v5.4.4` 与 `espressif/idf:v5.5.6`，各自上传独立构建日志
 
 ## 技术栈与版本
 
 | 模块 | 选型 | 状态 |
 |---|---|---|
-| 框架 | ESP-IDF v5.4.x | ✅ 已用（本机 5.4.4 / CI 容器 v5.4） |
-| 板级支持 | `waveshare/esp32_s3_touch_amoled_2_06` ^2.0.0 | ✅ 依赖锁定（解析 2.0.0） |
-| 音频抽象 | `espressif/esp_codec_dev` ~1.5 | ✅ M2 已用（ES7210 采集，解析 1.5.11） |
-| UI | LVGL 9.6（经 `esp_lvgl_port` 2.9.0 传递引入） | ✅ 依赖锁定，M5 起使用 |
+| 框架 | 2.06：ESP-IDF v5.4.x；2.16：ESP-IDF 5.5.6 | 2.06 已用；2.16 可构建，过渡期分别入 CI |
+| 2.06 板级支持 | `waveshare/esp32_s3_touch_amoled_2_06` 2.0.0 | ✅ 依赖锁定，已实机使用 |
+| 2.16 板级支持 | BSP 2.0.1 + `esp_lv_adapter` 0.6.4 + CST9217 2.0.0 | 完整构建通过，未做硬件验证 |
+| 音频抽象 | `espressif/esp_codec_dev` ~1.5 | ✅ 2.06 已用（ES7210 采集，解析 1.5.11） |
+| UI | LVGL 9.6.0~1；2.06 使用 `esp_lvgl_port` 2.9.0，2.16 使用 `esp_lv_adapter` | 2.06 已用；2.16 桌面页面与实拍待完成 |
 | Ogg 封装 | 手写 `ogg_writer`（本仓 `main/audio/`，约 300 行） | ✅ 已实现 + 宿主单测 |
 | 音频编码 | `esphome/micro-opus` ^0.3.6（定点模式，16kHz 单声道 VBR ~44kbps） | ✅ M3 已用（解析 0.3.6） |
-| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ M3 启用（Opus state/pseudostack 落 PSRAM） |
-| 存储 | FATFS + SDMMC 1-bit（TF 卡，BSP 实现） | ✅ M2 已用（录音写 Ogg/WAV；M1 验证 16GB/128GB 挂载） |
-| BLE | NimBLE（MTU 247，IDF 内置组件） | ✅ M4 已用（GATT 服务 + 全命令 + 下载流） |
+| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 2.06 已启用；2.16 待实测 |
+| 存储 | FATFS + SDMMC 1-bit；公共挂载逻辑 + 板级引脚配置 | ✅ 2.06 已用；2.16 待到货验证 |
+| BLE | NimBLE（MTU 247，IDF 内置组件） | ✅ 2.06 已用（GATT 服务 + 全命令 + 下载流） |
 
 ## 里程碑路线图
 
@@ -132,7 +165,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M4 BuzzLink BLE 服务** | NimBLE GATT + 全命令 + 下载流 | ✅ 已完成（2026-10-20）：Studio 列文件/查信息/下载/CRC 验收全通过（含 9.7MB 全量落库），实测吞吐 42~54KB/s |
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
-| **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | [29 个核心场景已确认](ux-desktop-2.16.md)；IDF 5.5.6 最小 BSP 构建与 2.06 同版本构建已通过；下一步实施正式双板构建机制和板级接口，尚无硬件验收 |
+| **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | [29 个核心场景已确认](ux-desktop-2.16.md)；正式双板构建与候选板级驱动已通过 IDF 5.5.6 完整构建；下一步到货自检、桌面页面实现与实拍、核心端到端验收 |
 | **2.16 小组件（本期不开发）** | 吃药打卡 → 电源状态／诊断 → 水平仪（仅优先级记录） | [全部原型未确认](WIDGETS_AMOLED_2_16.md)，生产入口隐藏；专项启动后重新评审，2.06 不排期 |
 
 ## 设备文件删除（BuzzLink v0.4，2026-12-07）

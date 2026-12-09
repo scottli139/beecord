@@ -23,8 +23,8 @@ BuzzLinkSim 虚拟设备。
 倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
-ESP32-S3-Touch-AMOLED-2.16 已下单并进入适配规划；它定位为桌面录音终端而非手表，
-将有独立的桌面交互评审与固件镜像，当前尚未声明兼容。
+ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音终端而非手表，
+桌面核心原型已确认，独立固件镜像可构建，但尚未做硬件验收，也未声明兼容。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
@@ -108,7 +108,7 @@ Local transcription is optional and currently requires an **Apple silicon Mac**.
 
 Hardware and tools:
 
-- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board — currently the only implemented and hardware-tested target
+- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board — currently the only hardware-tested target and the default build
 - A **FAT32-formatted microSD card** and a USB-C data cable
 - **ESP-IDF 5.4.x**; the first build needs network access to fetch locked component dependencies
 
@@ -126,7 +126,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** the board has been ordered. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) now has 29 approved core states, including manual storage formatting from Settings. Seven additional widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. The IDF 5.5.6 / BSP 2.0.1 minimal build probe has passed; the formal dual-board build, business code porting, and hardware acceptance have not started. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. The two boards will use separate firmware images; a 2.06 image must not be flashed onto 2.16 hardware. See the [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** the full firmware now builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`, but it has **not been hardware-verified**. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings. Desktop page implementation and device acceptance remain pending; physical keys are deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
