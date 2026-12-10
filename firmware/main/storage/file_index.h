@@ -1,5 +1,11 @@
-// 录音文件索引与元数据：枚举 REC_*.*（.WAV/.OGG）、起录时间新→旧排序、
-// 分页（§5.2：limit 缺省 16、上限 16）、size/流式 CRC/时长及可选录音身份与时间。
+// 录音文件索引与元数据：枚举 REC_*.*（.WAV/.OGG）、按可推导起录时间（本地挂钟域）
+// 新→旧排序、分页（§5.2：limit 缺省 16、上限 16）、size/流式 CRC/时长及可选录音
+// 身份与时间。
+//
+// 排序键（cmp_entry_desc）：sidecar 已对时条目由 started_at_epoch_ms + 原始 UTC
+// 偏移还原起录本地挂钟；未对时/sidecar 缺失条目回退文件名内 REC_YYYYMMDD_HHMMSS
+// 时间戳（非法日历不采信）；两者皆无的条目排在最后。同键按文件名降序，构成全序，
+// 分页与容量截断结果稳定（截断保留最新条目）。
 //
 // 所有文件访问经回调注入；sidecar 缺失或损坏时按旧格式降级，不影响音频可见性。
 // 索引仅在非实时服务任务重建，使用注入的 realloc/free 扩容；未注入时使用 libc。
@@ -102,8 +108,8 @@ typedef struct {
 // io 或其任一回调为 NULL 返回 BUZZ_ERR_NULL。
 int buzz_file_index_init(const buzz_file_io_t *io);
 
-// 重建索引（重新枚举 + 过滤 + id 降序排序），取排序后 [offset, offset+limit)
-// 切片并填齐每个条目的 size/durationMs。limit 规则：0 = 缺省 16，>16 截为 16
+// 重建索引（重新枚举 + 过滤 + 排序，排序键见文件头注释），取排序后
+// [offset, offset+limit) 切片并填齐每个条目的 size/durationMs。limit 规则：0 = 缺省 16，>16 截为 16
 // （§5.2）。entries/entries_cap 由调用方提供，entries_cap 不得小于有效 limit。
 // 输出：*out_total = 匹配文件真实总数（可大于索引容量），*out_count = 切片条数
 // （offset ≥ 可用条数时为 0，返回仍 BUZZ_OK）。

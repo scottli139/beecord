@@ -407,17 +407,92 @@ static void entry_apply_meta(buzz_file_entry_t *entry, const rec_meta_t *meta)
     entry->has_started_at = meta->has_started_at;
 }
 
-// ---------- qsort 比较器：可信起录时间新→旧；未知时间按文件名降序 ----------
+// ---------- 排序：可推导起录时间（本地挂钟域）新→旧 ----------
+//
+// 起录时间的两个可推导来源，同属"起录时设备 RTC 显示的本地日历时间"域，可直接比较：
+//   1. sidecar 已对时（has_started_at）：utc + 原始 UTC 偏移精确还原起录本地挂钟
+//      （rec_meta_capture_time 的逆运算），与文件名时间戳同域；
+//   2. 文件名时间戳 REC_YYYYMMDD_HHMMSS[_后缀].EXT：RTC 有效但未对时、或 sidecar
+//      缺失/损坏（旧格式降级）的条目仍保留秒级起录本地时间。
+// 未对时条目没有偏移证据，无法可靠换算 UTC，故统一在本地挂钟域排序：与用户在
+// 设备上看到的时间一致；仅当历史中途改过 UTC 偏移时才可能与真实 UTC 先后有出入。
+// 无法推导时间的条目（RTC 无效期的无日期名、旧序号名、非法日历）排在全部可推导
+// 条目之后；同键与无时间组内按文件名降序，保证全序、分页稳定。
+
+static bool parse_fixed_digits(const char *p, size_t n, uint32_t *out)
+{
+    uint32_t v = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (p[i] < '0' || p[i] > '9') {
+            return false;
+        }
+        v = v * 10u + (uint32_t)(p[i] - '0');
+    }
+    *out = v;
+    return true;
+}
+
+// 文件名 REC_YYYYMMDD_HHMMSS 后接 '_' 或 '.' 时解析本地日历；非法日历不采信。
+static bool name_local_epoch_s(const char *id, int64_t *out)
+{
+    if (strlen(id) < 20u || memcmp(id, "REC_", 4u) != 0 || id[12] != '_' ||
+        (id[19] != '_' && id[19] != '.')) {
+        return false;
+    }
+    uint32_t year;
+    uint32_t month;
+    uint32_t day;
+    uint32_t hour;
+    uint32_t minute;
+    uint32_t second;
+    if (!parse_fixed_digits(id + 4, 4u, &year) || !parse_fixed_digits(id + 8, 2u, &month) ||
+        !parse_fixed_digits(id + 10, 2u, &day) || !parse_fixed_digits(id + 13, 2u, &hour) ||
+        !parse_fixed_digits(id + 15, 2u, &minute) ||
+        !parse_fixed_digits(id + 17, 2u, &second)) {
+        return false;
+    }
+    const rtc_datetime_t dt = {
+        .year = (uint16_t)year,
+        .month = (uint8_t)month,
+        .day = (uint8_t)day,
+        .hour = (uint8_t)hour,
+        .minute = (uint8_t)minute,
+        .second = (uint8_t)second,
+    };
+    if (!rtc_datetime_valid(&dt)) {
+        return false;
+    }
+    const int64_t epoch = rtc_datetime_to_epoch(&dt);
+    if (epoch < 0) {
+        return false;
+    }
+    *out = epoch;
+    return true;
+}
+
+static bool entry_sort_key(const buzz_file_entry_t *entry, int64_t *out)
+{
+    if (entry->has_started_at) {
+        *out = entry->started_at_epoch_ms / 1000 +
+               (int64_t)entry->started_at_utc_offset_min * 60;
+        return true;
+    }
+    return name_local_epoch_s(entry->id, out);
+}
 
 static int cmp_entry_desc(const void *a, const void *b)
 {
     const buzz_file_entry_t *ea = a;
     const buzz_file_entry_t *eb = b;
-    if (ea->has_started_at != eb->has_started_at) {
-        return ea->has_started_at ? -1 : 1;
+    int64_t key_a = 0;
+    int64_t key_b = 0;
+    const bool has_a = entry_sort_key(ea, &key_a);
+    const bool has_b = entry_sort_key(eb, &key_b);
+    if (has_a != has_b) {
+        return has_a ? -1 : 1;
     }
-    if (ea->has_started_at && ea->started_at_epoch_ms != eb->started_at_epoch_ms) {
-        return ea->started_at_epoch_ms > eb->started_at_epoch_ms ? -1 : 1;
+    if (has_a && key_a != key_b) {
+        return key_a > key_b ? -1 : 1;
     }
     return -strcmp(ea->id, eb->id);
 }

@@ -35,6 +35,10 @@ static const char *g_unlink_error;
 static const char *g_unlink_read_only;
 static int g_unlink_calls;
 
+static char g_json_pool[8][REC_META_JSON_CAP]; // add_recording 的 sidecar 内容驻留
+static char g_sidecar_pool[8][REC_META_NAME_MAX + 1u]; // 假 FS 只存名字指针，需驻留
+static int g_json_pool_n;
+
 static void fs_reset(void)
 {
     g_fs_count = 0;
@@ -43,6 +47,7 @@ static void fs_reset(void)
     g_unlink_error = NULL;
     g_unlink_read_only = NULL;
     g_unlink_calls = 0;
+    g_json_pool_n = 0;
 }
 
 static void fs_put(const char *name, const uint8_t *data, uint32_t size)
@@ -232,6 +237,26 @@ static void append_ogg_page(uint64_t granule, uint8_t hdr_type, const uint8_t *p
 }
 
 static buzz_file_entry_t g_entries[BUZZ_INDEX_PAGE_MAX];
+
+// 造一条带 sidecar 的录音（音频 1 字节 + JSON sidecar），audio_out 返回音频名。
+// synced=false 时 capture 只保留 timeQuality（未对时/RTC 无效不产出 UTC 时刻）。
+static void add_recording(uint8_t seed, const rtc_datetime_t *local, bool rtc_valid,
+                          int offset_min, bool synced, char *audio_out, size_t audio_cap)
+{
+    uint8_t random[16] = {seed};
+    rec_meta_t meta;
+    CHECK_EQ_INT(rec_meta_create(&meta, random), 0);
+    rec_meta_capture_time(&meta, local, rtc_valid, offset_min, synced);
+    CHECK_EQ_INT(rec_meta_audio_name(&meta, local, rtc_valid, ".OGG", 0, audio_out,
+                                     audio_cap), 0);
+    CHECK(g_json_pool_n < 8);
+    char *sidecar = g_sidecar_pool[g_json_pool_n];
+    char *json = g_json_pool[g_json_pool_n++];
+    CHECK_EQ_INT(rec_meta_sidecar_name(audio_out, sidecar, REC_META_NAME_MAX + 1u), 0);
+    CHECK(rec_meta_encode(&meta, json, REC_META_JSON_CAP) > 0);
+    fs_add(audio_out, NULL, 0);
+    fs_put(sidecar, (const uint8_t *)json, (uint32_t)strlen(json));
+}
 
 // ---------- 用例 ----------
 
@@ -900,6 +925,246 @@ static void test_delete_zero_byte_and_without_unlink_callback(void)
     CHECK(fs_exists("REC_0002.WAV"));
 }
 
+// ---------- 排序：可推导时间统一新→旧（issue #22 回归） ----------
+
+// 未对时（RTC 有效但未对时）的新录音必须排在已对时的旧录音之前：
+// 旧实现按 has_started_at 分组，未对时条目整体沉底，最新录音不在第一条。
+static void test_sort_unsynced_newer_ranks_above_synced_older(void)
+{
+    fixture();
+    char audio_old[REC_META_NAME_MAX + 1u];
+    char audio_new[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t_old = {
+        .year = 2026, .month = 11, .day = 1, .hour = 10, .minute = 0, .second = 0,
+    };
+    const rtc_datetime_t t_new = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    add_recording(0x10, &t_old, true, 480, true, audio_old, sizeof(audio_old));
+    add_recording(0x20, &t_new, true, 0, false, audio_new, sizeof(audio_new));
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(total, 2u);
+    CHECK_EQ_INT(count, 2u);
+    CHECK(strcmp(g_entries[0].id, audio_new) == 0); // 未对时但起录更晚 → 第一
+    CHECK(!g_entries[0].has_started_at);            // 元数据契约不变：仍无 UTC 时刻
+    CHECK_EQ_INT(g_entries[0].time_quality, REC_META_TIME_UNSYNCED);
+    CHECK(strcmp(g_entries[1].id, audio_old) == 0);
+    CHECK(g_entries[1].has_started_at);
+    // 分页稳定：逐条翻页与全量顺序一致、不重不漏
+    buzz_file_entry_t page[1];
+    uint32_t page_count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 1, page, 1, &total, &page_count), BUZZ_OK);
+    CHECK_EQ_INT(page_count, 1u);
+    CHECK(strcmp(page[0].id, audio_new) == 0);
+    CHECK_EQ_INT(buzz_file_index_list(1, 1, page, 1, &total, &page_count), BUZZ_OK);
+    CHECK_EQ_INT(page_count, 1u);
+    CHECK(strcmp(page[0].id, audio_old) == 0);
+}
+
+// sidecar 缺失（起录时落盘失败按旧格式降级）时，文件名内时间戳仍可推导起录
+// 时间：更新的无 sidecar 录音必须排在已对时的旧录音之前。
+static void test_sort_missing_sidecar_uses_filename_time(void)
+{
+    fixture();
+    char audio_old[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t_old = {
+        .year = 2026, .month = 11, .day = 1, .hour = 10, .minute = 0, .second = 0,
+    };
+    add_recording(0x30, &t_old, true, 480, true, audio_old, sizeof(audio_old));
+    fs_add("REC_20261122_191221_BEEF.OGG", NULL, 0); // 无 sidecar 的降级新录音
+    fs_add("REC_20261122_191221.OGG", NULL, 0);      // 无 UUID 后缀形态同样可推导
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 3u);
+    // 两条同秒降级文件按文件名降序，均排在已同步旧录音之前
+    CHECK(strcmp(g_entries[0].id, "REC_20261122_191221_BEEF.OGG") == 0);
+    CHECK(strcmp(g_entries[1].id, "REC_20261122_191221.OGG") == 0);
+    CHECK(strcmp(g_entries[2].id, audio_old) == 0);
+}
+
+// 无可推导时间的条目（RTC 无效期的无日期名、旧序号名、非法日历时间戳）
+// 排在全部可推导时间条目之后，组内按文件名降序。
+static void test_sort_entries_without_time_evidence_sink(void)
+{
+    fixture();
+    char audio_synced[REC_META_NAME_MAX + 1u];
+    char audio_unsynced[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t1 = {
+        .year = 2026, .month = 11, .day = 1, .hour = 10, .minute = 0, .second = 0,
+    };
+    const rtc_datetime_t t2 = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    add_recording(0x40, &t1, true, 480, true, audio_synced, sizeof(audio_synced));
+    add_recording(0x50, &t2, true, 0, false, audio_unsynced, sizeof(audio_unsynced));
+    fs_add("REC_0007.OGG", NULL, 0);                    // 旧序号名：无时间
+    fs_add("REC_a1b2c3d4e5f60708_00FF.OGG", NULL, 0);   // RTC 无效期 UUID 名：无时间
+    fs_add("REC_20261340_991221_DEAD.OGG", NULL, 0);    // 非法日历（月 13）：不采信
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 5u);
+    CHECK(strcmp(g_entries[0].id, audio_unsynced) == 0);
+    CHECK(strcmp(g_entries[1].id, audio_synced) == 0);
+    // 无时间组按文件名降序：'a' > '2' > '0'
+    CHECK(strcmp(g_entries[2].id, "REC_a1b2c3d4e5f60708_00FF.OGG") == 0);
+    CHECK(strcmp(g_entries[3].id, "REC_20261340_991221_DEAD.OGG") == 0);
+    CHECK(strcmp(g_entries[4].id, "REC_0007.OGG") == 0);
+}
+
+// 同一本地秒（对时与未对时混合）键值相等：按文件名降序定序，翻页不重不漏。
+static void test_sort_same_second_tie_breaks_by_name_desc(void)
+{
+    fixture();
+    char audio_a[REC_META_NAME_MAX + 1u];
+    char audio_b[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    add_recording(0x60, &t, true, 480, true, audio_a, sizeof(audio_a));
+    add_recording(0x70, &t, true, 0, false, audio_b, sizeof(audio_b));
+    const char *first = strcmp(audio_a, audio_b) > 0 ? audio_a : audio_b;
+    const char *second = first == audio_a ? audio_b : audio_a;
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 2u);
+    CHECK(strcmp(g_entries[0].id, first) == 0);
+    CHECK(strcmp(g_entries[1].id, second) == 0);
+    buzz_file_entry_t page[1];
+    uint32_t page_count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 1, page, 1, &total, &page_count), BUZZ_OK);
+    CHECK_EQ_INT(page_count, 1u);
+    CHECK(strcmp(page[0].id, first) == 0);
+    CHECK_EQ_INT(buzz_file_index_list(1, 1, page, 1, &total, &page_count), BUZZ_OK);
+    CHECK_EQ_INT(page_count, 1u);
+    CHECK(strcmp(page[0].id, second) == 0);
+}
+
+// list_all 容量截断保留最新 N 条：混合对时质量时也不得让旧的对时录音挤掉
+// 更新的未对时录音（手表端 UI 快照路径）。
+static void test_sort_list_all_truncation_keeps_newest(void)
+{
+    fixture();
+    char a1[REC_META_NAME_MAX + 1u];
+    char a2[REC_META_NAME_MAX + 1u];
+    char a3[REC_META_NAME_MAX + 1u];
+    char a4[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t1 = {
+        .year = 2026, .month = 11, .day = 1, .hour = 10, .minute = 0, .second = 0,
+    };
+    const rtc_datetime_t t2 = {
+        .year = 2026, .month = 11, .day = 8, .hour = 9, .minute = 30, .second = 0,
+    };
+    const rtc_datetime_t t3 = {
+        .year = 2026, .month = 11, .day = 15, .hour = 8, .minute = 0, .second = 0,
+    };
+    const rtc_datetime_t t4 = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    add_recording(0x11, &t1, true, 480, true, a1, sizeof(a1));   // 对时，最旧
+    add_recording(0x22, &t2, true, 0, false, a2, sizeof(a2));    // 未对时
+    add_recording(0x33, &t3, true, 480, true, a3, sizeof(a3));   // 对时
+    add_recording(0x44, &t4, true, 0, false, a4, sizeof(a4));    // 未对时，最新
+    static buzz_file_entry_t all[2];
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list_all(all, 2u, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(total, 4u);
+    CHECK_EQ_INT(count, 2u);
+    CHECK(strcmp(all[0].id, a4) == 0); // 最新两条入选，与对时质量无关
+    CHECK(strcmp(all[1].id, a3) == 0);
+}
+
+// ---------- 排序键方向：local = utc + offset 的确定性锁定 ----------
+//
+// 以下三例中两条记录的本地时间差均小于偏移绝对值：若实现误用 utc - offset
+// （或漏加 offset），已同步条目的键会偏移 2×|offset|（或 |offset|），足以翻转
+// 顺序使断言失败；文件名 tie-break 均被刻意安排在"错误方向必然翻转"的一侧，
+// 无法掩盖键值错误。
+
+// 正偏移（+8h）：本地更新的已同步录音排第一。
+static void test_sort_key_local_is_utc_plus_offset_positive(void)
+{
+    fixture();
+    char audio_synced[REC_META_NAME_MAX + 1u];
+    char audio_unsynced[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t_synced = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    const rtc_datetime_t t_unsynced = { // 本地早约 6.2h（< 8h 偏移）
+        .year = 2026, .month = 11, .day = 22, .hour = 13, .minute = 0, .second = 0,
+    };
+    add_recording(0x81, &t_synced, true, 480, true, audio_synced, sizeof(audio_synced));
+    add_recording(0x82, &t_unsynced, true, 0, false, audio_unsynced,
+                  sizeof(audio_unsynced));
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 2u);
+    // 钉住夹具：sidecar 内确为 utc = local - offset 的已对时时刻
+    CHECK(g_entries[0].has_started_at);
+    CHECK(g_entries[0].started_at_epoch_ms ==
+          (rtc_datetime_to_epoch(&t_synced) - 480LL * 60) * 1000LL);
+    CHECK_EQ_INT(g_entries[0].started_at_utc_offset_min, 480);
+    CHECK(strcmp(g_entries[0].id, audio_synced) == 0); // 本地挂钟更新 → 第一
+    CHECK(strcmp(g_entries[1].id, audio_unsynced) == 0);
+}
+
+// 负偏移（-8h）：已同步录音本地更旧，必须排第二（误用减号会把它的键
+// 推向未来 16h 而错误居首）。
+static void test_sort_key_local_is_utc_plus_offset_negative(void)
+{
+    fixture();
+    char audio_synced[REC_META_NAME_MAX + 1u];
+    char audio_unsynced[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t_synced = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    const rtc_datetime_t t_unsynced = { // 本地晚约 5.3h（< 8h 偏移）
+        .year = 2026, .month = 11, .day = 23, .hour = 0, .minute = 30, .second = 0,
+    };
+    add_recording(0x83, &t_synced, true, -480, true, audio_synced, sizeof(audio_synced));
+    add_recording(0x84, &t_unsynced, true, 0, false, audio_unsynced,
+                  sizeof(audio_unsynced));
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 2u);
+    CHECK(g_entries[1].has_started_at);
+    CHECK(g_entries[1].started_at_epoch_ms ==
+          (rtc_datetime_to_epoch(&t_synced) + 480LL * 60) * 1000LL);
+    CHECK_EQ_INT(g_entries[1].started_at_utc_offset_min, -480);
+    CHECK(strcmp(g_entries[0].id, audio_unsynced) == 0);
+    CHECK(strcmp(g_entries[1].id, audio_synced) == 0);
+}
+
+// 同本地秒等值：已同步条目文件名更大，正确键值下平局按文件名降序居首；
+// 误用减号/漏加偏移都会使键严格更小（+8h 时小 16h/8h）而跌到第二，
+// tie-break 无法掩盖。
+static void test_sort_same_second_equal_keys_not_masked_by_name(void)
+{
+    fixture();
+    char audio_synced[REC_META_NAME_MAX + 1u];
+    char audio_unsynced[REC_META_NAME_MAX + 1u];
+    const rtc_datetime_t t = {
+        .year = 2026, .month = 11, .day = 22, .hour = 19, .minute = 12, .second = 21,
+    };
+    add_recording(0x90, &t, true, 480, true, audio_synced, sizeof(audio_synced));
+    add_recording(0x10, &t, true, 0, false, audio_unsynced, sizeof(audio_unsynced));
+    CHECK(strcmp(audio_synced, audio_unsynced) > 0); // 夹具前提：同秒，同步者名大
+    uint32_t total = 0;
+    uint32_t count = 0;
+    CHECK_EQ_INT(buzz_file_index_list(0, 16, g_entries, 16, &total, &count), BUZZ_OK);
+    CHECK_EQ_INT(count, 2u);
+    CHECK(g_entries[0].has_started_at);
+    CHECK(strcmp(g_entries[0].id, audio_synced) == 0);
+    CHECK(strcmp(g_entries[1].id, audio_unsynced) == 0);
+}
+
 int main(void)
 {
     RUN_TEST(test_empty_directory);
@@ -940,5 +1205,13 @@ int main(void)
     RUN_TEST(test_delete_sidecar_failure_is_observable_and_retry_converges);
     RUN_TEST(test_delete_invalidates_crc_cache_for_same_name_recreation);
     RUN_TEST(test_delete_zero_byte_and_without_unlink_callback);
+    RUN_TEST(test_sort_unsynced_newer_ranks_above_synced_older);
+    RUN_TEST(test_sort_missing_sidecar_uses_filename_time);
+    RUN_TEST(test_sort_entries_without_time_evidence_sink);
+    RUN_TEST(test_sort_same_second_tie_breaks_by_name_desc);
+    RUN_TEST(test_sort_list_all_truncation_keeps_newest);
+    RUN_TEST(test_sort_key_local_is_utc_plus_offset_positive);
+    RUN_TEST(test_sort_key_local_is_utc_plus_offset_negative);
+    RUN_TEST(test_sort_same_second_equal_keys_not_masked_by_name);
     return test_report();
 }
