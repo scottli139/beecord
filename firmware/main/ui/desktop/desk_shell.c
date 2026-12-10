@@ -189,6 +189,9 @@ lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **su
     lv_obj_set_style_bg_opa(head, 0, 0);
     lv_obj_set_style_border_width(head, 0, 0);
     lv_obj_set_style_pad_all(head, 0, 0);
+    lv_obj_set_style_pad_left(head, DESK_PAGE_HEAD_INSET_X, 0);
+    lv_obj_set_style_pad_right(head, DESK_PAGE_HEAD_INSET_X, 0);
+    lv_obj_set_style_pad_top(head, DESK_PAGE_HEAD_INSET_Y, 0);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(head, 0, 0);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,
@@ -209,7 +212,7 @@ lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **su
 
     lv_obj_t *title_lab = lv_label_create(left);
     lv_label_set_text(title_lab, title);
-    ui_theme_apply_text(title_lab, FONT_PAGE_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(title_lab, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
     if (subtitle_out != NULL) {
         lv_obj_t *subtitle = lv_label_create(left);
         ui_theme_apply_text(subtitle, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);

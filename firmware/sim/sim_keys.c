@@ -47,7 +47,7 @@ static void on_key(lv_event_t *e)
     lv_indev_t *indev = (lv_indev_t *)lv_event_get_target(e);
     const uint32_t key = lv_indev_get_key(indev);
     switch (key) {
-    // 候选实体键：2.16 = KEY3 录音键（GPIO 待到货验证）；2.06 = BOOT 功能键
+    // 候选实体键：2.16 = KEY3 录音键（仅仿真语义；实机业务映射未启用）；2.06 = BOOT 功能键
     case '1':
         post_key(BOARD_SIM_REC_KEY, KEYD_EVENT_CLICK);
         break;

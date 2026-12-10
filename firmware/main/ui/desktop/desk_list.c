@@ -51,7 +51,7 @@ static void list_row_create(lv_obj_t *parent, uint8_t slot)
     lv_obj_set_flex_align(w->row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(w->row, false);
-    lv_obj_set_clickable(w->row, false); // 首版不可点击（播放/管理在 Mac Studio）
+    lv_obj_set_clickable(w->row, false); // 首版不可点击（播放/管理在 Beecord Studio）
 
     lv_obj_t *main = lv_obj_create(w->row);
     lv_obj_set_size(main, 0, LV_SIZE_CONTENT);
@@ -81,6 +81,9 @@ static void list_row_create(lv_obj_t *parent, uint8_t slot)
 
 static void list_visible_update(void)
 {
+    if (s_box == NULL || s_view_snapshot == NULL) {
+        return;
+    }
     int32_t scroll_y = lv_obj_get_scroll_y(s_box);
     if (scroll_y < 0) {
         scroll_y = 0;
@@ -128,7 +131,7 @@ static void list_visible_update(void)
         snprintf(footer, sizeof(footer), "已到末条 · 共 %u 条", (unsigned)s_view_count);
     } else {
         snprintf(footer, sizeof(footer),
-                 "纵向滚动查看全部 %u 条 · 播放与管理在 Mac Studio 进行",
+                 "纵向滚动查看全部 %u 条 · 播放与管理在 Beecord Studio 进行",
                  (unsigned)s_view_count);
     }
     lv_label_set_text(s_footer, footer);
@@ -144,8 +147,8 @@ static void list_scrolled(lv_event_t *e)
 
 static void list_populate(const device_snapshot_t *snapshot)
 {
-    s_view_count = snapshot->file_count;
-    s_view_snapshot = snapshot;
+    s_view_count = 0;
+    s_view_snapshot = NULL;
     s_first_visible = UINT16_MAX;
     lv_obj_clean(s_box);
     lv_obj_set_style_layout(s_box, LV_LAYOUT_NONE, 0);
@@ -153,7 +156,7 @@ static void list_populate(const device_snapshot_t *snapshot)
 
     lv_obj_t *anchor = lv_obj_create(s_box);
     lv_obj_set_size(anchor, LV_PCT(100),
-                    (int32_t)s_view_count * DESK_FILE_ROW_STRIDE - DESK_FILE_ROW_GAP);
+                    (int32_t)snapshot->file_count * DESK_FILE_ROW_STRIDE - DESK_FILE_ROW_GAP);
     lv_obj_set_pos(anchor, 0, 0);
     lv_obj_set_style_bg_opa(anchor, 0, 0);
     lv_obj_set_style_border_width(anchor, 0, 0);
@@ -163,6 +166,8 @@ static void list_populate(const device_snapshot_t *snapshot)
     for (uint8_t slot = 0; slot < DESK_LIST_VISIBLE_ROWS; slot++) {
         list_row_create(anchor, slot);
     }
+    s_view_count = snapshot->file_count;
+    s_view_snapshot = snapshot;
     list_visible_update();
 }
 

@@ -20,7 +20,7 @@ esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
         .x_max = BOARD_LCD_H_RES,
         .y_max = BOARD_LCD_V_RES,
         .rst_gpio_num = BOARD_TOUCH_RST_GPIO,
-        .int_gpio_num = GPIO_NUM_NC,
+        .int_gpio_num = BOARD_TOUCH_INT_GPIO,
         .levels = {.reset = 0, .interrupt = 0},
         .flags = {
             .swap_xy = BOARD_TOUCH_SWAP_XY,

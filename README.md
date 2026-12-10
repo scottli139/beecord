@@ -23,9 +23,9 @@ ESP32-S3-Touch-AMOLED-2.06 开发板固件、macOS 客户端 Beecord Studio、�
 倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
-ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音终端而非手表。
-29 个桌面核心页面已实现并通过真实 LVGL 宿主仿真，独立固件镜像可构建，
-但尚未做硬件验收，也未声明兼容。
+ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，目前处于**实机验证中**。
+29 个桌面核心页面已实现并通过真实 LVGL 宿主仿真；独立固件的显示、触控、TF 挂载、短录音、
+RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长录与稳定性验收尚未完成，暂不标为已支持。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
@@ -47,7 +47,7 @@ ESP32-S3-Touch-AMOLED-2.16 已形成可构建候选；它定位为桌面录音�
 | Area | Status | Capabilities |
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
-| Desktop UI (2.16) | Host-verified preview | 29 approved scenes rendered by the real LVGL firmware pages; no hardware support is claimed yet |
+| Desktop UI (2.16) | Hardware validation in progress | Initial display, touch, microSD, short-recording and RTC checks passed; full acceptance and physical key mapping remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
@@ -130,7 +130,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** the full firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`, but it has **not been hardware-verified**. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings. Those desktop scenes are implemented and exercised by the [host LVGL simulator](firmware/sim/README.md); device acceptance and physical key mapping remain pending, with all physical key actions deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware validation is in progress**. The full firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`; initial display, touch, microSD mounting, short recording, RTC-write and speaker-command checks have now passed on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings, and the [host LVGL simulator](firmware/sim/README.md) exercises those real firmware pages. Physical key mapping, the complete Studio acceptance matrix, on-card formatting, long recordings and stability checks remain open; all physical key actions are deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -145,7 +145,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 ## Roadmap
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
-- Port the firmware to ESP32-S3-Touch-AMOLED-2.16 as a desktop recorder with its own UX, prototype review, hardware acceptance, and firmware image; the board has been ordered, but compatibility is not yet claimed.
+- Complete the remaining ESP32-S3-Touch-AMOLED-2.16 desktop acceptance: physical keys, the full Studio matrix, on-card formatting, long recordings, recovery and stability. Initial hardware checks have passed, but the target is not yet listed as supported.
 - After the core desktop recorder is accepted, medication check-ins remain the preferred first widget direction, followed by power diagnostics and a level tool. Widgets are not part of this development cycle: their entry stays hidden and every widget prototype is undecided until its own review. Recording remains the core product, and no watch widget work is scheduled. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.

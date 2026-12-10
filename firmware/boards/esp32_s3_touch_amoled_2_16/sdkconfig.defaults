@@ -8,3 +8,6 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32_s3_touch_amoled_2_16/partit
 # 状态栏/导航/浮层用 16/20 两档；2.06 手表不引用这两档字体，默认不开启。
 CONFIG_LV_FONT_MONTSERRAT_16=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
+
+# 实机审计：tasks 命令输出 LVGL 等任务的栈水位。
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y

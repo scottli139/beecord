@@ -9,7 +9,7 @@
 # 常用目标：
 #   make                  构建 build/ui_sim（交互 + 无头双模式）
 #   make scenes           无头渲染全部场景 → BMP + PNG（build/shots/）
-#   make flows            （BOARD=watch）触屏/按键操作流回归 + 断言
+#   make flows            双板操作流回归 + 断言（按 BOARD 选择场景）
 #   make run              交互模式（SDL 窗口，鼠标触摸 + 键盘语义键）
 #   make clean
 
@@ -150,8 +150,22 @@ flows: $(BIN)
 	done
 	@echo "操作流回归通过：$(SHOTS)/flows"
 else
-flows:
-	@echo "flows 目标仅 BOARD=watch 提供（2.16 操作流见 README 手动命令）"
+flows: $(BIN)
+	@mkdir -p $(SHOTS)/flows
+	$(BIN) --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
+		--expect-files 25 --shot $(SHOTS)/flows/list-refresh-during-scroll.bmp
+	$(BIN) --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \
+		--expect-storage mounted --expect-files 0 --expect-overlay closed --shot $(SHOTS)/flows/manual-format-ok.bmp
+	$(BIN) --scene settings --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+		--expect-storage mounted --expect-files 0 --expect-overlay closed --shot $(SHOTS)/flows/manual-format-ok-instant.bmp
+	$(BIN) --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+		--expect-storage format_failed --expect-overlay open --shot $(SHOTS)/flows/manual-format-fail.bmp
+	$(BIN) --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --act 800:4:0 \
+		--frames-ms 1500 --expect-storage candidate --expect-overlay closed --shot $(SHOTS)/flows/manual-format-fail-cancel.bmp
+	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
+		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
+	done
+	@echo "操作流回归通过：$(SHOTS)/flows"
 endif
 
 run: $(BIN)

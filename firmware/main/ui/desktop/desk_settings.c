@@ -224,6 +224,9 @@ void desk_about_create(lv_obj_t *page)
     lv_obj_set_style_bg_opa(head, 0, 0);
     lv_obj_set_style_border_width(head, 0, 0);
     lv_obj_set_style_pad_all(head, 0, 0);
+    lv_obj_set_style_pad_left(head, DESK_PAGE_HEAD_INSET_X, 0);
+    lv_obj_set_style_pad_right(head, DESK_PAGE_HEAD_INSET_X, 0);
+    lv_obj_set_style_pad_top(head, DESK_PAGE_HEAD_INSET_Y, 0);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(head, 0, 0);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,

@@ -91,7 +91,7 @@ extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 #define FONT_BODY_STRONG (&ui_font_cjk13b)
 #define FONT_SUBTITLE (&ui_font_cjk14)
 #define FONT_TITLE (&ui_font_cjk15b)
-#define FONT_PAGE_TITLE (&ui_font_cjk18b) // 桌面页面/浮层标题（§3A 18/600）
+#define FONT_PAGE_TITLE (&ui_font_cjk18b) // 桌面主按钮/浮层标题；普通页头用 FONT_TITLE
 #define FONT_BRAND (&ui_font_brand25)     // 关于页品牌字
 #define FONT_TIMER (&ui_font_num56)
 #define FONT_DISPLAY (&ui_font_num64)

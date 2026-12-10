@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "esp_log.h"
+#include "esp_lv_adapter.h"
 #include "sim_display.h"
 #include "sys/keyd_gpio.h"
 #include "touch_indev.h"
@@ -72,6 +73,12 @@ esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
 }
 
 // ---------- touch_indev 桩 ----------
+
+lv_indev_t *esp_lv_adapter_register_touch(const esp_lv_adapter_touch_config_t *config)
+{
+    (void)config;
+    return NULL;
+}
 
 lv_indev_t *ui_touch_indev_create(lv_display_t *disp, esp_lcd_touch_handle_t touch)
 {

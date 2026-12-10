@@ -2,7 +2,7 @@
 
 录音设备固件，目标芯片 ESP32-S3。当前 2.06 为手表形态，已实现录音编码与写卡、
 BuzzLink BLE 同步、LVGL UI、设置持久化、电源/RTC、断电恢复和存储格式化。
-2.16 是桌面录音终端，不是手表；正式固件已可构建，但未做硬件验证。
+2.16 是桌面录音终端，不是手表；目前处于实机验证中。显示、触控、TF、短录音、RTC 写入与提示音调用已实测，完整验收尚未完成。
 完整实现状态、硬件验收和架构说明见 [`../docs/FIRMWARE.md`](../docs/FIRMWARE.md)。
 
 ## 构建前提
@@ -50,8 +50,8 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 
 镜像为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`，Flash 配置为 16MB，
 分区表为 `boards/esp32_s3_touch_amoled_2_16/partitions.csv`。
-当前只证明完整固件可编译、链接；桌面页面实拍、按键映射、显示/触控、音频、存储和电源
-均待到货验收，不代表已支持，也不要把此镜像烧入 2.06。
+首轮实机已打通显示、触控、TF、短录音与 RTC；实体键、完整端到端和稳定性验收仍未完成，
+不能写成已支持，也不要把此镜像烧入 2.06。实测记录见 `docs/HARDWARE_PORT_AMOLED_2_16.md` 附录 A。
 
 每块板使用独立 `-B` 目录，sdkconfig 默认落在该目录内。已配置的目录会绑定板型，
 直接换板会报错，须另建目录，避免沿用旧 Flash 与分区配置。
@@ -71,7 +71,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 | `main/ui/` | LVGL 页面、主题字体、熄屏与快照测试 |
 | `boards/board_api/` | 显示、触控、音频、存储与板型标识的公共接口 |
 | `boards/esp32_s3_touch_amoled_2_06/` | 2.06 配置与已验证驱动路径的封装 |
-| `boards/esp32_s3_touch_amoled_2_16/` | 2.16 配置与候选驱动封装，未做硬件验证 |
+| `boards/esp32_s3_touch_amoled_2_16/` | 2.16 配置与板级封装；基础硬件链路验证中，尚未标为已支持 |
 | `test_host/` | macOS / Linux 宿主单测，无需开发板 |
 | `tools/` | REPL、2.16 到货日志采集、向量转换与字体工具 |
 

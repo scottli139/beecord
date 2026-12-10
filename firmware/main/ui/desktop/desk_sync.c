@@ -186,7 +186,7 @@ void desk_sync_create(lv_obj_t *page)
     lv_obj_set_scrollable(idle_head, false);
     lv_obj_t *idle_title = lv_label_create(idle_head);
     ui_theme_apply_text(idle_title, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
-    lv_label_set_text(idle_title, "由 Mac Studio 发起文件同步");
+    lv_label_set_text(idle_title, "由 Beecord Studio 发起文件同步");
     desk_symbol_create(idle_head, LV_SYMBOL_OK, &lv_font_montserrat_20,
                        UI_COLOR_TEXT_SECONDARY);
     lv_obj_t *idle_note = lv_label_create(s_transfer_idle);

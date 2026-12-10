@@ -170,11 +170,11 @@ void desk_overlay_show_stop(uint32_t elapsed_ms)
     dialog_reset();
     dialog_icon(LV_SYMBOL_STOP, false);
     dialog_title("停止并保存？");
-    char desc[96];
+    char desc[128];
     char dur[16];
     ui_format_duration(elapsed_ms, dur, sizeof(dur));
     snprintf(desc, sizeof(desc),
-             "已录制 %s。停止后可在录音列表查看，并通过 Mac Studio 同步。", dur);
+             "已录制 %s。可在列表查看，或用 Beecord Studio 同步。", dur);
     dialog_desc(desc);
     lv_obj_t *row = dialog_button_row();
     dialog_button(row, "继续录音", BTN_PRIMARY, stop_cancel_clicked);

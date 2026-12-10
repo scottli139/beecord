@@ -25,10 +25,10 @@ typedef enum {
 
 // 多键实例的键位标识（keyd_gpio 绑定与 UI 分发用）
 typedef enum {
-    KEYD_KEY_BOOT = 0, // 功能键（GPIO0，低=按下）
-    KEYD_KEY_PWR,      // 电源键（GPIO10，高=按下，M5.2 实机验证）
-    KEYD_KEY_KEY3,     // 2.16 候选录音键（仅语义 id；GPIO 绑定与电气行为待到货验证，
-                       // 见 ux-desktop-2.16.md §2/§9——当前仅仿真与桌面 UI 分发使用）
+    KEYD_KEY_BOOT = 0, // 2.06 功能键（GPIO0，低=按下）；2.16 保留下载／恢复
+    KEYD_KEY_PWR,      // 2.06 GPIO10 高=按下；2.16 GPIO16 仅为未启用候选
+    KEYD_KEY_KEY3,     // 2.16 候选录音键；GPIO18 静止高已采集，业务动作未启用
+                       // 见 ux-desktop-2.16.md §2/§9——当前仅仿真与桌面 UI 分发使用
     KEYD_KEY_COUNT,
 } keyd_key_id_t;
 

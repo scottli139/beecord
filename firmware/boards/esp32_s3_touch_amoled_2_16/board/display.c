@@ -6,6 +6,15 @@
 
 static const char *TAG = "board_display";
 
+static void display_rounder_event_cb(lv_event_t *event)
+{
+    lv_area_t *area = lv_event_get_param(event);
+    area->x1 = (area->x1 >> 1) << 1;
+    area->y1 = (area->y1 >> 1) << 1;
+    area->x2 = ((area->x2 >> 1) << 1) + 1;
+    area->y2 = ((area->y2 >> 1) << 1) + 1;
+}
+
 esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
                              lv_display_t **out_display)
 {
@@ -16,6 +25,7 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
     adapter_cfg.task_priority = task_priority;
     adapter_cfg.task_stack_size = task_stack;
     adapter_cfg.task_max_delay_ms = 500;
+    adapter_cfg.stack_in_psram = true;
     ESP_RETURN_ON_ERROR(esp_lv_adapter_init(&adapter_cfg), TAG, "adapter init failed");
 
     const bsp_display_config_t bsp_cfg = {
@@ -25,7 +35,6 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
     esp_lcd_panel_io_handle_t io = NULL;
     ESP_RETURN_ON_ERROR(bsp_display_new(&bsp_cfg, &panel, &io), TAG, "display init failed");
 
-    // 先沿用内部 RAM 单缓冲，避免未经实测引入 PSRAM 刷新与额外内部 RAM 峰值。
     const esp_lv_adapter_display_config_t disp_cfg = {
         .panel = panel,
         .panel_io = io,
@@ -45,6 +54,7 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
     };
     lv_display_t *disp = esp_lv_adapter_register_display(&disp_cfg);
     ESP_RETURN_ON_FALSE(disp != NULL, ESP_FAIL, TAG, "display registration failed");
+    lv_display_add_event_cb(disp, display_rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
     ESP_RETURN_ON_ERROR(esp_lv_adapter_start(), TAG, "adapter start failed");
     *out_display = disp;
     return ESP_OK;

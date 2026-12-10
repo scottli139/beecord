@@ -250,7 +250,11 @@ esp_err_t ui_snapshot_to_console(void)
 
 esp_err_t ui_snapshot_console_emit(void)
 {
-    return export_snapshot(true);
+    const esp_log_level_t saved = esp_log_level_get("*");
+    esp_log_level_set("*", ESP_LOG_NONE);
+    const esp_err_t ret = export_snapshot(true);
+    esp_log_level_set("*", saved);
+    return ret;
 }
 
 static SemaphoreHandle_t s_done;

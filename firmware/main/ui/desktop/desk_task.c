@@ -12,6 +12,7 @@
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_log.h"
+#include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
@@ -31,7 +32,6 @@
 #include "sys/keyd_gpio.h"
 #include "sys/power.h"
 #include "theme.h"
-#include "touch_indev.h"
 #include "ui_rec.h"
 #include "ui_snapshot.h"
 #include "ui_toast.h"
@@ -39,7 +39,7 @@
 static const char *TAG = "desk_ui";
 
 #define UI_TASK_PRIO 3
-#define UI_TASK_STACK 8192
+#define UI_TASK_STACK 16384
 #define UI_MSG_QUEUE_LEN 16
 
 static QueueHandle_t s_msg_q;
@@ -63,7 +63,7 @@ esp_err_t ui_msg_post(const ui_msg_t *msg)
 }
 
 // 按键事件分发（LVGL 任务上下文，锁已持有）。
-// 2.16 候选映射（ux-desktop §2/§9 已确认交互候选；KEY3 GPIO 绑定待到货验证）：
+// 2.16 候选映射（ux-desktop §2/§9 已确认交互候选；实机业务动作仍禁用）：
 // KEY3 单击=开始/停止（直接停止不弹确认）、双击=暂停/继续、长按 1.5s=标记；
 // PWR 单击=熄/亮屏、双击=回桌面、长按 4.5s=关机警告；BOOT 保留不分配日常业务。
 static void handle_key_msg(const ui_msg_t *msg)
@@ -215,7 +215,9 @@ esp_err_t ui_init(void)
     esp_lcd_touch_handle_t tp = NULL;
     esp_err_t touch_ret = board_touch_new(&tp, &tp_io);
     if (touch_ret == ESP_OK) {
-        s_indev = ui_touch_indev_create(disp, tp);
+        const esp_lv_adapter_touch_config_t touch_cfg =
+            ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
+        s_indev = esp_lv_adapter_register_touch(&touch_cfg);
         if (s_indev == NULL) {
             touch_ret = ESP_FAIL;
         }
@@ -283,9 +285,7 @@ void ui_debug_touch_dump(void)
         return;
     }
     const esp_err_t r1 = esp_lcd_touch_read_data(s_tp);
-    uint32_t t_total = 0, t_err = 0;
-    ui_touch_indev_stats(&t_total, &t_err);
-    printf("touch indev: reads=%" PRIu32 " errs=%" PRIu32 "\n", t_total, t_err);
+    printf("touch indev: esp_lv_adapter IRQ\n");
     esp_lcd_touch_point_data_t td[2] = { 0 };
     uint8_t cnt = 0;
     const esp_err_t r2 = esp_lcd_touch_get_data(s_tp, td, &cnt, 2);

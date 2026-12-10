@@ -10,6 +10,7 @@ _Static_assert(BOARD_SD_CLK == BSP_SD_CLK, "unexpected SD CLK pin");
 _Static_assert(BOARD_SD_CMD == BSP_SD_CMD, "unexpected SD CMD pin");
 _Static_assert(BOARD_SD_D0 == BSP_SD_D0, "unexpected SD D0 pin");
 _Static_assert(BOARD_TOUCH_RST_GPIO == BSP_LCD_TOUCH_RST, "unexpected touch reset pin");
+_Static_assert(BOARD_TOUCH_INT_GPIO == BSP_LCD_TOUCH_INT, "unexpected touch interrupt pin");
 
 i2c_master_bus_handle_t board_i2c_get_handle(void)
 {
@@ -21,7 +22,7 @@ const char *board_i2c_device_name(uint8_t addr)
     switch (addr) {
     case 0x18:
     case 0x30:
-        return "ES8311?";
+        return "ES8311";
     case 0x34:
         return "AXP2101";
     case 0x40:
@@ -29,7 +30,10 @@ const char *board_i2c_device_name(uint8_t addr)
     case 0x51:
         return "PCF85063 RTC";
     case 0x5A:
-        return "CST9217 touch";
+        return "CST9220 touch";
+    case 0x6A:
+    case 0x6B:
+        return "QMI8658 IMU";
     default:
         return NULL;
     }

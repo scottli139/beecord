@@ -25,6 +25,8 @@ extern "C" {
 // ---------- 页面骨架 ----------
 #define DESK_STATUSBAR_H 28 // 主页状态栏
 #define DESK_PAGE_HEAD_H 48 // 列表/同步/设置/关于标题区
+#define DESK_PAGE_HEAD_INSET_X 12 // 实机圆角：页头相对正文再内缩
+#define DESK_PAGE_HEAD_INSET_Y 4
 #define DESK_TOUCH_MIN 48
 
 // ---------- 桌面主页 ----------

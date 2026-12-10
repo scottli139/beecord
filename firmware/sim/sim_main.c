@@ -28,8 +28,8 @@ static uint32_t virtual_tick_cb(void)
 }
 
 // ---------- 操作驱动（--act ms:code:value，经 UI_MSG_SRC_DEBUG 真实消息泵路径） ----------
-// code 3=设置行点击（desk_settings_debug_click） 4=格式化确认/取消（desk_overlay_debug_format）
-// 用于操作流回归：真实设置行点击 → 手动确认 → 确认按钮 → 假后端完成 → 断言模型与确认层。
+// code 2=列表滚动 3=设置行点击 4=格式化确认/取消。
+// 用于操作流回归：真实设置/列表事件 → 假后端状态变化 → 断言模型与页面。
 #define SIM_ACT_MAX 8
 typedef struct {
     uint32_t at_ms;
@@ -80,6 +80,20 @@ static void fire_acts(uint32_t now_ms)
                     (long)a->code, (long)a->value);
         }
     }
+}
+
+static bool s_add_file_pending;
+static uint32_t s_add_file_at;
+
+static void fire_file_add(uint32_t now_ms)
+{
+    if (!s_add_file_pending || s_add_file_at > now_ms) {
+        return;
+    }
+    s_add_file_pending = false;
+    sim_backend_add_file("REC_20261210_225554_REGRESSION.OGG", 12345, 5000, false);
+    sim_backend_commit();
+    fprintf(stderr, "[sim] add file t=%ums\n", s_add_file_at);
 }
 
 // ---------- 确认层可观测性（LVGL 公开 API 读 layer_top，不改产品接口） ----------
@@ -227,7 +241,8 @@ static void usage(const char *argv0)
            "  %s --scene NAME --shot OUT.bmp [--frames-ms N]  无头截图\n"
            "  %s --list-scenes                  列出全部场景\n"
            "无头操作流回归:\n"
-           "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（3=设置行点击 4=格式化确认/取消）\n"
+           "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化）\n"
+           "  --add-file-at ms      定时新增录音文件并发布模型（列表刷新回归）\n"
            "  --ptr down@ms:目标    脚本化指针按下（目标=pause|mark|stop 或 x,y；仅手表形态符号操作）\n"
            "  --ptr up@ms           脚本化指针松开\n"
            "  --ptr tap@ms:目标     脚本化指针单击（按下 100ms 后松开）\n"
@@ -274,6 +289,9 @@ int main(int argc, char **argv)
                         argv[i]);
                 return 2;
             }
+        } else if (strcmp(argv[i], "--add-file-at") == 0 && i + 1 < argc) {
+            s_add_file_at = (uint32_t)strtoul(argv[++i], NULL, 10);
+            s_add_file_pending = true;
         } else if (strcmp(argv[i], "--format-fail") == 0) {
             sim_backend_set_format_fail(true);
         } else if (strcmp(argv[i], "--format-instant") == 0) {
@@ -368,6 +386,7 @@ int main(int argc, char **argv)
         for (uint32_t t = 0; t < frames_ms; t += 50u) {
             s_virtual_tick = t;
             fire_acts(t);
+            fire_file_add(t);
             sim_pointer_apply(t);
             // 渲染泵持锁：与实机 LVGL 任务同一互斥语义——ui_rec 控制线程的
             // toast/事件转发（ui_toast_show 等 LVGL 调用）经 board 锁串行化
@@ -380,6 +399,7 @@ int main(int argc, char **argv)
         }
         s_virtual_tick = frames_ms;
         fire_acts(frames_ms);
+        fire_file_add(frames_ms);
         sim_pointer_apply(frames_ms);
         board_display_lock(0);
         lv_timer_handler();

@@ -17,6 +17,7 @@
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
 make scenes          # 无头渲染全部 29 个已确认场景 → ../../build/sim-2.16/shots/*.bmp/.png
+make flows           # 2.16 列表刷新与格式化操作流回归（真实事件路径 + 断言）
 make run             # 交互模式（480×480 SDL 窗口）
 
 make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
@@ -55,7 +56,8 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 ## 操作流回归（真实操作驱动，非静态装配）
 
 经 `--act ms:code:value` 在虚拟时刻投递 `UI_MSG_SRC_DEBUG`（与 REPL/调试同一
-消息泵路径：code 3=设置行点击、4=格式化确认/取消），驱动真实页面事件链；
+消息泵路径：code 2=列表滚动、3=设置行点击、4=格式化确认/取消），驱动真实页面事件链；
+`--add-file-at ms` 在指定虚拟时刻新增录音并发布模型，用于列表滚动中的重建回归。
 `--expect-storage/--expect-files/--expect-overlay` 在结束时刻断言设备模型公开
 快照与 layer_top 可观测确认层（不改产品接口），失配退出码 1。
 `--format-fail` 使假后端下次格式化失败；`--format-instant` 使其即时完成
@@ -63,6 +65,9 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 
 ```bash
 B=../../build/sim-2.16/ui_sim
+# 列表滚动后新增录音：滚动到 300 → 新文件发布 → 列表重建 → 文件数 25，不访问已删除行
+$B --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
+   --expect-files 25 --shot flows/list-refresh-during-scroll.bmp
 # 手动格式化·正常完成：设置行点击 → 手动确认 → 确认 → 1.5s 完成 → 模型 MOUNTED + 确认层关闭
 $B --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \
    --expect-storage mounted --expect-files 0 --expect-overlay closed --shot flows/manual-format-ok.bmp
@@ -79,6 +84,10 @@ $B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 -
 
 2026-12-09 复审缺陷（MODE_MANUAL 未收敛终态）反证：以上第 2 条在修复前代码上
 退出码 1（确认层卡在开），修复后退出码 0。
+
+2026-12-10 实机发现的列表重建缺陷可由第 1 条复现：修复前退出码 139（段错误），
+修复后模型断言通过；同时必须读图确认列表仍显示内容，防止以空滚动容器规避崩溃。
+`make flows`（BOARD=desk）会连续执行上述 5 条桌面操作流并生成 PNG。
 
 ## 2.06 手表操作流回归（BOARD=watch make flows）
 
