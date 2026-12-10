@@ -37,6 +37,11 @@ void sim_backend_add_file(const char *id, uint32_t size, uint32_t duration_ms,
 void sim_backend_clear_files(void);
 void sim_backend_notice(device_notice_t notice);
 void sim_backend_invalidate_rtc(void); // RTC 无效（未对时场景）
+// 无头断言用：假后端当前录音状态/标记数（--expect-rec/--expect-marks）
+buzz_rec_state_t sim_backend_rec_state(void);
+uint32_t sim_backend_rec_mark_count(void);
+// 经真实事件回调路径注入 recorder 事件（写错误等会话事件场景）
+void sim_backend_rec_emit(buzz_rec_evt_t evt, const char *message, int32_t value);
 // 电量注入：与 power_axp 同一 UI_MSG_SRC_PWR 消息路径（含低电事件位）
 void sim_backend_set_power(uint8_t pct, bool charging);
 // 仿真注入：下一次格式化以失败完成（操作流回归的失败路径；仅仿真侧）

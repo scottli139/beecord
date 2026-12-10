@@ -140,9 +140,18 @@ void keyd_gpio_dump_levels(void)
     printf("keyd gpio: 宿主仿真无 GPIO（键盘语义键经 sim_keys 注入）\n");
 }
 
-// ---------- desk_console 桩（REPL 命令不进入宿主仿真；仿真控制走 CLI/键盘） ----------
+// ---------- desk_console / ui_console 桩（REPL 命令不进入宿主仿真；仿真控制走 CLI/键盘） ----------
 
+#ifdef BOARD_UI_FORM_WATCH
+#include "ui_console.h"
+
+esp_err_t ui_console_register(void)
+{
+    return ESP_OK;
+}
+#else
 esp_err_t desk_console_register(void)
 {
     return ESP_OK;
 }
+#endif

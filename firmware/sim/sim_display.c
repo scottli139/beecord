@@ -4,11 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "desk_metrics.h"
+#include "board_config.h"
 
-#define FB_W DESK_SCREEN_W
-#define FB_H DESK_SCREEN_H
-#define CHUNK_LINES 40 // 与板级 BOARD_DISPLAY_BUFFER_LINES 一致的分块刷新
+#define FB_W BOARD_LCD_H_RES
+#define FB_H BOARD_LCD_V_RES
+#define CHUNK_LINES BOARD_DISPLAY_BUFFER_LINES // 与板级分块刷新一致
 
 static lv_display_t *s_disp;
 static uint16_t s_fb[FB_W * FB_H];

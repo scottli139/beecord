@@ -117,6 +117,7 @@ static void dots_create(lv_obj_t *screen)
 
 static void on_tile_changed(lv_event_t *e)
 {
+    (void)e;
     lv_obj_t *tile = lv_tileview_get_tile_active(s_tv);
     if (tile == NULL) {
         return;

@@ -9,12 +9,14 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "board.h"
+#include "board_config.h"
 #include "device_model.h"
-#include "desk_metrics.h"
 #include "lvgl.h"
 #include "sim_backend.h"
 #include "sim_display.h"
 #include "sim_keys.h"
+#include "sim_pointer.h"
 #include "sim_scene.h"
 #include "sys/keyd.h"
 #include "ui_task.h"
@@ -92,7 +94,7 @@ static bool overlay_showing(void)
         if (lv_obj_is_hidden(c)) {
             continue;
         }
-        if (lv_obj_get_width(c) == DESK_SCREEN_W && lv_obj_get_height(c) == DESK_SCREEN_H &&
+        if (lv_obj_get_width(c) == BOARD_LCD_H_RES && lv_obj_get_height(c) == BOARD_LCD_V_RES &&
             lv_obj_get_child_count(c) > 0u) {
             return true;
         }
@@ -125,9 +127,96 @@ static bool parse_key(const char *name, keyd_key_id_t *key, keyd_event_t *ev)
     } else if (strcmp(name, "boot-click") == 0) {
         *key = KEYD_KEY_BOOT;
         *ev = KEYD_EVENT_CLICK;
+    } else if (strcmp(name, "boot-double") == 0) {
+        *key = KEYD_KEY_BOOT;
+        *ev = KEYD_EVENT_DOUBLE_CLICK;
+    } else if (strcmp(name, "boot-long") == 0) {
+        *key = KEYD_KEY_BOOT;
+        *ev = KEYD_EVENT_LONG_PRESS_1_5S;
     } else {
         return false;
     }
+    return true;
+}
+
+// ---------- 脚本化指针（--ptr，仅无头；经真实 LVGL indev 事件路径） ----------
+// 格式：down@ms:目标  up@ms  tap@ms:目标；目标 = pause|mark|stop（符号操作，
+// 仅手表形态，坐标生效时从实时布局解析）或 x,y（屏幕像素）。按时间顺序给出。
+static bool parse_ptr_target(const char *s, int32_t *x, int32_t *y, int8_t *op)
+{
+    if (strcmp(s, "pause") == 0) {
+        *op = 0;
+        return true;
+    }
+    if (strcmp(s, "mark") == 0) {
+        *op = 1;
+        return true;
+    }
+    if (strcmp(s, "stop") == 0) {
+        *op = 2;
+        return true;
+    }
+    char *end = NULL;
+    const long px = strtol(s, &end, 10);
+    if (end == s || *end != ',') {
+        return false;
+    }
+    const long py = strtol(end + 1, &end, 10);
+    if (*end != '\0') {
+        return false;
+    }
+    *x = (int32_t)px;
+    *y = (int32_t)py;
+    *op = -1;
+    return true;
+}
+
+static bool add_ptr(const char *spec)
+{
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%s", spec);
+    char *at = strchr(buf, '@');
+    if (at == NULL) {
+        return false;
+    }
+    *at = '\0';
+    const char *verb = buf;
+    char *rest = at + 1;
+    char *end = NULL;
+    const uint32_t ms = (uint32_t)strtoul(rest, &end, 10);
+    if (end == rest) {
+        return false;
+    }
+    if (strcmp(verb, "up") == 0) {
+        if (*end != '\0') {
+            return false;
+        }
+        sim_pointer_up(ms);
+        return true;
+    }
+    if (strcmp(verb, "down") != 0 && strcmp(verb, "tap") != 0) {
+        return false;
+    }
+    if (*end != ':') {
+        return false;
+    }
+    int32_t x = 0;
+    int32_t y = 0;
+    int8_t op = -1;
+    if (!parse_ptr_target(end + 1, &x, &y, &op)) {
+        return false;
+    }
+    if (strcmp(verb, "down") == 0) {
+        if (op >= 0) {
+            return sim_pointer_down_op(ms, (uint8_t)op);
+        }
+        sim_pointer_down(ms, x, y);
+        return true;
+    }
+    if (op >= 0) {
+        return sim_pointer_tap_op(ms, (uint8_t)op);
+    }
+    sim_pointer_tap(ms, x, y);
     return true;
 }
 
@@ -139,11 +228,16 @@ static void usage(const char *argv0)
            "  %s --list-scenes                  列出全部场景\n"
            "无头操作流回归:\n"
            "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（3=设置行点击 4=格式化确认/取消）\n"
+           "  --ptr down@ms:目标    脚本化指针按下（目标=pause|mark|stop 或 x,y；仅手表形态符号操作）\n"
+           "  --ptr up@ms           脚本化指针松开\n"
+           "  --ptr tap@ms:目标     脚本化指针单击（按下 100ms 后松开）\n"
            "  --format-fail         假后端下一次格式化以失败完成\n"
            "  --format-instant      格式化即时完成（FORMATTING 与终态同泵周期）\n"
            "  --expect-storage S    断言存储态（mounted/format_failed/candidate/unavailable/formatting）\n"
            "  --expect-files N      断言模型文件条数\n"
            "  --expect-overlay O    断言确认层（open|closed，经 layer_top 可观测）\n"
+           "  --expect-rec S        断言录音态（idle|recording|paused，假后端）\n"
+           "  --expect-marks N      断言录音标记数（假后端）\n"
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
            argv0, argv0, argv0);
@@ -155,7 +249,9 @@ int main(int argc, char **argv)
     const char *shot_path = NULL;
     const char *key_name = NULL;
     const char *expect_storage = NULL;
+    const char *expect_rec = NULL;
     long expect_files = -1;
+    long expect_marks = -1;
     int expect_overlay = -1; // 0=closed 1=open
     uint32_t frames_ms = 0; // 0 = 用场景默认
     for (int i = 1; i < argc; i++) {
@@ -172,6 +268,12 @@ int main(int argc, char **argv)
                 fprintf(stderr, "--act 格式错误（应 ms:code:value）: %s\n", argv[i]);
                 return 2;
             }
+        } else if (strcmp(argv[i], "--ptr") == 0 && i + 1 < argc) {
+            if (!add_ptr(argv[++i])) {
+                fprintf(stderr, "--ptr 格式错误（应 down@ms:目标|up@ms|tap@ms:目标）: %s\n",
+                        argv[i]);
+                return 2;
+            }
         } else if (strcmp(argv[i], "--format-fail") == 0) {
             sim_backend_set_format_fail(true);
         } else if (strcmp(argv[i], "--format-instant") == 0) {
@@ -180,6 +282,10 @@ int main(int argc, char **argv)
             expect_storage = argv[++i];
         } else if (strcmp(argv[i], "--expect-files") == 0 && i + 1 < argc) {
             expect_files = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-marks") == 0 && i + 1 < argc) {
+            expect_marks = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-rec") == 0 && i + 1 < argc) {
+            expect_rec = argv[++i];
         } else if (strcmp(argv[i], "--expect-overlay") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
             if (strcmp(v, "open") == 0) {
@@ -222,6 +328,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "无头显示创建失败\n");
             return 1;
         }
+        sim_pointer_init(sim_display_get()); // 脚本化指针（无 --ptr 时恒松开，无副作用）
     } else {
         if (sim_display_create_sdl() == NULL) {
             fprintf(stderr, "SDL 窗口创建失败\n");
@@ -261,29 +368,41 @@ int main(int argc, char **argv)
         for (uint32_t t = 0; t < frames_ms; t += 50u) {
             s_virtual_tick = t;
             fire_acts(t);
+            sim_pointer_apply(t);
+            // 渲染泵持锁：与实机 LVGL 任务同一互斥语义——ui_rec 控制线程的
+            // toast/事件转发（ui_toast_show 等 LVGL 调用）经 board 锁串行化
+            board_display_lock(0);
             lv_timer_handler();
+            board_display_unlock();
             // 真实控制线程（ui_rec pthread）需要真实时间片参与调度：
             // 纯虚拟时钟全速跑会在按键流程（--key）完成前结束循环
             usleep(200);
         }
         s_virtual_tick = frames_ms;
         fire_acts(frames_ms);
+        sim_pointer_apply(frames_ms);
+        board_display_lock(0);
         lv_timer_handler();
+        board_display_unlock();
         usleep(2000); // 收尾：让控制线程事件转发与末帧渲染落定
+        board_display_lock(0);
         lv_timer_handler();
+        board_display_unlock();
         if (sim_display_dump_bmp(shot_path) != 0) {
             return 1;
         }
         printf("[sim] scene=%s frames=%ums -> %s\n", scene->name, frames_ms, shot_path);
 
-        // 操作流期望断言（设备模型公开快照 + layer_top 可观测确认层）
-        if (expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0) {
+        // 操作流期望断言（设备模型公开快照 + layer_top 可观测确认层 + 假后端录音态）
+        if (expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
+            expect_rec != NULL || expect_marks >= 0) {
             device_snapshot_t snap;
             device_model_snapshot(&snap);
             const bool overlay = overlay_showing();
-            printf("[sim] state: storage=%d files=%u overlay=%s\n",
+            printf("[sim] state: storage=%d files=%u overlay=%s rec=%d marks=%u\n",
                    (int)snap.storage_state, (unsigned)snap.file_count,
-                   overlay ? "open" : "closed");
+                   overlay ? "open" : "closed", (int)sim_backend_rec_state(),
+                   (unsigned)sim_backend_rec_mark_count());
             int fails = 0;
             if (expect_storage != NULL) {
                 int want = -1;
@@ -313,6 +432,30 @@ int main(int argc, char **argv)
                         (unsigned)snap.file_count, expect_files);
                 fails++;
             }
+            if (expect_rec != NULL) {
+                int want = -1;
+                if (strcmp(expect_rec, "idle") == 0) {
+                    want = BUZZ_REC_STATE_IDLE;
+                } else if (strcmp(expect_rec, "recording") == 0) {
+                    want = BUZZ_REC_STATE_RECORDING;
+                } else if (strcmp(expect_rec, "paused") == 0) {
+                    want = BUZZ_REC_STATE_PAUSED;
+                }
+                if (want < 0) {
+                    fprintf(stderr, "未知 --expect-rec: %s\n", expect_rec);
+                    return 2;
+                }
+                if ((int)sim_backend_rec_state() != want) {
+                    fprintf(stderr, "EXPECT FAIL: rec=%d want %s(%d)\n",
+                            (int)sim_backend_rec_state(), expect_rec, want);
+                    fails++;
+                }
+            }
+            if (expect_marks >= 0 && (long)sim_backend_rec_mark_count() != expect_marks) {
+                fprintf(stderr, "EXPECT FAIL: marks=%u want %ld\n",
+                        (unsigned)sim_backend_rec_mark_count(), expect_marks);
+                fails++;
+            }
             if (expect_overlay >= 0 && (int)overlay != expect_overlay) {
                 fprintf(stderr, "EXPECT FAIL: overlay=%s want %s\n",
                         overlay ? "open" : "closed",
@@ -327,9 +470,11 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    // 交互主循环（SDL 事件由 LVGL SDL 驱动 5ms 定时器泵）
+    // 交互主循环（SDL 事件由 LVGL SDL 驱动 5ms 定时器泵；持锁语义同无头）
     for (;;) {
+        board_display_lock(0);
         lv_timer_handler();
+        board_display_unlock();
         usleep(5000);
     }
     return 0;

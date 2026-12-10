@@ -5,12 +5,20 @@
 
 #include <stdio.h>
 
+#include "board_config.h"
 #include "sim_backend.h"
 #include "sim_scene.h"
 #include "sys/keyd.h"
 #include "ui_task.h"
 
 static uint32_t s_scene_index;
+
+// 录音语义键：2.16 = KEY3 候选录音键；2.06 = BOOT 功能键
+#ifdef BOARD_UI_FORM_WATCH
+#define BOARD_SIM_REC_KEY KEYD_KEY_BOOT
+#else
+#define BOARD_SIM_REC_KEY KEYD_KEY_KEY3
+#endif
 
 void sim_keys_set_scene_index(uint32_t index)
 {
@@ -39,15 +47,15 @@ static void on_key(lv_event_t *e)
     lv_indev_t *indev = (lv_indev_t *)lv_event_get_target(e);
     const uint32_t key = lv_indev_get_key(indev);
     switch (key) {
-    // 候选实体键（ux-desktop §2 候选映射；KEY3 GPIO 待到货验证）
+    // 候选实体键：2.16 = KEY3 录音键（GPIO 待到货验证）；2.06 = BOOT 功能键
     case '1':
-        post_key(KEYD_KEY_KEY3, KEYD_EVENT_CLICK);
+        post_key(BOARD_SIM_REC_KEY, KEYD_EVENT_CLICK);
         break;
     case '2':
-        post_key(KEYD_KEY_KEY3, KEYD_EVENT_DOUBLE_CLICK);
+        post_key(BOARD_SIM_REC_KEY, KEYD_EVENT_DOUBLE_CLICK);
         break;
     case '3':
-        post_key(KEYD_KEY_KEY3, KEYD_EVENT_LONG_PRESS_1_5S);
+        post_key(BOARD_SIM_REC_KEY, KEYD_EVENT_LONG_PRESS_1_5S);
         break;
     case '4':
         post_key(KEYD_KEY_PWR, KEYD_EVENT_CLICK);
@@ -59,7 +67,7 @@ static void on_key(lv_event_t *e)
         post_key(KEYD_KEY_PWR, KEYD_EVENT_LONG_PRESS_4_5S);
         break;
     case '7':
-        post_key(KEYD_KEY_BOOT, KEYD_EVENT_CLICK); // BOOT 保留：桌面不分配业务
+        post_key(KEYD_KEY_BOOT, KEYD_EVENT_CLICK); // BOOT：桌面保留无业务；手表=功能键（同 '1'）
         break;
     // Mac 环境模拟（对齐原型评审面板）
     case 'c':

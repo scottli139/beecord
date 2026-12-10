@@ -1,8 +1,15 @@
-# Beecord 2.16 桌面宿主仿真器（firmware/sim/）
+# Beecord 宿主仿真器（firmware/sim/）
 
-在 macOS 上以 **真实固件 C 页面**（`main/ui/desktop/`）+ **真实字体**（`main/ui/fonts/`）+
-**真实 LVGL 9.6 软件渲染**运行 2.16 桌面 UI，用于无硬件条件下的页面实现、场景验收与
-截图自检。**仿真结果不代表 2.16 实机已支持**；硬件边界见文末。
+在 macOS 上以 **真实固件 C 页面** + **真实字体**（`main/ui/fonts/`）+ **真实 LVGL 9.6
+软件渲染**运行设备 UI，用于无硬件条件下的页面实现、场景验收与截图自检。
+**仿真结果不代表实机已支持**；硬件边界见文末。
+
+按板型二选一构建（`BOARD` 变量）：
+
+| BOARD | 板型 | 页面 | 分辨率 | 输出目录 |
+|---|---|---|---|---|
+| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（29 个已确认场景） | 480×480 | `build/sim-2.16/` |
+| `watch` | 2.06 手表 | `main/ui/`（scr_*/ui_task，录音页等） | 410×502 | `build/sim-2.06/` |
 
 ## 构建与运行
 
@@ -11,6 +18,11 @@ cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
 make scenes          # 无头渲染全部 29 个已确认场景 → ../../build/sim-2.16/shots/*.bmp/.png
 make run             # 交互模式（480×480 SDL 窗口）
+
+make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
+make BOARD=watch scenes     # 无头渲染 2.06 全部场景（home/rec 各状态）→ sim-2.06/shots/
+make BOARD=watch flows      # 2.06 按键/触屏操作流回归（真实事件路径 + 断言）
+make BOARD=watch run        # 交互模式（410×502 SDL 窗口）
 ```
 
 依赖：macOS + clang + SDL2（`pkg-config sdl2`，已验证 2.32.70）+ LVGL 9.6 源码
@@ -18,26 +30,27 @@ make run             # 交互模式（480×480 SDL 窗口）
 
 ## 两种模式
 
-**交互模式**：`./ui_sim [--scene NAME]` 打开 480×480 SDL 窗口，鼠标=触摸，
+**交互模式**：`./ui_sim [--scene NAME]` 打开 SDL 窗口，鼠标=触摸，
 键盘映射（`--help` 同述）：
 
 | 键 | 语义 |
 |---|---|
-| `1` / `2` / `3` | 候选录音键 KEY3：单击开始/停止 · 双击暂停/继续 · 长按标记 |
+| `1` / `2` / `3` | 录音键（2.16=KEY3 候选 / 2.06=BOOT 功能键）：单击开始/停止 · 双击暂停/继续 · 长按标记 |
 | `4` / `5` / `6` | PWR：单击熄/亮屏 · 双击回桌面 · 长按关机警告 |
-| `7` | BOOT（保留，桌面不分配业务） |
+| `7` | BOOT（2.16 保留不分配业务；2.06 同 `1`） |
 | `c` / `s` | Mac 环境模拟：连接/断开 · 发起同步（对齐原型评审面板） |
 | `[` / `]` / `r` | 切换场景 / 重载场景 |
 
 **无头模式**：`./ui_sim --scene NAME --shot OUT.bmp [--frames-ms N] [--key KEY]`。
 虚拟时钟逐 50ms 推进（定时器/动画相位确定），渲染真实 LVGL 帧缓冲并导出
-480×480 RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
-`--key` 在场景装配后投递一次语义键（`key3-click/double/long`、`pwr-click/double/long`、
-`boot-click`），走与实机 keyd 相同的 `UI_MSG_SRC_KEY` 入口，可端到端验证
-"KEY3 单击开录 → 会话页 → 再击直接停止 → 文件入列"的真实控制流。
+RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
+`--key` 在场景装配后投递一次语义键（`key3-click/double/long`、`boot-click/double/long`、
+`pwr-click/double/long`），走与实机 keyd 相同的 `UI_MSG_SRC_KEY` 入口，可端到端验证
+"单击开录 → 会话页 → 再击直接停止 → 文件入列"的真实控制流。
 
-`make scenes` 渲染全部 29 场景（场景名与原型 `?scene=` 参数一致，
-`--list-scenes` 列出），BMP 经 `sips` 转 PNG 供逐张读图自检。
+`make scenes`（`BOARD=watch` 时 `make BOARD=watch scenes`）渲染全部场景
+（2.16 场景名与原型 `?scene=` 参数一致，`--list-scenes` 列出），BMP 经 `sips` 转 PNG
+供逐张读图自检。
 
 ## 操作流回归（真实操作驱动，非静态装配）
 
@@ -67,37 +80,77 @@ $B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 -
 2026-12-09 复审缺陷（MODE_MANUAL 未收敛终态）反证：以上第 2 条在修复前代码上
 退出码 1（确认层卡在开），修复后退出码 0。
 
+## 2.06 手表操作流回归（BOARD=watch make flows）
+
+脚本化指针（`--ptr`）经真实 LVGL pointer indev 注入按下/松开，与实机触控同一
+事件路径（命中测试 → PRESSED/PRESSING/RELEASED/CLICKED）；目标可写符号
+（`pause|mark|stop`，生效时经 `scr_rec_debug_op_center` 从实时布局解析坐标）
+或像素 `x,y`。按键经 `--key boot-*` 走 keyd 同一 `UI_MSG_SRC_KEY` 入口。
+断言：`--expect-rec idle|recording|paused`、`--expect-marks N`（假后端录音态）。
+
+`make BOARD=watch flows` 覆盖 issue #24 验收路径（截图落 `sim-2.06/shots/flows/`）：
+
+| 流 | 命令要点 | 断言 |
+|---|---|---|
+| 功能键单击开录 | `--scene home --key boot-click` | rec=recording |
+| 功能键单击停止 | `--scene rec --key boot-click` | rec=idle，文件 24→25 |
+| 功能键双击暂停/继续 | `--scene rec[-paused] --key boot-double` | rec=paused/recording |
+| 功能键长按标记 | `--scene rec --key boot-long` | marks 1→2 |
+| 触屏暂停/继续 | `--scene rec[-paused] --ptr tap@400:pause` | rec=paused/recording |
+| 触屏标记 | `--scene rec --ptr tap@400:mark` | marks 1→2 |
+| 按住停止 800ms | `--scene rec --ptr down@200:stop --ptr up@1200` | rec=idle，文件 24→25 |
+| 按住提前松开 | `--scene rec --ptr down@200:stop --ptr up@600` | rec=recording（不停止） |
+
+手动示例（停止按住中 ≈75% 填充截图，预滚 6.2s 让电平历史带填满）：
+
+```bash
+B=../../build/sim-2.06/ui_sim
+$B --scene rec --frames-ms 6800 --ptr down@6200:stop --shot shots/rec-hold.bmp
+```
+
 ## 架构
 
 ```
-sim_main.c       入口/CLI/无头虚拟时钟主循环
+sim_main.c       入口/CLI/无头虚拟时钟主循环（渲染泵持 board 显示锁，与实机
+                 LVGL 任务同一互斥语义，控制线程 toast/事件转发安全并发）
 sim_display.c    无头帧缓冲显示 + SDL 窗口显示（同一 LVGL 渲染路径）+ BMP 导出
 sim_backend.c    假后端：RTC/电量/存储/录音/BLE/文件列表状态 + 固件服务 API 替身
                  （buzz_cmds/buzz_recorder/rtc_pcf/buzz_sdcard/beep/buzz_ble），
                  语义镜像真实服务层（BLE 窗口倒计时、设置循环、格式化状态机
                  复用真实 device_format_transition、录音会话事件、传输进度）
-sim_scene.c      29 个已确认场景装配（对齐 prototype/desktop-2.16.html applyScene）
+sim_scene.c      2.16：29 个已确认场景装配（对齐 prototype/desktop-2.16.html applyScene）
+sim_scene_watch.c 2.06：手表场景装配（home + 录音页各评审状态，对齐 watch.html）
+sim_pointer.c    脚本化指针（无头；真实 LVGL pointer indev 事件路径，符号操作
+                 坐标经 scr_rec_debug_op_center 从实时布局解析）
 sim_keys.c       SDL 键盘 → 语义键消息（交互模式）
 sim_board.c      board.h 宿主实现（递归显示锁）+ touch_indev/ui_snapshot/keyd_gpio/
-                 desk_console 桩
+                 desk_console/ui_console 桩
 sim_freertos.c   FreeRTOS 队列/任务宿主实现（pthread），ui_rec 控制任务真实运行
-stubs/           esp_*/freertos/board 头文件桩
+stubs/           esp_*/freertos/board 头文件桩（两板型共用）
+stubs-desk/      2.16 board_config.h（480×480 桌面 + 桌面 toast 令牌）
+stubs-watch/     2.06 board_config.h（410×502 手表，toast 取 theme.h 缺省值）
 lv_conf.h        LVGL 配置（RGB565、CLIB malloc、Montserrat 16/20 图标字形、SDL 软渲染）
 ```
 
-页面代码（`main/ui/desktop/`）不感知仿真：状态全部经 `device_model` 快照 +
-`rtc_pcf_clock_snapshot` + `buzz_recorder_*` 读取，由假后端注入；不触碰真实录音库、
-TF 卡，也不把业务协议复制进模拟器。
+页面代码（`main/ui/`、`main/ui/desktop/`）不感知仿真：状态全部经 `device_model`
+快照 + `rtc_pcf_clock_snapshot` + `buzz_recorder_*` 读取，由假后端注入；不触碰
+真实录音库、TF 卡，也不把业务协议复制进模拟器。
 
-## 场景覆盖（29 个已确认核心场景）
+## 场景覆盖
 
-桌面 6（home/home-unset/home-recording/home-low/home-no-card/home-recovered）、
-录音 4（rec/rec-paused/rec-stop/rec-error）、列表 4（list/list-empty/list-long/
-list-no-card）、同步 6（sync-off/sync-window/sync-connected/sync-download/sync-wait/
-sync-error）、设置与系统 9（settings/about/settings-no-card/storage-format-confirm/
-storage-format-busy/format-confirm/formatting/format-failed/power-warning）。
+**2.16（29 个已确认核心场景）**：桌面 6（home/home-unset/home-recording/home-low/
+home-no-card/home-recovered）、录音 4（rec/rec-paused/rec-stop/rec-error）、
+列表 4（list/list-empty/list-long/list-no-card）、同步 6（sync-off/sync-window/
+sync-connected/sync-download/sync-wait/sync-error）、设置与系统 9（settings/about/
+settings-no-card/storage-format-confirm/storage-format-busy/format-confirm/
+formatting/format-failed/power-warning）。
 
-每个场景渲染时长按确定性设定（电平历史带 28 轮询=6000ms、REC 脉冲相位 1200ms
+**2.06（6 个场景 + 停止按住中手动截图）**：home（表盘主页基线）、rec（录音中，
+12:47 + 标记 03:12）、rec-paused（暂停：停闪弱化 PAUSED、电平归零、按钮转"继续"）、
+rec-marks（3 个标记点）、rec-no-card（无卡红条）、rec-error（写错误 → 真实事件
+路径退出页面 + 重要 toast）；`rec-hold` 由 `--ptr down:stop` 手动渲染（见上节）。
+
+每个场景渲染时长按确定性设定（电平历史带填满轮询数、REC 脉冲相位 1200ms
 整倍数、格式化不确定进度 600ms、关机警告 800ms），逐张读图检查清晰度、乱码、
 截断、溢出与原型一致性。
 
@@ -111,5 +164,5 @@ storage-format-busy/format-confirm/formatting/format-failed/power-warning）。
   并复核挂载态——由 `test_host/test_buzz_sdcard_format` 宿主覆盖，实卡格式化待到货验收）。
 - BLE 射频、NimBLE 协议栈、真实 Mac 连接与 BuzzLink 传输（仿真为状态机镜像）。
 - AXP2101 电量/充电、PCF85063 RTC 精度与异常、功耗与熄屏电流。
-- LVGL 实机刷新路径（esp_lv_adapter/QSPI 时序、圆角裁切、安全区实测）。
-- 2.06 手表页面不在本仿真器范围（其基线由 test_host 与实机回归保障）。
+- LVGL 实机刷新路径（esp_lvgl_port/esp_lv_adapter/QSPI 时序、圆角裁切、
+  安全区实测）——2.06 圆角安全区最终确认仍以实机截图为准。

@@ -1,38 +1,48 @@
-# Beecord 2.16 桌面宿主仿真（firmware/sim/Makefile）。
-# 运行真实固件 C 页面（main/ui/desktop/）+ 真实字体 + LVGL 9.6 软件渲染；
-# 假后端注入 RTC/电量/存储/录音/BLE/文件列表状态（不触碰真实录音库与 TF 卡）。
+# Beecord 宿主仿真（firmware/sim/Makefile）。
+# 运行真实固件 C 页面 + 真实字体 + LVGL 9.6 软件渲染；假后端注入 RTC/电量/存储/
+# 录音/BLE/文件列表状态（不触碰真实录音库与 TF 卡）。
+#
+# 板型（BOARD）：
+#   desk   2.16 桌面（默认）：desktop/desk_* 页面，480×480 → ../../build/sim-2.16
+#   watch  2.06 手表：scr_*/ui_task 页面，410×502 → ../../build/sim-2.06
 #
 # 常用目标：
-#   make            构建 build/ui_sim（交互 + 无头双模式）
-#   make scenes     无头渲染全部 29 个已确认场景 → BMP + PNG（build/shots/）
-#   make run        交互模式（SDL 窗口，鼠标触摸 + 键盘语义键）
+#   make                  构建 build/ui_sim（交互 + 无头双模式）
+#   make scenes           无头渲染全部场景 → BMP + PNG（build/shots/）
+#   make flows            （BOARD=watch）触屏/按键操作流回归 + 断言
+#   make run              交互模式（SDL 窗口，鼠标触摸 + 键盘语义键）
 #   make clean
 
+BOARD   ?= desk
 CC      := clang
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
 SDL_LIBS   := $(shell pkg-config --libs sdl2)
 
 LVGL := ../managed_components/lvgl__lvgl
 FW   := ../main
+
+ifeq ($(BOARD),watch)
+ROOT := ../../build/sim-2.06
+# stubs-watch 在前：board_config.h 取 2.06 值；其余 esp/freertos 桩共用 stubs/
+STUBS := stubs-watch stubs
+FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
+           $(FW)/ui/ui_toast.c $(FW)/ui/screen_pwr.c $(FW)/ui/ui_rec.c \
+           $(FW)/ui/ui_task.c $(FW)/ui/ui_model.c $(FW)/ui/ui_shutdown.c \
+           $(FW)/ui/scr_home.c $(FW)/ui/scr_shell.c $(FW)/ui/scr_format.c \
+           $(FW)/ui/scr_rec.c \
+           $(FW)/ui/fonts/ui_font_cjk10.c $(FW)/ui/fonts/ui_font_cjk11.c \
+           $(FW)/ui/fonts/ui_font_cjk12.c $(FW)/ui/fonts/ui_font_cjk13.c \
+           $(FW)/ui/fonts/ui_font_cjk13b.c $(FW)/ui/fonts/ui_font_cjk14.c \
+           $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk18b.c \
+           $(FW)/ui/fonts/ui_font_brand25.c \
+           $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
+           $(FW)/sys/rtc.c
+SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene_watch.c sim_keys.c \
+            sim_board.c sim_freertos.c sim_pointer.c
+FORM_CFLAGS := -I$(FW)/ui
+else
 ROOT := ../../build/sim-2.16
-OBJ  := $(ROOT)/obj
-SHOTS := $(ROOT)/shots
-
-# 固件/仿真源码：零警告门禁（与 test_host 一致）
-CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
-           -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
-           -I. -Istubs -I$(FW) -I$(FW)/ui -I$(FW)/ui/desktop -I$(FW)/sys \
-           -I$(FW)/audio -I$(FW)/storage -I$(FW)/ble -I$(FW)/proto \
-           -I$(LVGL) $(SDL_CFLAGS)
-# LVGL 三方源码：按原样构建，不套用本项目警告门禁
-LVGL_CFLAGS := -std=c11 -O1 -w \
-           -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
-           -I. -I$(LVGL) $(SDL_CFLAGS)
-
-# 头文件依赖跟踪（-MMD -MP）：头文件变更后增量构建自动重编受影响对象，
-# 避免沿用旧页面；lv_conf.h 变更经 LVGL 对象的 .d 同样触发重编
-DEPFLAGS := -MMD -MP
-
+STUBS := stubs-desk stubs
 FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/ui_toast.c $(FW)/ui/screen_pwr.c $(FW)/ui/ui_rec.c \
            $(FW)/ui/desktop/desk_task.c $(FW)/ui/desktop/desk_shell.c \
@@ -47,9 +57,28 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
            $(FW)/sys/rtc.c
-
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
-            sim_board.c sim_freertos.c
+            sim_board.c sim_freertos.c sim_pointer.c
+FORM_CFLAGS := -I$(FW)/ui/desktop
+endif
+
+OBJ  := $(ROOT)/obj
+SHOTS := $(ROOT)/shots
+
+# 固件/仿真源码：零警告门禁（与 test_host 一致）
+CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
+           -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
+           $(foreach d,$(STUBS),-I$d) -I. -I$(FW) -I$(FW)/ui $(FORM_CFLAGS) \
+           -I$(FW)/sys -I$(FW)/audio -I$(FW)/storage -I$(FW)/ble -I$(FW)/proto \
+           -I$(LVGL) $(SDL_CFLAGS)
+# LVGL 三方源码：按原样构建，不套用本项目警告门禁
+LVGL_CFLAGS := -std=c11 -O1 -w \
+           -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
+           -I. -I$(LVGL) $(SDL_CFLAGS)
+
+# 头文件依赖跟踪（-MMD -MP）：头文件变更后增量构建自动重编受影响对象，
+# 避免沿用旧页面；lv_conf.h 变更经 LVGL 对象的 .d 同样触发重编
+DEPFLAGS := -MMD -MP
 
 LVGL_SRCS := $(shell find $(LVGL)/src -name '*.c')
 
@@ -59,7 +88,7 @@ LVGL_OBJS := $(patsubst $(LVGL)/src/%.c,$(OBJ)/lvgl/%.o,$(LVGL_SRCS))
 
 BIN := $(ROOT)/ui_sim
 
-.PHONY: all scenes run clean
+.PHONY: all scenes flows run clean
 all: $(BIN)
 
 $(BIN): $(FW_OBJS) $(SIM_OBJS) $(LVGL_OBJS)
@@ -91,6 +120,39 @@ scenes: $(BIN)
 		sips -s format png $(SHOTS)/$$s.bmp --out $(SHOTS)/$$s.png >/dev/null || exit 1; \
 	done
 	@echo "场景截图完成：$(SHOTS)（$$(ls $(SHOTS)/*.png | wc -l | tr -d ' ') 张 PNG）"
+
+# 2.06 手表操作流回归（真实按键/触屏事件路径 + 假后端断言；issue #24 验收场景）
+ifeq ($(BOARD),watch)
+flows: $(BIN)
+	@mkdir -p $(SHOTS)/flows
+	$(BIN) --scene home --key boot-click --frames-ms 2000 \
+		--expect-rec recording --shot $(SHOTS)/flows/key-start.bmp
+	$(BIN) --scene rec --key boot-click --frames-ms 2000 \
+		--expect-rec idle --expect-files 25 --shot $(SHOTS)/flows/key-stop.bmp
+	$(BIN) --scene rec --key boot-double --frames-ms 2000 \
+		--expect-rec paused --shot $(SHOTS)/flows/key-pause.bmp
+	$(BIN) --scene rec-paused --key boot-double --frames-ms 2000 \
+		--expect-rec recording --shot $(SHOTS)/flows/key-resume.bmp
+	$(BIN) --scene rec --key boot-long --frames-ms 2000 \
+		--expect-marks 2 --shot $(SHOTS)/flows/key-mark.bmp
+	$(BIN) --scene rec --ptr tap@400:pause --frames-ms 2000 \
+		--expect-rec paused --shot $(SHOTS)/flows/touch-pause.bmp
+	$(BIN) --scene rec-paused --ptr tap@400:pause --frames-ms 2000 \
+		--expect-rec recording --shot $(SHOTS)/flows/touch-resume.bmp
+	$(BIN) --scene rec --ptr tap@400:mark --frames-ms 2000 \
+		--expect-marks 2 --shot $(SHOTS)/flows/touch-mark.bmp
+	$(BIN) --scene rec --ptr down@200:stop --ptr up@1200 --frames-ms 1800 \
+		--expect-rec idle --expect-files 25 --shot $(SHOTS)/flows/touch-stop.bmp
+	$(BIN) --scene rec --ptr down@200:stop --ptr up@600 --frames-ms 1500 \
+		--expect-rec recording --shot $(SHOTS)/flows/touch-stop-cancel.bmp
+	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
+		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
+	done
+	@echo "操作流回归通过：$(SHOTS)/flows"
+else
+flows:
+	@echo "flows 目标仅 BOARD=watch 提供（2.16 操作流见 README 手动命令）"
+endif
 
 run: $(BIN)
 	$(BIN)

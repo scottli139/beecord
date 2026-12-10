@@ -9,7 +9,6 @@
 
 #include "buzz_ble.h"
 #include "buzz_cmds.h"
-#include "desk_shell.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "lvgl.h"
@@ -19,6 +18,9 @@
 #include "sys/rtc_pcf.h"
 #include "ui_task.h"
 #include "ui_toast.h"
+#ifdef BOARD_UI_FORM_DESK
+#include "desk_shell.h"
+#endif
 
 static const char *TAG = "sim_backend";
 
@@ -608,7 +610,10 @@ void sim_backend_mac_sync(void)
     if (target == NULL) {
         return;
     }
-    desk_shell_navigate(DESK_PAGE_SYNC);
+#ifdef BOARD_UI_FORM_DESK
+    desk_shell_navigate(DESK_PAGE_SYNC); // 桌面：Mac 发起同步时跳到同步页
+#endif
+    // 手表：固件无同步自动跳页行为，保持当前页面（同步进度在同步页可查）
     s_snap.transfer_state = DEVICE_TRANSFER_SENDING;
     snprintf(s_snap.transfer_id, sizeof(s_snap.transfer_id), "%s", target->id);
     s_snap.total_chunks = (target->size + 223u) / 224u;
@@ -695,7 +700,11 @@ void sim_backend_reset(void)
     s_snap.time_minute = 30;
     s_snap.rec_quality = 0;
     s_snap.beep_enabled = 1;
-    s_snap.screen_off_s = 30;
+#ifdef BOARD_UI_FORM_WATCH
+    s_snap.screen_off_s = 10; // 手表默认熄屏 10s（screen_pwr UI_SCREEN_OFF_MS）
+#else
+    s_snap.screen_off_s = 30; // 桌面默认熄屏 30s（ux-desktop §4.5）
+#endif
 
     build_baseline_files();
     sim_backend_commit();
@@ -732,6 +741,24 @@ void sim_backend_set_rec(buzz_rec_state_t state, uint32_t elapsed_ms,
     if (state != BUZZ_REC_STATE_IDLE && s_rec.path[0] == '\0') {
         snprintf(s_rec.path, sizeof(s_rec.path), "/sdcard/REC_20261208_141800_A000.OGG");
     }
+}
+
+// 无头断言用：假后端当前录音状态/标记数（--expect-rec/--expect-marks）
+buzz_rec_state_t sim_backend_rec_state(void)
+{
+    return s_rec.state;
+}
+
+uint32_t sim_backend_rec_mark_count(void)
+{
+    return s_rec.mark_count;
+}
+
+// 经真实事件回调路径注入 recorder 事件（→ ui_rec 控制任务：提示音/toast/转发 UI），
+// 与 buzz_recorder 实机触发同路径；用于写错误等会话事件场景
+void sim_backend_rec_emit(buzz_rec_evt_t evt, const char *message, int32_t value)
+{
+    rec_fire(evt, message, value);
 }
 
 void sim_backend_add_file(const char *id, uint32_t size, uint32_t duration_ms,

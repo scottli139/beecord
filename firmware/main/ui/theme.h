@@ -36,6 +36,8 @@ extern "C" {
 #define UI_COLOR_REC_BANNER_BG UI_COLOR_RECORDING
 #define UI_OPA_REC_BANNER_BG LV_OPA_20 // §3 只定"深红底"，取 20% 红叠黑底
 #define UI_OPA_REC_BANNER_BORDER LV_OPA_100
+// 深红底上的浅红文字（原型 #FFB3B6：录音页"按住停止"、录音中横幅文案）
+#define UI_COLOR_RECORDING_TEXT lv_color_hex(0xFFB3B6)
 
 // ---------- 间距刻度（§1.3，只允许 4 的倍数） ----------
 #define UI_SPACE_1 4

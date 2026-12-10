@@ -2,6 +2,7 @@
 #ifndef BOARD_CONFIG_H
 #define BOARD_CONFIG_H
 
+#define BOARD_UI_FORM_DESK 1 // UI 形态：桌面固定导航（desktop/desk_*）
 #define BOARD_NAME "ESP32-S3-Touch-AMOLED-2.16"
 #define BOARD_MODEL_SHORT "2.16"
 #define BOARD_LCD_H_RES 480
