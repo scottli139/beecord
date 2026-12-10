@@ -44,22 +44,62 @@ final class BeecordStudioUITests: XCTestCase {
         app.launch()
         app.activate()
         diag("after-launch")
-        // 兜底：主窗口未随启动出现（无恢复态冷启动等）时，activate + ⌘N 强制新建主窗口。
-        // 2026-10-18 Window 单例场景改造后：主窗由 AppDelegate 自动补建，本兜底实际不再
-        // 触发——保留作防御（Window 场景下 ⌘N 为无害 no-op；回退 WindowGroup 仍有效）。
-        // （原注：CI 上 WindowGroup 偶发不自动建主窗）
-        if !element("sidebar.navItem.devices").waitForExistence(timeout: 10) {
-            app.activate()
-            app.typeKey("n", modifierFlags: .command)
-            _ = element("sidebar.navItem.devices").waitForExistence(timeout: 5)
-        }
-        diag("after-window-recovery")
+        // 恢复态可能只带回设置窗（本机连续跑批实录：主窗缺席、侧栏断言失败）：
+        // 先关恢复的设置窗，再走零窗口补窗重试。
         let restoredSettings = app.windows["settings"]
         if restoredSettings.exists {
             restoredSettings.buttons["_XCUI:CloseWindow"].click()
             XCTAssertTrue(restoredSettings.waitForNonExistence(timeout: 5))
         }
+        if !element("sidebar.navItem.devices").waitForExistence(timeout: 10) {
+            reopenMainWindowWithRetries()
+        }
+        diag("after-window-recovery")
         ensureSidebarVisible()
+    }
+
+    /// 零窗口补窗重试：优先 Dock 图标点击——applicationShouldHandleReopen 真实用户
+    /// 路径，实测可确定性重建主窗（重建后为窗口态）；Dock 图标缺席时退回 Finder 中转
+    /// 激活跃迁（触发 AppDelegate 零窗口补建，实测不稳定，仅作兜底）。
+    /// 注意本机零窗口时系统可能自动开出设置场景窗（启动“只还原设置窗”与关主窗后
+    /// 实录均见此），故每轮先清设置窗再补主窗；被关闭窗口的释放是异步的，逐轮有界等待。
+    /// ⌘N 对 Window 场景为 no-op 且本机键盘注入不进事件循环，已弃用。
+    private func reopenMainWindowWithRetries(attempts: Int = 3) {
+        let dock = XCUIApplication(bundleIdentifier: "com.apple.dock")
+        let dockIcon = dock.dockItems.matching(
+            NSPredicate(format: "label CONTAINS 'Beecord' OR title CONTAINS 'Beecord'")
+        ).firstMatch
+        for attempt in 1...attempts {
+            let settings = app.windows["settings"]
+            if settings.exists {
+                settings.buttons["_XCUI:CloseWindow"].click()
+                _ = settings.waitForNonExistence(timeout: 5)
+            }
+            if dockIcon.waitForExistence(timeout: 3) {
+                dockIcon.click()
+            } else {
+                let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+                finder.activate()
+                _ = finder.wait(for: .runningForeground, timeout: 5)
+                Thread.sleep(forTimeInterval: TimeInterval(attempt))
+                app.activate()
+                _ = app.wait(for: .runningForeground, timeout: 5)
+            }
+            if element("sidebar.navItem.devices").waitForExistence(timeout: 8) {
+                diag("reopen-main-attempt-\(attempt)-ok")
+                return
+            }
+            diag("reopen-main-attempt-\(attempt)-miss")
+        }
+    }
+
+    /// 主窗传输层标签断言：先直接等；主窗在启动后数秒内可能退出 AXWindows
+    /// （窗口场景装配期抖动/恢复态 churn，实录见 §4），缺席时走零窗口补窗重试
+    /// 后再等——断言目标与期望值不变，只是获取路径容错。
+    private func assertDeviceTransportMode(_ modeID: String, _ message: String) {
+        if element(modeID).waitForExistence(timeout: 10) { return }
+        reopenMainWindowWithRetries()
+        XCTAssertTrue(element(modeID).waitForExistence(timeout: 10), message)
     }
 
     /// CI 取证诊断：打印 runner 侧屏幕与 app 窗口实况到测试日志（print 直达 CI log）。
@@ -188,7 +228,7 @@ final class BeecordStudioUITests: XCTestCase {
 
     func testTransportModeChangeRebuildsDeviceStack() throws {
         launchWithSidebar()
-        openSettings()
+        openSettingsViaSidebar()
         let picker = element("settings.transportPicker")
         XCTAssertTrue(picker.waitForExistence(timeout: 5), "设置窗口应显示连接方式")
         picker.click()
@@ -196,16 +236,184 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(bleItem.waitForExistence(timeout: 3), "连接方式菜单应包含蓝牙")
         bleItem.click()
 
+        // 设置显示与实际 transport 创建一致：设置页显示蓝牙，且新传输栈已按 BLE 重建。
+        // 重建事实断言走 app 侧 LaunchTrace（全屏 Space 下主窗会退出 AXWindows，
+        // 主窗 label 断言在本机恢复态下不可靠，见 §4）。
+        assertTransportPicker(picker, shows: "蓝牙", "切换蓝牙后设置页应显示蓝牙")
         XCTAssertTrue(
-            element("device.transportMode.ble").waitForExistence(timeout: 10),
-            "切换蓝牙后应重建并显示实际生效的 BLE 传输层"
+            waitForLaunchTrace(containing: "deviceVM.transport.ble", timeout: 10),
+            "切换蓝牙后应按 BLE 重建传输栈"
         )
         // 首次实例化 CBCentralManager 触发系统授权弹窗（异步出现），有界等待并消除，
         // 避免滞留盖住后续用例控件
         dismissSystemBluetoothAlert(timeout: 15)
+        closeSettingsWindow()
     }
 
-    // MARK: - 6. 录音详情展开不改变窗口与侧栏几何
+    // MARK: - 6. 连接方式默认值与持久化（Debug 默认 loopback / Release 默认 BLE）
+
+    /// 当前构建配置的缺省连接方式 AX id（与 app 侧 TransportModeDefault.buildDefault
+    /// 同源：UITest bundle 随 scheme 配置编译，Release 跑批时断言自动翻转）。
+    private var buildDefaultTransportModeID: String {
+        #if DEBUG
+        return "device.transportMode.loopback"
+        #else
+        return "device.transportMode.ble"
+        #endif
+    }
+
+    /// 连接方式选择器当前显示值断言（popup 的 value/title/label 承载选中项标题）。
+    private func assertTransportPicker(_ picker: XCUIElement, shows text: String, _ message: String) {
+        let shown = [picker.value as? String, picker.title, picker.label]
+            .compactMap { $0 }
+            .joined(separator: " ")
+        XCTAssertTrue(shown.contains(text), "\(message)；实际显示：\(shown)")
+    }
+
+    /// 设置页连接方式切换到指定菜单项（调用前须已打开设置窗）。
+    private func switchTransport(to itemTitle: String) {
+        let picker = element("settings.transportPicker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "设置窗口应显示连接方式")
+        picker.click()
+        let item = app.menuItems[itemTitle]
+        XCTAssertTrue(item.waitForExistence(timeout: 3), "连接方式菜单应包含 \(itemTitle)")
+        item.click()
+    }
+
+    /// 等待 app 侧 LaunchTrace 落盘指定事件行（<libraryRoot>/uitest-launch-trace.log，
+    /// 仅 -libraryRoot 注入时激活）——主窗退出 AXWindows 时重建事实的确定性断言通道。
+    private func waitForLaunchTrace(containing text: String, timeout: TimeInterval) -> Bool {
+        guard let rootIndex = app.launchArguments.firstIndex(of: "-libraryRoot"),
+              app.launchArguments.indices.contains(rootIndex + 1) else { return false }
+        let url = URL(fileURLWithPath: app.launchArguments[rootIndex + 1], isDirectory: true)
+            .appendingPathComponent("uitest-launch-trace.log")
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let content = try? String(contentsOf: url, encoding: .utf8), content.contains(text) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return false
+    }
+
+    /// 打开设置窗（侧栏齿轮 AX 路径）：本机菜单栏点击存在"菜单通知"环境抖动
+    /// （TESTING.md §4 键盘注入与系统审计环境附记），本组用例验证的是连接方式
+    /// 语义而非菜单路径，统一走窗口内 AX 路径降低环境敏感面。
+    private func openSettingsViaSidebar() {
+        let gear = element("sidebar.settingsButton")
+        XCTAssertTrue(gear.waitForExistence(timeout: 5), "侧栏应显示设置按钮")
+        gear.click()
+        XCTAssertTrue(
+            element("settings.transportPicker").waitForExistence(timeout: 5),
+            "点击侧栏设置按钮应打开设置窗口"
+        )
+    }
+
+    /// 关闭设置窗（窗口按钮 AX 路径，TESTING.md §4）。主窗全屏时独占 Space，
+    /// 设置窗打开期间主窗可能退出 AXWindows——断言主窗内容前须先关设置窗。
+    private func closeSettingsWindow() {
+        let settingsWindow = app.windows["settings"]
+        guard settingsWindow.exists else { return }
+        settingsWindow.buttons["_XCUI:CloseWindow"].click()
+        XCTAssertTrue(settingsWindow.waitForNonExistence(timeout: 5), "设置窗应可关闭")
+    }
+
+    /// 缺省值跟随构建配置：清设置启动后设备页与实际传输层显示构建默认
+    /// （Debug/UITest = loopback 本机调试，不触蓝牙；Release = BLE）。
+    func testDefaultTransportModeFollowsBuildConfiguration() throws {
+        launchWithSidebar()
+        assertDeviceTransportMode(
+            buildDefaultTransportModeID,
+            "未保存偏好时应显示构建配置默认传输层（\(buildDefaultTransportModeID)）"
+        )
+        #if !DEBUG
+        // Release 默认 BLE：首连实例化 CBCentralManager 触发系统授权弹窗（异步出现），
+        // 有界等待并消除，避免滞留盖住设置窗控件
+        dismissSystemBluetoothAlert(timeout: 15)
+        #endif
+        openSettingsViaSidebar()
+        let picker = element("settings.transportPicker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "设置窗口应显示连接方式")
+        assertTransportPicker(
+            picker,
+            shows: buildDefaultTransportModeID.contains("ble") ? "蓝牙" : "Loopback",
+            "设置页连接方式显示应与实际传输层一致"
+        )
+        closeSettingsWindow()
+    }
+
+    /// -transportDefault 注入 Release 默认（BLE）语义：验证该缺省路径真实创建
+    /// BLE 传输层并进入蓝牙权限流程，Release 分支行为不靠人工推断。
+    func testTransportDefaultOverrideCreatesBLETransport() throws {
+        app.launchArguments += ["-transportDefault", "ble"]
+        launchWithSidebar()
+        assertDeviceTransportMode("device.transportMode.ble", "注入 BLE 默认后应创建并显示 BLE 传输层")
+        XCTAssertFalse(element("device.transportMode.loopback").exists, "不应再显示 loopback 传输层")
+        // 首连实例化 CBCentralManager 触发系统授权弹窗（异步出现），有界等待并消除
+        dismissSystemBluetoothAlert(timeout: 15)
+        openSettingsViaSidebar()
+        let picker = element("settings.transportPicker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "设置窗口应显示连接方式")
+        assertTransportPicker(picker, shows: "蓝牙", "注入 BLE 默认后设置页应显示蓝牙")
+        closeSettingsWindow()
+    }
+
+    /// 已保存 ble 偏好重启后不被默认值覆盖：先切 loopback 再切回 ble，保证无论
+    /// 构建默认是什么都真实落盘 ble；二次启动（不带 -resetSettings）必须仍生效。
+    /// 实际传输层断言放在二次启动开头（此时主窗必在 AXWindows——与侧栏断言同机位；
+    /// 首启若主窗全屏独占 Space，设置窗交互期间主窗可能退出 AXWindows，见 §4）。
+    func testSavedBLEPreferenceSurvivesRelaunch() throws {
+        launchWithSidebar()
+        openSettingsViaSidebar()
+        switchTransport(to: "Loopback（本机调试）")
+        switchTransport(to: "蓝牙（BLE）")
+        let picker = element("settings.transportPicker")
+        assertTransportPicker(picker, shows: "蓝牙", "切换后设置页应显示蓝牙")
+        // 首连实例化 CBCentralManager 触发系统授权弹窗（异步出现），有界等待并消除
+        dismissSystemBluetoothAlert(timeout: 15)
+        closeSettingsWindow()
+        app.terminate()
+
+        app.launchArguments = app.launchArguments.filter { $0 != "-resetSettings" }
+        launchWithSidebar()
+        assertDeviceTransportMode("device.transportMode.ble", "已保存的 ble 偏好重启后不得被默认值覆盖")
+        dismissSystemBluetoothAlert(timeout: 15)
+        openSettingsViaSidebar()
+        assertTransportPicker(
+            element("settings.transportPicker"), shows: "蓝牙", "重启后设置页应显示已保存的蓝牙偏好"
+        )
+        closeSettingsWindow()
+    }
+
+    /// 已保存 loopback 偏好不被 BLE 默认覆盖：先切 ble 再切回 loopback 保证落盘；
+    /// 二次启动注入 BLE 默认（等效 Release 构建默认），恢复出的偏好必须仍是 loopback。
+    /// 实际传输层断言放在二次启动开头（同 testSavedBLEPreferenceSurvivesRelaunch）。
+    func testSavedLoopbackPreferenceSurvivesBLEDefault() throws {
+        launchWithSidebar()
+        openSettingsViaSidebar()
+        switchTransport(to: "蓝牙（BLE）")
+        // 切 ble 触发首连授权弹窗（异步出现），消除后再切回，避免弹窗遮挡设置菜单
+        dismissSystemBluetoothAlert(timeout: 15)
+        switchTransport(to: "Loopback（本机调试）")
+        assertTransportPicker(
+            element("settings.transportPicker"), shows: "Loopback", "切回后设置页应显示 loopback"
+        )
+        closeSettingsWindow()
+        app.terminate()
+
+        app.launchArguments = app.launchArguments.filter { $0 != "-resetSettings" }
+            + ["-transportDefault", "ble"]
+        launchWithSidebar()
+        assertDeviceTransportMode("device.transportMode.loopback", "已保存的 loopback 偏好不得被 BLE 默认值覆盖")
+        openSettingsViaSidebar()
+        assertTransportPicker(
+            element("settings.transportPicker"), shows: "Loopback", "重启后设置页应显示已保存的 loopback 偏好"
+        )
+        closeSettingsWindow()
+    }
+
+    // MARK: - 7. 录音详情展开不改变窗口与侧栏几何
 
     func testLibrarySelectionKeepsWindowAndSidebarAnchored() throws {
         guard let rootIndex = app.launchArguments.firstIndex(of: "-libraryRoot"),
@@ -272,7 +480,7 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("sidebar.settingsButton").isHittable, "设置按钮应始终可见可点击")
     }
 
-    // MARK: - 7. 本地模型状态与云端上传同意
+    // MARK: - 8. 本地模型状态与云端上传同意
 
     func testCloudTranscriptionRequiresExplicitConsent() throws {
         guard let rootIndex = app.launchArguments.firstIndex(of: "-libraryRoot"),
@@ -348,7 +556,7 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("settings.transcription.cloudModel").exists)
     }
 
-    // MARK: - 8. 开发者模式门控控制台
+    // MARK: - 9. 开发者模式门控控制台
 
     func testDeveloperModeRevealsConsole() throws {
         launchWithSidebar()

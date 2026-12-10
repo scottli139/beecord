@@ -99,7 +99,7 @@ In Xcode:
 
 1. Select the **BuzzLinkSim** scheme and **My Mac**, then run it. The simulator starts with bundled synthetic recordings and enables both BLE advertising and the Loopback server on `127.0.0.1:40404`.
 2. Keep BuzzLinkSim running, select the **BeecordStudio** scheme and **My Mac**, then run Studio.
-3. Open **设备** (Devices). Studio defaults to **Loopback**, which is the correct transport for two apps on the same Mac. It connects automatically; if necessary, choose **重新扫描** (Rescan).
+3. Open **设备** (Devices). Studio defaults to **Loopback** in Debug builds (Release builds default to BLE), which is the correct transport for two apps on the same Mac. It connects automatically; if necessary, choose **重新扫描** (Rescan).
 4. Leave **自动同步** (Auto Sync) enabled, or select recordings and download them manually. Completed recordings appear under **录音库** (Library), ready for playback and export.
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.

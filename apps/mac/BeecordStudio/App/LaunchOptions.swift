@@ -28,6 +28,12 @@ enum LaunchOptions {
     /// （UITest 断言导出 JSON；T7 Phase B 测试友好注入，同 -libraryRoot 模式）。
     static let consoleExportPath: String? = value(for: "-consoleExportPath")
 
+    /// -transportDefault <loopback|ble>：覆盖“未保存偏好时”的默认连接方式
+    /// （UITest 在 Debug 构建验证 Release 默认 BLE 语义的注入点；
+    /// 已保存偏好仍优先于注入默认，非法值忽略）。
+    static let transportDefaultOverride: TransportMode? =
+        value(for: "-transportDefault").flatMap(TransportMode.init(rawValue:))
+
     /// App 启动早期调用（须早于 SettingsModel 初始化）。
     static func applyIfNeeded() {
         guard resetSettings else { return }

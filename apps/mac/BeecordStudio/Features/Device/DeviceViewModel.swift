@@ -70,8 +70,9 @@ final class DeviceViewModel {
         self.snapshot = SyncSnapshot(
             state: .idle, rows: [], progress: nil, deviceInfo: nil, isStorageNearlyFull: false
         )
-        // transport 工厂：loopback（默认）/ BLE（P0 单设备直连）
-        let transportMode = TransportMode(rawValue: settings.transportMode) ?? .loopback
+        // transport 工厂：loopback / BLE（P0 单设备直连）；生效值由设置统一解析
+        // （未保存偏好时 Debug 默认 loopback、Release 默认 BLE，见 TransportModeDefault）
+        let transportMode = settings.transportModeValue
         self.activeTransportMode = transportMode
         let baseTransport: any BuzzLinkTransport
         switch transportMode {
@@ -448,7 +449,7 @@ final class DeviceViewModel {
     }
 
     private var isBLEMode: Bool {
-        TransportMode(rawValue: settings.transportMode) == .ble
+        settings.transportModeValue == .ble
     }
 
     private var isLoopbackMode: Bool {

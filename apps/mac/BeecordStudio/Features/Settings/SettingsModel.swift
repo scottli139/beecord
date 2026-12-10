@@ -38,8 +38,14 @@ final class SettingsModel {
     var autoSyncEnabled: Bool { didSet { Self.store(autoSyncEnabled, forKey: Keys.autoSyncEnabled) } }
     /// 开发者模式（默认关）：开启后侧栏显示协议控制台。
     var developerMode: Bool { didSet { Self.store(developerMode, forKey: Keys.developerMode) } }
-    /// 传输方式 raw（默认 loopback；实体设备到手后默认改 BLE）。
+    /// 传输方式 raw（init 已按“已保存偏好 > 构建配置默认”解析，必为合法 raw 值；
+    /// 默认值策略见 TransportModeDefault）。
     var transportMode: String { didSet { Self.store(transportMode, forKey: Keys.transportMode) } }
+
+    /// 当前生效的连接方式：设置显示与 transport 创建共用的唯一解析口。
+    var transportModeValue: TransportMode {
+        TransportModeDefault.resolve(savedRawValue: transportMode)
+    }
 
     // MARK: - AI 服务
 
@@ -74,7 +80,10 @@ final class SettingsModel {
         downloadDirBookmark = defaults.data(forKey: Keys.downloadDirBookmark)
         autoSyncEnabled = defaults.object(forKey: Keys.autoSyncEnabled) as? Bool ?? true
         developerMode = defaults.object(forKey: Keys.developerMode) as? Bool ?? false
-        transportMode = defaults.string(forKey: Keys.transportMode) ?? TransportMode.loopback.rawValue
+        transportMode = TransportModeDefault.resolve(
+            savedRawValue: defaults.string(forKey: Keys.transportMode),
+            fallback: LaunchOptions.transportDefaultOverride ?? TransportModeDefault.buildDefault
+        ).rawValue
         aiProviderRaw = defaults.string(forKey: Keys.aiProvider) ?? AIProvider.kimi.rawValue
         aiBaseURL = defaults.string(forKey: Keys.aiBaseURL) ?? AIProvider.kimi.defaultBaseURL
         aiModel = defaults.string(forKey: Keys.aiModel) ?? AIProvider.kimi.defaultModel
@@ -169,7 +178,8 @@ enum TranscriptionProviderKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// 设备连接传输方式（ux §3.1：P0 默认 loopback 本机调试；实体设备到手后默认改 BLE）。
+/// 设备连接传输方式（Release 构建缺省 BLE 实体设备链路；Debug/UITest 构建缺省
+/// loopback 本机调试——默认值策略见 TransportModeDefault）。
 enum TransportMode: String, CaseIterable, Identifiable {
     /// 本机回环（127.0.0.1:40404，TESTING.md §4）
     case loopback
@@ -183,5 +193,26 @@ enum TransportMode: String, CaseIterable, Identifiable {
         case .loopback: "Loopback（本机调试）"
         case .ble: "蓝牙（BLE）"
         }
+    }
+}
+
+/// 连接方式默认值策略：未保存偏好时按构建配置取默认——Debug（含 UITest 宿主）
+/// 默认 loopback（本机调试，不依赖蓝牙权限与实体设备）；Release 默认 BLE
+/// （面向实体设备开箱即用）。已保存的合法偏好始终优先，升级不被默认值覆盖。
+enum TransportModeDefault {
+    /// 构建配置默认值。
+    static var buildDefault: TransportMode {
+        #if DEBUG
+        return .loopback
+        #else
+        return .ble
+        #endif
+    }
+
+    /// 解析生效值：已保存的合法偏好优先；缺失或非法值回退默认。
+    /// - Parameter fallback: 默认注入点（UITest 经 `-transportDefault` 覆盖以验证
+    ///   另一构建配置的默认语义）；缺省为当前构建配置默认值。
+    static func resolve(savedRawValue: String?, fallback: TransportMode = buildDefault) -> TransportMode {
+        savedRawValue.flatMap(TransportMode.init(rawValue:)) ?? fallback
     }
 }

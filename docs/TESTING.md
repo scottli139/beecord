@@ -52,10 +52,11 @@ cd firmware/test_host && make test
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
 本地按范围减少重复跑批不等于可以合并红色 CI。
 
-**当前规模（2026-12-07 源码与门禁日志复核）**：SwiftPM 六个 test target 共 **315 项**；
+**当前规模（2026-12-10 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **316 项**；
 默认运行有 **4 项按环境跳过**（BLE 活体、loopback 活体、真实删除、2 小时波形基准），其余通过。
-Xcode scheme 共 **38 个场景**：9 个骨架/设置、18 个设备/录音库、4 个控制台、7 个 Accessibility Audit；
-其中设备删除新增 6 个 AX 场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
+Xcode scheme 共 **43 个场景**（2026-12-10 源码复核）：13 个骨架/设置（含连接方式默认值与
+持久化 4 项）、19 个设备/录音库、4 个控制台、7 个 Accessibility Audit。
+计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
 
 2026-12-07 删除功能本机跑批：`DeviceSyncUITests` **19/19 通过**（含新增 6 项），并另对混合选择／下载
 选择保留做了单用例复跑。完整 scheme 的本机运行遇到菜单通知、键盘注入及 7 个 Accessibility Audit
@@ -101,7 +102,16 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
      **CI 现场取证**（2026-10-16，教训：CI 失败 5/5 无窗口）：app 侧 `LaunchTrace`
      仅在 `-libraryRoot` 注入时写 `<libraryRoot>/uitest-launch-trace.log`，用例失败时
      回读进失败信息；工作流失败时自动上传 xcresult（截图/AX 树/屏幕录像）为 artifact。
-     启动后若主窗口未随启动出现，用例兜底 `activate + ⌘N` 强制新建主窗口。
+     启动后若主窗口未随启动出现，用例先关闭恢复态带回的设置窗（本机连续跑批实录：
+     零窗口时系统会自动开出设置场景窗——启动“只还原设置窗”与关主窗后均复现），
+     再经 Dock 图标点击补建主窗（applicationShouldHandleReopen 真实用户路径，重建后
+     为窗口态；Dock 图标缺席时退回 Finder 中转重激活触发 AppDelegate 零窗口补窗，
+     该路径实测不稳定仅作兜底；⌘N 对 Window 场景为 no-op 且本机键盘注入不进事件
+     循环，已弃用）。被关闭窗口在 AXWindows 的释放是异步的，补窗按轮有界重试。
+     另注意：主窗全屏时独占 Space，打开设置窗后活动 Space 切走、主窗退出 AXWindows
+     （恢复态会跨用例继承全屏）——主窗内容断言放在启动后或关设置窗后，缺席时经
+     补窗重试恢复再断言；传输栈重建事实可改断言 LaunchTrace 落盘行（连接方式
+     默认值/持久化与重建用例即按此编排）。
      **键盘注入与系统审计环境**（2026-10-30，macOS 26.5 实录）：本机 XCUITest `typeKey`
      可不进入应用事件循环，设置/切页/关窗等回归一律走应用菜单、侧栏与窗口按钮的 AX 路径；
      真实键盘 ⌘, 由 AppDelegate 监视器保留，不能据 typeKey 失败判产品快捷键失效。
@@ -268,8 +278,10 @@ TF 总线和双板回归门槛见
 - `tools/ble_smoke.py`：BLE 冒烟（发现/三 UUID/写入/订阅，10 项 PASS）；
 - `tools/buzzlink_cli.py`：协议级验收一线手段——`info`/`list`/`fileinfo`/`download`
   （三方 CRC 比对 + 落盘 + 吞吐打印，`--abort-after N` 异常路径，`--probe` 下载中并行 PING）；
-- Studio 真 BLE 模式：`defaults write com.beeuc.beecord.studio settings.transportMode ble`
-  （缺省 loopback 连 BuzzLinkSim）；实机验证后记得按需切回；
+- Studio 连接方式默认值：未保存偏好时 **Release 构建缺省 BLE**，**Debug/UITest 构建缺省
+  loopback**（连 BuzzLinkSim）；已保存偏好（设置页或 `defaults write
+  com.beeuc.beecord.studio settings.transportMode ble|loopback`）始终优先，升级不覆盖。
+  Debug 构建要连实体设备需显式切 BLE（设置页或上述 defaults 写入），实机验证后按需切回；
 - 串口 REPL `ble`：查询按需/常开模式、状态机、协议栈运行标志、窗口和连接态；
   `ble on|off` 异步执行完整启停，可循环做生命周期与功耗 A/B；
 - 注意 macOS 终端/Studio 各自需已授蓝牙权限；串口脚本须 `dtr=False`（开port复位芯片）。

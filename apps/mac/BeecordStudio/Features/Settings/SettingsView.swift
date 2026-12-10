@@ -30,7 +30,7 @@ struct SettingsView: View {
     private var generalSection: some View {
         Section("通用") {
             Picker("连接方式", selection: Binding(
-                get: { TransportMode(rawValue: settingsModel.transportMode) ?? .loopback },
+                get: { settingsModel.transportModeValue },
                 set: { mode in
                     guard mode.rawValue != settingsModel.transportMode else { return }
                     settingsModel.setTransportMode(mode)

@@ -239,6 +239,9 @@ CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行 SwiftPM �
   自定义库根经 security-scoped bookmark 持久化（stale 回退默认容器 + toast）；
 - 设备页 VM：`DeviceViewModel`（@MainActor @Observable）装配 transport 工厂
   （loopback/BLE，按设置）+ client + engine，消费双流驱动 UI；蓝牙权限面罩仅 BLE 模式。
+  连接方式生效值由 `TransportModeDefault` 统一解析：已保存偏好优先；未保存时按构建配置
+  取默认——Debug/UITest 缺省 loopback（不依赖蓝牙权限与实体设备），Release 缺省 BLE；
+  UITest 经 `-transportDefault` 注入验证另一构建配置的默认语义。
 
 ### 5.3 录音库模型
 
