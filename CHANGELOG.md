@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.2.1] - 2026-12-10
+
+### Added
+
+- Touch pause/resume and mark controls on the watch recording screen, with an 800 ms hold-to-stop confirmation.
+- A 2.06 host LVGL simulator with recording, pause, marks, storage-error states, and scripted key/pointer interaction checks.
+
+### Changed
+
+- Beecord Studio Release builds now default to BLE on a fresh installation; Debug and UITest builds retain loopback, and saved transport choices are preserved.
+- The 2.06 recording screen now follows the reviewed prototype with a separate REC/PAUSED status row, compact level meter, textual marks, and equal-height controls.
+- Accompanying watch firmware is version 0.5.3-m5 and retains BuzzLink v0.4 compatibility.
+
+### Fixed
+
+- Keep newly recorded files at the front of watch and BLE file lists when synchronized metadata is unavailable, using valid filename timestamps as a stable fallback.
+- Stop and dim the recording-status pulse while paused, clear the level history, and preserve short-press cancellation during hold-to-stop.
+- Make transport-default UI tests recover reliably when macOS restores only the settings window.
+
+### Known limitations
+
+- AI-summary generation is not implemented; the settings and detail-page elements are placeholders.
+- Watch-side deletion remains unavailable; batch deletion is performed from the Mac.
+- Local transcription models are downloaded separately on demand and are not bundled with the app.
+
+[0.2.1]: https://github.com/scottli139/beecord/releases/tag/v0.2.1
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
