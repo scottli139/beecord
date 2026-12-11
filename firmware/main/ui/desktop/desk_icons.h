@@ -1,7 +1,7 @@
 // Beecord 2.16 桌面图标（desk_icons.h）。
 // 两类：① LV_SYMBOL_*（DS §1.5 优先，Montserrat 内置 FontAwesome 字形）；
-// ② 原型有而 LV_SYMBOL 缺位的图标（麦克风/标记旗/电源），按 DS「缺位用同风格
-// 位图」以 2px 圆头线性 canvas 位图实现（4× 超采样抗锯齿，路径取自已确认原型 SVG）。
+// ② 原型有而 LV_SYMBOL 缺位或字形不符合要求的图标（麦克风/标记旗/电源/告警/充电），
+// 按 DS「缺位用同风格位图」以 canvas 位图实现（4× 超采样抗锯齿，路径取自已确认原型 SVG）。
 #pragma once
 
 #include <stdint.h>
@@ -17,9 +17,10 @@ typedef enum {
     DESK_ICON_FLAG,    // 标记旗（录音页标记按钮）
     DESK_ICON_POWER,   // 电源（关机警告层）
     DESK_ICON_ALERT,   // 告警三角（空态/浮层）
+    DESK_ICON_CHARGE,  // 尖头闪电（状态栏充电中）
 } desk_icon_t;
 
-// 创建线性图标（size 为边长 px；颜色即描边色；返回 canvas 对象）
+// 创建图标（size 为边长 px；颜色即描边／填充色；返回 canvas 对象）
 lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv_color_t color);
 
 // 创建 LV_SYMBOL 图标标签（font 须含符号字形，如 &lv_font_montserrat_20）

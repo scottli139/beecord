@@ -45,6 +45,12 @@ static void scene_home_low(void)
     desk_shell_navigate(DESK_PAGE_HOME);
 }
 
+static void scene_home_charging(void)
+{
+    sim_backend_set_power(79, true);
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
 static void scene_home_no_card(void)
 {
     sim_backend_set_storage(DEVICE_STORAGE_UNAVAILABLE);
@@ -251,6 +257,7 @@ static void scene_power_warning(void)
 
 static const sim_scene_t s_scenes[] = {
     { "home", 1200, scene_home },
+    { "home-charging", 1200, scene_home_charging },
     { "home-unset", 1200, scene_home_unset },
     { "home-recording", 1200, scene_home_recording },
     { "home-low", 1200, scene_home_low },

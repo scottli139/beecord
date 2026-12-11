@@ -8,7 +8,7 @@
 
 | BOARD | 板型 | 页面 | 分辨率 | 输出目录 |
 |---|---|---|---|---|
-| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（29 个已确认场景） | 480×480 | `build/sim-2.16/` |
+| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（30 个已确认场景） | 480×480 | `build/sim-2.16/` |
 | `watch` | 2.06 手表 | `main/ui/`（scr_*/ui_task，录音页等） | 410×502 | `build/sim-2.06/` |
 
 ## 构建与运行
@@ -16,7 +16,7 @@
 ```bash
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
-make scenes          # 无头渲染全部 29 个已确认场景 → ../../build/sim-2.16/shots/*.bmp/.png
+make scenes          # 无头渲染全部 30 个已确认场景 → ../../build/sim-2.16/shots/*.bmp/.png
 make flows           # 2.16 列表刷新与格式化操作流回归（真实事件路径 + 断言）
 make run             # 交互模式（480×480 SDL 窗口）
 
@@ -127,7 +127,7 @@ sim_backend.c    假后端：RTC/电量/存储/录音/BLE/文件列表状态 + �
                  （buzz_cmds/buzz_recorder/rtc_pcf/buzz_sdcard/beep/buzz_ble），
                  语义镜像真实服务层（BLE 窗口倒计时、设置循环、格式化状态机
                  复用真实 device_format_transition、录音会话事件、传输进度）
-sim_scene.c      2.16：29 个已确认场景装配（对齐 prototype/desktop-2.16.html applyScene）
+sim_scene.c      2.16：30 个已确认场景装配（对齐 prototype/desktop-2.16.html applyScene）
 sim_scene_watch.c 2.06：手表场景装配（home + 录音页各评审状态，对齐 watch.html）
 sim_pointer.c    脚本化指针（无头；真实 LVGL pointer indev 事件路径，符号操作
                  坐标经 scr_rec_debug_op_center 从实时布局解析）
@@ -147,7 +147,7 @@ lv_conf.h        LVGL 配置（RGB565、CLIB malloc、Montserrat 16/20 图标字
 
 ## 场景覆盖
 
-**2.16（29 个已确认核心场景）**：桌面 6（home/home-unset/home-recording/home-low/
+**2.16（30 个已确认核心场景）**：桌面 7（home/home-charging/home-unset/home-recording/home-low/
 home-no-card/home-recovered）、录音 4（rec/rec-paused/rec-stop/rec-error）、
 列表 4（list/list-empty/list-long/list-no-card）、同步 6（sync-off/sync-window/
 sync-connected/sync-download/sync-wait/sync-error）、设置与系统 9（settings/about/

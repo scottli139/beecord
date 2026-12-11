@@ -1,12 +1,13 @@
-# Beecord UX 设计系统（Design System）v1.32
+# Beecord UX 设计系统（Design System）v1.33
 
-> 状态：**v1.32（2026-12-10：手表录音页对齐已评审原型）**：§3「标记点刻度」修订为原型
+> 状态：**v1.33（2026-12-11：2.16 充电状态）**：桌面主页在充电时显示 14×14 尖头闪电，非充电隐藏；核心场景由 29 增至 30，详见 ux-desktop §4.1。
+> v1.32（2026-12-10：手表录音页对齐已评审原型）：§3「标记点刻度」修订为原型
 > 「◆ mm:ss」文字标记行（watch.html 录音页为唯一视觉基准，旧计时条 2×8 刻度轨道废止）；
 > 录音页 REC 状态区（红点 + REC/PAUSED 独立行）、电平区（56px 高、间距 3）与
 > 暂停／标记／按住停止三操作区均按原型实现；三操作统一 55px 固定等高
 >（取两文本钮实际内容高度，遵循 §3 触控目标 ≥48×48 与等高对齐，不改变原型其他设计）。
 > v1.31（2026-12-07：设备文件批量删除定案）：设备页新增双行批量操作、独立删除确认与部分完成结果规范；原型已确认，生产实现已落地；验收记录见测试文档。
-> 2.16 增补（2026-12-08）：§3A 的 **29 个核心场景已确认**，可作为核心 LVGL 实施基线；另有 7 个小组件场景为未确认草案，本期隐藏入口、不实施。小组件后续优先级见 [专项规划](WIDGETS_AMOLED_2_16.md)。
+> 2.16 增补（2026-12-08）：§3A 的 **30 个核心场景已确认**，可作为核心 LVGL 实施基线；另有 7 个小组件场景为未确认草案，本期隐藏入口、不实施。小组件后续优先级见 [专项规划](WIDGETS_AMOLED_2_16.md)。
 > v1.30（2026-12-03：实现一致性复核）：校正标题 17pt、侧栏 Phosphor 图标、DSMenuButton/原生 Slider 和当前 AX 锚点规则；补充窗口真实 AX 标题与精确审计豁免，不改变既有视觉。
 > v1.29（2026-12-03：原生 Slider 与行状态标签定案）：播放进度使用原生 `Slider` 暴露连续 `AXValue`；macOS 26 隐藏圆钮，旧系统保留原生外观。录音行显式提供标题、时间与当前状态的可读标签。
 > v1.28（2026-12-03：AX 容器几何锚点定案）：带子控件的容器同时保留稳定 id 与真实外框；透明几何锚点承载容器 id，实际控件作为兄弟子元素暴露，避免 id 吞并和 AX frame 退化。视觉布局不变。
@@ -462,5 +463,5 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | [`design-system/ds-tokens.png`](design-system/ds-tokens.png) | 色彩 / 字体 / 间距圆角 / 动效令牌 |
 | [`design-system/ds-mac-components.png`](design-system/ds-mac-components.png) | Mac 组件库（含状态与关键测量） |
 | [`design-system/ds-watch-components.png`](design-system/ds-watch-components.png) | 手表组件库（410×502 1:1 解剖 + 组件） |
-| 2.16 桌面核心原型（已确认）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；29 个核心场景已确认 |
+| 2.16 桌面核心原型（已确认）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；30 个核心场景已确认 |
 | 2.16 小组件草案（**全部未确认**）：[入口](images/prototype-desktop-widgets.png) · [吃药打卡](images/prototype-desktop-medication.png) · [录音中提醒](images/prototype-desktop-medication-recording.png) · [电源](images/prototype-desktop-power.png) · [水平仪](images/prototype-desktop-level.png) | 本期不开发、入口隐藏；专项启动后重新评审，不纳入 2.06 |

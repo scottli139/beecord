@@ -24,7 +24,7 @@ ESP32-S3-Touch-AMOLED-2.06 开发板固件、macOS 客户端 Beecord Studio、�
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，目前处于**实机验证中**。
-29 个桌面核心页面已实现并通过真实 LVGL 宿主仿真；独立固件的显示、触控、TF 挂载、短录音、
+30 个桌面核心页面已实现并通过真实 LVGL 宿主仿真；独立固件的显示、触控、TF 挂载、短录音、
 RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长录与稳定性验收尚未完成，暂不标为已支持。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)

@@ -22,6 +22,7 @@ static lv_obj_t *s_ble_dot;
 static lv_obj_t *s_ble_label;
 static lv_obj_t *s_pct_label;
 static lv_obj_t *s_batt_fill;
+static lv_obj_t *s_charge_icon;
 
 // ---------- 时钟 ----------
 
@@ -125,11 +126,13 @@ static void status_bar_create(lv_obj_t *page)
     lv_obj_set_style_bg_color(nub, UI_COLOR_TEXT_SECONDARY, 0);
     lv_obj_set_style_border_width(nub, 0, 0);
     lv_obj_set_style_pad_all(nub, 0, 0);
+    s_charge_icon = desk_icon_create(pwr, DESK_ICON_CHARGE, 14, UI_COLOR_SUCCESS);
+    lv_obj_set_hidden(s_charge_icon, true);
 }
 
 void desk_home_set_power(uint8_t pct, bool charging)
 {
-    (void)charging; // 桌面原型状态栏无充电闪电（与手表差异，按原型实现）
+    lv_obj_set_hidden(s_charge_icon, !charging);
     if (pct == 0xFFu) {
         lv_label_set_text(s_pct_label, "--%");
         lv_obj_set_width(s_batt_fill, 0);

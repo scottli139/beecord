@@ -1,6 +1,6 @@
 // Beecord 2.16 桌面 UI 布局度量（desk_metrics.h）。
 // 唯一取值处：桌面页面的尺寸/间距一律引用本文件与 theme.h 令牌，禁止散落字面量。
-// 依据：ux-desktop-2.16.md §6 + prototype/desktop-2.16.html（已确认 29 场景）。
+// 依据：ux-desktop-2.16.md §6 + prototype/desktop-2.16.html（已确认 30 场景）。
 #pragma once
 
 #ifdef __cplusplus

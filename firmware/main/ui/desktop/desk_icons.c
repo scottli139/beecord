@@ -1,6 +1,6 @@
-// Beecord 2.16 桌面线性图标实现（desk_icons.c）。
+// Beecord 2.16 桌面图标实现（desk_icons.c）。
 // 光栅化：24×24 视图盒路径 → 4× 超采样覆盖率 → 盒式滤波降到目标尺寸，
-// 输出 ARGB8888 canvas（透明底 + 着色描边）。描边宽度随尺寸等比（2px@24）。
+// 输出 ARGB8888 canvas（透明底 + 着色描边／填充）。描边宽度随尺寸等比（2px@24）。
 #include "desk_icons.h"
 
 #include <math.h>
@@ -35,6 +35,8 @@ typedef struct {
     uint8_t line_count;
     const arc_t *arcs;
     uint8_t arc_count;
+    const pt_t *fill;
+    uint8_t fill_count;
     bool close_capsule; // 麦克风拾音头：圆角矩形描边
 } icon_path_t;
 
@@ -107,6 +109,15 @@ static const icon_path_t s_alert_path = {
     .close_capsule = false,
 };
 
+// 充电：M13 2 4 14h7l-1 8 9-12h-7Z
+static const pt_t s_charge_fill[] = {
+    { 13, 2 }, { 4, 14 }, { 11, 14 }, { 10, 22 }, { 19, 10 }, { 12, 10 },
+};
+static const icon_path_t s_charge_path = {
+    .fill = s_charge_fill,
+    .fill_count = 6,
+};
+
 // ---------- 光栅化 ----------
 
 typedef struct {
@@ -157,6 +168,28 @@ static pt_t map_pt(const raster_t *r, pt_t p)
 {
     pt_t out = { p.x * r->scale, p.y * r->scale };
     return out;
+}
+
+static void fill_polygon(raster_t *r, const pt_t *points, uint8_t count)
+{
+    for (int32_t py = 0; py < r->dim; py++) {
+        const float y = ((float)py + 0.5f) / r->scale;
+        for (int32_t px = 0; px < r->dim; px++) {
+            const float x = ((float)px + 0.5f) / r->scale;
+            bool inside = false;
+            for (uint8_t i = 0, j = count - 1u; i < count; j = i++) {
+                const pt_t a = points[i];
+                const pt_t b = points[j];
+                if ((a.y > y) != (b.y > y) &&
+                    x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) {
+                    inside = !inside;
+                }
+            }
+            if (inside) {
+                r->cov[py * r->dim + px] = 255u;
+            }
+        }
+    }
 }
 
 static void draw_polyline(raster_t *r, const polyline_t *line)
@@ -220,6 +253,8 @@ static const icon_path_t *path_of(desk_icon_t icon)
         return &s_flag_path;
     case DESK_ICON_ALERT:
         return &s_alert_path;
+    case DESK_ICON_CHARGE:
+        return &s_charge_path;
     case DESK_ICON_POWER:
     default:
         return &s_power_path;
@@ -243,6 +278,9 @@ lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv
     }
     for (uint8_t i = 0; i < path->arc_count; i++) {
         draw_arc(&r, &path->arcs[i]);
+    }
+    if (path->fill_count >= 3u) {
+        fill_polygon(&r, path->fill, path->fill_count);
     }
     if (path->close_capsule) {
         draw_capsule(&r);

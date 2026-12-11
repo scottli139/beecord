@@ -44,6 +44,8 @@ button{user-select:none;-webkit-user-select:none}
 .battery:after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:4px;border-radius:0 1px 1px 0;background:currentColor}
 .battery i{display:block;height:100%;border-radius:1px;background:var(--green)}
 .battery.low i{background:var(--orange)}
+.charging-mark{display:inline-flex;align-items:center;width:14px;height:14px;color:var(--green)}
+.charging-mark .icon{width:14px;height:14px;fill:currentColor;stroke:none}
 .home-content{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 .clock{height:84px;flex:0 0 84px;position:relative;padding-top:0;text-align:center}
 .clock-time{position:absolute;top:10px;left:0;right:0;font-size:56px;font-weight:200;line-height:40px;letter-spacing:.2px;font-variant-numeric:tabular-nums}
@@ -252,6 +254,7 @@ body.capture-screen{width:480px;min-height:480px;height:480px;padding:0;overflow
 <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4ZM12 9v5M12 17h.01"/></symbol>
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10M6.3 5.8a8 8 0 1 0 11.4 0"/></symbol>
+<symbol id="i-charge" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
 </svg>
 <header class="review-head">
@@ -313,7 +316,7 @@ const icon=(name,cls="")=>`<svg class="icon ${cls}" aria-hidden="true"><use href
 const p2=n=>String(Math.max(0,Math.floor(n))).padStart(2,"0");
 function duration(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?p2(h)+":":"")+p2(m)+":"+p2(x)}
 const sceneGroups=[
-["桌面",[["home","桌面 · 常态"],["home-unset","桌面 · 未对时"],["home-recording","桌面 · 后台录音"],["home-low","桌面 · 低电"],["home-no-card","桌面 · 无存储卡"],["home-recovered","桌面 · 断电恢复"]]],
+["桌面",[["home","桌面 · 常态"],["home-charging","桌面 · 充电中"],["home-unset","桌面 · 未对时"],["home-recording","桌面 · 后台录音"],["home-low","桌面 · 低电"],["home-no-card","桌面 · 无存储卡"],["home-recovered","桌面 · 断电恢复"]]],
 ["录音",[["rec","录音 · 进行中与标记"],["rec-paused","录音 · 已暂停"],["rec-stop","录音 · 停止确认"],["rec-error","录音 · 异常停止"]]],
 ["录音列表",[["list","列表 · 多页滚动"],["list-empty","列表 · 空态"],["list-long","列表 · 长文件名"],["list-no-card","列表 · 无存储卡"]]],
 ["同步",[["sync-off","同步 · 已关闭"],["sync-window","同步 · 60 秒窗口"],["sync-connected","同步 · 已连接"],["sync-download","同步 · 下载中"],["sync-wait","同步 · 等待完成确认"],["sync-error","同步 · 开启失败"]]],
@@ -327,12 +330,13 @@ function makeFiles(){return Array.from({length:24},(_,i)=>({name:`REC_${String(2
 let S;
 let toastTimer=null,formatTimer=null,syncTimer=null;
 const levels=[22,38,64,42,76,54,31,68,88,48,26,58,80,46,70,36,62,92,54,28,74,50,34,66,84,44,24,60];
-function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:{processed:0,status:"pending",snoozed:false},level:{pitch:.4,roll:-.8,calibrated:false},showWidgets:false}}
+function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:{processed:0,status:"pending",snoozed:false},level:{pitch:.4,roll:-.8,calibrated:false},showWidgets:false}}
 function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);toastTimer=null;formatTimer=null;syncTimer=null}
 function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name);
 if(name==="home-unset")S.timeValid=false;
 if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
 if(name==="home-low")S.battery=12;
+if(name==="home-charging"){S.battery=79;S.charging=true}
 if(name==="home-no-card")S.storage="unavailable";
 if(name==="home-recovered"){S.toast="已恢复未保存录音";S.toastSticky=true}
 if(name==="rec"||name==="rec-paused"||name==="rec-stop"||name==="rec-error"){S.page="rec";S.rec={elapsed:767,paused:name==="rec-paused",marks:[192],failed:name==="rec-error"};if(name==="rec-stop")S.overlay="stop";if(name==="rec-error"){S.overlay="rec-error";S.storage="error"}}
@@ -353,7 +357,7 @@ if(name==="power-warning")S.overlay="power";
 $("scene-select").value=S.scene;render()}
 function pending(){return S.storage==="mounted"?S.files.filter(f=>!f.synced).length:0}
 function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.toastSticky=sticky;render();if(!sticky)toastTimer=setTimeout(()=>{S.toast="";render()},1800)}
-function statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window";return`<div class="statusbar"><div class="status-group"><i class="status-dot ${bleOn?"on":bleWindow?"window":""}"></i><span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></div><div class="status-group"><span>${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span></div></div>`}
+function statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window";return`<div class="statusbar"><div class="status-group"><i class="status-dot ${bleOn?"on":bleWindow?"window":""}"></i><span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></div><div class="status-group"><span>${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span>${S.charging?`<span class="charging-mark" title="充电中" aria-label="充电中">${icon("charge")}</span>`:""}</div></div>`}
 function nav(active){const items=[["home","home","桌面"],["list","list","录音"],["sync","sync","同步"],["settings","settings","设置"]];if(S.showWidgets)items.splice(2,0,["widgets","widgets","小组件"]);return`<nav class="nav ${S.showWidgets?"five":""}" aria-label="主导航">${items.map(([page,ic,label])=>`<button data-page="${page}" class="${active===page?"active":""}" aria-current="${active===page?"page":"false"}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`}
 function pageHead(title,count=""){return`<div class="page-head"><h1 class="page-title">${title}${count?`<span class="page-subtitle">${count}</span>`:""}</h1><span class="page-meta">${S.battery}% · ${S.ble==="off"?"BLE 关闭":"BLE 开启"}</span></div>`}
 function home(){let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";

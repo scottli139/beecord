@@ -69,7 +69,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 ```
 
 产物为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`。板级显示/触控/音频封装、
-16MB Flash 配置和独立分区表均已进入真实 C/C++ 编译与链接；29 个桌面核心场景已实现为
+16MB Flash 配置和独立分区表均已进入真实 C/C++ 编译与链接；30 个桌面核心场景已实现为
 `main/ui/desktop/` 真实固件页面（2.16 构建经 `BEECORD_BOARD` 选择桌面 UI 源，2.06 保持手表
 页面不变），并经 `firmware/sim/` 宿主 LVGL 仿真逐场景截图自检（命令与边界见
 [`firmware/sim/README.md`](../firmware/sim/README.md)）。2026-12-10 已开始实机验证：显示、触控、
