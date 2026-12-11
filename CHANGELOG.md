@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- ESP32-S3-Touch-AMOLED-2.16 desktop hardware preview with an independent firmware image, 480×480 LVGL interface, local Ogg Opus/WAV recording, BuzzLink synchronization, hardware keys, RTC, storage formatting, and charging indicator.
+- Incremental whole-file CRC-16 for new Ogg and WAV recordings, persisted as paired optional `audioSize` and `audioCrc16` sidecar fields without changing the BuzzLink frame version.
+
+### Changed
+
+- Beecord Studio now tries ModelScope first for local transcription-model downloads, falls back to GitHub, and distinguishes downloading and ready states by color.
+- Sequential firmware file reads avoid redundant seeks; 2.16 uses an internal-RAM CRC buffer while 2.06 retains its PSRAM memory budget.
+
+### Fixed
+
+- Correct 2.16 formatting progress lifecycle, file-size indexing, touch/header layout, and BLE memory allocation.
+- Avoid an IDF 5.5 shared-I²C recovery path that could reset the bus while its mutex was held; IDF 5.4 recovery remains unchanged for 2.06.
+- Correct AXP2101 battery-voltage high/low byte decoding and align the raw diagnostic output with the vendor library.
+- Keep battery sampling and PWR polling alive after a transient power-key initialization failure, with readback validation and spaced configuration retries instead of permanently disabling the power task.
+
+### Known limitations
+
+- The 2.16 image is a hardware preview, not a stability-qualified release. A 69-minute recording passed audio, download, CRC, and decode checks, but the run also recorded watchdog and shared-I²C errors. RTC wall-clock data can be wrong even with OS=0; long-run PMIC/PWR reliability remains unqualified despite the startup-recovery fix and successful physical wake confirmation.
+- AI-summary generation is not implemented; the settings and detail-page elements are placeholders.
+- Watch-side deletion remains unavailable; batch deletion is performed from the Mac.
+- Local transcription models are downloaded separately on demand and are not bundled with the app.
+
+[0.3.0]: https://github.com/scottli139/beecord/releases/tag/v0.3.0
+
 ## [0.2.1] - 2026-12-10
 
 ### Added
