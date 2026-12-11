@@ -160,7 +160,7 @@ struct SettingsView: View {
             if settingsModel.transcriptionProvider == .local {
                 DSFieldRow(title: "模型") {
                     Text(modelStatusText)
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .foregroundStyle(modelStatusColor)
                         .accessibilityIdentifier("settings.transcription.modelStatus")
                 }
                 DSFieldRow(title: "资源", help: "模型按需下载，内容不出本机") {
@@ -247,6 +247,14 @@ struct SettingsView: View {
         case .verifying: "校验中…"
         case .ready: "已就绪"
         case .failed(let message): "失败：\(message)"
+        }
+    }
+
+    private var modelStatusColor: Color {
+        switch transcriptionController.modelState {
+        case .downloading: DesignTokens.ColorToken.accentText
+        case .ready: DesignTokens.ColorToken.stateSuccess
+        default: DesignTokens.ColorToken.textSecondary
         }
     }
 
