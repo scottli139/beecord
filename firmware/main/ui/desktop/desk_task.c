@@ -63,9 +63,9 @@ esp_err_t ui_msg_post(const ui_msg_t *msg)
 }
 
 // 按键事件分发（LVGL 任务上下文，锁已持有）。
-// 2.16 候选映射（ux-desktop §2/§9 已确认交互候选；实机业务动作仍禁用）：
-// KEY3 单击=开始/停止（直接停止不弹确认）、双击=暂停/继续、长按 1.5s=标记；
-// PWR 单击=熄/亮屏、双击=回桌面、长按 4.5s=关机警告；BOOT 保留不分配日常业务。
+// 2.16 实体键业务（电气已验证）：KEY3 单击=开始/停止、双击=暂停/继续、长按 1.5s=标记；
+// PWR 单击由 power_axp 的 PKEY_SHORT_IRQ 投递，仅用于熄/亮屏；
+// PWR 双击/长按与 BOOT 日常业务仍未启用。
 static void handle_key_msg(const ui_msg_t *msg)
 {
     const keyd_key_id_t key = (keyd_key_id_t)msg->code;

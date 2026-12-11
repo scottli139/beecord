@@ -18,7 +18,7 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 | 板型 | 状态 | 说明 |
 |---|---|---|
 | ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
-| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；官方显示／横滑／双麦／PMIC 基线已通过，Beecord 显示、触控、TF、短录音、RTC 写入与提示音调用已实测；实体键、完整 Studio 矩阵、实卡格式化、长录与稳定性仍未完成 |
+| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；官方显示／横滑／双麦／PMIC 基线已通过，Beecord 显示、触控、TF、短录音、RTC 写入与提示音调用已实测；独立 CLI 的 BLE 分页、三条下载、CRC、ABORT、断连重下与删除已通过；KEY3 与 PWR 短按、30 秒熄屏唤醒已通过；PWR 双击／长按、完整 Studio 界面矩阵、实卡格式化、长录与稳定性仍未完成 |
 
 2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。桌面端候选交互见
@@ -156,7 +156,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | UI | LVGL 9.6.0~1；2.06 使用 `esp_lvgl_port` 2.9.0，2.16 使用 `esp_lv_adapter` | 2.06 已用；2.16 已完成首轮实机页面与触控验证，仍须覆盖全部状态 |
 | Ogg 封装 | 手写 `ogg_writer`（本仓 `main/audio/`，约 300 行） | ✅ 已实现 + 宿主单测 |
 | 音频编码 | `esphome/micro-opus` ^0.3.6（定点模式，16kHz 单声道 VBR ~44kbps） | ✅ M3 已用（解析 0.3.6） |
-| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 双板已实测；2.16 的 LVGL 栈为 16KB PSRAM |
+| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 双板已实测；2.16 的 LVGL 栈为 16KB PSRAM，NimBLE host 动态分配也使用 PSRAM |
 | 存储 | FATFS + SDMMC 1-bit；公共挂载逻辑 + 板级引脚配置 | ✅ 双板已挂载实卡；2.16 实卡格式化与长录待验收 |
 | BLE | NimBLE（MTU 247，IDF 内置组件） | ✅ 2.06 已用（GATT 服务 + 全命令 + 下载流） |
 
@@ -171,7 +171,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M4 BuzzLink BLE 服务** | NimBLE GATT + 全命令 + 下载流 | ✅ 已完成（2026-10-20）：Studio 列文件/查信息/下载/CRC 验收全通过（含 9.7MB 全量落库），实测吞吐 42~54KB/s |
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
-| **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | **验证中**：首轮实机基础链路与短录音已通过，触控／刷新／列表／LVGL 栈问题有修复记录；下一步完整 Studio 矩阵、实体键、长录与稳定性验收 |
+| **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | **验证中**：首轮实机基础链路与短录音已通过，触控／刷新／列表／LVGL 栈问题有修复记录；NimBLE host PSRAM 修复及独立 CLI 的 BLE 主链路已复验；KEY3 与 PWR 短按、30 秒熄屏唤醒已通过；下一步完整 Studio 界面矩阵、PWR 双击／长按、长录与稳定性验收 |
 | **2.16 小组件（本期不开发）** | 吃药打卡 → 电源状态／诊断 → 水平仪（仅优先级记录） | [全部原型未确认](WIDGETS_AMOLED_2_16.md)，生产入口隐藏；专项启动后重新评审，2.06 不排期 |
 
 ## 设备文件删除（BuzzLink v0.4，2026-12-07）

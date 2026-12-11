@@ -4,6 +4,10 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32_s3_touch_amoled_2_16/partit
 
 # esp_lvgl_adapter 不需要 2.06 的 BSP_DISPLAY_LVGL_BUF_HEIGHT 配置。
 
+# 2.16 桌面 UI + NimBLE host 同开时内部 RAM 余量不足；host 动态分配使用 PSRAM，
+# 控制器与 2.06 的既有内存策略不变。
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+
 # 桌面 UI 图标：LV_SYMBOL_* 内置 FontAwesome 字形（DESIGN_SYSTEM §1.5 优先），
 # 状态栏/导航/浮层用 16/20 两档；2.06 手表不引用这两档字体，默认不开启。
 CONFIG_LV_FONT_MONTSERRAT_16=y

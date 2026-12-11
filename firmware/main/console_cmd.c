@@ -474,8 +474,23 @@ static int cmd_reclvl(int argc, char **argv)
 
 static int cmd_pwr(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (argc >= 2) {
+        if (strcmp(argv[1], "irq") != 0) {
+            printf("Usage: pwr [irq]\n");
+            return 1;
+        }
+        uint8_t enable[3] = { 0 };
+        uint8_t status[3] = { 0 };
+        const esp_err_t ret = power_axp_irq_debug_read(enable, status);
+        if (ret != ESP_OK) {
+            printf("IRQ 读取失败: %s\n", esp_err_to_name(ret));
+            return 1;
+        }
+        printf("INTEN  40..42: %02X %02X %02X\n", enable[0], enable[1], enable[2]);
+        printf("INTSTS 48..4A: %02X %02X %02X\n", status[0], status[1], status[2]);
+        printf("PKEY: short=%u long=%u\n", (status[1] >> 3) & 1u, (status[1] >> 2) & 1u);
+        return 0;
+    }
     float vbat_mv = 0.0f;
     uint8_t raw_pct = 0;
     uint8_t smoothed_pct = 0xFFu;
@@ -695,7 +710,7 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t pwr_cmd = {
         .command = "pwr",
-        .help = "电源状态（电压/原始与平滑百分比/充电态/读取健康）",
+        .help = "电源状态查询；pwr irq 读取 AXP 中断使能/状态",
         .hint = NULL,
         .func = &cmd_pwr,
     };

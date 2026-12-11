@@ -48,7 +48,7 @@ static keyd_t s_keys[KEYD_KEY_COUNT];
 static const char *s_key_names[KEYD_KEY_COUNT] = {
     [KEYD_KEY_BOOT] = "BOOT",
     [KEYD_KEY_PWR] = "PWR",
-    [KEYD_KEY_KEY3] = "KEY3", // 2.16 候选录音键（未绑定 GPIO 时仅作日志名）
+    [KEYD_KEY_KEY3] = "KEY3", // 2.16 录音键
 };
 static const char *s_evt_names[] = {
     [KEYD_EVENT_NONE] = "none",
@@ -111,6 +111,10 @@ esp_err_t keyd_gpio_init(void)
     ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "key gpio config failed");
 
     for (int k = 0; k < KEYD_KEY_COUNT; k++) {
+        if (k == KEYD_KEY_PWR && BOARD_KEY_PWR_VIA_PMIC) {
+            ESP_LOGI(TAG, "PWR using AXP2101 PKEY_SHORT_IRQ");
+            continue;
+        }
         if (s_gpio[k].enabled) {
             ESP_LOGI(TAG, "%s(GPIO%d)=%d", s_key_names[k], s_gpio[k].gpio,
                      (int)gpio_get_level(s_gpio[k].gpio));
@@ -129,6 +133,10 @@ void keyd_gpio_dump_levels(void)
 {
     for (int k = 0; k < KEYD_KEY_COUNT; k++) {
         const keyd_gpio_desc_t *desc = &s_gpio[k];
+        if (k == KEYD_KEY_PWR && BOARD_KEY_PWR_VIA_PMIC) {
+            printf("PWR(AXP2101 IRQ)=enabled\n");
+            continue;
+        }
         if (desc->gpio == GPIO_NUM_NC) {
             printf("%s=unmapped\n", s_key_names[k]);
             continue;

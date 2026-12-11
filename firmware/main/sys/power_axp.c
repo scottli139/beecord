@@ -5,6 +5,8 @@
 //   0x01 STATUS2  bit[6:5] = 充放电态（01 充电 / 10 放电 / 00 待机）
 //   0x34/0x35     VBAT ADC（低 8 位 / 高 5 位，LSB 1mV，读 H5L8）
 //   0xA4          电量百分比 0~100（Fuel Gauge）
+//   0x41          2.16 PWR 短／长按中断使能；0x49 bit3 短按状态（写 1 清除）
+//   2.16 的 PWR 经 AXP 中断转为 UI 单击，GPIO16 不作为按键输入
 //   设备地址 0x34（与 PMIC/RTC/codec 共享总线，仅加设备不加总线）
 #include "power_axp.h"
 
@@ -17,6 +19,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "keyd.h"
 
 #include "ui/ui_task.h"
 
@@ -40,11 +43,55 @@ static uint8_t s_raw_pct;
 static bool s_charging;
 static uint32_t s_read_ok;
 static uint32_t s_read_errs;
+static uint32_t s_irq_errs;
 
 // 寄存器读：先写 reg 地址再读（新驱动单 API 完成 restart）
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
     return i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100));
+}
+
+static esp_err_t write_reg(uint8_t reg, uint8_t value)
+{
+    const uint8_t frame[] = { reg, value };
+    return i2c_master_transmit(s_dev, frame, sizeof(frame), pdMS_TO_TICKS(100));
+}
+
+esp_err_t power_axp_irq_debug_read(uint8_t enable[3], uint8_t status[3])
+{
+    ESP_RETURN_ON_FALSE(enable != NULL && status != NULL, ESP_ERR_INVALID_ARG, TAG,
+                        "null irq debug output");
+    ESP_RETURN_ON_ERROR(read_regs(0x40, enable, 3), TAG, "read INTEN");
+    return read_regs(0x48, status, 3);
+}
+
+static esp_err_t config_pwr_key(void)
+{
+    uint8_t reg = 0;
+    ESP_RETURN_ON_ERROR(read_regs(0x41, &reg, 1), TAG, "read INTEN2");
+    ESP_RETURN_ON_ERROR(write_reg(0x41, reg | 0x0Cu), TAG, "write INTEN2");
+    for (uint8_t i = 0; i < 3; i++) {
+        ESP_RETURN_ON_ERROR(write_reg((uint8_t)(0x48u + i), 0xFF), TAG, "clear INTSTS");
+    }
+    return ESP_OK;
+}
+
+static esp_err_t poll_pwr_key(void)
+{
+    uint8_t status = 0;
+    ESP_RETURN_ON_ERROR(read_regs(0x49, &status, 1), TAG, "read PKEY IRQ");
+    if ((status & 0x08u) == 0u) {
+        return ESP_OK;
+    }
+    ESP_RETURN_ON_ERROR(write_reg(0x49, 0x08u), TAG, "clear PKEY short IRQ");
+    ESP_LOGI(TAG, "PWR short press IRQ");
+    const ui_msg_t msg = {
+        .src = UI_MSG_SRC_KEY,
+        .code = KEYD_KEY_PWR,
+        .value = KEYD_EVENT_CLICK,
+    };
+    (void)ui_msg_post(&msg);
+    return ESP_OK;
 }
 
 // 单次采样：任意一步失败即返回错误（降级跳过本次，不 abort）
@@ -76,6 +123,12 @@ static void power_poll_task(void *arg)
         // 相对延时，不用 vTaskDelayUntil：理由同 rtc clock_task——总线故障后
         // 补拍会无间隔连读共享 I2C，1Hz 电源巡检无需补拍
         vTaskDelay(pdMS_TO_TICKS(POLL_PERIOD_MS));
+        if (BOARD_PWR_KEY_IRQ_ENABLED && poll_pwr_key() != ESP_OK) {
+            s_irq_errs++;
+            if (s_irq_errs % FAIL_LOG_EVERY == 1u) {
+                ESP_LOGW(TAG, "PWR IRQ read failed %" PRIu32 " times", s_irq_errs);
+            }
+        }
         if (sample_once() != ESP_OK) {
             s_read_errs++;
             if (s_read_errs % FAIL_LOG_EVERY == 1u) {
@@ -109,6 +162,9 @@ esp_err_t power_axp_start(void)
     };
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus, &cfg, &s_dev), TAG,
                         "axp device add failed");
+    if (BOARD_PWR_KEY_IRQ_ENABLED) {
+        ESP_RETURN_ON_ERROR(config_pwr_key(), TAG, "power key IRQ setup failed");
+    }
     power_init(&s_power, NULL);
 
     BaseType_t ok = xTaskCreate(power_poll_task, "power", POLL_TASK_STACK, NULL,
