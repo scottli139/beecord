@@ -145,7 +145,12 @@ static void *vfs_open(void *ctx, const char *id)
 static long vfs_read_at(void *ctx, void *fh, uint32_t off, uint8_t *buf, uint32_t len)
 {
     (void)ctx;
-    if (fseek((FILE *)fh, (long)off, SEEK_SET) != 0) {
+    const long pos = ftell((FILE *)fh);
+    if (pos < 0) {
+        return -1;
+    }
+    // CRC 和下载都是顺序读；无需在每个块前重复 seek，随机偏移仍按 pread 语义定位。
+    if ((uint32_t)pos != off && fseek((FILE *)fh, (long)off, SEEK_SET) != 0) {
         return -1;
     }
     return (long)fread(buf, 1, len, (FILE *)fh);

@@ -18,6 +18,7 @@
 #include "esp_console.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -27,6 +28,8 @@
 #include "audio/rec_pipe.h"
 #include "ble/buzz_ble.h"
 #include "ble/buzz_cmds.h"
+#include "storage/file_index.h"
+#include "rec_meta_esp.h"
 #include "sys/keyd_gpio.h"
 #include "sys/power_axp.h"
 #include "sys/rtc.h"
@@ -100,6 +103,44 @@ static int cmd_rec(int argc, char **argv)
     }
     printf("已停止\n");
     return 0;
+}
+
+// ---------- fileinfo（冷／热 FILE_INFO 耗时对照；persist 显式迁移已有 sidecar） ----------
+
+static int cmd_fileinfo(int argc, char **argv)
+{
+    if ((argc != 2 && argc != 3) || !buzz_file_index_id_match(argv[1]) ||
+        (argc == 3 && strcmp(argv[2], "persist") != 0)) {
+        printf("用法: fileinfo <REC_...OGG|WAV> [persist]\n");
+        return 1;
+    }
+    buzz_file_info_t info;
+    const int64_t start_us = esp_timer_get_time();
+    const int rc = buzz_file_index_info(argv[1], &info);
+    const uint32_t elapsed_ms = (uint32_t)((esp_timer_get_time() - start_us) / 1000);
+    printf("fileinfo: rc=%d elapsed=%" PRIu32 "ms size=%" PRIu32
+           " crc16=%u durationMs=%" PRIu32 "\n",
+           rc, elapsed_ms, info.size, info.crc16, info.durationMs);
+    if (rc != BUZZ_OK || argc == 2) {
+        return rc == BUZZ_OK ? 0 : 1;
+    }
+    if (!rec_meta_id_valid(info.recording_id)) {
+        printf("persist 需要已有有效录音身份；不补造 sidecar\n");
+        return 1;
+    }
+    rec_meta_t meta = {
+        .started_at_epoch_ms = info.started_at_epoch_ms,
+        .started_at_utc_offset_min = info.started_at_utc_offset_min,
+        .time_quality = info.time_quality,
+        .has_started_at = info.has_started_at,
+        .audio_size = info.size,
+        .audio_crc16 = info.crc16,
+        .has_audio_crc = true,
+    };
+    strncpy(meta.recording_id, info.recording_id, REC_META_ID_LEN);
+    const esp_err_t save_rc = rec_meta_save(argv[1], &meta);
+    printf("persist: %s（UUID/起录时间保留，音频未改动）\n", esp_err_to_name(save_rc));
+    return save_rc == ESP_OK ? 0 : 1;
 }
 
 // ---------- ls ----------
@@ -475,8 +516,26 @@ static int cmd_reclvl(int argc, char **argv)
 static int cmd_pwr(int argc, char **argv)
 {
     if (argc >= 2) {
+        if (strcmp(argv[1], "keyon") == 0) {
+            const esp_err_t ret = power_axp_key_debug_enable();
+            uint8_t enable[3] = { 0 };
+            uint8_t status[3] = { 0 };
+            const esp_err_t read_ret = power_axp_irq_debug_read(enable, status);
+            printf("keyon: write=%s read=%s INTEN=%02X %02X %02X INTSTS=%02X %02X %02X\n",
+                   esp_err_to_name(ret), esp_err_to_name(read_ret), enable[0], enable[1],
+                   enable[2], status[0], status[1], status[2]);
+            return ret == ESP_OK && read_ret == ESP_OK && (enable[1] & 0x0Cu) == 0x0Cu ? 0 : 1;
+        }
+        if (strcmp(argv[1], "raw") == 0) {
+            uint8_t raw[9];
+            const esp_err_t ret = power_axp_raw_debug_read(raw);
+            printf("raw rc=%s ST1=%02X ST2=%02X VBAT=%02X%02X PCT=%02X BATDET=%02X CHG=%02X ID=%02X ADC=%02X\n",
+                   esp_err_to_name(ret), raw[0], raw[1], raw[2], raw[3], raw[4], raw[5],
+                   raw[6], raw[7], raw[8]);
+            return ret == ESP_OK ? 0 : 1;
+        }
         if (strcmp(argv[1], "irq") != 0) {
-            printf("Usage: pwr [irq]\n");
+            printf("Usage: pwr [irq|raw|keyon]\n");
             return 1;
         }
         uint8_t enable[3] = { 0 };
@@ -652,6 +711,12 @@ esp_err_t console_cmd_start_repl(void)
         .hint = NULL,
         .func = &cmd_ls,
     };
+    const esp_console_cmd_t fileinfo_cmd = {
+        .command = "fileinfo",
+        .help = "读取文件元数据及耗时；fileinfo <id> persist 显式迁移已有 sidecar CRC",
+        .hint = "<文件名>",
+        .func = &cmd_fileinfo,
+    };
     const esp_console_cmd_t get_cmd = {
         .command = "get",
         .help = "base64 导出 TF 卡文件（串口传输）",
@@ -710,7 +775,7 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t pwr_cmd = {
         .command = "pwr",
-        .help = "电源状态查询；pwr irq 读取 AXP 中断使能/状态",
+        .help = "电源状态查询；pwr irq/raw 只读，pwr keyon 验证 PWR 中断使能写入",
         .hint = NULL,
         .func = &cmd_pwr,
     };
@@ -740,6 +805,7 @@ esp_err_t console_cmd_start_repl(void)
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&rec_cmd), TAG, "register rec failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ls_cmd), TAG, "register ls failed");
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&fileinfo_cmd), TAG, "register fileinfo failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&get_cmd), TAG, "register get failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&gain_cmd), TAG, "register gain failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ble_cmd), TAG, "register ble failed");

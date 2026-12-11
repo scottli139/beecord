@@ -29,10 +29,27 @@ static void test_chunked_feed(void)
     CHECK_EQ_INT(crc, 0x29B1);
 }
 
+static void test_concat(void)
+{
+    static const uint8_t s[] = "123456789";
+    CHECK_EQ_INT(buzz_crc16_concat(buzz_crc16(s, 4), buzz_crc16(s + 4, 5), 5), 0x29B1);
+    CHECK_EQ_INT(buzz_crc16_concat(buzz_crc16(NULL, 0), buzz_crc16(s, 9), 9), 0x29B1);
+    CHECK_EQ_INT(buzz_crc16_concat(buzz_crc16(s, 9), BUZZ_CRC16_INIT, 0), 0x29B1);
+    uint8_t data[4097];
+    for (size_t i = 0; i < sizeof(data); i++) {
+        data[i] = (uint8_t)(i * 13u + 7u);
+    }
+    CHECK_EQ_INT(buzz_crc16_concat(buzz_crc16(data, 44),
+                                  buzz_crc16(data + 44, sizeof(data) - 44),
+                                  (uint32_t)sizeof(data) - 44u),
+                 (int)buzz_crc16(data, sizeof(data)));
+}
+
 int main(void)
 {
     RUN_TEST(test_check_vectors);
     RUN_TEST(test_empty_input);
     RUN_TEST(test_chunked_feed);
+    RUN_TEST(test_concat);
     return test_report();
 }

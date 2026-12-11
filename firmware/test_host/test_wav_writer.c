@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "test.h"
+#include "crc16.h"
 #include "wav_writer.h"
 
 #define TEST_WAV_PATH "/tmp/test_buzz_wav_writer.wav"
@@ -128,6 +129,7 @@ static void test_file_roundtrip(void)
     CHECK(memcmp(raw + 36, "data", 4) == 0);
     CHECK_EQ_INT(rd_le32(raw + 40), PCM_N_BYTES); // data size = N
     CHECK(memcmp(raw + BUZZ_WAV_HEADER_LEN, pcm, sizeof(pcm)) == 0);
+    CHECK_EQ_INT((int)w.crc16, (int)buzz_crc16(raw, sizeof(raw)));
 
     remove(TEST_WAV_PATH);
 }
@@ -150,6 +152,7 @@ static void test_empty_file_roundtrip(void)
     fclose(f);
     CHECK_EQ_INT(rd_le32(h + 4), 36u);
     CHECK_EQ_INT(rd_le32(h + 40), 0u);
+    CHECK_EQ_INT((int)w.crc16, (int)buzz_crc16(h, sizeof(h)));
     remove(TEST_WAV_PATH);
 }
 

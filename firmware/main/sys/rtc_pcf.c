@@ -10,6 +10,7 @@
 #include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 
 static const char *TAG = "rtc";
@@ -23,7 +24,9 @@ static const char *TAG = "rtc";
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static bool s_inited;
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 5, 0)
 static uint32_t s_bus_reset_count;
+#endif
 
 // 表盘时钟服务状态（M5.4 收尾）：低频任务写、UI 定时器读——瞬态字宽快照，
 // 无需加锁（秒级时间显示对单次撕裂读不敏感）
@@ -39,11 +42,17 @@ static uint32_t s_clock_read_errs;
 static esp_err_t recover_shared_bus_after_timeout(esp_err_t ret)
 {
     if (ret == ESP_ERR_TIMEOUT && s_bus != NULL) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+        // 5.5 已在持锁事务内为 NACK/busy 提供有界等待及 FSM 复位；公开
+        // i2c_master_bus_reset 不获取 bus_lock_mux，此处再调用会破坏在途事务。
+        ESP_LOGW(TAG, "I2C timeout; IDF driver owns recovery");
+#else
         // IDF 5.4 的 NACK 后 bus_busy 循环无软件超时；用公开复位尝试促使持锁方退出。
         const esp_err_t reset_ret = i2c_master_bus_reset(s_bus);
         s_bus_reset_count++;
         ESP_LOGW(TAG, "I2C timeout; bus reset #%lu: %s", (unsigned long)s_bus_reset_count,
                  esp_err_to_name(reset_ret));
+#endif
     }
     return ret;
 }

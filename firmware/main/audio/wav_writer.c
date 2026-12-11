@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+#include "crc16.h"
+
 // ---------- 小端写辅助 ----------
 
 static void wav_write_le16(uint8_t *p, uint16_t v)
@@ -60,6 +62,8 @@ int buzz_wav_open(buzz_wav_writer_t *w, const char *path)
         w->fp = NULL;
         return BUZZ_WAV_ERR_IO;
     }
+    w->crc16 = BUZZ_CRC16_INIT;
+    w->data_crc16 = BUZZ_CRC16_INIT;
     return BUZZ_OK;
 }
 
@@ -75,6 +79,7 @@ int buzz_wav_write(buzz_wav_writer_t *w, const uint8_t *pcm, uint32_t len)
         return BUZZ_WAV_ERR_IO;
     }
     w->data_bytes += len;
+    w->data_crc16 = buzz_crc16_update(w->data_crc16, pcm, len);
     return BUZZ_OK;
 }
 
@@ -97,6 +102,10 @@ int buzz_wav_close(buzz_wav_writer_t *w)
     }
     if (fclose(w->fp) != 0) {
         ret = BUZZ_WAV_ERR_IO;
+    }
+    if (ret == BUZZ_OK) {
+        w->crc16 = buzz_crc16_concat(buzz_crc16(header, sizeof(header)), w->data_crc16,
+                                    data_size);
     }
     w->fp = NULL;
     return ret;

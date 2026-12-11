@@ -101,4 +101,5 @@ target_compile_definitions(${COMPONENT_LIB} PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
 # 2.16 桌面端默认熄屏 30s（ux-desktop-2.16.md §4.5；settings.c 缺省 10s 保持手表不变）
 if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE SETTINGS_DEFAULT_SCREEN_OFF_S=30u)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_FILE_INDEX_CRC_BUF_INTERNAL=1)
 endif()

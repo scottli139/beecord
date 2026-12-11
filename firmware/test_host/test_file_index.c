@@ -780,6 +780,34 @@ static void test_crc_cache_shared_entry_point(void)
     }
 }
 
+static void test_sidecar_crc_avoids_full_scan_and_checks_size(void)
+{
+    fixture();
+    make_wav(20000u);
+    fs_add("REC_0001.WAV", g_wav, g_wav_len);
+    uint8_t random[16] = { 0 };
+    rec_meta_t meta;
+    CHECK_EQ_INT(rec_meta_create(&meta, random), 0);
+    meta.audio_size = g_wav_len;
+    meta.audio_crc16 = buzz_crc16(g_wav, g_wav_len);
+    meta.has_audio_crc = true;
+    char json[REC_META_JSON_CAP];
+    CHECK(rec_meta_encode(&meta, json, sizeof(json)) > 0);
+    fs_add("REC_0001.json", (const uint8_t *)json, (uint32_t)strlen(json));
+    uint16_t crc = 0;
+    CHECK_EQ_INT(buzz_file_index_crc16("REC_0001.WAV", g_wav_len, &crc), BUZZ_OK);
+    CHECK_EQ_INT((int)crc, (int)meta.audio_crc16);
+    CHECK(g_read_bytes < (long)g_wav_len);
+
+    fixture();
+    fs_add("REC_0001.WAV", g_wav, g_wav_len);
+    meta.audio_size--;
+    CHECK(rec_meta_encode(&meta, json, sizeof(json)) > 0);
+    fs_add("REC_0001.json", (const uint8_t *)json, (uint32_t)strlen(json));
+    CHECK_EQ_INT(buzz_file_index_crc16("REC_0001.WAV", g_wav_len, &crc), BUZZ_OK);
+    CHECK_EQ_INT((int)crc, (int)buzz_crc16(g_wav, g_wav_len));
+}
+
 static void test_crc_cache_eviction_round_robin(void)
 {
     static char names[33][13];
@@ -1196,6 +1224,7 @@ int main(void)
     RUN_TEST(test_crc_cache_hit_skips_full_read);
     RUN_TEST(test_crc_cache_size_change_invalidates);
     RUN_TEST(test_crc_cache_shared_entry_point);
+    RUN_TEST(test_sidecar_crc_avoids_full_scan_and_checks_size);
     RUN_TEST(test_crc_cache_eviction_round_robin);
     RUN_TEST(test_delete_removes_audio_and_sidecar_idempotently);
     RUN_TEST(test_delete_rejects_invalid_ids_before_io);

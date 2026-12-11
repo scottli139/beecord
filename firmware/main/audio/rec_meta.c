@@ -149,20 +149,29 @@ int rec_meta_encode(const rec_meta_t *meta, char *out, size_t out_cap)
         (meta->has_started_at && meta->time_quality != REC_META_TIME_SYNCED)) {
         return -1;
     }
+    char integrity[80] = { 0 };
+    if (meta->has_audio_crc) {
+        const int written = snprintf(integrity, sizeof(integrity),
+                                     ",\"audioSize\":%" PRIu32 ",\"audioCrc16\":%u",
+                                     meta->audio_size, (unsigned)meta->audio_crc16);
+        if (written <= 0 || (size_t)written >= sizeof(integrity)) {
+            return -1;
+        }
+    }
     int n;
     if (meta->has_started_at) {
         n = snprintf(out, out_cap,
                      "{\"schema\":\"%s\",\"recordingID\":\"%s\","
                      "\"startedAtEpochMs\":%" PRId64 ",\"startedAtUtcOffsetMin\":%" PRId32
-                     ",\"timeQuality\":\"%s\"}",
+                     ",\"timeQuality\":\"%s\"%s}",
                      REC_META_SCHEMA, meta->recording_id, meta->started_at_epoch_ms,
                      meta->started_at_utc_offset_min,
-                     rec_meta_time_quality_name(meta->time_quality));
+                     rec_meta_time_quality_name(meta->time_quality), integrity);
     } else {
         n = snprintf(out, out_cap,
-                     "{\"schema\":\"%s\",\"recordingID\":\"%s\",\"timeQuality\":\"%s\"}",
+                     "{\"schema\":\"%s\",\"recordingID\":\"%s\",\"timeQuality\":\"%s\"%s}",
                      REC_META_SCHEMA, meta->recording_id,
-                     rec_meta_time_quality_name(meta->time_quality));
+                     rec_meta_time_quality_name(meta->time_quality), integrity);
     }
     return n > 0 && (size_t)n < out_cap ? n : -1;
 }
@@ -284,6 +293,22 @@ int rec_meta_decode(const char *json, rec_meta_t *out)
         meta.has_started_at = true;
     } else if (meta.time_quality == REC_META_TIME_SYNCED) {
         return -1;
+    }
+    const bool size_present = json_value(json, "audioSize") != NULL;
+    const bool crc_present = json_value(json, "audioCrc16") != NULL;
+    if (size_present != crc_present) {
+        return -1;
+    }
+    if (size_present) {
+        int64_t size = 0;
+        int64_t crc = 0;
+        if (!json_i64(json, "audioSize", &size) || !json_i64(json, "audioCrc16", &crc) ||
+            size < 0 || (uint64_t)size > UINT32_MAX || crc < 0 || crc > UINT16_MAX) {
+            return -1;
+        }
+        meta.audio_size = (uint32_t)size;
+        meta.audio_crc16 = (uint16_t)crc;
+        meta.has_audio_crc = true;
     }
     *out = meta;
     return 0;

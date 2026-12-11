@@ -27,6 +27,9 @@ typedef struct {
     int32_t started_at_utc_offset_min;
     rec_meta_time_quality_t time_quality;
     bool has_started_at;
+    uint32_t audio_size;
+    uint16_t audio_crc16;
+    bool has_audio_crc;
 } rec_meta_t;
 
 // 以 16 个随机字节初始化 UUIDv4；输入为空或输出为空返回 -1。
@@ -44,6 +47,7 @@ int rec_meta_audio_name(const rec_meta_t *meta, const rtc_datetime_t *local, boo
 int rec_meta_sidecar_name(const char *audio_name, char *out, size_t out_cap);
 
 // sidecar JSON 编解码。解码要求 schema/UUID/时间字段组合完整，忽略未知字段。
+// audioSize/audioCrc16 是成功封尾后可选写入的整文件完整性元数据；必须成对出现。
 int rec_meta_encode(const rec_meta_t *meta, char *out, size_t out_cap);
 int rec_meta_decode(const char *json, rec_meta_t *out);
 const char *rec_meta_time_quality_name(rec_meta_time_quality_t quality);

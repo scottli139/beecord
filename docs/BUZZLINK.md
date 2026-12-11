@@ -293,6 +293,15 @@ sidecar 必须在起录时创建并 flush，不能等正常停止才生成；写
 按旧格式降级。缺失、损坏或未知 schema 的 sidecar 不得导致音频消失，也不得产生伪造元数据。
 录音 journal 负责异常断电后的音频恢复，sidecar 提供恢复后不变的身份与起录时间。
 
+正常封尾后，固件还会写入成对可选字段 `audioSize`（字节）和 `audioCrc16`（十进制 0–65535）。
+OGG 在每页封出时、WAV 在 PCM 写入时增量累计 CRC，WAV 关闭时再把最终文件头与 PCM 段拼接，
+因此长文件首次 `FILE_INFO` 和 `DL_BEGIN` 无需再次同步预读整文件。schema 与 BuzzLink 帧版本均不变。
+
+查询按 RAM 缓存、同尺寸 sidecar CRC、原文件扫描依次回退；旧文件、字段缺失／损坏、尺寸变化和
+异常恢复截断后的文件仍走原扫描路径。sidecar CRC 只是避免重复 IO 的索引，**不替代** §6.3 的
+客户端本地计算与 BEGIN／END 三方验收。诊断命令 `fileinfo <id> persist` 可显式迁移已有有效
+sidecar；没有录音身份的旧文件不补造身份。
+
 客户端来源键规则：
 
 | 记录 | 来源键 | 说明 |

@@ -2,7 +2,7 @@
 // 单实例。解析规则与容错约定见 file_index.h 头注释。
 #include "file_index.h"
 
-#ifdef ESP_PLATFORM
+#if defined(ESP_PLATFORM) && !defined(BEECORD_FILE_INDEX_CRC_BUF_INTERNAL)
 #include "esp_attr.h"
 #define FILE_INDEX_EXT_RAM EXT_RAM_BSS_ATTR
 #else
@@ -79,7 +79,9 @@ static uint8_t s_chunk[4096];           // OGG 尾扫块
 static uint8_t s_page_hdr[27u + 255u]; // OGG 候选页头 + 段表
 
 // 流式 CRC 读缓冲：16 KB 大块读摊薄 FAT/SD 每簇开销（512B 实测 ~4 MB/s）。
-// 兼作 WAV 头扫描窗口（BUZZ_WAV_SCAN_CAP 仅取前 1 KB）；目标侧落 PSRAM。
+// 兼作 WAV 头扫描窗口（BUZZ_WAV_SCAN_CAP 仅取前 1 KB）。
+// 2.06 为保留内部 RAM 落 PSRAM；2.16 保持内部 RAM，可直接 DMA 多块读，
+// 避免 IDF 5.5 的 PSRAM 非对齐兼容路径退化为逐扇区读取。
 #define BUZZ_CRC_IO_BUF_LEN 16384u
 static FILE_INDEX_EXT_RAM uint8_t s_io_buf[BUZZ_CRC_IO_BUF_LEN];
 
@@ -397,6 +399,16 @@ static bool load_meta(const char *audio_name, rec_meta_t *out)
     return rec_meta_decode(json, out) == 0;
 }
 
+static bool sidecar_crc16(const char *id, uint32_t size, uint16_t *out)
+{
+    rec_meta_t meta;
+    if (!load_meta(id, &meta) || !meta.has_audio_crc || meta.audio_size != size) {
+        return false;
+    }
+    *out = meta.audio_crc16;
+    return true;
+}
+
 static void entry_apply_meta(buzz_file_entry_t *entry, const rec_meta_t *meta)
 {
     strncpy(entry->recording_id, meta->recording_id, REC_META_ID_LEN);
@@ -633,7 +645,7 @@ int buzz_file_index_info(const char *id, buzz_file_info_t *out)
         return BUZZ_ERR_ARG; // 路径穿越防线：id 只应是裸文件名
     }
     memset(out, 0, sizeof(*out));
-    rec_meta_t meta;
+    rec_meta_t meta = { 0 };
     if (load_meta(id, &meta)) {
         strncpy(out->recording_id, meta.recording_id, REC_META_ID_LEN);
         out->started_at_epoch_ms = meta.started_at_epoch_ms;
@@ -653,12 +665,17 @@ int buzz_file_index_info(const char *id, buzz_file_info_t *out)
         goto done;
     }
     out->size = (uint32_t)fsize;
-    if (!crc_cache_lookup(id, out->size, &out->crc16)) { // 命中零 IO，未命中流式算
-        ret = file_crc16(fh, (uint32_t)fsize, &out->crc16);
-        if (ret != BUZZ_OK) {
-            goto done;
+    if (!crc_cache_lookup(id, out->size, &out->crc16)) {
+        if (meta.has_audio_crc && meta.audio_size == out->size) {
+            out->crc16 = meta.audio_crc16;
+            crc_cache_store(id, out->size, out->crc16);
+        } else {
+            ret = file_crc16(fh, (uint32_t)fsize, &out->crc16);
+            if (ret != BUZZ_OK) {
+                goto done;
+            }
+            crc_cache_store(id, out->size, out->crc16);
         }
-        crc_cache_store(id, out->size, out->crc16);
     }
     if (is_ogg_name(id)) {
         strcpy(out->format, "ogg-opus"); // Opus in Ogg（RFC 7845）
@@ -740,6 +757,10 @@ int buzz_file_index_crc16(const char *id, uint32_t size, uint16_t *out)
         return BUZZ_ERR_ARG;
     }
     if (crc_cache_lookup(id, size, out)) {
+        return BUZZ_OK;
+    }
+    if (sidecar_crc16(id, size, out)) {
+        crc_cache_store(id, size, *out);
         return BUZZ_OK;
     }
     void *fh = open_by_id(id);

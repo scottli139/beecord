@@ -39,6 +39,8 @@ extern "C" {
 typedef struct {
     FILE *fp;           // 目标文件（"wb"）；NULL = 未打开
     uint64_t data_bytes; // 已写入 PCM 字节数（回填 data size 的依据）
+    uint16_t crc16;      // 最终 WAV 头 + 已写 PCM 的 CRC-16/CCITT-FALSE
+    uint16_t data_crc16; // PCM 段独立 CRC；close 时与最终头拼接
 } buzz_wav_writer_t;
 
 // 生成 44 字节 WAV 头到 out（cap 必须 ≥ BUZZ_WAV_HEADER_LEN）。

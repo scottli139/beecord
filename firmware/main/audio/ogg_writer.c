@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "crc16.h"
+
 // ---------- CRC32（直连型：多项式 0x04C11DB7，初值 0，无输入/输出反射，异或出 0） ----------
 
 static const uint32_t s_crc32_table[256] = {
@@ -106,6 +108,7 @@ static void page_close(buzz_ogg_writer_t *w, bool mid, bool eos, uint64_t granul
     h[26] = n;
     write_le32(h + 22, ogg_crc32(h, total));
 
+    w->crc16 = buzz_crc16_update(w->crc16, h, total);
     if (w->cb != NULL) {
         w->cb(h, total, w->ctx);
     }
@@ -126,6 +129,7 @@ int buzz_ogg_writer_init(buzz_ogg_writer_t *w, uint32_t serial, uint8_t *page_bu
         return BUZZ_ERR_ARG;
     }
     memset(w, 0, sizeof(*w));
+    w->crc16 = BUZZ_CRC16_INIT;
     w->serial = serial;
     w->page_buf = page_buf;
     w->page_cap = page_cap;

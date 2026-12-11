@@ -114,6 +114,33 @@ static void test_unsynced_json_roundtrip(void)
     CHECK_EQ_INT(decoded.time_quality, REC_META_TIME_UNSYNCED);
 }
 
+static void test_audio_crc_json_roundtrip(void)
+{
+    rec_meta_t meta = sample_meta();
+    meta.audio_size = 23591336u;
+    meta.audio_crc16 = 25056u;
+    meta.has_audio_crc = true;
+    char json[REC_META_JSON_CAP];
+    CHECK(rec_meta_encode(&meta, json, sizeof(json)) > 0);
+    CHECK(strstr(json, "\"audioSize\":23591336") != NULL);
+    CHECK(strstr(json, "\"audioCrc16\":25056") != NULL);
+    rec_meta_t decoded;
+    CHECK_EQ_INT(rec_meta_decode(json, &decoded), 0);
+    CHECK(decoded.has_audio_crc);
+    CHECK_EQ_INT(decoded.audio_size, meta.audio_size);
+    CHECK_EQ_INT(decoded.audio_crc16, meta.audio_crc16);
+    CHECK_EQ_INT(rec_meta_decode(
+                     "{\"schema\":\"beecord-recording/1\",\"recordingID\":"
+                     "\"000102030405460788890a0b0c0d0e0f\",\"timeQuality\":\"unknown\","
+                     "\"audioSize\":100}",
+                     &decoded), -1);
+    CHECK_EQ_INT(rec_meta_decode(
+                     "{\"schema\":\"beecord-recording/1\",\"recordingID\":"
+                     "\"000102030405460788890a0b0c0d0e0f\",\"timeQuality\":\"unknown\","
+                     "\"audioSize\":100,\"audioCrc16\":65536}",
+                     &decoded), -1);
+}
+
 static void test_decode_normalizes_uppercase_id(void)
 {
     const char *json = "{\"schema\":\"beecord-recording/1\","
@@ -157,6 +184,7 @@ int main(void)
     RUN_TEST(test_name_rejects_bad_input);
     RUN_TEST(test_synced_json_roundtrip);
     RUN_TEST(test_unsynced_json_roundtrip);
+    RUN_TEST(test_audio_crc_json_roundtrip);
     RUN_TEST(test_decode_normalizes_uppercase_id);
     RUN_TEST(test_decode_rejects_bad_schema_and_time_pairs);
     return test_report();

@@ -152,10 +152,9 @@ bool buzz_file_orphan_candidate(const char *name, uint32_t size, bool is_regular
 const buzz_file_io_t *buzz_file_index_io(void);
 
 // 整文件 CRC 计算/取缓存（FILE_INFO 与 DL_BEGIN 共享入口）：
-// 先查 RAM 缓存（key = id + size，依据：录音文件写一次不改——recorder 只
-// 新建递增名文件、从不改写已有文件；同名同 size 即同内容），命中零 IO；
-// 未命中打开文件流式计算并入库。缓存容量 32 项（BUZZ_CRC_CACHE_CAP），
-// 写满后顺序覆盖最旧槽。
+// 先查 RAM 缓存（key = id + size），再读 sidecar 中成功封尾时写入的可选
+// audioSize/audioCrc16（尺寸必须一致）；旧录音、恢复文件和 sidecar 缺失时回退
+// 原文件流式扫描。命中 sidecar 后同样写入 RAM 缓存（容量 32 项，写满顺序覆盖）。
 // 返回 BUZZ_OK / BUZZ_ERR_NULL / BUZZ_INDEX_ERR_NOT_FOUND / BUZZ_INDEX_ERR_IO。
 int buzz_file_index_crc16(const char *id, uint32_t size, uint16_t *out);
 

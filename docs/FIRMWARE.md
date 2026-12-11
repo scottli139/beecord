@@ -2,7 +2,7 @@
 
 录音设备固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
 当前 2.06 为手表形态；2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
-当前版本：**0.5.3-m5**（2026-12-10；录音列表可推导时间排序与录音页原型对齐，BuzzLink v0.4）。
+当前版本：**0.5.4-m5**（2026-12-11；新增 2.16 桌面端验证镜像与录音 CRC 随写持久化，BuzzLink v0.4）。
 M0（骨架/协议层/宿主单测）、M1（到货自检：Flash 实测 32MB、自定义分区表、USB 控制台、
 SDMMC 双卡实测）、M2（音频采集：ES7210 → 混单声道 → WAV 写 TF 卡 + 串口 REPL 录控）、
 M3（编码封装：Opus 定点编码 → Ogg 写卡，8MB PSRAM 启用）、M4（BuzzLink BLE 服务：
@@ -18,7 +18,7 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 | 板型 | 状态 | 说明 |
 |---|---|---|
 | ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
-| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；官方显示／横滑／双麦／PMIC 基线已通过，Beecord 显示、触控、TF、短录音、RTC 写入与提示音调用已实测；独立 CLI 的 BLE 分页、三条下载、CRC、ABORT、断连重下与删除已通过；KEY3 与 PWR 短按、30 秒熄屏唤醒、实卡格式化及进度动画已通过；PWR 双击／长按、完整 Studio 界面矩阵、长录与稳定性仍未完成 |
+| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；显示、触控、TF、短录音、RTC、提示音、实体键基础操作和独立 CLI 主链路已实测；新录音 sidecar CRC、69 分钟长录下载与完整解码已通过；长录出现 133 次任务看门狗、RTC／PWR 可靠性异常。完全断开电池后 PMIC ID、电量与充电读取恢复，但间歇采样错误仍复现；已修复初始化失败导致电源任务永久缺席的问题，实体 PWR 与电量显示恢复已确认；P5 稳定性仍未通过 |
 
 2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。桌面端候选交互见
@@ -270,6 +270,9 @@ WAV 格式保留并存（`rec start wav`）。
   每次起录生成 UUIDv4 recordingID 与同主文件名 `.json` sidecar；RTC 有效时文件名为
   `REC_YYYYMMDD_HHMMSS_XXXX`，无效时使用无日期 UUID 派生名，不再使用递增序号。
   sidecar 保存起录 UTC 毫秒、原始 UTC 偏移和 `timeQuality`；采集前写入并 flush。
+  正常封尾时再写 `audioSize`／`audioCrc16`：OGG 逐页、WAV 逐 PCM 块增量计算，WAV 关闭时
+  拼接最终文件头，避免长文件同步下载前再次预读。旧文件和异常恢复截断后尺寸不符的文件
+  仍走全文件扫描回退；串口 `fileinfo <id> persist` 仅显式迁移已有有效身份的 sidecar。
   元数据失败优先保全录音，该文件按旧格式降级，旧 `REC_%04d` 文件仍可枚举与下载。
 - **录控**（`console_cmd`，USB Serial/JTAG 串口 REPL，提示符 `beecord> `）：
   `rec start [ogg|wav]` / `rec stop`、`ls`（含卡容量）、`get <文件> [字节数]`（base64 串口导出，
@@ -317,11 +320,12 @@ WAV 格式保留并存（`rec start wav`）。
 - **吞吐实测**：**42~54 KB/s**（macOS 中央）。瓶颈 = Apple 连接间隔下限 15ms × 每事件
   ~3 包 × 协议块 230B；mbuf 池（`STATIC_ACL_TX_BUF_NB=12`/`MSYS_1_BLOCK_COUNT=50`）、
   DLE、2M PHY、间隔请求均已调优，固件侧手段穷尽；iOS/ESP 中央预期更高。
-- **SD 读速物理上限**：BSP 固定 SDMMC 1-bit 20MHz，实测 ~1MB/s。55MB 文件冷算 CRC
-  ~80s，故 `file_index` 带 RAM CRC 缓存（32 项，key=id+size——录音文件写后不改）；
-  产品路径（FILE_INFO 一次→DL_BEGIN 命中）稳态 ~47ms。普通命令超时保持 5s，直接下载的
-  DL_BEGIN 独立为 30s，覆盖常见大文件冷算；55MB 等超出该窗口的冷文件不在本次修复范围内，
-  持久化索引列 M6，不能把 30s 窗口写成任意大小文件保障。
+- **文件 CRC 与 SD 读速**：BSP 固定 SDMMC 1-bit 20MHz。新录音在写入时累计整文件 CRC，
+  成功封尾后持久化到 sidecar，查询按 RAM 缓存（32 项，key=id+size）→同尺寸 sidecar CRC→
+  全文件扫描回退；旧文件／恢复截断后的文件仍可能需要冷扫描，不能用新路径掩盖其时限。
+  `FILE_INFO` 普通命令超时保持 5s，直接下载的 DL_BEGIN 独立为 30s，不把缓存命中写成冷扫描保障。
+  顺序文件读取跳过重复 `fseek`；2.16 的 16KB CRC 缓冲保留内部 RAM 以直接 DMA 多块读，
+  2.06 继续落 PSRAM 以保住既有内部 RAM 预算。
 - **决策落地**（M4_BLE_PLAN D1~D10）：id = 文件名含扩展名（`REC_0014.OGG`）；
   录音中 DL_BEGIN 回 busy；业务空闲 60s 后按需完整关闭、常开仅断连（控制/文件命令和出向进度
   复位计时，15s PING 不复位）；下载中拒绝手动关闭，避免因省电中断传输；

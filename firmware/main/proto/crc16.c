@@ -37,3 +37,37 @@ uint16_t buzz_crc16(const uint8_t *data, size_t len)
 {
     return buzz_crc16_update(BUZZ_CRC16_INIT, data, len);
 }
+
+static uint16_t crc16_multiply_mod(uint16_t left, uint16_t right)
+{
+    uint32_t a = left;
+    uint32_t b = right;
+    uint32_t product = 0;
+    for (unsigned i = 0; i < 16u; i++) {
+        if ((b & 1u) != 0u) {
+            product ^= a;
+        }
+        b >>= 1;
+        a <<= 1;
+        if ((a & 0x10000u) != 0u) {
+            a ^= 0x11021u;
+        }
+    }
+    return (uint16_t)product;
+}
+
+uint16_t buzz_crc16_concat(uint16_t first, uint16_t second, uint32_t second_len)
+{
+    uint64_t exponent = (uint64_t)second_len * 8u;
+    uint16_t power = 1u;
+    uint16_t factor = 2u;
+    while (exponent > 0u) {
+        if ((exponent & 1u) != 0u) {
+            power = crc16_multiply_mod(power, factor);
+        }
+        factor = crc16_multiply_mod(factor, factor);
+        exponent >>= 1;
+    }
+    return (uint16_t)(crc16_multiply_mod((uint16_t)(first ^ BUZZ_CRC16_INIT), power) ^
+                      second);
+}

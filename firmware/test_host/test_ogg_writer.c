@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "ogg_writer.h"
+#include "crc16.h"
 #include "test.h"
 
 #define MAX_PAGES 128u
@@ -393,6 +394,12 @@ static void test_e2e_write_file(void)
         }
     }
     check_all_pages();
+
+    uint16_t whole_crc = BUZZ_CRC16_INIT;
+    for (int i = 0; i < s_page_count; i++) {
+        whole_crc = buzz_crc16_update(whole_crc, s_pages[i], s_page_lens[i]);
+    }
+    CHECK_EQ_INT((int)w.crc16, (int)whole_crc);
 
     // 落盘：完整 .ogg + 首页 CRC 翻转的坏页文件（ogg_check 对拍/反向验证用）
     FILE *good = fopen("build/test_e2e.ogg", "wb");

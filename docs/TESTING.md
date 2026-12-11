@@ -311,6 +311,10 @@ BuzzLink v0.3 录音身份与起录元数据验收补充：
 - 实机已验收 OGG/WAV 新命名与 sidecar、INFO deviceID、LIST/FILE_INFO 元数据、三方 CRC、
   Studio 隔离库 schema 2 入库及音频逐字节对拍。异常复位后 journal 恢复成功，recordingID/
   起录时间保留，恢复文件下载与 Ogg 页 CRC 通过。
+- sidecar CRC 持久化补充：宿主必须对拍 OGG 全页／WAV 最终文件头与 PCM 的整文件 CRC，
+  覆盖 CRC 分段拼接、sidecar 可选字段、尺寸变化回退和异常中止不写 CRC。`fileinfo <id>` 只读
+  测量冷／热耗时；`fileinfo <id> persist` 才允许显式迁移已有有效身份，不得把迁移后的快速读取
+  冒充旧 sidecar 的冷启动结果。实际案例与未覆盖边界见 `HARDWARE_PORT_AMOLED_2_16.md` A.9。
 - **串口纪律**：开 port 即使 `dtr=False` 也观察到 `USB_UART_CHIP_RESET`。录音开始、保持、停止
   和列文件必须在同一串口会话完成；断电恢复测试则在录制会话结束后重新开端口并读取启动日志。
 - 本机完整 Xcode 25 项中，18 个功能用例全部通过（含新增手动时间用例）；7 个无障碍审计均

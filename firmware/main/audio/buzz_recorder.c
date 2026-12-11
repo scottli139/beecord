@@ -182,6 +182,23 @@ static esp_err_t prepare_session_files(const char *ext, rec_session_files_t *out
     return ESP_ERR_NO_MEM;
 }
 
+static void save_session_crc(rec_session_files_t *files, uint32_t audio_size, uint16_t crc16)
+{
+    struct stat st;
+    if (stat(files->path, &st) != 0 || st.st_size < 0 || (uint64_t)st.st_size != audio_size) {
+        ESP_LOGW(TAG, "CRC metadata skipped: closed file size mismatch for %s", files->name);
+        return;
+    }
+    files->meta.audio_size = audio_size;
+    files->meta.audio_crc16 = crc16;
+    files->meta.has_audio_crc = true;
+    const esp_err_t ret = rec_meta_save(files->name, &files->meta);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "CRC metadata save failed for %s: %s; full-scan fallback",
+                 files->name, esp_err_to_name(ret));
+    }
+}
+
 // ---------- 混单声道 ----------
 
 // L/R 交错 int16 → 单声道：(int32)(l + r) / 2 中间量防溢出，结果就地写回缓冲前半
@@ -464,6 +481,9 @@ static void rec_session_wav(void)
     }
     s_state = BUZZ_REC_STATE_IDLE;
     s_level = 0; // 会话结束电平归零（idle 不再保持末值）
+    if (!c.aborted && c.ack.err == ESP_OK) {
+        save_session_crc(&files, (uint32_t)(wav.data_bytes + BUZZ_WAV_HEADER_LEN), wav.crc16);
+    }
 
     const uint64_t data_bytes = wav.data_bytes;
     const uint64_t duration_ms = data_bytes * 1000u / BUZZ_WAV_BYTE_RATE;
@@ -613,6 +633,9 @@ static void rec_session_ogg(void)
     }
     s_state = BUZZ_REC_STATE_IDLE;
     s_level = 0; // 会话结束电平归零（idle 不再保持末值）
+    if (!c.aborted && c.ack.err == ESP_OK && sink.write_errs == 0u) {
+        save_session_crc(&files, (uint32_t)s_pipe.stats.bytes_out, s_pipe.ogg.crc16);
+    }
 
     const uint64_t bytes_out = s_pipe.stats.bytes_out;
     const uint64_t duration_ms = (uint64_t)s_pipe.stats.frames * 20u; // 20ms/帧

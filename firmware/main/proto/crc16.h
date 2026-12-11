@@ -20,6 +20,10 @@ uint16_t buzz_crc16_update(uint16_t crc, const uint8_t *data, size_t len);
 // 一次性计算整段数据的 CRC。
 uint16_t buzz_crc16(const uint8_t *data, size_t len);
 
+// 拼接两个分别以 BUZZ_CRC16_INIT 计算的相邻数据段；second_len 为第二段字节数。
+// 用于流式数据与最终文件头合并，复杂度 O(log second_len)，无需回读数据。
+uint16_t buzz_crc16_concat(uint16_t first, uint16_t second, uint32_t second_len);
+
 // CRC 初值（算法定义，显式命名便于调用点自描述）。
 #define BUZZ_CRC16_INIT 0xFFFFu
 

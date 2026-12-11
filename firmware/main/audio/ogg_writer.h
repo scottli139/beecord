@@ -50,6 +50,7 @@ typedef struct {
     uint32_t serial;    // 流序列号（调用方给定，整流一致即可）
     uint64_t granule;   // 最近完成包的 granule（单调校验基准）
     uint32_t page_seq;  // 下一页序号
+    uint16_t crc16;     // 已产出完整文件字节的 CRC-16/CCITT-FALSE
     uint8_t started;    // 是否已写入首个包（BOS 只允许首包）
     uint8_t finalized;  // EOS 已产出，禁止再写
 
