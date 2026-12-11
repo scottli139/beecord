@@ -10,6 +10,7 @@
 #include "esp_console.h"
 #include "esp_err.h"
 
+#include "board.h"
 #include "desk_rec.h"
 #include "desk_shell.h"
 #include "device_model.h"
@@ -85,6 +86,11 @@ static int cmd_ui(int argc, char **argv)
     }
     if (argc >= 3 && strcmp(argv[1], "page") == 0) {
         // 调试导航：ui page home|list|sync|settings|about|rec
+        if (!ui_is_ready()) {
+            printf("UI 未初始化\n");
+            return 1;
+        }
+        board_display_lock(0);
         if (strcmp(argv[2], "home") == 0) {
             ui_nav_to_home();
         } else if (strcmp(argv[2], "list") == 0) {
@@ -99,8 +105,10 @@ static int cmd_ui(int argc, char **argv)
             desk_rec_show(true);
         } else {
             printf("page 须为 home|list|sync|settings|about|rec\n");
+            board_display_unlock();
             return 1;
         }
+        board_display_unlock();
         printf("page %s\n", argv[2]);
         return 0;
     }
@@ -110,8 +118,8 @@ static int cmd_ui(int argc, char **argv)
     }
     if (argc >= 3 && strcmp(argv[1], "set") == 0) {
         const int index = atoi(argv[2]);
-        if (index < 0 || index > 3) {
-            printf("设置项越界：0=熄屏 1=质量 2=提示音 3=蓝牙模式\n");
+        if (index < 0 || index > 4) {
+            printf("设置项越界：0=熄屏 1=质量 2=提示音 3=蓝牙模式 4=格式化\n");
             return 1;
         }
         const ui_msg_t msg = { .src = UI_MSG_SRC_DEBUG, .code = 3, .value = index };
@@ -146,7 +154,7 @@ static int cmd_ui(int argc, char **argv)
                "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"
                "  ui scroll <y>  列表滚动到 Y 坐标（虚拟列表验收）\n"
-               "  ui set <0-3>  触发设置行点击事件（0熄屏/1质量/2提示音/3蓝牙模式）\n");
+               "  ui set <0-4>  触发设置行点击（0熄屏/1质量/2提示音/3蓝牙/4格式化）\n");
         return 1;
     }
     if (!ui_is_ready()) {

@@ -29,6 +29,7 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
                              lv_display_t **out_display);
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io);
+// timeout_ms=0 表示永久等待；非零值表示限时等待。获取成功返回 true。
 bool board_display_lock(uint32_t timeout_ms);
 void board_display_unlock(void);
 esp_err_t board_display_brightness_init(void);

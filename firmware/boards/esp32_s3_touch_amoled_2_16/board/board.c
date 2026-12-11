@@ -51,7 +51,8 @@ esp_codec_dev_handle_t board_audio_codec_speaker_init(void)
 
 bool board_display_lock(uint32_t timeout_ms)
 {
-    return esp_lv_adapter_lock((int32_t)timeout_ms) == ESP_OK;
+    const int32_t adapter_timeout = timeout_ms == 0u ? -1 : (int32_t)timeout_ms;
+    return esp_lv_adapter_lock(adapter_timeout) == ESP_OK;
 }
 
 void board_display_unlock(void)

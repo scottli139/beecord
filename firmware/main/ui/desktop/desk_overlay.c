@@ -34,14 +34,18 @@ static lv_obj_t *s_power_count;
 static lv_timer_t *s_power_hide_timer;
 static lv_timer_t *s_power_count_timer;
 static overlay_mode_t s_mode = MODE_NONE;
+static lv_obj_t *s_format_fill;
 static bool s_dismissed; // 未识别卡确认被取消后不再自动弹出（同手表语义）
 static bool s_manual_committed; // 手动格式化已点确认（区分“等用户确认”与“格式化在途”）
 static int s_power_remaining_s;
+
+static void formatting_anim_cb(void *obj, int32_t v);
 
 // ---------- 对话框装配 ----------
 
 static void dialog_reset(void)
 {
+    s_format_fill = NULL;
     lv_obj_clean(s_dialog);
 }
 
@@ -146,6 +150,10 @@ static void overlay_hide(void)
 {
     s_mode = MODE_NONE;
     s_manual_committed = false;
+    if (s_format_fill != NULL) {
+        lv_anim_delete(s_format_fill, formatting_anim_cb);
+        s_format_fill = NULL;
+    }
     lv_obj_set_hidden(s_overlay, true);
 }
 
@@ -284,7 +292,7 @@ static void show_formatting(void)
     dialog_icon(LV_SYMBOL_SETTINGS, true);
     dialog_title("正在格式化…");
     dialog_desc("请勿断电或拔出存储卡。格式化完成前请保持设备开启。");
-    // 不确定进度（§5：不提供虚假百分比）：35% 宽滑块往返
+    // 不确定进度（§5：不提供虚假百分比）：35% 宽滑块单向循环扫过
     lv_obj_t *track = lv_obj_create(s_dialog);
     lv_obj_set_size(track, LV_PCT(100), 5);
     lv_obj_set_style_margin_top(track, 18, 0);
@@ -294,6 +302,7 @@ static void show_formatting(void)
     lv_obj_set_style_pad_all(track, 0, 0);
     lv_obj_set_scrollable(track, false);
     lv_obj_t *fill = lv_obj_create(track);
+    s_format_fill = fill;
     lv_obj_set_size(fill, LV_PCT(35), LV_PCT(100));
     lv_obj_set_style_bg_color(fill, UI_COLOR_BRAND, 0);
     lv_obj_set_style_radius(fill, 3, 0);

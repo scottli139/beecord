@@ -18,7 +18,7 @@ NimBLE GATT + 全命令 + 下载流，Beecord Studio 端到端验收通过）已
 | 板型 | 状态 | 说明 |
 |---|---|---|
 | ESP32-S3-Touch-AMOLED-2.06 | **已落地，持续验收** | 本文当前构建命令与实测参数均以此板为准；M5.6 尚未收官 |
-| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；官方显示／横滑／双麦／PMIC 基线已通过，Beecord 显示、触控、TF、短录音、RTC 写入与提示音调用已实测；独立 CLI 的 BLE 分页、三条下载、CRC、ABORT、断连重下与删除已通过；KEY3 与 PWR 短按、30 秒熄屏唤醒已通过；PWR 双击／长按、完整 Studio 界面矩阵、实卡格式化、长录与稳定性仍未完成 |
+| ESP32-S3-Touch-AMOLED-2.16 | **验证中** | 桌面录音终端，非手表；IDF 5.5.6／BSP 2.0.1；官方显示／横滑／双麦／PMIC 基线已通过，Beecord 显示、触控、TF、短录音、RTC 写入与提示音调用已实测；独立 CLI 的 BLE 分页、三条下载、CRC、ABORT、断连重下与删除已通过；KEY3 与 PWR 短按、30 秒熄屏唤醒、实卡格式化及进度动画已通过；PWR 双击／长按、完整 Studio 界面矩阵、长录与稳定性仍未完成 |
 
 2.16 的硬件差异、ESP-IDF 5.5 门槛、480×480 原型门槛和验收矩阵见
 [2.16 适配计划](HARDWARE_PORT_AMOLED_2_16.md)。桌面端候选交互见
@@ -157,7 +157,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | Ogg 封装 | 手写 `ogg_writer`（本仓 `main/audio/`，约 300 行） | ✅ 已实现 + 宿主单测 |
 | 音频编码 | `esphome/micro-opus` ^0.3.6（定点模式，16kHz 单声道 VBR ~44kbps） | ✅ M3 已用（解析 0.3.6） |
 | PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 双板已实测；2.16 的 LVGL 栈为 16KB PSRAM，NimBLE host 动态分配也使用 PSRAM |
-| 存储 | FATFS + SDMMC 1-bit；公共挂载逻辑 + 板级引脚配置 | ✅ 双板已挂载实卡；2.16 实卡格式化与长录待验收 |
+| 存储 | FATFS + SDMMC 1-bit；公共挂载逻辑 + 板级引脚配置 | ✅ 双板已挂载实卡；2.16 实卡格式化已通过，长录待验收 |
 | BLE | NimBLE（MTU 247，IDF 内置组件） | ✅ 2.06 已用（GATT 服务 + 全命令 + 下载流） |
 
 ## 里程碑路线图

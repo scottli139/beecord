@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "audio/buzz_recorder.h"
@@ -42,6 +43,7 @@ static const char *TAG = "buzz_cmds";
 
 // 服务任务优先级：低于音频采集（REC_TASK_PRIO 5），高于 REPL
 #define BUZZ_CMDS_TASK_PRIO 4u
+#define BUZZ_CMDS_FORMAT_TASK_PRIO 2u // 阻塞格式化时让 LVGL(3) 与 idle 正常调度
 #define BUZZ_CMDS_TASK_STACK (8192u)
 // 入向队列：定长槽位（GATT 单次写 ≤ MTU-3 ≤ 244B），满则丢弃并记日志
 #define BUZZ_CMDS_Q_LEN 8u
@@ -152,10 +154,12 @@ static long vfs_read_at(void *ctx, void *fh, uint32_t off, uint8_t *buf, uint32_
 static long vfs_size(void *ctx, void *fh)
 {
     (void)ctx;
-    if (fseek((FILE *)fh, 0, SEEK_END) != 0) {
+    // 2.16 / IDF 5.5.6 实测 SEEK_END 会对正常录音返回 EIO；直接读取元数据。
+    struct stat st;
+    if (fstat(fileno((FILE *)fh), &st) != 0) {
         return -1;
     }
-    return ftell((FILE *)fh); // TF 卡文件远小于 LONG_MAX
+    return (long)st.st_size;
 }
 
 static void vfs_close(void *ctx, void *fh)
@@ -452,7 +456,10 @@ static void handle_local_format(buzz_format_action_t action)
     }
 
     refresh_model(false);
+    const UBaseType_t previous_priority = uxTaskPriorityGet(NULL);
+    vTaskPrioritySet(NULL, BUZZ_CMDS_FORMAT_TASK_PRIO);
     const esp_err_t ret = buzz_sdcard_format();
+    vTaskPrioritySet(NULL, previous_priority);
     s_formatting = false;
     device_model_snapshot(&s_model_build);
     state = device_format_transition(DEVICE_STORAGE_FORMATTING,
