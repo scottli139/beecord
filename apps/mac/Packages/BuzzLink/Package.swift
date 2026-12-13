@@ -60,7 +60,7 @@ let package = Package(
         ),
         .testTarget(
             name: "BuzzLinkSimCoreTests",
-            dependencies: ["BuzzLinkSimCore", "BuzzLinkCore"]
+            dependencies: ["BuzzLink", "BuzzLinkSimCore", "BuzzLinkCore"]
         ),
         .testTarget(
             name: "BuzzLinkTests",
