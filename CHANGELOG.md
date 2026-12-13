@@ -11,7 +11,7 @@
 ### Changed
 
 - Keep device firmware at 0.4.1 / build 611; this is a Studio-only correction and does not change BuzzLink or the signed firmware manifest.
-- A production update of the 2.16 from factory build 610 to `ota_0` build 611 passed signature verification, first-boot health checks and final INFO checks. The 2.06 production OTA check still requires a usable FAT32 microSD card and is not claimed as complete.
+- Both boards completed a production update from factory build 610 to `ota_0` build 611 with signature verification and first-boot health confirmation. The 2.16 final INFO is confirmed; the 2.06 also passed in the production Studio 0.4.2 UI, preserved all 12 recordings and their listed metadata, and passed a three-way CRC check of a 26,157-byte sample.
 
 [0.4.2]: https://github.com/scottli139/beecord/releases/tag/v0.4.2
 
