@@ -213,4 +213,4 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
   验收仍待装入 FAT32 卡；不得把 2.16 的结果记到 2.06 名下，也不得绕过存储健康门槛。
 - 正式公钥已接入 Studio，生产私钥只保存在本机忽略目录。v0.4.0／v0.4.1 的 ModelScope 镜像均已
   匿名完整下载并通过 SHA-256 校验，`channels/stable.json` 与 v0.4.1 清单原始字节及签名一致。
-  Studio 0.4.2 修正版发布仍待 CI；2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。
+  Studio 0.4.2 已发布，完整 mac-test 与 App 签名、公证均通过；2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。
