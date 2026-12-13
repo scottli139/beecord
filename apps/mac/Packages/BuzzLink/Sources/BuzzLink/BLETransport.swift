@@ -31,6 +31,7 @@ public final class BLETransport: NSObject, BuzzLinkTransport, @unchecked Sendabl
 
     /// 以下成员仅在串行队列上访问（delegate 回调与公共入口同队列，天然互斥）
     private var manager: CBCentralManager?
+    private var connectionGeneration: UInt64 = 0
     private var peripheral: CBPeripheral?
     private var writeCharacteristic: CBCharacteristic?
     private var notifyCharacteristic: CBCharacteristic?
@@ -54,27 +55,37 @@ public final class BLETransport: NSObject, BuzzLinkTransport, @unchecked Sendabl
     public func connect() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             queue.async {
+                self.invalidateConnection()
                 self.connectContinuation = continuation
                 self.didDisconnect = false
-                if let manager = self.manager {
-                    self.beginScanOrThrow(manager: manager)
-                } else {
-                    self.manager = CBCentralManager(delegate: self, queue: self.queue)
-                }
-                self.armScanTimeout()
+                self.manager = CBCentralManager(delegate: self, queue: self.queue)
+                self.armScanTimeout(generation: self.connectionGeneration)
             }
         }
     }
 
     public func disconnect() {
         queue.async {
-            self.pendingWrites.removeAll()
-            if let peripheral = self.peripheral {
-                self.manager?.cancelPeripheralConnection(peripheral)
-            }
-            self.manager?.stopScan()
+            self.invalidateConnection()
             self.emitDisconnectedIfNeeded(force: true)
         }
+    }
+
+    private func invalidateConnection() {
+        connectionGeneration &+= 1
+        manager?.stopScan()
+        if let peripheral {
+            manager?.cancelPeripheralConnection(peripheral)
+            peripheral.delegate = nil
+        }
+        manager?.delegate = nil
+        manager = nil
+        peripheral = nil
+        writeCharacteristic = nil
+        notifyCharacteristic = nil
+        pendingWrites.removeAll()
+        connectContinuation?.resume(throwing: BuzzLinkError.disconnected)
+        connectContinuation = nil
     }
 
     public func send(_ bytes: Data) async throws {
@@ -106,16 +117,18 @@ public final class BLETransport: NSObject, BuzzLinkTransport, @unchecked Sendabl
     }
 
     /// 扫描超时：无设备即失败（调用方决定是否重试/换通道）
-    private func armScanTimeout() {
+    private func armScanTimeout(generation: UInt64) {
         let timeout = scanTimeout
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            guard let self, self.connectContinuation != nil else { return }
-            self.manager?.stopScan()
+            guard let self, self.connectionGeneration == generation,
+                  self.connectContinuation != nil else { return }
             self.failConnect(.transport("扫描超时（\(timeout)s 内未发现设备）；按需模式下请先在手表同步页开启蓝牙"))
         }
     }
 
     private func failConnect(_ error: BuzzLinkError) {
+        connectionGeneration &+= 1
+        manager?.stopScan()
         let continuation = connectContinuation
         connectContinuation = nil
         continuation?.resume(throwing: error)
@@ -161,6 +174,7 @@ public final class BLETransport: NSObject, BuzzLinkTransport, @unchecked Sendabl
 extension BLETransport: CBCentralManagerDelegate {
 
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === manager else { return }
         logger.info("蓝牙状态变化：\(central.state.rawValue)")
         if central.state == .poweredOn, connectContinuation != nil {
             beginScanOrThrow(manager: central)
@@ -175,6 +189,7 @@ extension BLETransport: CBCentralManagerDelegate {
         advertisementData: [String: Any],
         rssi RSSI: NSNumber
     ) {
+        guard central === manager, connectContinuation != nil else { return }
         // 以 Service UUID 过滤为准（§2.2），名称仅作展示
         central.stopScan()
         self.peripheral = peripheral
@@ -184,6 +199,7 @@ extension BLETransport: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard central === manager, peripheral === self.peripheral, connectContinuation != nil else { return }
         peripheral.discoverServices([CBUUID(string: BuzzLinkConstants.serviceUUIDString)])
     }
 
@@ -192,6 +208,7 @@ extension BLETransport: CBCentralManagerDelegate {
         didFailToConnect peripheral: CBPeripheral,
         error: (any Error)?
     ) {
+        guard central === manager, peripheral === self.peripheral else { return }
         let message = error?.localizedDescription ?? "未知原因"
         failConnect(.transport("连接失败：\(message)"))
     }
@@ -201,6 +218,10 @@ extension BLETransport: CBCentralManagerDelegate {
         didDisconnectPeripheral peripheral: CBPeripheral,
         error: (any Error)?
     ) {
+        guard central === manager, peripheral === self.peripheral else { return }
+        connectionGeneration &+= 1
+        central.stopScan()
+        peripheral.delegate = nil
         self.peripheral = nil
         writeCharacteristic = nil
         notifyCharacteristic = nil
@@ -221,6 +242,7 @@ extension BLETransport: CBCentralManagerDelegate {
 extension BLETransport: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        guard peripheral === self.peripheral else { return }
         guard error == nil,
               let service = peripheral.services?.first(
                   where: { $0.uuid == CBUUID(string: BuzzLinkConstants.serviceUUIDString) }
@@ -242,6 +264,7 @@ extension BLETransport: CBPeripheralDelegate {
         didDiscoverCharacteristicsFor service: CBService,
         error: (any Error)?
     ) {
+        guard peripheral === self.peripheral else { return }
         guard error == nil, let characteristics = service.characteristics else {
             failConnect(.transport("特征发现失败：\(error?.localizedDescription ?? "无特征")"))
             return
@@ -269,7 +292,8 @@ extension BLETransport: CBPeripheralDelegate {
         didUpdateNotificationStateFor characteristic: CBCharacteristic,
         error: (any Error)?
     ) {
-        guard characteristic.uuid == CBUUID(string: BuzzLinkConstants.eventNotifyUUIDString) else { return }
+        guard peripheral === self.peripheral,
+              characteristic.uuid == CBUUID(string: BuzzLinkConstants.eventNotifyUUIDString) else { return }
         if let error {
             failConnect(.transport("Notify 订阅失败：\(error.localizedDescription)"))
             return
@@ -287,11 +311,13 @@ extension BLETransport: CBPeripheralDelegate {
         error: (any Error)?
     ) {
         // Data 为 Sendable；按 notify 片段原样上抛，帧重组在客户端（§3.3）
-        guard error == nil, let value = characteristic.value, !value.isEmpty else { return }
+        guard peripheral === self.peripheral,
+              error == nil, let value = characteristic.value, !value.isEmpty else { return }
         inboundContinuation.yield(value)
     }
 
     public func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        guard peripheral === self.peripheral else { return }
         drainPendingWrites(peripheral: peripheral)
     }
 }

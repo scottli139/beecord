@@ -71,6 +71,16 @@ final class UITestSimServer: @unchecked Sendable {
         stop()
     }
 
+    func disconnectClients() {
+        queue.sync {
+            for connection in connections.values {
+                connection.cancel()
+            }
+            connections.removeAll()
+            ingress.removeAll()
+        }
+    }
+
     /// 启动监听（幂等）；等待 NWListener 进入 `.ready` 才返回——bind 失败（端口占用等）
     /// 经状态回调异步到达，此处收敛为 ``ServerError/bindFailed`` 抛出，由用例 XCTSkip。
     /// 调用方线程有界等待；状态回调跑在内部串行队列上，无死锁。

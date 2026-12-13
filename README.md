@@ -15,23 +15,23 @@ Record without a computer, synchronize when you choose, then play, transcribe, a
 <details>
 <summary><strong>中文导读</strong></summary>
 
-Beecord 是开源、本地优先的 AI 录音设备项目，覆盖手表与开发中的桌面终端，包含微雪
-ESP32-S3-Touch-AMOLED-2.06 开发板固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE
+Beecord 是开源、本地优先的 AI 录音设备项目，覆盖手表与桌面终端，包含微雪
+ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE
 文件同步协议，以及无需硬件的 BuzzLinkSim 虚拟设备和 2.16 LVGL 宿主仿真器。
 
 当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
 倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
-ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，目前处于**实机验证中**。
-30 个桌面核心页面已实现并通过真实 LVGL 宿主仿真；独立固件的显示、触控、TF 挂载、短录音、
-RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长录与稳定性验收尚未完成，暂不标为已支持。
+ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
+显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
+间歇异常及长期稳定性仍未关闭，不将首启健康检查通过等同于长期硬件验收完成。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
 - [隐私与数据控制](#privacy-and-data-control)
 - 详细文档以中文为主：[固件](docs/FIRMWARE.md) · [BuzzLink 协议](docs/BUZZLINK.md) · [Studio 技术设计](docs/studio-tech-design.md) · [测试](docs/TESTING.md)
-- [发布镜像](docs/RELEASE_MIRRORS.md)：已校验的 DMG 与双板 BIN；当前仅提供下载，尚未开放 OTA。
+- [发布镜像](docs/RELEASE_MIRRORS.md)：已校验的 DMG 与双板 BIN；支持 Studio 辅助的签名 A/B 固件更新，设备不自行联网更新。
 
 </details>
 
@@ -48,8 +48,9 @@ RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长�
 | Area | Status | Capabilities |
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
-| Desktop UI (2.16) | Hardware validation in progress | Initial display, touch, microSD, short-recording and RTC checks passed; full acceptance and physical key mapping remain open |
+| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting and OTA checked on device; shared-I²C/PMIC and long-run reliability remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
+| Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
 | Playback and export | Implemented | Waveform seeking, playback speed control, and Ogg, M4A, or WAV export |
@@ -58,7 +59,7 @@ RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长�
 | AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |
 | Hardware acceptance | In progress | Core flows are implemented; final real-scenario, long-run stability, and power acceptance remain |
 
-> **Early development:** interfaces can still change. Signed and notarized Beecord Studio downloads are available for Apple silicon Macs; the watch firmware is currently built from source. The Studio interface is currently Chinese, with English localization planned.
+> **Early development:** interfaces can still change. Signed and notarized Beecord Studio downloads are available for Apple silicon Macs. Separate signed firmware binaries are published for 2.06 and 2.16; never cross-flash them. The Studio interface is currently Chinese, with English localization planned.
 >
 > Detailed status lives in [Firmware](docs/FIRMWARE.md) and [Studio technical design](docs/studio-tech-design.md), so this page does not need to track every internal milestone.
 
@@ -84,9 +85,9 @@ The same BuzzLink implementation is shared across development and testing: the f
 
 Download the latest signed and notarized **Beecord Studio** DMG for Apple silicon Macs from [GitHub Releases](https://github.com/scottli139/beecord/releases/latest). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
 
-For a China-friendly mirror of verified DMG and separate firmware binaries, see [release mirrors](docs/RELEASE_MIRRORS.md). This is currently a download channel only; OTA and automatic updates are not yet available.
+For a China-friendly mirror of verified DMG and separate firmware binaries, see [release mirrors](docs/RELEASE_MIRRORS.md). Studio can verify a signed manifest and transfer firmware over BLE for A/B updates; devices do not check or download updates themselves. Automatic updates of the Mac app are not included.
 
-Local transcription models are downloaded separately on demand. The watch firmware is currently built from source using the steps below.
+Local transcription models are downloaded separately on demand. The source-build steps below target 2.06; 2.16 has its own image and build instructions.
 
 ### Try Beecord Studio without hardware
 
@@ -115,7 +116,7 @@ Local transcription is optional and currently requires an **Apple silicon Mac**.
 
 Hardware and tools:
 
-- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board — currently the only hardware-tested target and the default build
+- Waveshare **ESP32-S3-Touch-AMOLED-2.06** development board — the default source-build target; 2.16 uses a separate hardware-preview image and build directory
 - A **FAT32-formatted microSD card** and a USB-C data cable
 - **ESP-IDF 5.4.x**; the first build needs network access to fetch locked component dependencies
 
@@ -133,7 +134,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware validation is in progress**. The full firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`; initial display, touch, microSD mounting, short recording, RTC-write and speaker-command checks have now passed on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) has 29 approved core states, including manual storage formatting from Settings, and the [host LVGL simulator](firmware/sim/README.md) exercises those real firmware pages. Physical key mapping, the complete Studio acceptance matrix, on-card formatting, long recordings and stability checks remain open; all physical key actions are deliberately unmapped until their electrical behavior is checked. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -141,14 +142,14 @@ If the board still runs its factory firmware and does not enumerate over USB, po
 - **Local transcription:** audio is processed on your Mac. A local transcription failure never triggers an automatic cloud upload.
 - **Explicit cloud transfer:** cloud transcription uses your chosen OpenAI-compatible endpoint and requires confirmation before uploading the complete audio for that recording.
 - **Credentials:** user-configured API keys are stored in the macOS Keychain, not in the repository or recording metadata.
-- **BLE limitation:** the current BuzzLink protocol does not use pairing, binding tokens, or encrypted synchronization. Use trusted surroundings and enable the watch's sync window only when needed.
+- **BLE limitation:** the current BuzzLink protocol does not use pairing, binding tokens, or encrypted synchronization. Use trusted surroundings and enable the device's sync window only when needed.
 
 Please report security issues privately through [GitHub Security Advisories](https://github.com/scottli139/beecord/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
-- Complete the remaining ESP32-S3-Touch-AMOLED-2.16 desktop acceptance: physical keys, the full Studio matrix, on-card formatting, long recordings, recovery and stability. Initial hardware checks have passed, but the target is not yet listed as supported.
+- Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
 - After the core desktop recorder is accepted, medication check-ins remain the preferred first widget direction, followed by power diagnostics and a level tool. Widgets are not part of this development cycle: their entry stays hidden and every widget prototype is undecided until its own review. Recording remains the core product, and no watch widget work is scheduled. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
@@ -191,6 +192,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [Studio-assisted signed A/B firmware updates](docs/FIRMWARE_OTA_PLAN.md) · [Release mirrors](docs/RELEASE_MIRRORS.md)
 - [2.16 host UI simulator](firmware/sim/README.md)
 - [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md) · [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md)
 - [Release changelog](CHANGELOG.md)

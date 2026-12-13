@@ -101,6 +101,9 @@ final class DeviceViewModel {
         firmwareController.onBegin = { [engine] in
             await engine.cancelSync()
         }
+        firmwareController.onReconnect = { [engine] in
+            await engine.connectForFirmware()
+        }
         let consumption = ConsumptionHandle()
         self.consumption = consumption
         consumption.add(makeSnapshotTask(engine: engine))

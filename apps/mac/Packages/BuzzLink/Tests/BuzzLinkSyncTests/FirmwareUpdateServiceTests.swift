@@ -262,4 +262,115 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         XCTAssertEqual(status.ota.state, "idle")
         await client.disconnect()
     }
+
+    func testRealBLEReconnectAfterRemoteDisconnect() async throws {
+        guard let expectedDeviceName = ProcessInfo.processInfo.environment["BLE_LIVE_RECONNECT_DEVICE_NAME"] else {
+            throw XCTSkip("未提供目标设备名；真实 BLE 重连测试默认关闭")
+        }
+        let transport = await MainActor.run { BLETransport() }
+        let client = BuzzLinkClient(transport: transport)
+        try await client.connect()
+        let original = try await client.getDeviceInfo()
+        guard original.deviceName == expectedDeviceName else {
+            await client.disconnect()
+            XCTFail("目标设备不匹配：期望 \(expectedDeviceName)，扫描到 \(original.deviceName)")
+            return
+        }
+        try await Task.sleep(for: .milliseconds(1500))
+        await client.disconnect()
+        for attempt in 0..<30 {
+            do {
+                try await client.connect()
+                let reconnected = try await client.getDeviceInfo()
+                XCTAssertEqual(reconnected.deviceName, original.deviceName)
+                XCTAssertEqual(reconnected.fwBuild, original.fwBuild)
+                XCTAssertEqual(reconnected.storageTotal, original.storageTotal)
+                print("LIVE_RECONNECT succeeded attempt=\(attempt + 1) device=\(reconnected.deviceName)")
+                await client.disconnect()
+                return
+            } catch {
+                print("LIVE_RECONNECT attempt=\(attempt + 1) error=\(error.localizedDescription)")
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
+        await client.disconnect()
+        XCTFail("真实 BLE 断连后未能重新连接")
+    }
+
+    func testRealBLEOnlineFirmwareUpdate() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let publicKeyText = environment["BLE_LIVE_FIRMWARE_PUBLIC_KEY"],
+              let publicKey = Data(base64Encoded: publicKeyText), publicKey.count == 32,
+              let expectedDeviceName = environment["BLE_LIVE_FIRMWARE_DEVICE_NAME"] else {
+            throw XCTSkip("未提供生产公钥或目标设备名；生产线上更新测试默认关闭")
+        }
+        let base = "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json"
+        let mirror = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json"
+        let fetcher = URLSessionFirmwareFetcher()
+        let loader = FirmwareManifestLoader(
+            primaryManifest: URL(string: base)!,
+            primarySignature: URL(string: base + ".sig")!,
+            mirrorManifest: URL(string: mirror)!,
+            mirrorSignature: URL(string: mirror + ".sig")!,
+            publicKey: publicKey, fetcher: fetcher
+        )
+        let transport = await MainActor.run { BLETransport() }
+        let client = BuzzLinkClient(transport: transport)
+        try await client.connect()
+        let original = try await client.getDeviceInfo()
+        guard original.deviceName == expectedDeviceName else {
+            await client.disconnect()
+            XCTFail("目标设备不匹配：期望 \(expectedDeviceName)，扫描到 \(original.deviceName)")
+            return
+        }
+        XCTAssertGreaterThan(original.storageTotal, 0)
+        let directory = temporaryDirectory()
+        defer { cleanup(directory) }
+        let engine = FirmwareUpdateEngine(
+            client: client, loader: loader,
+            downloader: FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: directory),
+            appBuild: 5
+        )
+        guard let candidate = try await engine.check() else {
+            await client.disconnect()
+            throw XCTSkip("设备 \(original.deviceName) 已是最新版本")
+        }
+        XCTAssertEqual(candidate.boardId, original.boardId)
+        print("LIVE_ONLINE device=\(original.deviceName) board=\(original.boardId ?? "nil") from=\(original.fwBuild ?? 0) to=\(candidate.build)")
+        let package = try await engine.prepare()
+        XCTAssertEqual(package.data.count, Int(candidate.size))
+        print("LIVE_ONLINE package verified sha256=\(candidate.sha256)")
+        try await engine.transfer(progress: { _ in })
+        print("LIVE_ONLINE transfer and device signature verification complete")
+        _ = try await engine.apply()
+        await client.disconnect()
+
+        var confirmed = false
+        for attempt in 0..<45 {
+            do {
+                try await client.connect()
+            } catch {
+                print("LIVE_ONLINE reconnect attempt \(attempt + 1): \(error.localizedDescription)")
+                try await Task.sleep(for: .seconds(1))
+                continue
+            }
+            do {
+                confirmed = try await engine.confirm()
+                if confirmed { break }
+            } catch let error as BuzzLinkError where error == .disconnected {
+                continue
+            }
+            try await Task.sleep(for: .seconds(1))
+        }
+        XCTAssertTrue(confirmed)
+        let status = try await client.getFirmwareStatus()
+        let expectedSlot = original.ota?.activeSlot == "ota_0" ? "ota_1" : "ota_0"
+        XCTAssertEqual(status.fwBuild, candidate.build)
+        XCTAssertEqual(status.ota.activeSlot, expectedSlot)
+        XCTAssertEqual(status.ota.state, "idle")
+        let updated = try await client.getDeviceInfo()
+        XCTAssertEqual(updated.storageTotal, original.storageTotal)
+        print("LIVE_ONLINE confirmed version=\(status.fwVersion) build=\(status.fwBuild) slot=\(status.ota.activeSlot ?? "unknown")")
+        await client.disconnect()
+    }
 }

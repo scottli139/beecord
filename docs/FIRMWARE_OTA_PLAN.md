@@ -202,5 +202,15 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
   其余录音保留。
 - 2.06 已 USB 建立签名 A/B 布局并确认 `supported=true`。当前 TF 卡自迁移前即未挂载，成功升级
   验收仍待装入 FAT32 卡；不得把 2.16 的结果记到 2.06 名下，也不得绕过存储健康门槛。
-- 正式公钥已接入 Studio 构建配置，生产私钥只保存在本机忽略目录。正式版本化清单、GitHub／ModelScope
-  上线和真实生产升级链仍未完成；本记录不代表已经开放生产 OTA。
+- 正式 v0.4.0 双板 factory（build 610）和 v0.4.1（build 611）已发布。2.16 已使用生产清单和真实
+  `URLSessionFirmwareFetcher` 从 factory build 610 写入 `ota_0` build 611，清单 Ed25519 验签、固件 SHA-256、
+  设备 RSA-PSS 验签和首启 3 次连续健康采样通过；随后 INFO 复核为 `0.4.1 / 611 / ota_0 / idle`，
+  存储总量保持 15,923,707,904 字节。此结果不替代 Studio 客户端的重连验收。
+- 首次线上升级测试暴露了旧 BLE 回调、扫描超时与断连快照竞争。Studio 0.4.2 修正 BLE／Loopback
+  连接代际隔离、首启重连接口及 `notConnected` 处理；真实 BLE 远程关闭／开启后首次重连成功，并新增
+  同步竞争回归和第 4 个 UI 场景。新增 UI 场景已编译，本机执行被锁屏认证阻断，须由 CI 验收。
+- 2.06 已 USB 建立签名 A/B 布局并确认 `supported=true`。当前 TF 卡自迁移前即未挂载，成功升级
+  验收仍待装入 FAT32 卡；不得把 2.16 的结果记到 2.06 名下，也不得绕过存储健康门槛。
+- 正式公钥已接入 Studio，生产私钥只保存在本机忽略目录。v0.4.0／v0.4.1 的 ModelScope 镜像均已
+  匿名完整下载并通过 SHA-256 校验，`channels/stable.json` 与 v0.4.1 清单原始字节及签名一致。
+  Studio 0.4.2 修正版发布仍待 CI；2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。

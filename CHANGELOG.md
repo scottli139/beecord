@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.2] - 2026-12-14
+
+### Fixed
+
+- Reconnect Studio after the device reboots into a pending firmware update, including when the ordinary sync engine treats the previous connection as idle.
+- Isolate BLE and loopback connection callbacks and scan timeouts by connection, preventing stale events from interrupting a new connection attempt.
+- Handle both disconnected and not-yet-connected states during first-boot confirmation, with regression coverage for real BLE reconnection and a disconnected UI update scenario.
+
+### Changed
+
+- Keep device firmware at 0.4.1 / build 611; this is a Studio-only correction and does not change BuzzLink or the signed firmware manifest.
+- A production update of the 2.16 from factory build 610 to `ota_0` build 611 passed signature verification, first-boot health checks and final INFO checks. The 2.06 production OTA check still requires a usable FAT32 microSD card and is not claimed as complete.
+
+[0.4.2]: https://github.com/scottli139/beecord/releases/tag/v0.4.2
+
 ## [0.4.1] - 2026-12-14
 
 ### Changed

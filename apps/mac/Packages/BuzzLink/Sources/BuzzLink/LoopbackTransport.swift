@@ -58,7 +58,10 @@ public final class LoopbackTransport: BuzzLinkTransport, @unchecked Sendable {
 
     public func disconnect() {
         queue.async {
-            self.connection?.cancel()
+            guard let connection = self.connection else { return }
+            self.connection = nil
+            connection.cancel()
+            self.stateContinuation.yield(.disconnected)
         }
     }
 
@@ -93,8 +96,8 @@ public final class LoopbackTransport: BuzzLinkTransport, @unchecked Sendable {
         /// continuation 只许 resume 一次（NW 的 .waiting/.failed/.cancelled 可能先后到达）
         let resumeBox = ResumeBox()
 
-        connection.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection, self.connection === connection else { return }
             switch state {
             case .setup:
                 break
@@ -112,16 +115,19 @@ public final class LoopbackTransport: BuzzLinkTransport, @unchecked Sendable {
                 // 对 loopback 即终态（上层引擎负责重连策略），收敛断开并抛出
                 guard !resumeBox.didResume else { return }
                 resumeBox.didResume = true
+                self.connection = nil
                 self.stateContinuation.yield(.disconnected)
                 continuation.resume(throwing: BuzzLinkError.transport(error.localizedDescription))
                 connection.cancel()
             case .failed(let error):
+                self.connection = nil
                 self.stateContinuation.yield(.disconnected)
                 if !resumeBox.didResume {
                     resumeBox.didResume = true
                     continuation.resume(throwing: BuzzLinkError.transport(error.localizedDescription))
                 }
             case .cancelled:
+                self.connection = nil
                 self.stateContinuation.yield(.disconnected)
                 if !resumeBox.didResume {
                     resumeBox.didResume = true
@@ -135,12 +141,13 @@ public final class LoopbackTransport: BuzzLinkTransport, @unchecked Sendable {
     }
 
     private func receiveNext(on connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
-            guard let self else { return }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self, weak connection] data, _, isComplete, error in
+            guard let self, let connection, self.connection === connection else { return }
             if let data, !data.isEmpty {
                 self.inboundContinuation.yield(data)
             }
             if isComplete || error != nil {
+                self.connection = nil
                 self.stateContinuation.yield(.disconnected)
                 return
             }

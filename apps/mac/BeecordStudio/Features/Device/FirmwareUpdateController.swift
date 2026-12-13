@@ -30,6 +30,7 @@ final class FirmwareUpdateController {
     }
     var onActiveChange: ((Bool) -> Void)?
     var onBegin: (() async -> Void)?
+    var onReconnect: (() async -> Void)?
     private(set) var candidate: FirmwareImageManifest?
     private(set) var package: FirmwarePackage?
     private(set) var statusText = "检查设备固件更新"
@@ -175,9 +176,13 @@ final class FirmwareUpdateController {
                 }
                 state = .pendingVerify
                 statusText = "等待设备完成首启健康检查…"
-            } catch let error as BuzzLinkError where error == .disconnected {
+            } catch let error as BuzzLinkError where error == .disconnected || error == .notConnected {
                 state = .pendingVerify
                 statusText = "等待设备重新连接…"
+                if let onReconnect {
+                    await onReconnect()
+                    continue
+                }
                 return
             } catch {
                 setError(error)

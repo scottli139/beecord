@@ -879,6 +879,7 @@ public actor BuzzLinkClient {
         case .connecting:
             emitState(.connecting)
         case .ready:
+            isSuppressingDisconnectEvent = false
             emitState(.ready)
         case .disconnected:
             if isSuppressingDisconnectEvent {

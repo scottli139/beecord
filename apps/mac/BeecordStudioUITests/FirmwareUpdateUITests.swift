@@ -151,6 +151,27 @@ final class FirmwareUpdateUITests: XCTestCase {
         try capture("delayed-success")
     }
 
+    func testFirmwareFirstBootReconnectsAfterDisconnect() async throws {
+        server.updateFaults { $0.firmwareAutoHealthResult = nil }
+        try startUpdate()
+        let deadline = Date().addingTimeInterval(3)
+        while server.firmwareState != "pendingVerify", Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(server.firmwareState, "pendingVerify")
+        server.disconnectClients()
+        try await Task.sleep(for: .seconds(1))
+        server.completeFirmwareHealthCheck(passed: true)
+        let status = app.staticTexts["device.firmware.status"]
+        let succeeded = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS '固件更新完成'"), object: status
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [succeeded], timeout: 15), .completed)
+        XCTAssertEqual(server.firmwareBuild, 601)
+        XCTAssertEqual(server.firmwareState, "idle")
+        try capture("reconnect-success")
+    }
+
     func testFirmwareFirstBootRollbackIsVisible() throws {
         server.updateFaults { $0.firmwareAutoHealthResult = false }
         try startUpdate()

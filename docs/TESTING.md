@@ -52,10 +52,11 @@ cd firmware/test_host && make test
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
 本地按范围减少重复跑批不等于可以合并红色 CI。
 
-**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **331 项**；
-默认运行有 **5 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件写入、2 小时波形基准），其余通过。
-Xcode scheme 共 **46 个场景**：13 个骨架/设置（含连接方式默认值与持久化 4 项）、19 个设备/录音库、
-4 个控制台、7 个 Accessibility Audit、3 个 Studio 辅助固件更新场景。计数用于说明覆盖面，
+**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **334 项**；
+默认运行有 **7 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件写入、真实线上更新、真实重连、
+2 小时波形基准），其余通过。
+Xcode scheme 共 **47 个场景**：13 个骨架/设置（含连接方式默认值与持久化 4 项）、19 个设备/录音库、
+4 个控制台、7 个 Accessibility Audit、4 个 Studio 辅助固件更新场景。计数用于说明覆盖面，
 不代替每次提交的最新 CI 结果。
 
 2026-12-07 删除功能本机跑批：`DeviceSyncUITests` **19/19 通过**（含新增 6 项），并另对混合选择／下载
@@ -352,6 +353,22 @@ BLE_LIVE_FIRMWARE_DISCONNECT_AT=0.2 \
 运行前必须核对板型、提供更高 build、保证供电和 TF 卡健康，并关闭另一块开发板的广播，避免连错设备。
 测试结束核对目标槽、`fwBuild` 和首启状态。它只用于维护者 L4，不上传开发私钥或开发清单到发布渠道。
 
+正式线上更新使用真实 HTTPS、生产清单公钥和目标设备名，不使用本地 StubFetcher。先编译，再开启目标板
+BLE 窗口，避免编译时间耗尽 60 秒窗口；另一块板必须保持广播关闭。目标名在写入前断言，不能只靠扫描先后：
+
+```bash
+swift build --build-tests
+BLE_LIVE_FIRMWARE_PUBLIC_KEY='<生产清单公钥Base64>' \
+BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
+  swift test --skip-build --filter FirmwareUpdateServiceTests/testRealBLEOnlineFirmwareUpdate
+```
+
+真实 BLE 重连用例由 `BLE_LIVE_RECONNECT_DEVICE_NAME` 显式开启。维护者在同一串口会话中编排
+`ble off`／`ble on`，制造远程断连和恢复；不得再开一个串口导致开发板复位。该用例不重写固件，但仍须核对
+恢复后的设备名、构建号和存储容量。线上测试失败时须区分设备签名／健康结果与客户端重连结果，不能只凭
+新应用启动就把整个 Studio 流程记为通过。
+
 2026-12-14 的本机完整 Xcode 跑批中，`DeviceSyncUITests` 19 项与 `FirmwareUpdateUITests` 2 项通过；
 菜单遍历及 7 个系统 Accessibility Audit 仍有本机环境失败，不能记为全量通过。随后 3 个固件更新
-专项场景（含延迟首启确认）全部通过。CI 必须执行完整 scheme，不能用专项通过替代全量绿色结果。
+专项场景（含延迟首启确认）全部通过。新增第 4 个断连重连场景已编译，本机运行器受锁屏认证阻断，
+须由 CI 完整 scheme 验收；不能用专项通过或编译成功替代全量绿色结果。

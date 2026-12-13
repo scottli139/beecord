@@ -109,6 +109,21 @@ public actor SyncEngine {
         startSessionFlow()
     }
 
+    /// OTA 首启确认的重连：等断连通知收敛后再走正常连接后流程，避免与 ready 快照竞争。
+    public func connectForFirmware() async {
+        for _ in 0..<40 {
+            switch snapshotValue.state {
+            case .idle:
+                await connect()
+                return
+            case .ready:
+                if await client.state == .ready { return }
+            default:
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
     /// 主动断开：取消在飞同步与自动重连，状态回 `.idle`；下载中行标"未完成"。
     public func disconnect() async {
         suppressAutoReconnect = true

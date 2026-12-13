@@ -36,6 +36,28 @@ final class SyncEngineRecoveryTests: XCTestCase {
         await fixture.engine.disconnect()
     }
 
+    func testConnectForFirmwareWaitsForDisconnectConvergence() async throws {
+        let fixture = makeSyncFixture(files: [])
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        await fixture.engine.connect()
+        let initial = await pollUntil(timeout: 5) {
+            await fixture.engine.snapshot.state == .ready
+        }
+        XCTAssertTrue(initial)
+        let attempts = fixture.transport.connectAttemptCount
+
+        await fixture.client.disconnect()
+        await fixture.engine.connectForFirmware()
+        let restored = await pollUntil(timeout: 5) {
+            let snapshot = await fixture.engine.snapshot
+            let clientState = await fixture.client.state
+            return snapshot.state == .ready && clientState == .ready
+        }
+        XCTAssertTrue(restored, "OTA 重连应等待断连快照收敛后重新建立会话")
+        XCTAssertGreaterThan(fixture.transport.connectAttemptCount, attempts)
+        await fixture.engine.disconnect()
+    }
+
     // MARK: - 2. 随机丢块：客户端整文件重试后成功（§7）
 
     func testDropChunksRetrySucceeds() async throws {

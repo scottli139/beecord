@@ -100,6 +100,7 @@ final class MockTransport: BuzzLinkTransport, @unchecked Sendable {
     // MARK: - BuzzLinkTransport
 
     func connect() async throws {
+        lock.withLock { isDisconnected = false }
         for state in connectStates {
             stateContinuation.yield(state)
         }
