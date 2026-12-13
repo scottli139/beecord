@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 2.16 桌面录音终端 · 固件 UI 拼图</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;color:#f4f4f6;
+    background:radial-gradient(900px 650px at 0% 100%,rgba(245,166,35,.10),transparent 65%),
+      radial-gradient(900px 650px at 100% 0%,rgba(46,110,246,.12),transparent 70%),#0e1014;
+    font:24px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .brand{position:absolute;left:76px;top:64px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:700;letter-spacing:.2px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#ffd06b,#eda014);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:7px}
+  .brand-mark i{display:block;width:4px;border-radius:2px;background:#171717}
+  .brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:16px}.brand-mark i:nth-child(3){height:21px}.brand-mark i:nth-child(4){height:16px}.brand-mark i:nth-child(5){height:9px}
+  .eyebrow{position:absolute;left:78px;top:148px;color:#f5a623;font-size:18px;font-weight:600;letter-spacing:3px}
+  h1{position:absolute;left:72px;top:186px;width:760px;font-size:68px;line-height:1.17;letter-spacing:-2px;font-weight:700}
+  .lead{position:absolute;left:78px;top:372px;width:720px;color:#b8bbc5;font-size:25px;line-height:1.75}
+  .flow{position:absolute;left:78px;top:500px;width:730px}
+  .step{display:flex;align-items:center;margin-bottom:26px}
+  .num{flex:none;width:46px;height:46px;border:1px solid rgba(245,166,35,.48);border-radius:14px;color:#f5a623;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-right:20px}
+  .step strong{display:block;font-size:23px;font-weight:600;color:#ececf0}
+  .step small{display:block;margin-top:2px;font-size:18px;color:#8e939f}
+  .foot{position:absolute;left:78px;bottom:62px;width:720px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:17px;line-height:1.75;color:#858b97}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:430px 430px;grid-template-rows:482px 482px;gap:28px}
+  .card{padding:12px;border-radius:24px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 18px 46px rgba(0,0,0,.36)}
+  .card img{display:block;width:406px;height:406px;border-radius:14px;background:#000}
+  .caption{height:52px;display:flex;align-items:center;padding:0 8px;font-size:19px;font-weight:600;color:#dfe2e9;letter-spacing:.2px}
+  .caption span{margin-left:auto;font-size:14px;color:#8e95a2;font-weight:500;letter-spacing:0}
+</style>
+</head>
+<body>
+  <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i><i></i></span>Beecord</div>
+  <div class="eyebrow">2.16 · DESKTOP RECORDER</div>
+  <h1>桌面就位，<br>一键开录。</h1>
+  <div class="lead">独立录音、文件管理与 BLE 同步，<br>把录音设备和 Mac 语音工作台连成完整流程。</div>
+  <div class="flow">
+    <div class="step"><span class="num">01</span><div><strong>按一下，立即开始</strong><small>桌面独立采集，不必先打开电脑</small></div></div>
+    <div class="step"><span class="num">02</span><div><strong>Ogg Opus / WAV 保存到 TF 卡</strong><small>暂停、标记与安全停止，录音列表随时可查</small></div></div>
+    <div class="step"><span class="num">03</span><div><strong>回到 Mac，自动对时并同步</strong><small>校验完整的音频文件，播放、导出与管理</small></div></div>
+    <div class="step"><span class="num">04</span><div><strong>语音转写，为纪要整理提供素材</strong><small>本地或可选云端转写，数据由你掌握</small></div></div>
+  </div>
+  <div class="foot">真实固件 C 页面、字体与 LVGL 渲染 · 宿主仿真画面，非实机拍照<br>2.16 长期稳定性仍在验收；AI 纪要功能尚未开放</div>
+  <div class="grid">
+    <div class="card"><img src="../2.16/home-charging.png" alt="2.16 主页与充电状态"><div class="caption">主页 · 一键开始录音<span>HOME</span></div></div>
+    <div class="card"><img src="../2.16/library.png" alt="2.16 录音库与同步标记"><div class="caption">录音库 · 文件与同步标记<span>LIBRARY</span></div></div>
+    <div class="card"><img src="../2.16/sync-connected.png" alt="2.16 BLE 已连接与自动对时"><div class="caption">BLE 同步 · 自动对时<span>SYNC</span></div></div>
+    <div class="card"><img src="../2.16/settings.png" alt="2.16 录音、蓝牙和存储设置"><div class="caption">设置 · 录音与存储<span>SETTINGS</span></div></div>
+  </div>
+</body>
+</html>
