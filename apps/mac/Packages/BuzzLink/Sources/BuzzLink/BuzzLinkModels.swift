@@ -1,3 +1,4 @@
+import BuzzLinkCore
 import Foundation
 
 /// 客户端状态机（studio-tech-design §4.2：断连收敛到 `disconnected`，重连策略由上层决定）。
@@ -33,6 +34,10 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
     public var storageTotal: UInt64
     /// 存储剩余（字节）
     public var storageFree: UInt64
+    public var boardId: String?
+    public var fwBuild: UInt32?
+    public var partitionSchema: String?
+    public var ota: BuzzLinkOTACapability?
 
     public init(
         model: String,
@@ -43,7 +48,11 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
         isCharging: Bool,
         storageTotal: UInt64,
         storageFree: UInt64,
-        deviceID: String? = nil
+        deviceID: String? = nil,
+        boardId: String? = nil,
+        fwBuild: UInt32? = nil,
+        partitionSchema: String? = nil,
+        ota: BuzzLinkOTACapability? = nil
     ) {
         self.model = model
         self.fwVersion = fwVersion
@@ -54,6 +63,10 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
         self.storageTotal = storageTotal
         self.storageFree = storageFree
         self.deviceID = deviceID
+        self.boardId = boardId
+        self.fwBuild = fwBuild
+        self.partitionSchema = partitionSchema
+        self.ota = ota
     }
 }
 

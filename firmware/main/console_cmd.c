@@ -28,6 +28,7 @@
 #include "audio/rec_pipe.h"
 #include "ble/buzz_ble.h"
 #include "ble/buzz_cmds.h"
+#include "ota/buzz_fw.h"
 #include "storage/file_index.h"
 #include "rec_meta_esp.h"
 #include "sys/keyd_gpio.h"
@@ -80,6 +81,10 @@ static int cmd_rec(int argc, char **argv)
         }
         if (buzz_recorder_state() == BUZZ_REC_STATE_RECORDING) {
             printf("已在录音中，先 rec stop 再 start\n");
+            return 1;
+        }
+        if (buzz_fw_busy()) {
+            printf("固件更新中，禁止开始录音\n");
             return 1;
         }
         esp_err_t ret = buzz_recorder_start(fmt);

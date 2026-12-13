@@ -64,6 +64,21 @@ static void scene_rec_error(void)
     sim_backend_rec_emit(BUZZ_REC_EVT_ERROR, "sim write error", 0);
 }
 
+static void scene_ota_receive(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_RECEIVING, 1119222);
+}
+
+static void scene_ota_ready(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_READY, 1804656);
+}
+
+static void scene_ota_rollback(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_ROLLED_BACK, 0);
+}
+
 // ---------- 场景表（run_ms：电平历史 24 轮询=4800ms→6000；脉冲相位 1200 整倍数） ----------
 
 static const sim_scene_t s_scenes[] = {
@@ -73,6 +88,9 @@ static const sim_scene_t s_scenes[] = {
     { "rec-marks", 6000, scene_rec_marks },
     { "rec-no-card", 1500, scene_rec_no_card },
     { "rec-error", 2500, scene_rec_error },
+    { "ota-receive", 1200, scene_ota_receive },
+    { "ota-ready", 1200, scene_ota_ready },
+    { "ota-rollback", 1200, scene_ota_rollback },
 };
 
 uint32_t sim_scene_count(void)

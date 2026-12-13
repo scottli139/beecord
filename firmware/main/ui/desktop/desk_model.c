@@ -13,6 +13,7 @@
 #include "desk_rec.h"
 #include "desk_shell.h"
 #include "lvgl.h"
+#include "ota_overlay.h"
 #include "ui_toast.h"
 
 static DESK_MODEL_EXT_RAM device_snapshot_t s_snapshot;
@@ -54,6 +55,7 @@ static void model_timer(lv_timer_t *timer)
     device_model_snapshot(&s_snapshot);
     desk_shell_render(&s_snapshot);
     desk_overlay_render(&s_snapshot);
+    ui_ota_overlay_render();
     desk_rec_render(&s_snapshot);
     handle_notice(&s_snapshot);
 }
@@ -61,6 +63,7 @@ static void model_timer(lv_timer_t *timer)
 void desk_model_start(void)
 {
     desk_overlay_create();
+    ui_ota_overlay_create();
     model_timer(NULL);
     lv_timer_create(model_timer, 100, NULL);
 }

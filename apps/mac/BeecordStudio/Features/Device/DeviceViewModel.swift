@@ -52,6 +52,7 @@ final class DeviceViewModel {
     let frameTap: FrameTapTransport
 
     private let client: BuzzLinkClient
+    let firmwareController: FirmwareUpdateController
 
     private let appModel: AppModel
     nonisolated private let engine: SyncEngine
@@ -89,10 +90,17 @@ final class DeviceViewModel {
         self.frameTap = tap
         let client = BuzzLinkClient(transport: tap)
         self.client = client
+        self.firmwareController = FirmwareUpdateController(client: client)
         let store = FileLibraryStore(rootURL: Self.makeLibraryRoot(settings: settings, appModel: appModel))
         let config = SyncConfig(autoSyncEnabled: settings.autoSyncEnabled)
         let engine = SyncEngine(client: client, store: store, config: config)
         self.engine = engine
+        firmwareController.onActiveChange = { [engine, settings] active in
+            Task { await engine.setAutoSyncEnabled(!active && settings.autoSyncEnabled) }
+        }
+        firmwareController.onBegin = { [engine] in
+            await engine.cancelSync()
+        }
         let consumption = ConsumptionHandle()
         self.consumption = consumption
         consumption.add(makeSnapshotTask(engine: engine))
@@ -142,7 +150,7 @@ final class DeviceViewModel {
     }
 
     var canEditSelection: Bool {
-        snapshot.state == .ready || isFailedState
+        (snapshot.state == .ready || isFailedState) && !firmwareController.isActive
     }
 
     var canRefresh: Bool { canEditSelection }
@@ -272,6 +280,7 @@ final class DeviceViewModel {
     }
 
     func disconnectTapped() {
+        firmwareController.cancel()
         pendingDeleteIDs = nil
         Task { [engine] in
             await engine.disconnect()
@@ -280,6 +289,7 @@ final class DeviceViewModel {
 
     /// 传输方式切换前停用旧连接栈：静默取消流消费并断开，避免旧引擎继续上报或重连。
     func prepareForReplacement() {
+        firmwareController.cancel()
         consumption.cancelAll()
         Task { [engine] in
             await engine.disconnect()
@@ -362,6 +372,7 @@ final class DeviceViewModel {
     }
 
     func retryTapped(_ fileID: String) {
+        guard !firmwareController.isActive else { return }
         Task { [engine] in
             await engine.retry(fileID)
         }
@@ -369,6 +380,7 @@ final class DeviceViewModel {
 
     /// 自动同步开关：持久化 + 引擎即时生效（空闲且有待下载时立即触发一轮）。
     func setAutoSync(_ enabled: Bool) {
+        guard !firmwareController.isActive else { return }
         settings.setAutoSyncEnabled(enabled)
         Task { [engine] in
             await engine.setAutoSyncEnabled(enabled)
@@ -390,7 +402,7 @@ final class DeviceViewModel {
         awaitResponse: Bool,
         allocatedSession: @Sendable (UInt8) -> Void = { _ in }
     ) async throws -> BuzzLinkFrame? {
-        guard snapshot.state != .deleting else { throw BuzzLinkError.invalidState }
+        guard snapshot.state != .deleting, !firmwareController.isActive else { throw BuzzLinkError.invalidState }
         return try await client.sendRaw(frame, awaitResponse: awaitResponse, allocatedSession: allocatedSession)
     }
 
@@ -399,6 +411,9 @@ final class DeviceViewModel {
     private func applySnapshot(_ latest: SyncSnapshot) {
         let previousResult = snapshot.deleteResult
         snapshot = latest
+        if latest.state == .ready {
+            firmwareController.confirmIfNeeded()
+        }
         // 列表只收缩已不存在或正在下载的 ID，不按“是否可下载”误删混合选择。
         let selectable = Set(selectableRows.map(\.id))
         selectedIDs.formIntersection(selectable)

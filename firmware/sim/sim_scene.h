@@ -1,7 +1,7 @@
 // 宿主仿真场景装配（sim_scene.h）：无头进入与交互切换。
-// 场景表按板型二选一编译：2.16 桌面 = sim_scene.c（30 个已确认核心场景，
-// ux-desktop-2.16.md §7）；2.06 手表 = sim_scene_watch.c（watch.html 录音页
-// 评审状态与 issue #24 验收场景）。场景只配置假后端状态与 UI 导航/浮层，
+// 场景表按板型二选一编译：2.16 桌面 = sim_scene.c（核心场景与 OTA 评审状态，
+// ux-desktop-2.16.md §7 及 firmware-update.html）；2.06 手表 = sim_scene_watch.c
+// （watch.html 录音页评审状态、issue #24 验收场景与 OTA 浮层）。场景只配置假后端状态与 UI 导航/浮层，
 // 不复制业务逻辑。
 #pragma once
 

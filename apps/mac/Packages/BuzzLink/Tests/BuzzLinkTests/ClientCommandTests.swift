@@ -97,7 +97,31 @@ final class ClientCommandTests: XCTestCase {
         XCTAssertEqual(info.battery, 66)
         XCTAssertFalse(info.isCharging)
         XCTAssertEqual(info.storageTotal, 31_000_000)
+        XCTAssertNil(info.boardId)
+        XCTAssertNil(info.fwBuild)
+        XCTAssertNil(info.ota)
         XCTAssertEqual(info.storageFree, 12_345_678)
+        await client.disconnect()
+    }
+
+    func testGetDeviceInfoParsesFirmwareIdentity() async throws {
+        let (client, _) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.infoGet.rawValue else { return }
+            let json = #"{"model":"beecord-watch","fwVersion":"0.6.0-m6","fwBuild":600,"boardId":"esp32_s3_touch_amoled_2_06","partitionSchema":"ab-v1","protocol":1,"deviceName":"BCD-TEST","battery":79,"charging":true,"storageTotal":31000000,"storageFree":12345678,"ota":{"supported":true,"state":"idle","activeSlot":"factory","targetSlot":null,"nextOffset":0,"lastError":null}}"#
+            let response = BuzzLinkFrame(type: BuzzLinkFrameType.info.rawValue,
+                                         session: frame.session,
+                                         channel: BuzzLinkChannel.control.rawValue,
+                                         payload: Data(json.utf8))
+            transport.emitInbound(try! response.encoded())
+        }
+        let info = try await client.getDeviceInfo()
+        XCTAssertEqual(info.boardId, "esp32_s3_touch_amoled_2_06")
+        XCTAssertEqual(info.fwBuild, 600)
+        XCTAssertEqual(info.partitionSchema, "ab-v1")
+        XCTAssertEqual(info.ota?.supported, true)
+        XCTAssertEqual(info.ota?.state, "idle")
+        XCTAssertEqual(info.ota?.activeSlot, "factory")
+        XCTAssertNil(info.ota?.targetSlot)
         await client.disconnect()
     }
 

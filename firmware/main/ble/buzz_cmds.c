@@ -27,6 +27,7 @@
 #include "ui/device_model.h"
 #include "ui/screen_pwr.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_attr.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
@@ -38,6 +39,7 @@
 #include "fw_version.h"
 #include "host/ble_gap.h"
 #include "nimble/ble.h" // BLE_ERR_REM_USER_CONN_TERM
+#include "ota/buzz_fw.h"
 
 static const char *TAG = "buzz_cmds";
 
@@ -96,6 +98,13 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
 static int file_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                         size_t resp_cap, int *err_code, const char **err_msg);
 
+static bool fw_business_idle(void)
+{
+    return !s_formatting && !s_reject_storage_io &&
+           buzz_recorder_state() == BUZZ_REC_STATE_IDLE && !buzz_dl_busy() &&
+           buzz_sdcard_mounted();
+}
+
 // server IO 表：文件通道 → buzz_dl（DL_BEGIN/DL_END/DL_ABORT，M4.4）
 static const buzz_server_io_t s_io = {
     .send = server_send_glue,
@@ -104,6 +113,8 @@ static const buzz_server_io_t s_io = {
     .control_ctx = NULL,
     .file = file_handler,
     .file_ctx = NULL,
+    .firmware = buzz_fw_chunk,
+    .firmware_ctx = NULL,
 };
 
 // ---------- JSON 组装助手（snprintf 追加式；溢出 → overflow 标志） ----------
@@ -420,7 +431,7 @@ static void handle_local_setting(buzz_local_setting_t setting)
 
 static void handle_local_ble(bool enable)
 {
-    if (!enable && buzz_dl_busy()) {
+    if (!enable && (buzz_dl_busy() || buzz_fw_busy())) {
         publish_notice(DEVICE_NOTICE_BLE_BUSY);
         return;
     }
@@ -431,7 +442,7 @@ static void handle_local_ble(bool enable)
 static void handle_local_format(buzz_format_action_t action)
 {
     device_model_snapshot(&s_model_build);
-    const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_dl_busy();
+    const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_dl_busy() || buzz_fw_busy();
     device_storage_state_t state = s_model_build.storage_state;
     device_format_event_t evt;
     if (action == BUZZ_FORMAT_CANCEL) {
@@ -504,22 +515,30 @@ static size_t build_info_json(char *buf, size_t cap)
     bool charging = false;
     power_axp_get_debug(NULL, NULL, &pct, &charging, NULL, NULL);
 
+    const char *partition_schema =
+        esp_ota_get_next_update_partition(NULL) != NULL ? "ab-v1" : "factory-v1";
+    char ota_json[256];
+    buzz_fw_info_json(ota_json, sizeof(ota_json));
     jbuf_t j = {.buf = buf, .cap = cap, .pos = 0, .overflow = false};
     if (pct == 0xFFu) {
         jput(&j,
-             "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"protocol\":1,"
+             "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"fwBuild\":%u,"
+             "\"boardId\":\"%s\",\"partitionSchema\":\"%s\",\"protocol\":1,"
              "\"deviceName\":\"%s\",\"deviceID\":\"%s\",\"battery\":-1,\"charging\":false,"
-             "\"storageTotal\":%llu,\"storageFree\":%llu}",
-             FW_VERSION, buzz_ble_device_name(), buzz_ble_device_id(),
-             (unsigned long long)total_bytes, (unsigned long long)free_bytes);
+             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s}",
+             FW_VERSION, (unsigned)FW_BUILD, BEECORD_BOARD_ID, partition_schema,
+             buzz_ble_device_name(), buzz_ble_device_id(),
+             (unsigned long long)total_bytes, (unsigned long long)free_bytes, ota_json);
     } else {
         jput(&j,
-             "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"protocol\":1,"
+             "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"fwBuild\":%u,"
+             "\"boardId\":\"%s\",\"partitionSchema\":\"%s\",\"protocol\":1,"
              "\"deviceName\":\"%s\",\"deviceID\":\"%s\",\"battery\":%u,\"charging\":%s,"
-             "\"storageTotal\":%llu,\"storageFree\":%llu}",
-             FW_VERSION, buzz_ble_device_name(), buzz_ble_device_id(), (unsigned)pct,
+             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s}",
+             FW_VERSION, (unsigned)FW_BUILD, BEECORD_BOARD_ID, partition_schema,
+             buzz_ble_device_name(), buzz_ble_device_id(), (unsigned)pct,
              charging ? "true" : "false", (unsigned long long)total_bytes,
-             (unsigned long long)free_bytes);
+             (unsigned long long)free_bytes, ota_json);
     }
     return j.overflow ? 0u : j.pos;
 }
@@ -722,7 +741,7 @@ static int handle_file_delete(const char *json, char *resp, size_t resp_cap)
                                      "invalid file id");
     }
     if (s_reject_storage_io || s_formatting || buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
-        buzz_dl_busy()) {
+        buzz_dl_busy() || buzz_fw_busy()) {
         return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_BUSY, "busy");
     }
     if (!buzz_sdcard_mounted()) {
@@ -787,6 +806,12 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
         return handle_time_set(json, out, resp_cap, err_code, err_msg);
     case BUZZ_TYPE_FILE_DELETE_REQ:
         return handle_file_delete(json, out, resp_cap);
+    case BUZZ_TYPE_FW_STATUS_REQ:
+    case BUZZ_TYPE_FW_BEGIN_REQ:
+    case BUZZ_TYPE_FW_END_REQ:
+    case BUZZ_TYPE_FW_APPLY_REQ:
+    case BUZZ_TYPE_FW_ABORT:
+        return buzz_fw_control(ctx, req, resp, resp_cap, err_code, err_msg);
     default:
         // 未知控制类型：server 分发层已拦截（response_type 映射为 0 静默忽略），
         // 此处仅防御
@@ -818,6 +843,14 @@ static int file_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
                         size_t resp_cap, int *err_code, const char **err_msg)
 {
     s_idle_sec = 0;
+    if (buzz_fw_busy() && req->type == BUZZ_TYPE_DL_BEGIN_REQ) {
+        if (resp_cap < 13u) {
+            return 0;
+        }
+        memset(resp, 0, 13u);
+        resp[0] = BUZZ_STATUS_BUSY;
+        return 13;
+    }
     if (s_reject_storage_io && req->type == BUZZ_TYPE_DL_BEGIN_REQ) {
         if (resp_cap < 13u) {
             return 0;
@@ -862,6 +895,7 @@ static void ble_policy_execute(buzz_ble_policy_action_t action)
     }
     case BUZZ_BLE_POLICY_ACTION_STOP_RADIO: {
         buzz_dl_cancel();
+        buzz_fw_disconnect();
         server_reset();
         const esp_err_t ret = buzz_ble_stop();
         ble_policy_apply(ret == ESP_OK ? BUZZ_BLE_POLICY_EVT_STOPPED
@@ -923,7 +957,7 @@ static void ble_policy_change_mode(buzz_ble_mode_t mode)
 
 static void push_info_proactive(void)
 {
-    char info[384];
+    char info[768];
     const size_t len = build_info_json(info, sizeof(info));
     if (len == 0u) {
         ESP_LOGE(TAG, "info json overflow");
@@ -949,6 +983,7 @@ static void handle_event(buzz_ble_evt_t evt)
         break;
     case BUZZ_BLE_EVT_DISCONNECT:
         buzz_dl_cancel(); // 断连立即作废未完成的传输（§7：全部未完成命令作废）
+        buzz_fw_disconnect();
         server_reset();
         ESP_LOGI(TAG, "peer disconnected, server state reset");
         ble_policy_apply(BUZZ_BLE_POLICY_EVT_DISCONNECTED);
@@ -973,6 +1008,7 @@ static void handle_event(buzz_ble_evt_t evt)
         break;
     case BUZZ_BLE_EVT_ERROR:
         buzz_dl_cancel();
+        buzz_fw_disconnect();
         server_reset();
         ble_policy_apply(BUZZ_BLE_POLICY_EVT_START_FAILED);
         break;
@@ -1079,6 +1115,10 @@ static void buzz_cmds_task(void *arg)
         &s_ble_policy, (buzz_ble_mode_t)settings_get_u8(SETTINGS_BLE_MODE));
     refresh_model(true);
     ble_policy_execute(boot_action);
+    const fw_update_state_t fw_state = fw_update_state(buzz_fw_context());
+    if (fw_state == FW_UPDATE_STATE_PENDING_VERIFY || fw_state == FW_UPDATE_STATE_ROLLED_BACK) {
+        ble_policy_apply(BUZZ_BLE_POLICY_EVT_REQUEST_ON);
+    }
     for (;;) {
         const TickType_t wait =
             buzz_dl_busy() ? pdMS_TO_TICKS(2) : pdMS_TO_TICKS(1000);
@@ -1169,6 +1209,11 @@ esp_err_t buzz_cmds_init(void)
     if (buzz_dl_init(&s_server) != 0) {
         ESP_LOGE(TAG, "buzz_dl init failed");
         return ESP_FAIL;
+    }
+    const buzz_fw_hooks_t fw_hooks = {.business_idle = fw_business_idle};
+    const esp_err_t fw_rc = buzz_fw_init(&fw_hooks);
+    if (fw_rc != ESP_OK) {
+        ESP_LOGW(TAG, "firmware update unavailable: %s", esp_err_to_name(fw_rc));
     }
 
     s_queue = xQueueCreate(BUZZ_CMDS_Q_LEN, sizeof(buzz_cmds_item_t));

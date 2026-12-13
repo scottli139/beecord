@@ -37,6 +37,18 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
         lock.withLock { engine.lastAcceptedTimeSet }
     }
 
+    public var firmwareReceivedCount: Int {
+        lock.withLock { engine.firmwareReceivedCount }
+    }
+
+    public var firmwareOTAState: String? {
+        lock.withLock { engine.profile.ota?.state }
+    }
+
+    public func completeFirmwareHealthCheck(passed: Bool) {
+        lock.withLock { engine.completeFirmwareHealthCheck(passed: passed) }
+    }
+
     /// 链路切片尺寸循环（模拟 notify/socket 任意切分）
     private static let splitPattern: [Int] = [251, 13, 1_024, 2]
 

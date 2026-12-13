@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "fw_version.h"
 #include "nvs_flash.h"
+#include "ota/fw_health.h"
 #include "sys/beep.h"
 #include "sys/settings.h"
 #include "sys/power_axp.h"
@@ -115,6 +116,10 @@ void app_main(void)
     // M5.4 二阶段：AXP2101 电源轮询（须在 bsp i2c 与 UI 消息队列就绪后）
     if (power_axp_start() != ESP_OK) {
         ESP_LOGE(TAG, "power axp start failed, battery status unavailable");
+    }
+
+    if (fw_health_start() != ESP_OK) {
+        ESP_LOGE(TAG, "first-boot health service start failed");
     }
 
     if (console_cmd_start_repl() != ESP_OK) {

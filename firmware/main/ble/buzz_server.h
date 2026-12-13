@@ -35,7 +35,7 @@ extern "C" {
 
 // ---------- 缓冲/容量常量（内嵌于 buzz_server_t，零 malloc） ----------
 
-#define BUZZ_SERVER_REQ_CAP 128u // 入向重组缓冲：请求消息远小于此（DL 请求 ≤33B、JSON 请求 ≤~50B）
+#define BUZZ_SERVER_REQ_CAP 512u // 入向重组缓冲：覆盖 FW_BEGIN 的镜像元数据 JSON
 #define BUZZ_SERVER_FRAG_SLOTS 16u // 分片位图槽位：同一条消息最多接收的片数
 #define BUZZ_SERVER_RESP_CAP 4096u // 出向响应缓冲：§5.2 一页 ≤16 条约 2KB，4KB 留余量
 
@@ -84,6 +84,8 @@ typedef struct {
     void *control_ctx;
     buzz_cmd_handler_t file; // 二进制文件通道（DL_BEGIN_REQ/DL_END_REQ/DL_ABORT）
     void *file_ctx;
+    buzz_cmd_handler_t firmware; // 固件通道（FW_CHUNK_REQ，v0.5）
+    void *firmware_ctx;
 } buzz_server_io_t;
 
 // ---------- 实例（调用方提供存储；内嵌全部缓冲） ----------

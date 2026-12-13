@@ -7,6 +7,7 @@ AUDIO  := ../main/audio
 BLE    := ../main/ble
 STORAGE := ../main/storage
 SYS := ../main/sys
+OTA := ../main/ota
 BUILD  := build
 
 # 会话向量回放（TESTING.md §3）：JSON 或转换脚本变更时 make 自动重新生成 C 表
@@ -18,6 +19,9 @@ VECTOR_HDR  := $(GENERATED)/vectors_basic_session.h
 DELETE_VECTOR_JSON := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/delete-session.json
 DELETE_VECTOR_SRC  := $(GENERATED)/vectors_delete_session.c
 DELETE_VECTOR_HDR  := $(GENERATED)/vectors_delete_session.h
+FW_VECTOR_JSON := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/firmware-update-session.json
+FW_VECTOR_SRC  := $(GENERATED)/vectors_firmware_update_session.c
+FW_VECTOR_HDR  := $(GENERATED)/vectors_firmware_update_session.h
 
 # Ogg 端到端对拍：测试落盘 .ogg 后由独立 Python 校验器复核（坏页文件必须被拒）
 OGG_CHECK := ../../tools/ogg_check.py
@@ -30,9 +34,9 @@ HAVE_OPUS   := $(shell pkg-config --exists opus > /dev/null 2>&1 && echo 1)
 PIPE_SRCS   := $(AUDIO)/opus_enc.c $(AUDIO)/rec_pipe.c
 PIPE_HDRS   := $(AUDIO)/opus_enc.h $(AUDIO)/rec_pipe.h
 
-SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC)
-HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) test.h
-TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_ui_format test_buzz_sdcard_format
+SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC) $(FW_VECTOR_SRC)
+HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) $(FW_VECTOR_HDR) test.h
+TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_ui_format test_buzz_sdcard_format
 
 ifeq ($(HAVE_OPUS),1)
 TESTS += test_rec_pipe
@@ -101,6 +105,24 @@ test_ble_policy: test_ble_policy.c $(BLE)/buzz_ble_policy.c $(BLE)/buzz_ble_poli
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(BLE) -o $(BUILD)/$@ $< $(BLE)/buzz_ble_policy.c
 
+# fw_update：直接编译真实 OTA 状态机；Flash、签名、供电和恢复均由宿主 mock 注入
+test_fw_update: test_fw_update.c $(OTA)/fw_update.c $(OTA)/fw_update.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(OTA) -o $(BUILD)/$@ $< $(OTA)/fw_update.c
+
+test_fw_image: test_fw_image.c $(OTA)/fw_image.c $(OTA)/fw_image.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(OTA) -o $(BUILD)/$@ $< $(OTA)/fw_image.c
+
+test_fw_health_policy: test_fw_health_policy.c $(OTA)/fw_health_policy.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(OTA) -o $(BUILD)/$@ $<
+
+test_fw_bridge: test_fw_bridge.c $(OTA)/buzz_fw.c $(OTA)/buzz_fw.h $(OTA)/fw_update.c $(OTA)/fw_update.h $(OTA)/fw_update_esp.h $(SRCS) test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -Istubs -I../main -I$(OTA) -I$(PROTO) -I$(AUDIO) -I$(BLE) -I$(STORAGE) -I$(SYS) -I$(GENERATED) \
+	    -o $(BUILD)/$@ $< $(OTA)/buzz_fw.c $(OTA)/fw_update.c $(SRCS)
+
 # buzz_dl：直接编译真实下载状态机；BLE/录音/同步标记与 ESP 日志/时钟由宿主 mock 注入
 test_dl: test_dl.c $(BLE)/buzz_dl.c $(BLE)/buzz_dl.h test.h
 	@mkdir -p $(BUILD)
@@ -134,7 +156,7 @@ test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
 endif
 
 # test_rec_pipe/keyd/beep 从模式规则中剔除，避免与上方显式规则重复给配方（macOS make 3.81 下同）
-$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_dl test_ui_format test_buzz_sdcard_format,$(TESTS)): %: %.c $(SRCS) $(HDRS)
+$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_dl test_ui_format test_buzz_sdcard_format,$(TESTS)): %: %.c $(SRCS) $(HDRS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(PROTO) -I$(AUDIO) -I$(BLE) -I$(STORAGE) -I$(SYS) -I$(GENERATED) -o $(BUILD)/$@ $< $(SRCS)
 
@@ -148,6 +170,11 @@ $(DELETE_VECTOR_HDR): $(DELETE_VECTOR_SRC)
 $(DELETE_VECTOR_SRC): $(DELETE_VECTOR_JSON) $(VECTOR_TOOL)
 	@mkdir -p $(GENERATED)
 	python3 $(VECTOR_TOOL) $(DELETE_VECTOR_JSON) $(GENERATED)
+
+$(FW_VECTOR_HDR): $(FW_VECTOR_SRC)
+$(FW_VECTOR_SRC): $(FW_VECTOR_JSON) $(VECTOR_TOOL)
+	@mkdir -p $(GENERATED)
+	python3 $(VECTOR_TOOL) $(FW_VECTOR_JSON) $(GENERATED)
 
 clean:
 	rm -rf $(BUILD) $(GENERATED)

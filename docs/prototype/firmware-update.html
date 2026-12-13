@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beecord · Studio 辅助固件更新评审原型</title>
+<style>
+:root{--bg:#101014;--panel:#19191e;--card:#232329;--line:#36363e;--text:#f1f1f4;--muted:#a4a4af;--amber:#f5a623;--blue:#0a84ff;--green:#30d158;--red:#e5484d;--ink:#17130a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:24px;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;font-size:14px}
+button,select{font:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.52}
+.review-head{max-width:1440px;margin:0 auto 20px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+h1{font-size:23px;line-height:1.35}.review-head p{margin-top:7px;color:var(--muted);font-size:12px;line-height:1.65}
+.controls{display:flex;gap:10px;flex:none}.controls label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:11px}
+select{height:38px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+.draft-badge{display:inline-block;margin-left:8px;padding:4px 7px;border:1px solid #705520;border-radius:6px;color:var(--amber);font-size:11px;vertical-align:3px}
+.stage{max-width:1440px;margin:0 auto;display:grid;grid-template-columns:minmax(650px,1fr) auto;gap:28px;align-items:start}
+.mac{min-width:0;overflow:hidden;border:1px solid #3b3b43;border-radius:14px;background:#1d1d22;box-shadow:0 20px 50px #0005}
+.mac-title{height:46px;display:flex;align-items:center;padding:0 18px;border-bottom:1px solid #34343b;color:var(--muted);font-size:12px}
+.traffic{display:flex;gap:7px;margin-right:18px}.traffic i{width:10px;height:10px;border-radius:50%;background:#51515a}.traffic i:first-child{background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:last-child{background:#28c840}
+.mac-body{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:638px}
+.mac-sidebar{padding:20px 12px;border-right:1px solid #34343b;background:#18181c}
+.brand{margin:0 8px 26px;color:var(--amber);font-size:18px;font-weight:700}.side-item{padding:10px 12px;margin-top:5px;border-radius:7px;color:var(--muted);font-size:12px}.side-item.active{background:#34302a;color:var(--amber)}
+.mac-main{min-width:0;padding:24px 24px 30px}.connected{display:flex;align-items:center;justify-content:space-between;gap:12px}.connected h2{font-size:20px}.pill{padding:4px 7px;border-radius:5px;background:#153324;color:#65d58c;font-size:10px}
+.section-label{margin:24px 0 10px;color:var(--muted);font-size:11px}.mac-card{padding:16px;border:1px solid #383840;border-radius:11px;background:#26262c}
+.info-grid{display:grid;grid-template-columns:1.4fr 1fr .7fr;gap:10px}.info-grid span,.update-meta span{display:block;color:var(--muted);font-size:11px}.info-grid b{display:block;margin-top:7px;font-size:13px;font-weight:500;word-break:break-all}
+.update-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.update-title{font-size:15px;font-weight:600}.update-sub{margin-top:6px;color:var(--muted);font-size:12px;line-height:1.65}
+.version{margin-top:12px;color:#dedee5;font-size:12px}.version b{color:var(--amber);font-weight:600}
+.mac-button{min-height:36px;padding:8px 13px;border:0;border-radius:7px;background:var(--blue);color:#fff;font-size:12px;font-weight:600;white-space:nowrap}.mac-button.secondary{border:1px solid #494952;background:#36363e;color:var(--text)}.mac-button.danger{background:#5a272d;color:#ffb9bc}.mac-button.success{background:#176634}
+.update-actions{display:flex;gap:9px;margin-top:14px}.update-note{margin-top:12px;color:var(--muted);font-size:11px;line-height:1.65}.update-note.warning{color:#ffc06a}.update-note.error{color:#ff999e}.update-note.ok{color:#79dc9c}
+.progress{height:7px;margin-top:13px;overflow:hidden;border-radius:4px;background:#3b3b43}.progress i{display:block;height:100%;border-radius:4px;background:var(--blue);transition:width .2s}.progress.indeterminate i{width:35%;animation:slide 1.4s ease-in-out infinite}.progress.done i{background:var(--green)}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(380%)}}
+.file-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #383840;color:#d7d7df;font-size:11px}.file-row:last-child{border:0}.file-row span{color:var(--muted)}
+.device-area{min-width:410px}.device-shell{width:516px;padding:16px;border:2px solid #383a42;border-radius:36px;background:linear-gradient(145deg,#303239,#141518);box-shadow:0 20px 54px #0006}
+.device-screen{position:relative;width:480px;height:480px;overflow:hidden;border-radius:26px;background:#000;color:var(--text)}
+.device-shell.watch{width:446px;border-radius:52px}.device-shell.watch .device-screen{width:410px;height:502px;border-radius:44px}
+.device-caption{display:flex;justify-content:space-between;margin-top:12px;padding:0 8px;color:var(--muted);font-size:11px}.device-caption b{color:var(--text);font-weight:500}
+.device-view{position:absolute;inset:0;padding:22px 24px;background:#000}.device-status{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}.device-title{margin-top:25px;font-size:19px;font-weight:600}.device-about{margin-top:20px;padding:18px;border-radius:14px;background:#1c1c1e}.device-about strong{color:var(--amber);font-size:24px}.device-about p{margin-top:6px;color:var(--muted);font-size:11px;line-height:1.7}
+.device-info-row{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #2c2c2e;font-size:12px}.device-info-row span{color:var(--muted)}.device-info-row b{text-align:right;font-weight:500}
+.device-nav{position:absolute;left:16px;right:16px;bottom:12px;height:60px;display:flex;align-items:center;justify-content:space-around;border:1px solid #29292d;border-radius:18px;background:#121214;color:var(--muted);font-size:11px}.device-nav .active{padding:10px 16px;border-radius:12px;background:#2b2417;color:var(--amber)}
+.device-overlay{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:24px;background:#000f}.device-dialog{width:100%;padding:25px 22px;border:1px solid #414148;border-radius:20px;background:#1c1c1e;text-align:center;box-shadow:0 10px 36px #0008}.device-symbol{width:48px;height:48px;margin:0 auto 17px;display:flex;align-items:center;justify-content:center;border:1px solid #745922;border-radius:15px;color:var(--amber);font-size:22px}.device-symbol.ok{border-color:#29683d;color:var(--green)}.device-symbol.error{border-color:#75383d;color:#ff949a}
+.device-dialog h3{font-size:20px;line-height:1.35}.device-dialog .device-percent{margin-top:16px;color:var(--amber);font-size:44px;font-weight:300;font-variant-numeric:tabular-nums}.device-dialog p{margin-top:12px;color:var(--muted);font-size:13px;line-height:1.75}.device-dialog .progress{height:6px;margin-top:19px}.device-dialog .update-note{font-size:11px}.device-button{width:100%;min-height:48px;margin-top:19px;border:0;border-radius:12px;background:var(--amber);color:var(--ink);font-size:14px;font-weight:600}.device-button.secondary{border:1px solid #48484e;background:#2c2c2e;color:var(--text)}
+.review-note{max-width:1440px;margin:22px auto 0;padding:16px 18px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--muted);font-size:12px;line-height:1.8}.review-note b{color:var(--text)}
+.capture-device .mac,.capture-device .review-head,.capture-device .review-note{display:none}
+.capture-device .stage{display:block}.capture-device .device-area{margin:0 auto}
+.mac-modal{position:absolute;inset:46px 0 0;z-index:5;display:flex;align-items:center;justify-content:center;padding:30px;background:#0009}.mac{position:relative}.confirm-card{width:480px;padding:25px;border:1px solid #494951;border-radius:14px;background:#26262c;box-shadow:0 20px 70px #000b}.confirm-card h2{font-size:20px}.confirm-card p{margin-top:13px;color:var(--muted);font-size:13px;line-height:1.75}.check-list{margin-top:18px;padding:14px;border-radius:9px;background:#1c1c21;color:#cfd0d8;font-size:12px;line-height:2}.confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+@media(max-width:1200px){.stage{grid-template-columns:1fr}.device-area{margin:0 auto}.review-head{align-items:flex-start;flex-direction:column}.mac-body{min-height:620px}}
+@media(max-width:700px){body{padding:12px}.mac-body{grid-template-columns:90px minmax(0,1fr)}.mac-main{padding:16px 12px}.mac-sidebar{padding:14px 7px}.info-grid{grid-template-columns:1fr}.update-head{flex-direction:column}.device-area{transform-origin:top left;transform:scale(.72);margin-bottom:-160px}.controls{flex-direction:column;width:100%}}
+</style>
+</head>
+<body>
+<header class="review-head">
+<div><h1>Studio 辅助固件更新<span class="draft-badge">已确认 · 实施中</span></h1><p>固件仅由 App 下载并经 BLE 更新；设备不自行联网。所有版本、进度、设备名均为 mock。</p></div>
+<div class="controls">
+<label>评审场景<select id="scene-select" aria-label="选择固件更新场景"></select></label>
+<label>设备形态<select id="board-select" aria-label="选择设备形态"><option value="2.16">2.16 · 桌面终端</option><option value="2.06">2.06 · 录音手表</option></select></label>
+</div>
+</header>
+<main class="stage">
+<section class="mac" aria-label="Beecord Studio 设备页更新原型">
+<div class="mac-title"><span class="traffic"><i></i><i></i><i></i></span>Beecord Studio · 设备页局部</div>
+<div class="mac-body">
+<aside class="mac-sidebar"><div class="brand">Beecord</div><div class="side-item active">设备</div><div class="side-item">录音库</div><div class="side-item">协议控制台</div></aside>
+<div class="mac-main">
+<div class="connected"><h2 id="device-name">Beecord 桌面终端</h2><span class="pill">已连接</span></div>
+<div class="section-label">设备信息</div>
+<div class="mac-card info-grid"><div><span>目标板型</span><b id="board-name">ESP32-S3-Touch-AMOLED-2.16</b></div><div><span>当前固件</span><b id="current-version">0.5.4-m5 · build 504</b></div><div><span>供电</span><b id="power-state">USB · 79%</b></div></div>
+<div class="section-label">固件更新</div>
+<div id="update-card"></div>
+<div class="section-label">设备文件</div>
+<div class="mac-card"><div class="file-row"><b>REC_20261213_143208_A1B2.OGG</b><span>12:47 · 已同步</span></div><div class="file-row"><b>REC_20261212_181600_C3D4.WAV</b><span>02:36 · 已同步</span></div></div>
+</div>
+</div>
+<div id="mac-modal"></div>
+</section>
+<section class="device-area">
+<div class="device-shell" id="device-shell"><div class="device-screen" id="device-screen"></div></div>
+<div class="device-caption"><b id="device-caption">2.16 · DESKTOP</b><span id="device-size">480 × 480 · 1:1</span></div>
+</section>
+</main>
+<footer class="review-note"><b>已确认原则：</b>首版手动检查与确认；App 先验清单与摘要，设备验固件签名；设备写非活动槽；未验证完成不能重启；首启失败明确回滚。升级不影响录音与设置。升级界面只是新增状态，不改变现有录音核心入口。<br><b>原型边界：</b>Mac 为设备页局部结构，实际实现沿用现有窗口与组件；右侧可切换 480×480 桌面终端和 410×502 手表。原型不代表固件 OTA、签名或回滚已经实现。</footer>
+<script>
+"use strict";
+const scenes={
+  available:"发现新版本",confirm:"更新前确认",transfer:"接收与写入 62%",verifying:"校验签名与镜像",ready:"已验证 · 等待重启",success:"首启成功",rollback:"首启失败 · 已回滚",busy:"录音／同步中禁止",low:"低电禁止",wrong:"错板拒绝",unsupported:"旧固件需 USB 过渡"
+};
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+if(params.get("view")==="device")document.body.classList.add("capture-device");
+let scene=scenes[params.get("scene")]?params.get("scene"):"available";
+let board=params.get("board")==="2.06"?"2.06":"2.16";
+$("scene-select").innerHTML=Object.entries(scenes).map(([key,label])=>`<option value="${key}">${label}</option>`).join("");
+function go(next){scene=next;const q=new URLSearchParams({scene,board});history.replaceState(null,"",`?${q}`);render()}
+function button(label,action,kind="",disabled=false){return`<button class="mac-button ${kind}" data-action="${action}" ${disabled?"disabled":""}>${label}</button>`}
+function updateCard(){
+  const progress=(value,indeterminate=false,done=false)=>`<div class="progress ${indeterminate?"indeterminate":""} ${done?"done":""}"><i style="width:${value}%"></i></div>`;
+  if(scene==="transfer")return`<div class="mac-card"><div class="update-head"><div><div class="update-title">正在更新至 0.6.0</div><div class="update-sub">清单验签与固件摘要核对通过 · 正在经 BLE 写入非活动槽</div></div><b>62%</b></div>${progress(62)}<div class="update-note">1.10 / 1.77 MB · 当前固件仍在运行，断电后不会覆盖当前槽。</div><div class="update-actions">${button("取消传输","cancel","secondary")}</div></div>`;
+  if(scene==="verifying")return`<div class="mac-card"><div class="update-title">正在校验完整固件</div><div class="update-sub">接收完成，设备正在检查 SHA-256、板型、镜像与签名。</div>${progress(35,true)}<div class="update-note">尚未切换启动槽，也不会自动重启。</div></div>`;
+  if(scene==="ready")return`<div class="mac-card"><div class="update-title">固件已验证，可以重启</div><div class="update-sub">0.6.0 · build 600 · 目标槽 ota_1</div>${progress(100,false,true)}<div class="update-note ok">板型、完整性与发布签名均通过。重启后将进行首启健康检查。</div><div class="update-actions">${button("重启并完成更新","apply")}${button("暂不重启","cancel","secondary")}</div></div>`;
+  if(scene==="success")return`<div class="mac-card"><div class="update-title">固件更新完成</div><div class="update-sub">设备已重连，0.6.0 · build 600 · 首启健康检查通过。</div><div class="update-note ok">录音、设置和同步标记已保留；当前运行槽 ota_1。</div><div class="update-actions">${button("完成","available","success")}</div></div>`;
+  if(scene==="rollback")return`<div class="mac-card"><div class="update-title">更新未通过健康检查</div><div class="update-sub">设备已恢复到 0.5.4-m5 · build 504；当前录音与设置未删除。</div><div class="update-note error">PMIC 连续读取失败，未确认新固件。不要立即重复更新，请保留诊断信息并检查共享总线。</div><div class="update-actions">${button("查看诊断说明","diagnostics","secondary")}</div></div>`;
+  if(scene==="busy")return`<div class="mac-card"><div class="update-title">当前不能更新</div><div class="update-sub">请先完成当前录音、文件同步或格式化，再检查固件更新。</div><div class="update-note warning">App 不会为更新自动停止录音，也不会中断正在下载的录音。</div><div class="update-actions">${button("开始更新","confirm","",true)}</div></div>`;
+  if(scene==="low")return`<div class="mac-card"><div class="update-title">电量不足</div><div class="update-sub">当前电量 12%。请连接 USB，或确保电量至少 50% 且读数可信。</div><div class="update-note warning">禁止在低电或电源状态未知时擦写非活动槽。</div><div class="update-actions">${button("开始更新","confirm","",true)}</div></div>`;
+  if(scene==="wrong")return`<div class="mac-card"><div class="update-title">板型不匹配，已停止</div><div class="update-sub">清单目标为 2.06，连接设备为 ${board}。</div><div class="update-note error">App 与设备双重拒绝；尚未擦写任何 OTA 槽，当前固件与录音不受影响。</div><div class="update-actions">${button("重新选择对应固件","available","secondary")}</div></div>`;
+  if(scene==="unsupported")return`<div class="mac-card"><div class="update-title">此版本需要一次 USB 过渡升级</div><div class="update-sub">当前 factory 分区不支持 OTA，未开始下载或写入。</div><div class="update-note warning">先刷入带 A/B 分区和签名校验的过渡版本；普通 OTA 不会尝试覆盖 factory。</div><div class="update-actions">${button("查看 USB 迁移说明","diagnostics","secondary")}</div></div>`;
+  return`<div class="mac-card"><div class="update-head"><div><div class="update-title">发现新固件</div><div class="update-sub">已验证更新清单签名 · 与当前板型匹配</div></div>${button("查看更新","confirm")}</div><div class="version">0.5.4-m5 → <b>0.6.0</b> · build 600 · 1.77 MB</div><div class="update-note">示例更新：改善升级恢复与健康检查。实际发布说明以 Release 为准。</div></div>`;
+}
+function deviceContent(){
+  const oldAbout=`<div class="device-view"><div class="device-status"><span>BLE 已连接</span><span>${scene==="low"?"12":"79"}%</span></div><div class="device-title">关于</div><div class="device-about"><strong>Beecord</strong><p>${board==="2.16"?"DESKTOP RECORDER":"WRIST RECORDER"}</p></div><div class="device-info-row"><span>目标板型</span><b>${board}</b></div><div class="device-info-row"><span>固件版本</span><b>${scene==="success"?"0.6.0":"0.5.4-m5"}</b></div><div class="device-info-row"><span>录音与设置</span><b>保持不变</b></div></div>`;
+  let overlay="";
+  if(scene==="transfer")overlay=`<div class="device-dialog"><div class="device-symbol">⇩</div><h3>正在接收固件</h3><div class="device-percent">62%</div><p>正在写入非活动槽<br>请保持 BLE 连接和设备供电</p><div class="progress"><i style="width:62%"></i></div><div class="update-note">录音与设置不会被清除</div></div>`;
+  if(scene==="verifying")overlay=`<div class="device-dialog"><div class="device-symbol">…</div><h3>正在校验固件</h3><p>检查完整性、板型和发布签名<br>尚未切换启动槽</p><div class="progress indeterminate"><i></i></div><div class="update-note">请勿断电 · 当前固件仍在运行</div></div>`;
+  if(scene==="ready")overlay=`<div class="device-dialog"><div class="device-symbol ok">✓</div><h3>固件已就绪</h3><p>校验通过，等待从 Studio 重启。<br>重启后将进行首启健康检查。</p><div class="update-note">不会自行重启</div></div>`;
+  if(scene==="success")overlay=`<div class="device-dialog"><div class="device-symbol ok">✓</div><h3>更新完成</h3><p>0.6.0 · build 600<br>首启健康检查通过，录音与设置已保留。</p><button class="device-button" data-action="available">返回桌面</button></div>`;
+  if(scene==="rollback")overlay=`<div class="device-dialog"><div class="device-symbol error">!</div><h3>已恢复旧版本</h3><p>新固件未通过健康检查。<br>已回滚至 0.5.4-m5，录音与设置未删除。</p><button class="device-button secondary" data-action="available">知道了</button></div>`;
+  if(scene==="busy")overlay=`<div class="device-dialog"><div class="device-symbol">!</div><h3>请先完成当前任务</h3><p>录音、文件同步或格式化期间不能更新。<br>不会为更新自动停止录音。</p></div>`;
+  if(scene==="low")overlay=`<div class="device-dialog"><div class="device-symbol error">!</div><h3>电量不足</h3><p>请连接 USB 后更新。<br>未接电时至少需要 50% 可信电量。</p></div>`;
+  if(scene==="wrong")overlay=`<div class="device-dialog"><div class="device-symbol error">!</div><h3>已拒绝不匹配的固件</h3><p>目标板型不一致。<br>未写入任何更新数据。</p></div>`;
+  if(scene==="unsupported")overlay=`<div class="device-dialog"><div class="device-symbol">i</div><h3>需要 USB 过渡升级</h3><p>当前版本不支持 OTA。<br>请按迁移说明先建立 A/B 分区。</p></div>`;
+  return oldAbout+`<nav class="device-nav"><span>桌面</span><span>录音</span><span>同步</span><span class="active">设置</span></nav>${overlay?`<div class="device-overlay">${overlay}</div>`:""}`;
+}
+function render(){
+  $("scene-select").value=scene;$("board-select").value=board;
+  $("device-name").textContent=board==="2.16"?"Beecord 桌面终端":"Beecord 录音手表";
+  $("board-name").textContent=`ESP32-S3-Touch-AMOLED-${board}`;
+  $("current-version").textContent=scene==="success"?"0.6.0 · build 600":"0.5.4-m5 · build 504";
+  $("power-state").textContent=scene==="low"?"电池 · 12%":"USB · 79%";
+  $("update-card").innerHTML=updateCard();
+  $("device-shell").classList.toggle("watch",board==="2.06");
+  $("device-caption").textContent=board==="2.16"?"2.16 · DESKTOP":"2.06 · WATCH";
+  $("device-size").textContent=board==="2.16"?"480 × 480 · 1:1":"410 × 502 · 1:1";
+  $("device-screen").innerHTML=deviceContent();
+  $("mac-modal").innerHTML=scene==="confirm"?`<div class="mac-modal"><div class="confirm-card"><h2>更新 ${board} 固件？</h2><p>将从已验证的发布镜像下载 <b>0.6.0 · build 600</b>，通过 BLE 写入非活动槽。当前录音与设置不会被清除。</p><div class="check-list">✓ 目标板型匹配：${board}<br>✓ 设备空闲，没有录音、同步或格式化<br>✓ USB 供电，电量读数可信<br>✓ 清单验签、包摘要匹配后才写入；设备验固件签名</div><p>下载或传输失败不会改变当前固件。完整验证后，仍需你显式确认重启；首启失败将回退。</p><div class="confirm-actions">${button("取消","cancel","secondary")}${button("下载并开始更新","transfer")}</div></div></div>`:"";
+}
+document.addEventListener("click",event=>{
+  const action=event.target.closest("[data-action]")?.dataset.action;if(!action)return;
+  if(action==="confirm")go("confirm");
+  if(action==="cancel"||action==="available")go("available");
+  if(action==="transfer")go("transfer");
+  if(action==="apply")go("success");
+  if(action==="diagnostics")window.open("../FIRMWARE_OTA_PLAN.md","_blank");
+});
+$("scene-select").addEventListener("change",event=>go(event.target.value));
+$("board-select").addEventListener("change",event=>{board=event.target.value;go(scene)});
+render();
+</script>
+</body>
+</html>

@@ -38,6 +38,18 @@ bool buzz_type_is_known(uint8_t type)
     case BUZZ_TYPE_FILE_DELETE_RESP:
     case BUZZ_TYPE_TIME_SET_REQ:
     case BUZZ_TYPE_TIME_SET_RESP:
+    case BUZZ_TYPE_FW_STATUS_REQ:
+    case BUZZ_TYPE_FW_STATUS_RESP:
+    case BUZZ_TYPE_FW_BEGIN_REQ:
+    case BUZZ_TYPE_FW_BEGIN_RESP:
+    case BUZZ_TYPE_FW_CHUNK_REQ:
+    case BUZZ_TYPE_FW_CHUNK_RESP:
+    case BUZZ_TYPE_FW_END_REQ:
+    case BUZZ_TYPE_FW_END_RESP:
+    case BUZZ_TYPE_FW_APPLY_REQ:
+    case BUZZ_TYPE_FW_APPLY_RESP:
+    case BUZZ_TYPE_FW_ABORT:
+    case BUZZ_TYPE_FW_ABORT_RESP:
     case BUZZ_TYPE_ERROR:
         return true;
     default:

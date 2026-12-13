@@ -10,6 +10,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "ota/buzz_fw.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -110,6 +111,11 @@ static void beep_for_event(uint8_t evt)
 // 返回 ESP_OK；否则给 toast + 错误音并返回错误码（ux-device §7 存储行为）
 static esp_err_t check_can_start(void)
 {
+    if (buzz_fw_busy()) {
+        ui_toast_show("固件更新中，暂不可录音", true);
+        (void)beep_play(BEEP_EVT_ERROR);
+        return ESP_ERR_INVALID_STATE;
+    }
     if (!buzz_sdcard_mounted()) {
         ui_toast_show("无存储卡，无法录音", true);
         (void)beep_play(BEEP_EVT_ERROR);

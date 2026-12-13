@@ -105,6 +105,9 @@ struct DeviceView: View {
                     onDisconnect: viewModel.disconnectTapped
                 )
                 .padding(.horizontal, DesignTokens.Space.s5)
+                FirmwareUpdateCard(info: info, controller: viewModel.firmwareController,
+                                   isFileOperationBusy: viewModel.isOperationBusy)
+                    .padding(.horizontal, DesignTokens.Space.s5)
             }
             toolbar
                 .padding(.horizontal, DesignTokens.Space.s5)

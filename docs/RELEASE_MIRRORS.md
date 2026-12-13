@@ -1,0 +1,109 @@
+# Beecord 发布镜像
+
+> 当前状态：v0.3.0 镜像已完成上传与匿名下载校验（2026-12-13）。本页只描述文件镜像，
+> **不代表这些既有固件已经支持 OTA，也不代表 App 已支持自动更新。**
+
+## 渠道分工
+
+- **正式源码与 Release**：<https://github.com/scottli139/beecord/releases>
+- **国内公开镜像**：<https://www.modelscope.cn/models/zhongmou/beecord-releases>
+- 镜像用于分发同一份 DMG、双板 BIN 与 SHA-256 文件，不替代签名、发布审核或版本兼容判断。
+- 文件按不可复用的版本目录保存，例如 `v0.3.0/`；不要发布或消费内容可变的 `latest.bin`。
+- 自动更新清单应固定到经过验收的文件版本和仓库 revision，并同时记录大小、SHA-256 与签名。
+  镜像故障不能阻断本地录音；发布者签名才是安装内容的信任根，镜像账号不是信任根。
+- **已确认的检查入口（尚未上线）**：Studio 主查 GitHub 最新正式 Release 的
+  `firmware-manifest.json`，失败时读取本仓库 `channels/stable.json`；同名 `.sig` 是清单原始字节的
+  Ed25519 签名。清单只指向固定版本文件，不能以 master 提交时间或 `latest.bin` 代替版本判断。
+- **验签职责**：Studio 验证清单签名与固件大小／SHA-256；设备验证 ESP32-S3 RSA-PSS / RSA-3072
+  应用签名。首个 USB 过渡应用必须签名，才能建立后续更新的信任链；摘要不等于固件验签。
+
+## 当前已验收镜像
+
+| 文件 | 字节数 | 用途 |
+|---|---:|---|
+| `v0.3.0/Beecord-Studio-0.3.0-macos-arm64.dmg` | 26,585,936 | Apple silicon，macOS 15+；Developer ID 签名与公证版本 |
+| `v0.3.0/beecord-0.5.4-m5-esp32-s3-touch-amoled-2.06.bin` | 1,663,472 | 2.06 应用程序镜像，当前需 USB 烧录 |
+| `v0.3.0/beecord-0.5.4-m5-esp32-s3-touch-amoled-2.16.bin` | 1,804,656 | 2.16 应用程序镜像，当前需 USB 烧录 |
+| `v0.3.0/SHA256SUMS.txt` | 331 | 上述三项的 SHA-256 |
+
+两块板的 BIN 不能混用。上述固件是应用程序镜像，不应把“USB 整片合并镜像”与未来的 OTA 应用包
+混为一谈；OTA 分区、签名、清单与 Studio 辅助升级仍在规划，见
+[固件 OTA 计划](FIRMWARE_OTA_PLAN.md)。
+
+2026-12-13 验收：从 GitHub 下载原始 Release，计算三个二进制文件的 SHA-256 均与 `SHA256SUMS.txt`
+一致；上传 ModelScope 后，再通过不携带凭据的公开 HTTPS 地址完整下载全部四个文件，重新执行
+`shasum -a 256 -c`，三个二进制文件均为 `OK`。DMG 下载曾中断，使用 HTTP Range 断点续传后完成相同校验。
+
+## 手动下载
+
+以下示例不需要 ModelScope SDK 或访问令牌：
+
+```bash
+curl -fLO 'https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/v0.3.0/SHA256SUMS.txt'
+curl -fLO 'https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/v0.3.0/Beecord-Studio-0.3.0-macos-arm64.dmg'
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+如果没有对应的全部二进制文件，校验命令会报告缺失；不能只下载 DMG 后把“缺少其他文件”当成通过。
+
+官方 SDK 也支持按单文件和 revision 下载：
+
+```bash
+uvx --from modelscope-hub ms-hub download \
+  zhongmou/beecord-releases v0.3.0/SHA256SUMS.txt
+```
+
+## 新版本的镜像发布流程
+
+1. 先完成源码、双板固件、App 和 Release 的正常验收；不能只把 CI 构建产物直接当作已验收发布。
+2. 在 GitHub 发布包含 DMG、两块板的独立 BIN 和 `SHA256SUMS.txt` 的同一 Release。
+3. 在开源仓 `build/` 下的独立临时目录下载该 Release，按校验文件验证所有二进制文件。
+4. 使用官方 CLI 登录后上传到相同版本目录。令牌只走登录状态或环境变量，不写入脚本、仓库和文档。
+
+```bash
+TAG=v0.4.0  # 示例；替换为实际已发布标签
+STAGE=build/modelscope-mirror
+mkdir -p "$STAGE/$TAG"
+gh release download "$TAG" --dir "$STAGE/$TAG"
+(cd "$STAGE/$TAG" && shasum -a 256 -c SHA256SUMS.txt)
+
+uvx --from modelscope-hub ms-hub upload \
+  zhongmou/beecord-releases "$STAGE/$TAG" "$TAG" \
+  --commit-message "Mirror $TAG release assets"
+```
+
+`gh release download` 若中断，应重新执行标准下载或按原地址断点续传；发布前仍须核对准确字节数
+和 SHA-256，不能把部分文件上传。上传不使用 `--sync`，避免以本地不完整目录删除远端历史文件。
+
+5. 用公开 URL 重新下载到另一个临时目录，重复 SHA-256 校验，并检查仓库页面中的文件映射。
+6. OTA 实现后另行发布经过签名的应用程序包与更新清单；清单由 Studio 校验后才允许进入升级流程。
+   既有镜像不会因为出现在 ModelScope 就自动获得 OTA 能力。
+
+## 签名固件清单
+
+`tools/sign_firmware_manifest.swift` 读取实际 BIN，计算大小与 SHA-256，复制版本化镜像，并用独立
+Ed25519 私钥签名清单原始字节。私钥参数只接受本机受保护路径；工具不会读取 ModelScope 令牌，
+也不会把私钥写入输出目录。以下命令中的版本和构建号只是占位，必须与固件头及 App 最低版本一致：
+
+```bash
+TAG=vX.Y.Z
+BUILD=<递增构建号>
+OUT="build/release-$TAG"
+BEECORD_RELEASE_NOTES='在此填写已经验收的发布说明' swift tools/sign_firmware_manifest.swift \
+  /受保护路径/manifest-ed25519.raw "$OUT" "${TAG#v}" "$BUILD" 5 \
+  "https://github.com/scottli139/beecord/releases/download/$TAG" \
+  "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/$TAG" \
+  esp32_s3_touch_amoled_2_06="$OUT/beecord-${TAG#v}-esp32-s3-touch-amoled-2.06.bin" \
+  esp32_s3_touch_amoled_2_16="$OUT/beecord-${TAG#v}-esp32-s3-touch-amoled-2.16.bin"
+```
+
+- 双板共用一份 `firmware-manifest.json`，Studio 按 `boardId` 和 `partitionSchema` 选择对应 BIN。
+- GitHub 最新正式 Release 附加 `firmware-manifest.json` 与 `.sig`；ModelScope 的
+  `channels/stable.json` 与 `.sig` 必须是同一份字节，不能重新序列化或重新签名出不同副本。
+- 清单只指向不可变的版本目录，不指向 `latest.bin`。`manifest-public-key.txt` 只用于核对公钥，
+  生产私钥不得随 Release、镜像或微雪项目上传。
+- 单板开发清单还会生成 `firmware.bin`，供显式 L4 测试使用；它不是双板通用镜像，也不能据此
+  对外宣称一个 BIN 同时适配两种硬件。
+
+未来可以把上述过程纳入受保护的 GitHub Actions 发布任务，但 ModelScope 写令牌必须保存在专用
+Secret 中，并设置人工发布审批；本次只完成实际镜像与手动流程，尚未启用自动发布工作流。

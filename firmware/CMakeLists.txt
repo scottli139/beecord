@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
+option(BEECORD_OTA "Build signed A/B OTA images (requires a signing key)" OFF)
+set(BEECORD_OTA_SIGNING_KEY "" CACHE FILEPATH "RSA-3072 PEM key used only for the selected OTA build")
+
 set(BEECORD_BOARD "esp32_s3_touch_amoled_2_06" CACHE STRING "Beecord target board")
 set(BEECORD_SUPPORTED_BOARDS
     esp32_s3_touch_amoled_2_06
@@ -25,6 +28,17 @@ endif()
 set(BEECORD_BOARD_DIR "${CMAKE_CURRENT_LIST_DIR}/boards/${BEECORD_BOARD}")
 set(SDKCONFIG_DEFAULTS
     "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults;${BEECORD_BOARD_DIR}/sdkconfig.defaults")
+if(BEECORD_OTA)
+    if(NOT BEECORD_OTA_SIGNING_KEY OR NOT EXISTS "${BEECORD_OTA_SIGNING_KEY}")
+        message(FATAL_ERROR "BEECORD_OTA requires an existing RSA-3072 BEECORD_OTA_SIGNING_KEY")
+    endif()
+    file(TO_CMAKE_PATH "${BEECORD_OTA_SIGNING_KEY}" BEECORD_OTA_SIGNING_KEY_CMAKE)
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/sdkconfig.ota-signing.defaults.in"
+                   "${CMAKE_BINARY_DIR}/sdkconfig.ota-signing.defaults" @ONLY)
+    list(APPEND SDKCONFIG_DEFAULTS
+        "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.ota.defaults"
+        "${CMAKE_BINARY_DIR}/sdkconfig.ota-signing.defaults")
+endif()
 if(NOT SDKCONFIG)
     set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
 endif()
@@ -38,6 +52,11 @@ message(STATUS "Beecord dependency lock: ${DEPENDENCIES_LOCK}")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(DEPENDENCIES_LOCK "${DEPENDENCIES_LOCK}")
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/main/fw_version.h" BEECORD_FW_VERSION_LINE
+     REGEX "^#define FW_VERSION ")
+string(REGEX MATCH "\"[^\"]+\"" BEECORD_FW_VERSION_QUOTED "${BEECORD_FW_VERSION_LINE}")
+string(REPLACE "\"" "" BEECORD_FW_VERSION "${BEECORD_FW_VERSION_QUOTED}")
+set(PROJECT_VER "${BEECORD_FW_VERSION}")
 project(${BEECORD_IMAGE_NAME})
 
 # micro-opus 组件（M3）：libopus SILK 在 GCC 12+ -O2 下触发已知的

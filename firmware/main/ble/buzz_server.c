@@ -24,6 +24,16 @@ static uint8_t response_type(uint16_t channel, uint8_t req_type)
             return BUZZ_TYPE_FILE_DELETE_RESP;
         case BUZZ_TYPE_TIME_SET_REQ:
             return BUZZ_TYPE_TIME_SET_RESP;
+        case BUZZ_TYPE_FW_STATUS_REQ:
+            return BUZZ_TYPE_FW_STATUS_RESP;
+        case BUZZ_TYPE_FW_BEGIN_REQ:
+            return BUZZ_TYPE_FW_BEGIN_RESP;
+        case BUZZ_TYPE_FW_END_REQ:
+            return BUZZ_TYPE_FW_END_RESP;
+        case BUZZ_TYPE_FW_APPLY_REQ:
+            return BUZZ_TYPE_FW_APPLY_RESP;
+        case BUZZ_TYPE_FW_ABORT:
+            return BUZZ_TYPE_FW_ABORT_RESP;
         default:
             return 0;
         }
@@ -39,6 +49,9 @@ static uint8_t response_type(uint16_t channel, uint8_t req_type)
         default:
             return 0;
         }
+    }
+    if (channel == BUZZ_CHANNEL_FIRMWARE && req_type == BUZZ_TYPE_FW_CHUNK_REQ) {
+        return BUZZ_TYPE_FW_CHUNK_RESP;
     }
     return 0;
 }
@@ -114,9 +127,12 @@ static void dispatch(buzz_server_t *s, const buzz_frame_t *req)
     if (req->channel == BUZZ_CHANNEL_CONTROL) {
         handler = s->io.control;
         hctx = s->io.control_ctx;
-    } else {
-        handler = s->io.file; // 走到这里必为文件通道（其余通道已在上面返回）
+    } else if (req->channel == BUZZ_CHANNEL_FILE) {
+        handler = s->io.file;
         hctx = s->io.file_ctx;
+    } else {
+        handler = s->io.firmware;
+        hctx = s->io.firmware_ctx;
     }
     if (handler == NULL) {
         send_error(s, req->session, BUZZ_ERR_CODE_INTERNAL, "internal");

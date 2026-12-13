@@ -1,0 +1,11 @@
+# Beecord signed A/B OTA layout；同时适配 32MB（2.06）与 16MB（2.16）。
+# factory 只作 USB 过渡与救援，不计入 OTA 自动回滚槽；NVS/PHY 偏移保持不变。
+# Name,     Type, SubType, Offset,    Size,       Flags
+nvs,        data, nvs,     0x9000,   0x6000,
+phy_init,   data, phy,     0xF000,   0x1000,
+factory,    app,  factory, 0x10000,  0x400000,
+ota_0,      app,  ota_0,   0x410000, 0x400000,
+ota_1,      app,  ota_1,   0x810000, 0x400000,
+otadata,    data, ota,     0xC10000, 0x2000,
+coredump,   data, coredump,0xC12000, 0x10000,
+storage,    data, fat,     0xC30000, 0x100000,

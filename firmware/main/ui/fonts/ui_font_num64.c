@@ -1086,4 +1086,3 @@ lv_font_t ui_font_num64 = {
 
 
 #endif /*#if UI_FONT_NUM64*/
-

@@ -189,7 +189,11 @@ public actor BuzzLinkClient {
             isCharging: payload.charging,
             storageTotal: payload.storageTotal,
             storageFree: payload.storageFree,
-            deviceID: payload.deviceID
+            deviceID: payload.deviceID,
+            boardId: payload.boardId,
+            fwBuild: payload.fwBuild,
+            partitionSchema: payload.partitionSchema,
+            ota: payload.ota
         )
         lastDeviceInfo = info
         return info
@@ -640,6 +644,13 @@ public actor BuzzLinkClient {
     /// 响应经旁听流（`FrameTapTransport/events`）观测。发送期断连即时收敛处理同 ``runCommand``。
     /// - Parameter allocatedSession: session 分配后的同步回调（控制台"同 session 响应高亮"
     ///   反馈需要知道分配值；在 actor 内调用，闭包需 @Sendable）。
+    func firmwareCommand(
+        timeout: TimeInterval,
+        build: (UInt8) throws -> BuzzLinkFrame
+    ) async throws -> BuzzLinkFrame {
+        try await runCommand(timeout: timeout, build: build)
+    }
+
     public func sendRaw(
         _ frame: BuzzLinkFrame,
         awaitResponse: Bool = true,
@@ -1022,9 +1033,14 @@ private struct InfoPayload: Decodable {
     let charging: Bool
     let storageTotal: UInt64
     let storageFree: UInt64
+    let boardId: String?
+    let fwBuild: UInt32?
+    let partitionSchema: String?
+    let ota: BuzzLinkOTACapability?
 
     enum CodingKeys: String, CodingKey {
         case model, fwVersion, deviceName, deviceID, battery, charging, storageTotal, storageFree
+        case boardId, fwBuild, partitionSchema, ota
         case protocolVersion = "protocol"
     }
 }
@@ -1040,7 +1056,11 @@ private extension BuzzLinkDeviceInfo {
             isCharging: payload.charging,
             storageTotal: payload.storageTotal,
             storageFree: payload.storageFree,
-            deviceID: payload.deviceID
+            deviceID: payload.deviceID,
+            boardId: payload.boardId,
+            fwBuild: payload.fwBuild,
+            partitionSchema: payload.partitionSchema,
+            ota: payload.ota
         )
     }
 }

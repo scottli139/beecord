@@ -1,3 +1,4 @@
+import BuzzLinkCore
 import Foundation
 
 /// 虚拟设备档案（BUZZLINK.md §8.1 INFO 字段来源）。
@@ -17,6 +18,10 @@ public struct SimDeviceProfile: Equatable, Sendable {
     public var storageTotal: UInt64
     /// 存储剩余（字节）
     public var storageFree: UInt64
+    public var boardId: String?
+    public var fwBuild: UInt32?
+    public var partitionSchema: String?
+    public var ota: BuzzLinkOTACapability?
 
     public init(
         model: String = "beecord-sim",
@@ -26,7 +31,11 @@ public struct SimDeviceProfile: Equatable, Sendable {
         isCharging: Bool = false,
         storageTotal: UInt64 = 31_000_000,
         storageFree: UInt64 = 12_345_678,
-        deviceID: String = "00000000BEEF"
+        deviceID: String = "00000000BEEF",
+        boardId: String? = nil,
+        fwBuild: UInt32? = nil,
+        partitionSchema: String? = nil,
+        ota: BuzzLinkOTACapability? = nil
     ) {
         self.model = model
         self.fwVersion = fwVersion
@@ -36,5 +45,20 @@ public struct SimDeviceProfile: Equatable, Sendable {
         self.storageTotal = storageTotal
         self.storageFree = storageFree
         self.deviceID = deviceID
+        self.boardId = boardId
+        self.fwBuild = fwBuild
+        self.partitionSchema = partitionSchema
+        self.ota = ota
+    }
+}
+
+extension SimDeviceProfile {
+    public static func otaCapable() -> SimDeviceProfile {
+        var profile = SimDeviceProfile()
+        profile.boardId = "esp32_s3_touch_amoled_2_06"
+        profile.fwBuild = 600
+        profile.partitionSchema = "ab-v1"
+        profile.ota = BuzzLinkOTACapability(supported: true, state: "idle", activeSlot: "factory")
+        return profile
     }
 }

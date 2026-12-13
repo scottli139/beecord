@@ -13,7 +13,9 @@
 #include "esp_vfs_fat.h"
 #include "lvgl.h"
 #include "screen_pwr.h"
+#include "ota/buzz_fw.h"
 #include "sys/beep_play.h"
+#include "sys/settings.h"
 #include "sys/rtc.h"
 #include "sys/rtc_pcf.h"
 #include "ui_task.h"
@@ -32,6 +34,7 @@ static const char *TAG = "sim_backend";
 #define SIM_TRANSFER_CONFIRM_MS 900u
 
 static device_snapshot_t s_snap;
+static fw_update_t s_fw;
 static bool s_frozen = true;
 
 // ---------- 假 RTC ----------
@@ -664,6 +667,143 @@ static void build_baseline_files(void)
     }
 }
 
+static bool sim_true(void *ctx)
+{
+    (void)ctx;
+    return true;
+}
+
+static fw_update_error_t sim_begin(fw_update_t *s, uint32_t offset)
+{
+    (void)s;
+    (void)offset;
+    return FW_UPDATE_OK;
+}
+
+static fw_update_error_t sim_inspect(fw_update_t *s, const uint8_t *data, size_t len)
+{
+    (void)s;
+    (void)data;
+    (void)len;
+    return FW_UPDATE_OK;
+}
+
+static fw_update_error_t sim_write(fw_update_t *s, uint32_t offset, const uint8_t *data, size_t len)
+{
+    (void)s;
+    (void)offset;
+    (void)data;
+    (void)len;
+    return FW_UPDATE_OK;
+}
+
+static fw_update_error_t sim_end(fw_update_t *s)
+{
+    (void)s;
+    return FW_UPDATE_OK;
+}
+
+static fw_update_error_t sim_apply(fw_update_t *s)
+{
+    (void)s;
+    return FW_UPDATE_OK;
+}
+
+static void sim_abort(void *ctx)
+{
+    (void)ctx;
+}
+
+static void sim_checkpoint(fw_update_t *s, uint32_t offset)
+{
+    (void)s;
+    (void)offset;
+}
+
+static const char *sim_active_slot(void *ctx)
+{
+    (void)ctx;
+    return "factory";
+}
+
+static const char *sim_target_slot(void *ctx)
+{
+    (void)ctx;
+    return "ota_0";
+}
+
+static bool sim_pending_verify(void *ctx)
+{
+    (void)ctx;
+    return s_fw.state == FW_UPDATE_STATE_PENDING_VERIFY;
+}
+
+static fw_update_error_t sim_mark(void *ctx)
+{
+    (void)ctx;
+    return FW_UPDATE_OK;
+}
+
+static void sim_ota_init(void)
+{
+    memset(&s_fw, 0, sizeof(s_fw));
+    const fw_update_config_t config = {
+        .supported = true,
+#ifdef BOARD_UI_FORM_DESK
+        .board_id = "esp32_s3_touch_amoled_2_16",
+        .project_name = "beecord-amoled-2.16",
+#else
+        .board_id = "esp32_s3_touch_amoled_2_06",
+        .project_name = "beecord-amoled-2.06",
+#endif
+        .schema = FW_UPDATE_SCHEMA_AB_V1,
+        .current_build = 600,
+        .max_image_size = 4 * 1024 * 1024,
+        .inspect_size = 8,
+    };
+    const fw_update_io_t io = {
+        .business_idle = sim_true,
+        .power_ready = sim_true,
+        .begin = sim_begin,
+        .inspect = sim_inspect,
+        .write = sim_write,
+        .end = sim_end,
+        .apply = sim_apply,
+        .abort = sim_abort,
+        .checkpoint = sim_checkpoint,
+        .active_slot = sim_active_slot,
+        .target_slot = sim_target_slot,
+        .pending_verify = sim_pending_verify,
+        .mark_valid = sim_mark,
+        .mark_invalid = sim_mark,
+    };
+    (void)fw_update_init(&s_fw, &config, &io, NULL);
+    s_fw.image.size = 1804656;
+}
+
+fw_update_t *buzz_fw_context(void)
+{
+    return &s_fw;
+}
+
+bool buzz_fw_busy(void)
+{
+    return fw_update_busy(&s_fw);
+}
+
+uint8_t settings_get_u8(settings_id_t id)
+{
+    (void)id;
+    return s_snap.screen_off_s;
+}
+
+void sim_backend_set_ota(fw_update_state_t state, uint32_t offset)
+{
+    s_fw.state = state;
+    s_fw.next_offset = offset;
+    s_fw.last_error = state == FW_UPDATE_STATE_ROLLED_BACK ? FW_UPDATE_ERR_SELF_TEST : FW_UPDATE_OK;
+}
+
 void sim_backend_reset(void)
 {
     // 保留 ui_rec_init 注册的事件回调（reset 在 ui_init 之后的场景装配中也会调用）
@@ -706,6 +846,7 @@ void sim_backend_reset(void)
     s_snap.screen_off_s = 30; // 桌面默认熄屏 30s（ux-desktop §4.5）
 #endif
 
+    sim_ota_init();
     build_baseline_files();
     sim_backend_commit();
     // 电量经 PWR 消息路径注入（ui_init 前调用时队列未就绪，安全空转；

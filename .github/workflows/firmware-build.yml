@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.board }}
+    name: ${{ matrix.board }}${{ matrix.ota && ' · signed A/B' || '' }}
     # 过渡期显式保留两个已验证 IDF 基线；统一版本须另行完成 2.06 回归。
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -24,9 +24,19 @@ jobs:
           - board: esp32_s3_touch_amoled_2_06
             image: beecord-amoled-2.06
             idf_version: v5.4.4
+            ota: false
           - board: esp32_s3_touch_amoled_2_16
             image: beecord-amoled-2.16
             idf_version: v5.5.6
+            ota: false
+          - board: esp32_s3_touch_amoled_2_06
+            image: beecord-amoled-2.06
+            idf_version: v5.4.4
+            ota: true
+          - board: esp32_s3_touch_amoled_2_16
+            image: beecord-amoled-2.16
+            idf_version: v5.5.6
+            ota: true
     container: espressif/idf:${{ matrix.idf_version }}
     steps:
       - uses: actions/checkout@v6
@@ -37,17 +47,27 @@ jobs:
         run: |
           source "$IDF_PATH/export.sh"
           cd firmware
+          args=()
+          if [[ "${{ matrix.ota }}" == "true" ]]; then
+            openssl genrsa -out "$RUNNER_TEMP/beecord-ota-test.pem" 3072
+            chmod 600 "$RUNNER_TEMP/beecord-ota-test.pem"
+            args+=(-DBEECORD_OTA=ON -DBEECORD_OTA_SIGNING_KEY="$RUNNER_TEMP/beecord-ota-test.pem")
+          fi
           idf.py -B "build/${{ matrix.board }}" \
-            -DBEECORD_BOARD="${{ matrix.board }}" set-target esp32s3 2>&1 | \
+            -DBEECORD_BOARD="${{ matrix.board }}" "${args[@]}" set-target esp32s3 2>&1 | \
             tee "build-${{ matrix.board }}.log"
           idf.py -B "build/${{ matrix.board }}" \
-            -DBEECORD_BOARD="${{ matrix.board }}" build 2>&1 | \
+            -DBEECORD_BOARD="${{ matrix.board }}" "${args[@]}" build 2>&1 | \
             tee -a "build-${{ matrix.board }}.log"
           test -f "build/${{ matrix.board }}/${{ matrix.image }}.bin"
+          if [[ "${{ matrix.ota }}" == "true" ]]; then
+            idf.py secure-verify-signature --keyfile "$RUNNER_TEMP/beecord-ota-test.pem" \
+              "$PWD/build/${{ matrix.board }}/${{ matrix.image }}.bin"
+          fi
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-build-${{ matrix.board }}
+          name: firmware-build-${{ matrix.board }}${{ matrix.ota && '-signed' || '' }}
           path: firmware/build-${{ matrix.board }}.log

@@ -13,6 +13,7 @@
 #include "buzz_server.h"
 #include "crc16.h"
 #include "test.h"
+#include "vectors_firmware_update_session.h"
 
 // ---------- §11 测试向量（与 test_frame.c 同源） ----------
 
@@ -85,7 +86,7 @@ typedef struct {
     uint8_t req_type;
     uint8_t session;
     uint16_t channel;
-    uint8_t req[128];
+    uint8_t req[BUZZ_SERVER_REQ_CAP];
     uint32_t req_len;
     size_t resp_cap_seen;
     // 行为配置：ret ≥0 表示把 resp_body 前 resp_len 字节作为响应返回；
@@ -146,6 +147,8 @@ static void fixture(bool with_handlers)
         .control_ctx = &ctl_mock,
         .file = with_handlers ? file_handler : NULL,
         .file_ctx = &file_mock,
+        .firmware = with_handlers ? file_handler : NULL,
+        .firmware_ctx = &file_mock,
     };
     buzz_server_init(&srv, &io);
 }
@@ -279,7 +282,7 @@ static void test_v5_time_set_dispatched_v6_response(void)
 
     CHECK(buzz_type_is_known(0x42));
     CHECK(buzz_type_is_known(0x43));
-    CHECK(!buzz_type_is_known(0x50)); // 未知 type 仍拒绝
+    CHECK(!buzz_type_is_known(0x5c)); // 未分配的 type 仍拒绝
 
     CHECK_EQ_INT(buzz_server_feed(&srv, V5_TIME_SET_REQ, sizeof(V5_TIME_SET_REQ)),
                  BUZZ_OK);
@@ -709,6 +712,48 @@ static void test_proactive_info_session0(void)
                  BUZZ_ERR_ARG); // 未知 type 拒绝
 }
 
+static void test_fw_dispatch_and_large_begin(void)
+{
+    fixture(true);
+    static const char resp[] = "{\"status\":\"ok\"}";
+    memcpy(ctl_mock.resp_body, resp, sizeof(resp) - 1);
+    ctl_mock.resp_len = sizeof(resp) - 1;
+    ctl_mock.ret = (int)ctl_mock.resp_len;
+
+    const buzz_vector_entry_t *begin = &kVectorsFirmwareUpdateSession[2];
+    CHECK_EQ_INT(begin->type, BUZZ_TYPE_FW_BEGIN_REQ);
+    CHECK_EQ_INT(buzz_server_feed(&srv, begin->frame, begin->frame_len), BUZZ_OK);
+    CHECK_EQ_INT(ctl_mock.calls, 1);
+    CHECK_EQ_INT(ctl_mock.req_type, BUZZ_TYPE_FW_BEGIN_REQ);
+    CHECK_EQ_INT(ctl_mock.channel, BUZZ_CHANNEL_CONTROL);
+    CHECK_EQ_INT(ctl_mock.req_len, 213); // 超过旧 128B 请求上限仍须完整重组
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_FW_BEGIN_RESP);
+
+    memset(&txlog, 0, sizeof(txlog));
+    const uint8_t chunk[] = {0, 0, 0, 0, 0, 1, 2, 3};
+    const uint8_t chunk_resp[] = {BUZZ_STATUS_OK, 4, 0, 0, 0};
+    memcpy(file_mock.resp_body, chunk_resp, sizeof(chunk_resp));
+    file_mock.resp_len = sizeof(chunk_resp);
+    file_mock.ret = (int)sizeof(chunk_resp);
+    feed_frame(BUZZ_TYPE_FW_CHUNK_REQ, 0x42, BUZZ_CHANNEL_FIRMWARE, chunk, sizeof(chunk));
+    CHECK_EQ_INT(file_mock.calls, 1);
+    CHECK_EQ_INT(file_mock.req_type, BUZZ_TYPE_FW_CHUNK_REQ);
+    CHECK_EQ_INT(file_mock.channel, BUZZ_CHANNEL_FIRMWARE);
+    CHECK_EQ_INT(file_mock.req_len, sizeof(chunk));
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_FW_CHUNK_RESP);
+    CHECK_EQ_INT(cap.f[0].session, 0x42);
+    CHECK_EQ_INT(cap.f[0].channel, BUZZ_CHANNEL_FIRMWARE);
+    CHECK_EQ_INT(cap.f[0].length, sizeof(chunk_resp));
+    CHECK(memcmp(cap.f[0].payload, chunk_resp, sizeof(chunk_resp)) == 0);
+    CHECK(buzz_type_is_known(BUZZ_TYPE_FW_ABORT_RESP));
+    CHECK(!buzz_type_is_known(0x5c));
+}
+
 // ---------- 字节流任意切分 ----------
 
 static void test_byte_by_byte_feed(void)
@@ -816,6 +861,7 @@ int main(void)
     // 映射/主动发送
     RUN_TEST(test_dl_abort_maps_to_dl_end_resp);
     RUN_TEST(test_proactive_info_session0);
+    RUN_TEST(test_fw_dispatch_and_large_begin);
     // 字节流切分 + JSON 助手
     RUN_TEST(test_byte_by_byte_feed);
     RUN_TEST(test_json_get_int);

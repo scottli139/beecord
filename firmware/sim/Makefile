@@ -36,7 +36,7 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk18b.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
-           $(FW)/sys/rtc.c
+           $(FW)/sys/rtc.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene_watch.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
 FORM_CFLAGS := -I$(FW)/ui
@@ -56,7 +56,7 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk18b.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
-           $(FW)/sys/rtc.c
+           $(FW)/sys/rtc.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
 FORM_CFLAGS := -I$(FW)/ui/desktop
@@ -68,7 +68,7 @@ SHOTS := $(ROOT)/shots
 # 固件/仿真源码：零警告门禁（与 test_host 一致）
 CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
            -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
-           $(foreach d,$(STUBS),-I$d) -I. -I$(FW) -I$(FW)/ui $(FORM_CFLAGS) \
+           $(foreach d,$(STUBS),-I$d) -I. -I$(FW) -I$(FW)/ui -I$(FW)/ota $(FORM_CFLAGS) \
            -I$(FW)/sys -I$(FW)/audio -I$(FW)/storage -I$(FW)/ble -I$(FW)/proto \
            -I$(LVGL) $(SDL_CFLAGS)
 # LVGL 三方源码：按原样构建，不套用本项目警告门禁

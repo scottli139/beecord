@@ -253,6 +253,31 @@ static void scene_power_warning(void)
     desk_overlay_show_power();
 }
 
+static void scene_ota_receive(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_RECEIVING, 1119222);
+}
+
+static void scene_ota_verify(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_VERIFYING, 1804656);
+}
+
+static void scene_ota_ready(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_READY, 1804656);
+}
+
+static void scene_ota_pending(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_PENDING_VERIFY, 1804656);
+}
+
+static void scene_ota_rollback(void)
+{
+    sim_backend_set_ota(FW_UPDATE_STATE_ROLLED_BACK, 0);
+}
+
 // ---------- 场景表（run_ms：电平历史 28 轮询=5600ms→6000；脉冲相位 1200 整倍数） ----------
 
 static const sim_scene_t s_scenes[] = {
@@ -286,6 +311,11 @@ static const sim_scene_t s_scenes[] = {
     { "formatting", 600, scene_formatting },
     { "format-failed", 1200, scene_format_failed },
     { "power-warning", 800, scene_power_warning },
+    { "ota-receive", 1200, scene_ota_receive },
+    { "ota-verify", 1200, scene_ota_verify },
+    { "ota-ready", 1200, scene_ota_ready },
+    { "ota-pending", 1200, scene_ota_pending },
+    { "ota-rollback", 1200, scene_ota_rollback },
 };
 
 uint32_t sim_scene_count(void)

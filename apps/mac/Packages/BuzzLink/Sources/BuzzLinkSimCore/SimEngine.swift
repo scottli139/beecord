@@ -1,4 +1,5 @@
 import BuzzLinkCore
+import CryptoKit
 import Foundation
 
 /// 一帧待发送数据。
@@ -48,6 +49,9 @@ public struct SimEngine: Sendable {
     public private(set) var files: [SimFile]
     /// 进行中的推流；nil = 空闲
     public private(set) var activeStream: SimStreamState?
+    var firmwareSession: SimFirmwareSession?
+    public var firmwareReceivedCount: Int { firmwareSession?.data.count ?? 0 }
+    public var hasFirmwareSession: Bool { firmwareSession != nil }
 
     /// 累计收到的消息帧数
     public private(set) var receivedFrameCount = 0
@@ -119,6 +123,7 @@ public struct SimEngine: Sendable {
         activeStream = nil
         silencedUntil = nil
         disconnectRequested = false
+        firmwarePause()
     }
 
     /// 订阅后主动推送 INFO（§6.1，session=0x00）
@@ -162,6 +167,18 @@ public struct SimEngine: Sendable {
             return endDownload(frame, aborted: true)
         case .fileDeleteReq:
             return deleteFile(frame)
+        case .fwStatusReq:
+            return firmwareStatus(frame)
+        case .fwBeginReq:
+            return firmwareBegin(frame)
+        case .fwChunkReq:
+            return firmwareChunk(frame)
+        case .fwEndReq:
+            return firmwareEnd(frame)
+        case .fwApplyReq:
+            return firmwareApply(frame)
+        case .fwAbort:
+            return firmwareAbort(frame)
         default:
             return emit([errorFrame(session: frame.session, code: 4000, message: "unexpected frame type")])
         }
@@ -379,7 +396,11 @@ public struct SimEngine: Sendable {
             battery: profile.battery,
             charging: profile.isCharging,
             storageTotal: profile.storageTotal,
-            storageFree: effectiveFree
+            storageFree: effectiveFree,
+            boardId: profile.boardId,
+            fwBuild: profile.fwBuild,
+            partitionSchema: profile.partitionSchema,
+            ota: profile.ota
         )
         return encodeJSON(json, type: .info, session: session)
     }
@@ -459,12 +480,12 @@ public struct SimEngine: Sendable {
         }
     }
 
-    private mutating func emit(_ frames: [SimOutboundFrame]) -> [SimOutboundFrame] {
+    mutating func emit(_ frames: [SimOutboundFrame]) -> [SimOutboundFrame] {
         sentFrameCount += frames.count
         return frames
     }
 
-    private mutating func emitJSON<T: Encodable>(
+    mutating func emitJSON<T: Encodable>(
         _: T.Type,
         value: T,
         type: BuzzLinkFrameType,
@@ -578,9 +599,14 @@ private struct InfoJSON: Encodable {
     let charging: Bool
     let storageTotal: UInt64
     let storageFree: UInt64
+    let boardId: String?
+    let fwBuild: UInt32?
+    let partitionSchema: String?
+    let ota: BuzzLinkOTACapability?
 
     enum CodingKeys: String, CodingKey {
         case model, fwVersion, deviceName, deviceID, battery, charging, storageTotal, storageFree
+        case boardId, fwBuild, partitionSchema, ota
         case protocolVersion = "protocol"
     }
 }

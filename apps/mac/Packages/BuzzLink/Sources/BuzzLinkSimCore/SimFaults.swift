@@ -35,6 +35,10 @@ public struct SimFaults: Equatable, Sendable {
     public var deleteSilentAt: Int?
     /// 第 N 条合法删除（1 起）实际执行后请求壳层断连，不交付该条响应
     public var disconnectAfterDelete: Int?
+    /// 固件 END 在 SHA-256 通过后模拟 RSA 验签失败
+    public var firmwareSignatureInvalid: Bool
+    /// Sim App 的首启结果；nil = 由测试显式确认，true = 成功，false = 回滚
+    public var firmwareAutoHealthResult: Bool?
 
     public init(
         dropChunkProbability: Double = 0,
@@ -49,7 +53,9 @@ public struct SimFaults: Equatable, Sendable {
         deleteUnsupported: Bool = false,
         deleteStorageErrorIDs: Set<String> = [],
         deleteSilentAt: Int? = nil,
-        disconnectAfterDelete: Int? = nil
+        disconnectAfterDelete: Int? = nil,
+        firmwareSignatureInvalid: Bool = false,
+        firmwareAutoHealthResult: Bool? = nil
     ) {
         self.dropChunkProbability = dropChunkProbability
         self.throttleBytesPerSecond = throttleBytesPerSecond
@@ -64,6 +70,8 @@ public struct SimFaults: Equatable, Sendable {
         self.deleteStorageErrorIDs = deleteStorageErrorIDs
         self.deleteSilentAt = deleteSilentAt
         self.disconnectAfterDelete = disconnectAfterDelete
+        self.firmwareSignatureInvalid = firmwareSignatureInvalid
+        self.firmwareAutoHealthResult = firmwareAutoHealthResult
     }
 }
 

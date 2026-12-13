@@ -52,11 +52,11 @@ cd firmware/test_host && make test
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
 本地按范围减少重复跑批不等于可以合并红色 CI。
 
-**当前规模（2026-12-10 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **316 项**；
-默认运行有 **4 项按环境跳过**（BLE 活体、loopback 活体、真实删除、2 小时波形基准），其余通过。
-Xcode scheme 共 **43 个场景**（2026-12-10 源码复核）：13 个骨架/设置（含连接方式默认值与
-持久化 4 项）、19 个设备/录音库、4 个控制台、7 个 Accessibility Audit。
-计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
+**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **331 项**；
+默认运行有 **5 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件写入、2 小时波形基准），其余通过。
+Xcode scheme 共 **46 个场景**：13 个骨架/设置（含连接方式默认值与持久化 4 项）、19 个设备/录音库、
+4 个控制台、7 个 Accessibility Audit、3 个 Studio 辅助固件更新场景。计数用于说明覆盖面，
+不代替每次提交的最新 CI 结果。
 
 2026-12-07 删除功能本机跑批：`DeviceSyncUITests` **19/19 通过**（含新增 6 项），并另对混合选择／下载
 选择保留做了单用例复跑。完整 scheme 的本机运行遇到菜单通知、键盘注入及 7 个 Accessibility Audit
@@ -328,3 +328,30 @@ BuzzLink v0.3 录音身份与起录元数据验收补充：
   产物提交在 `apps/mac/BuzzLinkSim/Resources/Samples/`）；
   真实录音、个人数据不入库。
 - 向量中的文件名/设备名使用虚构值（如 `REC_20260101_120000`、`BCD-DEMO`）。
+
+## 9. Studio 辅助固件 OTA 验收
+
+L1～L3 使用 `FirmwareUpdateServiceTests`、`ClientFirmwareTests`、`SimFirmwareTests` 和
+`FirmwareUpdateUITests`。双板 SDL 场景为 `ota-receive`、`ota-verify`、`ota-ready`、`ota-pending`
+与 `ota-rollback`，必须实际读图，不能以 HTML 原型代替设备界面。
+
+实机写入测试默认关闭，只有显式提供本地签名案例目录才运行：
+
+```bash
+BLE_LIVE_FIRMWARE_CASE=/绝对路径/单板案例目录 \
+  swift test --filter FirmwareUpdateServiceTests/testRealBLEFirmwareUpdate
+
+# 可选：约 20% 时主动断连，重连后必须返回非零偏移再续传
+BLE_LIVE_FIRMWARE_CASE=/绝对路径/单板案例目录 \
+BLE_LIVE_FIRMWARE_DISCONNECT_AT=0.2 \
+  swift test --filter FirmwareUpdateServiceTests/testRealBLEFirmwareUpdate
+```
+
+案例目录由 `tools/sign_firmware_manifest.swift` 生成，包含清单、Ed25519 签名、公钥和实际
+`firmware.bin`。测试使用与 Studio 相同的 `FirmwareUpdateEngine`、真实 BLE 和设备端 RSA-PSS 验签；
+运行前必须核对板型、提供更高 build、保证供电和 TF 卡健康，并关闭另一块开发板的广播，避免连错设备。
+测试结束核对目标槽、`fwBuild` 和首启状态。它只用于维护者 L4，不上传开发私钥或开发清单到发布渠道。
+
+2026-12-14 的本机完整 Xcode 跑批中，`DeviceSyncUITests` 19 项与 `FirmwareUpdateUITests` 2 项通过；
+菜单遍历及 7 个系统 Accessibility Audit 仍有本机环境失败，不能记为全量通过。随后 3 个固件更新
+专项场景（含延迟首启确认）全部通过。CI 必须执行完整 scheme，不能用专项通过替代全量绿色结果。

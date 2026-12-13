@@ -32,6 +32,7 @@
 #include "ui_rec.h"
 #include "ui_snapshot.h"
 #include "ui_toast.h"
+#include "ota_overlay.h"
 
 static const char *TAG = "ui";
 
@@ -303,6 +304,12 @@ static void rounder_event_cb(lv_event_t *e)
     area->y2 = ((area->y2 >> 1) << 1) + 1;
 }
 
+static void ota_render_timer(lv_timer_t *timer)
+{
+    (void)timer;
+    ui_ota_overlay_render();
+}
+
 esp_err_t ui_init(void)
 {
     ESP_RETURN_ON_FALSE(!s_ready, ESP_ERR_INVALID_STATE, TAG, "ui already init");
@@ -394,6 +401,7 @@ esp_err_t ui_init(void)
         return pwr_ret;
     }
 
+    ui_ota_overlay_create();
     lv_screen_load(s_scr_main);
     board_display_brightness_set(100);
     ui_model_start();
@@ -407,6 +415,7 @@ esp_err_t ui_init(void)
 
     // 消息泵跑在 LVGL 任务上下文，避免再引一把锁
     lv_timer_create(msg_pump, 50, NULL);
+    lv_timer_create(ota_render_timer, 100, NULL);
 
     ESP_RETURN_ON_ERROR(ui_console_register(), TAG, "ui console register failed");
 

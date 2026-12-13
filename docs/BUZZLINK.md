@@ -1,10 +1,10 @@
 # BuzzLink 协议规范
 
-> 版本：**v0.4（2026-12-07）**：补全 FILE_DELETE 单文件删除契约，支持 Studio 串行批量编排。
-> **frame version 保持 0x01 不变**——启用既有预留命令与新增 JSON 可选字段均属后向兼容扩展（§10）。
-> 固件与客户端已实现并通过协议、Sim 和真实 BLE 主链路验收；旧固件仍可能返回 ERROR 4003，客户端须保持兼容。
-> 历史：v0.3 新增录音逻辑身份与起录元数据、INFO 完整设备 ID；v0.2 新增 TIME_SET 对时命令
-> （0x42/0x43）；v0.1 草案 → 实现基线（2026-10-14）。
+> 版本：**v0.5（2026-12-13，实施中）**：新增 Studio 辅助固件 OTA、板型／构建号与 A/B 状态。
+> **frame version 保持 0x01 不变**——新增可选命令与 JSON 可选字段均属后向兼容扩展（§10）。
+> 双板实机验收完成前，v0.5 固件更新命令视为开发契约，不作为已发布 OTA 能力。
+> 历史：v0.4 补全 FILE_DELETE；v0.3 新增录音逻辑身份与起录元数据、INFO 完整设备 ID；v0.2 新增
+> TIME_SET 对时命令（0x42/0x43）；v0.1 草案 → 实现基线（2026-10-14）。
 > 本文是 Beecord 设备（Peripheral）与客户端
 > （Central，如 Beecord Studio）之间 BLE 文件同步协议的**唯一实现依据**；
 > 协议常量（魔数/UUID/命令字/块大小）以本文为准，实现中集中于
@@ -91,6 +91,7 @@
 |---|---|---|---|
 | `0x0001` | 控制 | JSON（UTF-8，camelCase 字段） | INFO/LIST/FILE_INFO/DELETE/ERROR |
 | `0x0002` | 文件 | 二进制 | DL_BEGIN/DL_CHUNK/DL_END/DL_ABORT |
+| `0x0003` | 固件（v0.5） | 二进制 | FW_CHUNK_REQ/RESP；其余 FW 命令仍走控制通道 |
 | `0x0000` | 链路 | 空 | PING/PONG |
 
 ## 5. 命令集
@@ -117,6 +118,18 @@
 | `0x41` | FILE_DELETE_RESP | D→C | 0x0001 | `{"status":"ok"}` 或 in-payload 错误，§8.6 |
 | `0x42` | TIME_SET_REQ | C→D | 0x0001 | `{"epochMs":N,"utcOffsetMin":M}` 对时（§8.4，v0.2） |
 | `0x43` | TIME_SET_RESP | D→C | 0x0001 | `{"status":"ok","epochMs":N}` 或错误形态（§8.4） |
+| `0x50` | FW_STATUS_REQ | C→D | 0x0001 | （v0.5 可选）空 payload；查询 OTA 能力与状态 |
+| `0x51` | FW_STATUS_RESP | D→C | 0x0001 | 板型、构建号、槽位与进度 JSON（§8.7） |
+| `0x52` | FW_BEGIN_REQ | C→D | 0x0001 | 目标镜像元数据 JSON（§8.7） |
+| `0x53` | FW_BEGIN_RESP | D→C | 0x0001 | 目标槽、续传位置与块上限 JSON |
+| `0x54` | FW_CHUNK_REQ | C→D | 0x0003 | `[offset u32][data…]`，data 1～224B |
+| `0x55` | FW_CHUNK_RESP | D→C | 0x0003 | `[status u8][nextOffset u32]`（5B） |
+| `0x56` | FW_END_REQ | C→D | 0x0001 | 空 payload；完整性与固件签名校验 |
+| `0x57` | FW_END_RESP | D→C | 0x0001 | ready 或 in-payload 错误 JSON |
+| `0x58` | FW_APPLY_REQ | C→D | 0x0001 | 空 payload；用户显式确认后切换启动槽 |
+| `0x59` | FW_APPLY_RESP | D→C | 0x0001 | 接受重启的 JSON；先发响应再重启 |
+| `0x5A` | FW_ABORT | C→D | 0x0001 | 空 payload；放弃传输，不改变运行槽 |
+| `0x5B` | FW_ABORT_RESP | D→C | 0x0001 | 放弃结果 JSON |
 | `0x7F` | ERROR | D→C | 0x0001 | `{"code":4004,"message":"file not found"}`（§9） |
 
 status 字节：`0` ok / `1` not_found / `2` aborted / `3` busy / `4` bad_request / `5` storage_error / `6` internal。
@@ -193,20 +206,35 @@ P0 不实现，type 已预留。
 ```json
 {
   "model": "beecord-watch",
-  "fwVersion": "0.1.0",
+  "fwVersion": "0.6.0-m6",
+  "fwBuild": 600,
+  "boardId": "esp32_s3_touch_amoled_2_06",
+  "partitionSchema": "ab-v1",
   "protocol": 1,
   "deviceName": "BCD-1A2B",
   "deviceID": "A1B2C3D4E5F6",
   "battery": 87,
   "charging": false,
   "storageTotal": 31000000,
-  "storageFree": 12345678
+  "storageFree": 12345678,
+  "ota": {
+    "supported": true,
+    "state": "idle",
+    "activeSlot": "factory",
+    "targetSlot": null,
+    "nextOffset": 0,
+    "lastError": null
+  }
 }
 ```
 
 `storageTotal/Free` 单位字节；`protocol` = 协议版本号（对应 frame version）。
 `deviceID`（v0.3 可选）是完整 BT MAC 的 12 位大写 hex，不带分隔符，供旧格式来源键消歧；
 `deviceName` 只是广播短名，不得当作全局唯一设备身份。
+`boardId`／`fwBuild`／`partitionSchema`／`ota` 为 v0.5 可选字段，旧固件可以全部省略；客户端不得把
+旧 `model` 当成双板固件选择依据。`fwBuild` 单调递增，`partitionSchema` 当前为 `factory-v1` 或
+`ab-v1`。`ota.state` 为 `unsupported`、`idle`、`receiving`、`paused`、`verifying`、`ready`、
+`pendingVerify`、`rolledBack` 或 `error`；`lastError` 为可空的短机器原因，不包含隐私数据。
 
 > 实现注记（2026-10-30，M5.4 固件）：`battery` 取 AXP2101 平滑百分比，-1 表示"未知"
 > （尚未取得有效样本或读取不可用）；`charging` 取同时刻充电状态。客户端应按未知态展示。
@@ -352,6 +380,110 @@ REQ（C→D）：
 旧固件可能以 ERROR 帧返回 4003（而非 FILE_DELETE_RESP）；客户端须识别为“不支持删除”，
 停止整批并保留文件选择。4003 不得计入删除成功数。
 
+### 8.7 固件更新（FW_*，v0.5，实施中）
+
+仅由 Studio 下载并检查发布清单，再经 BLE 请求设备更新。设备不主动联网下载固件；本命令组不承载
+HTTP URL 或更新清单。App 验证清单签名与固件大小／SHA-256，设备最终验证 ESP32-S3 的
+RSA-PSS／RSA-3072 应用签名。当前运行应用的第一个签名块公钥用于验证后续应用，首次 USB 过渡
+镜像必须已签名。设备不得仅因 SHA-256 匹配就宣称固件验签通过。
+
+#### 8.7.1 能力与前置条件
+
+FW_STATUS_RESP：
+
+```json
+{
+  "status": "ok",
+  "boardId": "esp32_s3_touch_amoled_2_06",
+  "fwVersion": "0.6.0-m6",
+  "fwBuild": 600,
+  "partitionSchema": "ab-v1",
+  "ota": {
+    "supported": true,
+    "state": "idle",
+    "activeSlot": "factory",
+    "targetSlot": null,
+    "nextOffset": 0,
+    "lastError": null
+  }
+}
+```
+
+- `boardId` 使用构建期 `BEECORD_BOARD` 全名；`model` 不再承担双板选择。设备还须读取新镜像头，
+  核对 `esp_app_desc_t.project_name` 与当前构建目标，不能仅相信客户端传入的 `boardId`。
+- `fwVersion` 是展示版本，`fwBuild` 是更新比较使用的整数。新 `build` 必须大于当前值，除非请求显式
+  `allowSameBuild:true`；该选项仅供恢复／开发重装，Studio 正常更新不主动提供同版重装。
+- `partitionSchema=ab-v1` 必须同时具有 `otadata`、`ota_0`、`ota_1`。当前 factory-only 设备返回
+  `supported=false`，不接受 BEGIN；不允许把新固件覆盖到正在运行的 factory。
+- 录音、文件下载／删除、格式化或其他 OTA 阶段冲突时返回 busy。未接电时需要可信电量 ≥50%；
+  电量／充电状态不可信时拒绝 BEGIN。升级命令属于业务活动，禁止 BLE 空闲关闭和熄屏吞错。
+- 老固件可能静默忽略 FW_* 或返回 ERROR 4003。Studio 应将“无 OTA 字段、未知命令超时或 4003”
+  统一显示为需要 USB 过渡，不得反复发送写命令。
+
+#### 8.7.2 BEGIN 与幂等块传输
+
+FW_BEGIN_REQ：
+
+```json
+{
+  "boardId": "esp32_s3_touch_amoled_2_06",
+  "version": "0.6.0-m6",
+  "build": 601,
+  "partitionSchema": "ab-v1",
+  "size": 1804656,
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "allowSameBuild": false
+}
+```
+
+`sha256` 是完整签名应用包的 64 位小写 hex；示例中的全零仅用于协议测试，不是有效发布摘要。
+`size` 含安全填充与签名块，最大不得超过目标槽容量。`allowSameBuild` 省略等同 false。
+
+成功 FW_BEGIN_RESP：
+
+```json
+{
+  "status": "ok",
+  "state": "receiving",
+  "targetSlot": "ota_0",
+  "nextOffset": 0,
+  "chunkSize": 224
+}
+```
+
+固件通道请求 `[offset u32][data…]`，offset 为小端字节位置，data 1～224B；响应固定 5B
+`[status u8][nextOffset u32]`。status 复用 §5.1 的 `0 ok / 3 busy / 4 bad_request /
+5 storage_error / 6 internal`，具体机器原因可从 FW_STATUS 的 `lastError` 读取。
+
+- offset 必须等于连续接收的 `nextOffset`；超界、越过文件尾、重叠到未确认区和空数据均拒绝。
+- 对已经完全接收的重复块，设备直接返回 ok 和当前 `nextOffset`，不得再次擦写 Flash。
+- 断连后可保留非活动槽会话。只有设备身份、板型、镜像摘要、目标槽和已确认偏移一致才可继续；
+  状态不一致时从头重写非活动槽，不得从猜测的位置续写。
+- 重启后可使用带校验的持久化记录和 `esp_ota_resume()` 恢复；无法验证记录或后端不支持恢复时，
+  同样从头重写非活动槽。运行中的固件永远不因下载中断而被覆盖。
+
+#### 8.7.3 END、APPLY、ABORT 与首启
+
+- END 无 payload。只有 `nextOffset == size` 才允许进入 `verifying`；依次完成长度、SHA-256、镜像
+  项目标识与 ESP-IDF 应用签名验证。成功 FW_END_RESP 为
+  `{"status":"ok","state":"ready","size":1804656,"sha256":"<64 hex>"}`。
+- APPLY 无 payload，只能在 ready 后由 Studio 根据用户显式操作发送。设备选择已验证槽位，先发送
+  `{"status":"ok","state":"pendingVerify","bootSlot":"ota_0"}`，再延迟重启；不得收到 APPLY 后
+  无响应立即复位。首启健康检查通过才调用 `esp_ota_mark_app_valid_cancel_rollback()`。
+- ABORT 无 payload，响应 `{"status":"ok","state":"idle"}`。它只取消本次接收，不切换启动槽、
+  不删除录音和设置；之后再次 BEGIN 必须按上述恢复规则处理。
+- 首启异常、看门狗或健康检查失败时不得确认新应用，由 bootloader 回滚到上一可用 OTA 槽。重连后的
+  FW_STATUS 以 `rolledBack` 与 `lastError` 报告结果，不能把回滚显示成升级成功。
+
+命令响应中的失败采用**同 type 的 in-payload 错误**，例如：
+
+```json
+{"status":"error","code":4401,"message":"wrong_board","state":"idle","nextOffset":0}
+```
+
+建议超时：STATUS／ABORT 5s、BEGIN 15s、CHUNK 10s、END 30s、APPLY 5s。设备端验证不得依赖
+Studio 的等待；超时只取消客户端等待，不自动假装设备已经失败或成功。
+
 ## 9. 错误码
 
 | code | 含义 | code | 含义 |
@@ -360,6 +492,11 @@ REQ（C→D）：
 | 4003 | forbidden | 4500 | 存储错误 |
 | 4004 | not_found | 4999 | internal |
 | 4009 | busy（如下载进行中又收 BEGIN） | | |
+| 4401 | wrong_board | 4402 | bad_layout |
+| 4403 | invalid_image | 4404 | low_battery |
+| 4405 | invalid_state | 4406 | hash_mismatch |
+| 4407 | signature_invalid | 4408 | not_ready |
+| 4409 | version_rejected | | |
 
 无法归入命令响应的异步错误统一走 `ERROR` 帧（JSON，带原 session 若能确定）。
 
@@ -406,6 +543,21 @@ be ec 01 41 30 00 01 00 0f 00 7b 22 73 74 61 74 75 73 22 3a 22 6f 6b 22 7d b7 e0
 
 # V11 FILE_DELETE_RESP（v0.4；busy 错误，code=4009）
 be ec 01 41 31 00 01 00 2f 00 7b 22 73 74 61 74 75 73 22 3a 22 65 72 72 6f 72 22 2c 22 63 6f 64 65 22 3a 34 30 30 39 2c 22 6d 65 73 73 61 67 65 22 3a 22 62 75 73 79 22 7d e3 48
+
+# V12 FW_STATUS_REQ（v0.5；空 payload）
+be ec 01 50 40 00 01 00 00 00 de 80
+
+# V13 FW_BEGIN_REQ（v0.5；213B JSON，sha256 为合成全零值）
+be ec 01 52 41 00 01 00 d5 00 7b 22 62 6f 61 72 64 49 64 22 3a 22 65 73 70 33 32 5f 73 33 5f 74 6f 75 63 68 5f 61 6d 6f 6c 65 64 5f 32 5f 30 36 22 2c 22 76 65 72 73 69 6f 6e 22 3a 22 30 2e 36 2e 30 2d 6d 36 22 2c 22 62 75 69 6c 64 22 3a 36 30 31 2c 22 70 61 72 74 69 74 69 6f 6e 53 63 68 65 6d 61 22 3a 22 61 62 2d 76 31 22 2c 22 73 69 7a 65 22 3a 31 38 30 34 36 35 36 2c 22 73 68 61 32 35 36 22 3a 22 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 22 2c 22 61 6c 6c 6f 77 53 61 6d 65 42 75 69 6c 64 22 3a 66 61 6c 73 65 7d 68 a5
+
+# V14 FW_CHUNK_REQ（v0.5；offset=0，data=00..07）
+be ec 01 54 42 00 03 00 0c 00 00 00 00 00 00 01 02 03 04 05 06 07 d1 a9
+
+# V15 FW_CHUNK_RESP（v0.5；ok，nextOffset=8）
+be ec 01 55 42 00 03 00 05 00 00 08 00 00 00 98 bc
+
+# V16 FW_BEGIN_RESP（v0.5；wrong_board，code=4401）
+be ec 01 53 41 00 01 00 54 00 7b 22 73 74 61 74 75 73 22 3a 22 65 72 72 6f 72 22 2c 22 63 6f 64 65 22 3a 34 34 30 31 2c 22 6d 65 73 73 61 67 65 22 3a 22 77 72 6f 6e 67 5f 62 6f 61 72 64 22 2c 22 73 74 61 74 65 22 3a 22 69 64 6c 65 22 2c 22 6e 65 78 74 4f 66 66 73 65 74 22 3a 30 7d e8 b3
 ```
 
 分片示例（500 字节 JSON 消息分 3 片）：片 0/1 各 228 字节数据，片 2 为 44 字节；

@@ -31,6 +31,7 @@ RTC 写入与提示音调用已实测。实体键、完整 Studio 矩阵、长�
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
 - [隐私与数据控制](#privacy-and-data-control)
 - 详细文档以中文为主：[固件](docs/FIRMWARE.md) · [BuzzLink 协议](docs/BUZZLINK.md) · [Studio 技术设计](docs/studio-tech-design.md) · [测试](docs/TESTING.md)
+- [发布镜像](docs/RELEASE_MIRRORS.md)：已校验的 DMG 与双板 BIN；当前仅提供下载，尚未开放 OTA。
 
 </details>
 
@@ -82,6 +83,8 @@ The same BuzzLink implementation is shared across development and testing: the f
 ### Download Beecord Studio for macOS
 
 Download the latest signed and notarized **Beecord Studio** DMG for Apple silicon Macs from [GitHub Releases](https://github.com/scottli139/beecord/releases/latest). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
+
+For a China-friendly mirror of verified DMG and separate firmware binaries, see [release mirrors](docs/RELEASE_MIRRORS.md). This is currently a download channel only; OTA and automatic updates are not yet available.
 
 Local transcription models are downloaded separately on demand. The watch firmware is currently built from source using the steps below.
 

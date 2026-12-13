@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- Add Studio-assisted signed A/B firmware updates for the 2.06 watch and 2.16 desktop terminal, with separate board images, Ed25519-signed update manifests, SHA-256 checks, and on-device RSA-PSS verification.
+- Add BuzzLink v0.5 firmware commands for status, begin, chunked transfer, end, apply, and abort, including resume from a confirmed offset after disconnection.
+- Add device update progress and rollback overlays, bounded first-boot health checks, automatic BLE reconnection for confirmation, and Studio update, confirmation, delayed-success, and rollback interfaces.
+
+### Changed
+
+- Keep factory as the USB migration and rescue path; OTA writes only the inactive application slot and does not replace the bootloader or partition table.
+- Preserve recordings and settings during updates, reject wrong boards and partition layouts before writing, and require three consecutive healthy startup samples before confirming a new image.
+- Allow an explicitly acknowledged rollback to be retried with a freshly validated image instead of retaining a permanent failure state.
+
+### Fixed
+
+- Validate ESP application metadata against the real `esp_app_desc_t` layout, initialize OTA callbacks before validation, and reserve sufficient stack for first-boot signature handling.
+- Poll first-boot confirmation in Studio instead of leaving the update indefinitely waiting after a delayed health check or reconnect.
+
+### Known limitations
+
+- Existing single-factory installations must migrate once over USB before OTA becomes available. Hardware Secure Boot, flash encryption, and eFuse anti-rollback are not enabled in this release.
+- The 2.16 shared-I²C, RTC, and long-run power-reliability limitations from 0.3.0 remain under observation; successful OTA health checks do not close those separate hardware qualifications.
+- AI-summary generation is not implemented; the settings and detail-page elements are placeholders.
+- Watch-side deletion remains unavailable; batch deletion is performed from the Mac.
+- Local transcription models are downloaded separately on demand and are not bundled with the app.
+
+[0.4.0]: https://github.com/scottli139/beecord/releases/tag/v0.4.0
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

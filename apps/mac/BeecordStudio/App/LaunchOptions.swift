@@ -19,6 +19,7 @@ enum LaunchOptions {
     /// 底部控件挤出可视区（hittable 失败）或触发侧栏折叠；测试档保证
     /// 任何 ≥1100×740 可视区完整可交互。产品值不受影响。
     static let uiTestWindow = arguments.contains("-uiTestWindow")
+    static let firmwareDemo = arguments.contains("-firmwareDemo")
 
     static let libraryRoot: String? = value(for: "-libraryRoot")
     static let modelRoot: String? = value(for: "-modelRoot")

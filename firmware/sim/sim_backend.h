@@ -8,6 +8,7 @@
 
 #include "audio/buzz_recorder.h"
 #include "device_model.h"
+#include "ota/fw_update.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,6 +45,7 @@ uint32_t sim_backend_rec_mark_count(void);
 void sim_backend_rec_emit(buzz_rec_evt_t evt, const char *message, int32_t value);
 // 电量注入：与 power_axp 同一 UI_MSG_SRC_PWR 消息路径（含低电事件位）
 void sim_backend_set_power(uint8_t pct, bool charging);
+void sim_backend_set_ota(fw_update_state_t state, uint32_t offset);
 // 仿真注入：下一次格式化以失败完成（操作流回归的失败路径；仅仿真侧）
 void sim_backend_set_format_fail(bool fail);
 // 仿真注入：格式化即时完成（FORMATTING 与终态落在同一渲染泵周期，

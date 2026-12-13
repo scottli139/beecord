@@ -52,9 +52,15 @@ idf_component_register(SRCS "main.c"
                             "ble/buzz_server.c"
                             "ble/buzz_cmds.c"
                             "ble/buzz_dl.c"
+                            "ota/fw_update.c"
+                            "ota/fw_update_esp.c"
+                            "ota/fw_image.c"
+                            "ota/buzz_fw.c"
+                            "ota/fw_health.c"
                             "ui/device_model.c"
                             "ui/theme.c"
                             "ui/ui_format.c"
+                            "ui/ota_overlay.c"
                             "ui/screen_pwr.c"
                             "ui/ui_snapshot.c"
                             "ui/touch_indev.c"
@@ -92,11 +98,14 @@ idf_component_register(SRCS "main.c"
                                     "ble"
                                     "ui"
                                     ${BEECORD_UI_FORM_INCLUDES}
-                                    "sys")
+                                    "sys"
+                                    "ota")
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
 # 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
 target_compile_definitions(${COMPONENT_LIB} PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_BOARD_ID="${BEECORD_BOARD}")
+target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_IMAGE_NAME="${BEECORD_IMAGE_NAME}")
 
 # 2.16 桌面端默认熄屏 30s（ux-desktop-2.16.md §4.5；settings.c 缺省 10s 保持手表不变）
 if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")

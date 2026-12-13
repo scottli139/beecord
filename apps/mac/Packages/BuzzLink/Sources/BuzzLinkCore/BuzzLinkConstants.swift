@@ -109,6 +109,18 @@ public enum BuzzLinkFrameType: UInt8, Sendable, CaseIterable {
     case fileDeleteResp = 0x41
     case timeSetReq = 0x42   // v0.2 §8.4：C→D 对时
     case timeSetResp = 0x43  // v0.2 §8.4：D→C
+    case fwStatusReq = 0x50
+    case fwStatusResp = 0x51
+    case fwBeginReq = 0x52
+    case fwBeginResp = 0x53
+    case fwChunkReq = 0x54
+    case fwChunkResp = 0x55
+    case fwEndReq = 0x56
+    case fwEndResp = 0x57
+    case fwApplyReq = 0x58
+    case fwApplyResp = 0x59
+    case fwAbort = 0x5A
+    case fwAbortResp = 0x5B
     case error = 0x7F
 }
 
@@ -120,6 +132,8 @@ public enum BuzzLinkChannel: UInt16, Sendable {
     case control = 0x0001
     /// 文件（二进制）
     case file = 0x0002
+    /// 固件更新块（v0.5）
+    case firmware = 0x0003
 }
 
 /// status 字节（BUZZLINK.md §5.1）。

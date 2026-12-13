@@ -45,12 +45,25 @@ extern "C" {
 #define BUZZ_TYPE_FILE_DELETE_RESP 0x41u // P1 可选
 #define BUZZ_TYPE_TIME_SET_REQ 0x42u  // C→D 对时 JSON（v0.2，§8.4）
 #define BUZZ_TYPE_TIME_SET_RESP 0x43u // D→C {"status":"ok","epochMs":N} 或错误形态
+#define BUZZ_TYPE_FW_STATUS_REQ 0x50u // v0.5：OTA 能力/状态
+#define BUZZ_TYPE_FW_STATUS_RESP 0x51u
+#define BUZZ_TYPE_FW_BEGIN_REQ 0x52u
+#define BUZZ_TYPE_FW_BEGIN_RESP 0x53u
+#define BUZZ_TYPE_FW_CHUNK_REQ 0x54u  // 固件通道 [offset u32][data…]
+#define BUZZ_TYPE_FW_CHUNK_RESP 0x55u // [status u8][nextOffset u32]
+#define BUZZ_TYPE_FW_END_REQ 0x56u
+#define BUZZ_TYPE_FW_END_RESP 0x57u
+#define BUZZ_TYPE_FW_APPLY_REQ 0x58u
+#define BUZZ_TYPE_FW_APPLY_RESP 0x59u
+#define BUZZ_TYPE_FW_ABORT 0x5Au
+#define BUZZ_TYPE_FW_ABORT_RESP 0x5Bu
 #define BUZZ_TYPE_ERROR 0x7Fu         // D→C 异步错误 JSON
 
 // 通道（§4）
 #define BUZZ_CHANNEL_LINK 0x0000u    // 链路：空载荷（PING/PONG）
 #define BUZZ_CHANNEL_CONTROL 0x0001u // 控制：JSON
 #define BUZZ_CHANNEL_FILE 0x0002u    // 文件：二进制下载流水
+#define BUZZ_CHANNEL_FIRMWARE 0x0003u // 固件：二进制更新块
 
 // status 字节（§5.1 DL_BEGIN_RESP / DL_END_RESP）
 #define BUZZ_STATUS_OK 0u

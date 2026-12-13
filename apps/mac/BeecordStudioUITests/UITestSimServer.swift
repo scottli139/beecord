@@ -37,6 +37,13 @@ final class UITestSimServer: @unchecked Sendable {
     private var pumpChainAlive = false
 
     init(engine: SimEngine) {
+        var engine = engine
+        if engine.profile.ota == nil {
+            engine.profile = .otaCapable()
+        }
+        if engine.faults.firmwareAutoHealthResult == nil {
+            engine.faults.firmwareAutoHealthResult = true
+        }
         self.engine = engine
     }
 
@@ -44,8 +51,20 @@ final class UITestSimServer: @unchecked Sendable {
         queue.sync { receivedDeleteCommandCount }
     }
 
+    var firmwareBuild: UInt32? {
+        queue.sync { engine.profile.fwBuild }
+    }
+
+    var firmwareState: String? {
+        queue.sync { engine.profile.ota?.state }
+    }
+
     func updateFaults(_ mutate: (inout SimFaults) -> Void) {
         queue.sync { mutate(&engine.faults) }
+    }
+
+    func completeFirmwareHealthCheck(passed: Bool) {
+        queue.sync { engine.completeFirmwareHealthCheck(passed: passed) }
     }
 
     deinit {

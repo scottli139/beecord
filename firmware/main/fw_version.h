@@ -1,5 +1,5 @@
-// 固件版本号单点定义：main.c 启动日志与 buzz_cmds INFO 应答（fwVersion 字段）
-// 共用，避免两处漂移。
+// 固件展示版本与递增构建号单点定义：启动日志、INFO 和镜像描述共用。
 #pragma once
 
-#define FW_VERSION "0.5.4-m5"
+#define FW_VERSION "0.4.0"
+#define FW_BUILD 610u

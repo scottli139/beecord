@@ -65,7 +65,32 @@ final class SimEngineCommandTests: XCTestCase {
         XCTAssertEqual(json["battery"] as? Int, 87)
         XCTAssertEqual(json["charging"] as? Bool, false)
         XCTAssertEqual(json["storageTotal"] as? UInt64, 31_000_000)
+        XCTAssertNil(json["boardId"])
+        XCTAssertNil(json["ota"])
         XCTAssertEqual(json["storageFree"] as? UInt64, 12_345_678)
+    }
+
+    func testInfoIncludesFirmwareIdentity() throws {
+        var engine = makeEngine()
+        engine.profile.boardId = "esp32_s3_touch_amoled_2_16"
+        engine.profile.fwBuild = 600
+        engine.profile.partitionSchema = "ab-v1"
+        engine.profile.ota = BuzzLinkOTACapability(
+            supported: true, state: "idle", activeSlot: "factory", nextOffset: 0
+        )
+        let client = ClientHarness()
+        let messages = try client.receive(engine.handle(
+            SimTestSupport.controlRequest(type: .infoGet, session: 0x12, json: "{}"), now: 0
+        ))
+        let json = try SimTestSupport.decodeJSONObject(try XCTUnwrap(messages.first))
+        XCTAssertEqual(json["boardId"] as? String, "esp32_s3_touch_amoled_2_16")
+        XCTAssertEqual(json["fwBuild"] as? UInt32, 600)
+        XCTAssertEqual(json["partitionSchema"] as? String, "ab-v1")
+        let ota = try XCTUnwrap(json["ota"] as? [String: Any])
+        XCTAssertEqual(ota["supported"] as? Bool, true)
+        XCTAssertEqual(ota["state"] as? String, "idle")
+        XCTAssertEqual(ota["activeSlot"] as? String, "factory")
+        XCTAssertEqual(ota["nextOffset"] as? UInt32, 0)
     }
 
     func testInfoStorageNearlyFullFault() throws {
@@ -81,6 +106,8 @@ final class SimEngineCommandTests: XCTestCase {
         // 剩余 5% → 占用 95% > 90% 阈值（TESTING.md §5）
         XCTAssertEqual(json["storageFree"] as? UInt64, 31_000_000 / 20)
         XCTAssertEqual(json["storageTotal"] as? UInt64, 31_000_000)
+        XCTAssertNil(json["boardId"])
+        XCTAssertNil(json["ota"])
     }
 
     // MARK: - LIST

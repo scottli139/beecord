@@ -59,6 +59,13 @@ final class SimDeviceModel {
     private static let logLimit = 200
 
     init(engine: SimEngine = SimEngine(files: SimDeviceModel.loadBundledFiles())) {
+        var engine = engine
+        if engine.profile.ota == nil {
+            engine.profile = .otaCapable()
+        }
+        if engine.faults.firmwareAutoHealthResult == nil {
+            engine.faults.firmwareAutoHealthResult = true
+        }
         self.engine = engine
     }
 
@@ -321,6 +328,18 @@ final class SimDeviceModel {
         case .fileDeleteResp: "FILE_DELETE_RESP"
         case .timeSetReq: "TIME_SET_REQ"
         case .timeSetResp: "TIME_SET_RESP"
+        case .fwStatusReq: "FW_STATUS_REQ"
+        case .fwStatusResp: "FW_STATUS_RESP"
+        case .fwBeginReq: "FW_BEGIN_REQ"
+        case .fwBeginResp: "FW_BEGIN_RESP"
+        case .fwChunkReq: "FW_CHUNK_REQ"
+        case .fwChunkResp: "FW_CHUNK_RESP"
+        case .fwEndReq: "FW_END_REQ"
+        case .fwEndResp: "FW_END_RESP"
+        case .fwApplyReq: "FW_APPLY_REQ"
+        case .fwApplyResp: "FW_APPLY_RESP"
+        case .fwAbort: "FW_ABORT"
+        case .fwAbortResp: "FW_ABORT_RESP"
         case .error: "ERROR"
         case nil: String(format: "0x%02X", frame.type)
         }

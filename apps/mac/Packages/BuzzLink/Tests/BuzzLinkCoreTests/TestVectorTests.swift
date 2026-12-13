@@ -119,6 +119,35 @@ final class TestVectorTests: XCTestCase {
         XCTAssertEqual(decoded, vector)
     }
 
+    func testFirmwareUpdateSessionVector() throws {
+        let vector = try loadFixture("firmware-update-session")
+        XCTAssertEqual(vector.entries.count, 16)
+        var parser = BuzzLinkFrameParser()
+        var reassembler = BuzzLinkMessageReassembler()
+        var decoded: [BuzzLinkFrame] = []
+        for entry in vector.entries {
+            parser.append(try entry.makeFrame().encoded())
+            while let frame = parser.nextFrame() {
+                if let message = try reassembler.accept(frame) {
+                    decoded.append(message)
+                }
+            }
+        }
+        XCTAssertEqual(parser.discardedFrameCount, 0)
+        XCTAssertEqual(decoded.count, vector.entries.count)
+        for (frame, entry) in zip(decoded, vector.entries) {
+            XCTAssertEqual(frame.type, entry.type)
+            XCTAssertEqual(frame.channel, entry.channel)
+            XCTAssertEqual(frame.session, entry.session)
+            XCTAssertEqual(frame.payload, try entry.decodedPayload())
+        }
+        XCTAssertEqual(vector.entries[4].type, BuzzLinkFrameType.fwChunkReq.rawValue)
+        XCTAssertEqual(vector.entries[4].channel, BuzzLinkChannel.firmware.rawValue)
+        XCTAssertEqual(try vector.entries[5].makeFrame().encoded().suffix(2), Data([0x98, 0xBC]))
+        let wrongBoard = try JSONSerialization.jsonObject(with: vector.entries[15].decodedPayload()) as? [String: Any]
+        XCTAssertEqual(wrongBoard?["code"] as? Int, 4_401)
+    }
+
     func testDeleteSessionVector() throws {
         let vector = try loadFixture("delete-session")
         XCTAssertEqual(vector.entries.count, 15)

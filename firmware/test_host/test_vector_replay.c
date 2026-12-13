@@ -14,6 +14,8 @@
 
 extern const buzz_vector_entry_t kVectorsDeleteSession[];
 extern const size_t kVectorsDeleteSessionCount;
+extern const buzz_vector_entry_t kVectorsFirmwareUpdateSession[];
+extern const size_t kVectorsFirmwareUpdateSessionCount;
 
 // 捕获最近一帧（payload 复制出来，避免视图失效）
 typedef struct {
@@ -61,6 +63,7 @@ static void test_tx_entries_decode(void)
 {
     check_tx_entries(kVectorsBasicSession, kVectorsBasicSessionCount, 3);
     check_tx_entries(kVectorsDeleteSession, kVectorsDeleteSessionCount, 8);
+    check_tx_entries(kVectorsFirmwareUpdateSession, kVectorsFirmwareUpdateSessionCount, 8);
 }
 
 static void check_rx_entries(const buzz_vector_entry_t entries[], size_t count, int expected)
@@ -87,12 +90,14 @@ static void test_rx_entries_encode_match(void)
 {
     check_rx_entries(kVectorsBasicSession, kVectorsBasicSessionCount, 3);
     check_rx_entries(kVectorsDeleteSession, kVectorsDeleteSessionCount, 7);
+    check_rx_entries(kVectorsFirmwareUpdateSession, kVectorsFirmwareUpdateSessionCount, 8);
 }
 
 static void test_entry_count(void)
 {
     CHECK_EQ_INT(kVectorsBasicSessionCount, 6);
     CHECK_EQ_INT(kVectorsDeleteSessionCount, 15);
+    CHECK_EQ_INT(kVectorsFirmwareUpdateSessionCount, 16);
 }
 
 int main(void)
