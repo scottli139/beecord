@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] - 2026-12-14
+
+### Changed
+
+- Increment the Studio build to 6 and firmware build to 611 for validating the production Studio-assisted upgrade path from 0.4.0. No new feature scope is added.
+
+[0.4.1]: https://github.com/scottli139/beecord/releases/tag/v0.4.1
+
 ## [0.4.0] - 2026-12-14
 
 ### Added
