@@ -371,4 +371,4 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
 2026-12-14 的本机完整 Xcode 跑批中，`DeviceSyncUITests` 19 项与 `FirmwareUpdateUITests` 2 项通过；
 菜单遍历及 7 个系统 Accessibility Audit 仍有本机环境失败，不能记为全量通过。随后 3 个固件更新
 专项场景（含延迟首启确认）全部通过。新增第 4 个断连重连场景已编译，本机运行器受锁屏认证阻断，
-须由 CI 完整 scheme 验收；不能用专项通过或编译成功替代全量绿色结果。
+随后完整 mac-test（run `49151962219`）通过，覆盖第 4 个断连重连场景；不能用专项通过或编译成功替代全量绿色结果。
