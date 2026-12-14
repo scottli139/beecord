@@ -62,7 +62,8 @@ Xcode scheme 共 **48 个场景**：13 个骨架/设置（含连接方式默认�
 2026-12-14 转写 Markdown 导出本机跑批：SwiftPM **341 项**（7 项按环境跳过）与
 `DeviceSyncUITests` **20/20 通过**。完整 scheme 首轮同时命中菜单通知、系统权限弹窗和 7 项
 Accessibility Audit `Code=-56` 超时；其中本次相关的禁用态与重启竞态两项失败已修复，并经定向复跑
-和上述 20 项全套复核。完整 scheme 的绿色结果仍须由 CI 复核，不把本机环境失败写成通过。
+和上述 20 项全套复核。main 的完整 mac-test 已由 GitHub Actions run
+[49204744704](https://github.com/scottli139/beecord/actions/runs/49204744704) 复核通过。
 
 2026-12-07 删除功能本机跑批：`DeviceSyncUITests` **19/19 通过**（含新增 6 项），并另对混合选择／下载
 选择保留做了单用例复跑。完整 scheme 的本机运行遇到菜单通知、键盘注入及 7 个 Accessibility Audit
