@@ -145,6 +145,11 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
 - 确认页说明目标板型、版本、供电、连接和中断恢复语义。更新需要设备空闲，建议接电；
   未接电时至少 50% 电量才允许开始，电量读数不可信时拒绝而不是当作 100%。
 - Studio 暂停该设备的自动同步与删除队列，整个升级过程由单一更新状态机串行编排。
+- 从检查更新开始到首启确认结束，Studio 每 15 秒发送 INFO_GET 续期；已有命令等待响应时跳过该拍，
+  不与 FW_BEGIN／FW_END 等请求并发占用控制通道。普通 PING 不重置设备业务空闲计时，不能代替业务续期。
+  异常断连按活动任务自动重连；检查终态、失败、取消或重连耗尽后恢复空闲规则。
+- 发布资产请求的数据停滞超时为 10 秒、单请求资源超时为 120 秒；INFO、FW_STATUS、清单下载与验签
+  分阶段记录日志，便于区分设备命令无响应和网络等待。取消检查后不再尝试镜像清单。
 - 设备显示真实接收／校验进度，阻止冲突操作；传输和首启阶段不允许熄屏吞掉错误。
 - 只有固件完整验证后才出现“重启并完成更新”。`pendingVerify` 与 `rolledBack` 启动自动打开 BLE
   重连窗口，便于 App 核对构建号和 OTA 状态；普通按需启动仍保持完整关闭，未收到确认不能显示成功。
@@ -219,3 +224,8 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
   镜像均已匿名完整下载并通过 SHA-256 校验，`channels/stable.json` 与 v0.4.1 清单原始字节及签名一致。
   Studio 0.4.3 已发布，新增转写 Markdown 导出；完整 mac-test 与 App 签名、公证均通过，最新 Release
   保留同字节清单和签名。2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。
+- 2026-12-14 固件检查保活实测：2.06（0.4.1 / build 611）经 Studio 共用的
+  `SyncEngine` 与 `FirmwareUpdateEngine` 请求 INFO、FW_STATUS 和生产清单，收到 GitHub 清单后将检查
+  继续保持 75 秒，再下载签名并完成验签。全程 83.167 秒后连接仍为 ready，FW_STATUS 为 idle，
+  覆盖原 60 秒空闲关闭场景。INFO 34 ms 返回、FW_STATUS 45 ms 返回，清单 3.97 秒、签名 3.01 秒；
+  证据见 `build/firmware-keepalive-live-2.06.log` 和系统固件诊断日志。

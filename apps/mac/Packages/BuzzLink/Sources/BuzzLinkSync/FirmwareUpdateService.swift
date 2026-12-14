@@ -2,6 +2,7 @@ import BuzzLink
 import BuzzLinkCore
 import CryptoKit
 import Foundation
+import os
 
 public enum FirmwareUpdateError: Error, Sendable, Equatable, LocalizedError {
     case missingPublicKey
@@ -33,23 +34,41 @@ public protocol FirmwareArtifactFetching: Sendable {
 
 public struct URLSessionFirmwareFetcher: FirmwareArtifactFetching {
     public let session: URLSession
+    private let logger = Logger(subsystem: "com.beeuc.beecord.buzzlink", category: "firmware")
 
-    public init(session: URLSession = URLSession(configuration: .ephemeral)) {
-        self.session = session
+    public init(session: URLSession? = nil) {
+        if let session {
+            self.session = session
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 10
+            configuration.timeoutIntervalForResource = 120
+            self.session = URLSession(configuration: configuration)
+        }
     }
 
     public func data(from url: URL, maxBytes: Int) async throws -> Data {
         guard url.scheme == "https" else {
             throw FirmwareUpdateError.downloadFailed("只允许 HTTPS 发布地址")
         }
-        let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw FirmwareUpdateError.downloadFailed("发布服务器返回非成功状态")
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        logger.info("下载固件发布资产：\(url.absoluteString, privacy: .public)")
+        do {
+            let (data, response) = try await session.data(from: url)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw FirmwareUpdateError.downloadFailed("发布服务器返回非成功状态")
+            }
+            guard data.count <= maxBytes else {
+                throw FirmwareUpdateError.imageMismatch
+            }
+            let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+            logger.info("固件发布资产下载完成：\(data.count) 字节，\(elapsed, format: .fixed(precision: 2))s")
+            return data
+        } catch {
+            let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+            logger.error("固件发布资产下载失败：\(url.absoluteString, privacy: .public)，\(elapsed, format: .fixed(precision: 2))s，\(error.localizedDescription, privacy: .public)")
+            throw error
         }
-        guard data.count <= maxBytes else {
-            throw FirmwareUpdateError.imageMismatch
-        }
-        return data
     }
 }
 
@@ -72,9 +91,11 @@ public struct FirmwareManifestLoader: Sendable {
     }
 
     public func load() async throws -> FirmwareManifest {
+        try Task.checkCancellation()
         do {
             return try await load(primaryManifest, signature: primarySignature)
         } catch {
+            try Task.checkCancellation()
             return try await load(mirrorManifest, signature: mirrorSignature)
         }
     }
@@ -159,6 +180,7 @@ public actor FirmwareUpdateEngine {
     private let loader: FirmwareManifestLoader
     private let downloader: FirmwarePackageDownloader
     private let appBuild: Int
+    private let logger = Logger(subsystem: "com.beeuc.beecord.buzzlink", category: "firmware")
     private var candidate: FirmwareImageManifest?
     private var package: FirmwarePackage?
 
@@ -171,19 +193,25 @@ public actor FirmwareUpdateEngine {
     }
 
     public func check() async throws -> FirmwareImageManifest? {
+        logger.info("固件检查：请求 INFO")
         let info = try await client.getDeviceInfo()
+        logger.info("固件检查：INFO 返回，build=\(info.fwBuild ?? 0)，board=\(info.boardId ?? "nil", privacy: .public)")
         guard info.ota?.supported == true, info.boardId != nil, info.fwBuild != nil,
               info.partitionSchema != nil else {
             throw FirmwareUpdateError.migrationRequired
         }
+        logger.info("固件检查：请求 FW_STATUS")
         let status = try await client.getFirmwareStatus()
+        logger.info("固件检查：FW_STATUS 返回，build=\(status.fwBuild)，state=\(status.ota.state, privacy: .public)")
         guard status.ota.supported else {
             throw FirmwareUpdateError.migrationRequired
         }
+        logger.info("固件检查：加载发布清单")
         let manifest = try await loader.load()
         let selected = manifest.candidate(boardId: status.boardId,
                                           partitionSchema: status.partitionSchema,
                                           currentBuild: status.fwBuild, appBuild: appBuild)
+        logger.info("固件检查：清单有效，候选 build=\(selected?.build ?? 0)")
         candidate = selected
         package = nil
         return selected

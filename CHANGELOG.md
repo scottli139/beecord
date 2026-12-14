@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.4] - 2026-12-14
+
+### Fixed
+
+- Keep the device connection active with periodic INFO requests throughout firmware checks and updates, reconnect interrupted firmware operations, and bound network stalls so a slow manifest download no longer lets the device close an idle BLE connection.
+- Add stage-specific firmware-check diagnostics and stop manifest mirror fallback when the operation is cancelled.
+
+### Changed
+
+- Increment the Studio build to 9. Device firmware remains at 0.4.1 / build 611, and the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.4.4]: https://github.com/scottli139/beecord/releases/tag/v0.4.4
+
 ## [0.4.3] - 2026-12-14
 
 ### Added

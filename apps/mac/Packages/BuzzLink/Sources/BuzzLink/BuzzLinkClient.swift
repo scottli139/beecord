@@ -166,6 +166,14 @@ public actor BuzzLinkClient {
 
     // MARK: - 控制通道命令
 
+    /// 业务续期用 INFO_GET；已有命令等待响应时跳过，避免控制通道并发。
+    /// 检查到登记请求在同一个 actor 同步区间内完成，调用方无需另加互斥锁。
+    public func sendInfoKeepalive() async throws -> Bool {
+        guard stateValue == .ready, pendingCommands.isEmpty else { return false }
+        _ = try await getDeviceInfo()
+        return true
+    }
+
     /// 请求设备信息（INFO_GET，§5.1）。
     public func getDeviceInfo() async throws -> BuzzLinkDeviceInfo {
         let response = try await runCommand(timeout: commandTimeout) { session in

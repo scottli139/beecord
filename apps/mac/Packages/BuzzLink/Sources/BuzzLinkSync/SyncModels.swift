@@ -231,7 +231,7 @@ public enum SyncEvent: Sendable, Equatable {
     case syncFailed(String)
     /// 自动对时失败（不阻断后续同步；v0.2 §6.1 step 3 降级语义）
     case timeSetFailed(String)
-    /// 活动同步异常断连（自动重连已开始）
+    /// 活动同步／固件操作异常断连（自动重连已开始）
     case disconnected
     /// 空闲会话被设备休眠关闭；回未连接态，等待用户按需重连
     case deviceSleeping
@@ -245,7 +245,7 @@ public struct SyncConfig: Sendable, Equatable {
     public var autoSyncEnabled: Bool
     /// 自动重连退避序列（秒）；耗尽 → 放弃并回报
     public var reconnectDelays: [TimeInterval]
-    /// 空闲保活间隔（秒；BUZZLINK §6.1 建议 15）；仅 `.ready` 空闲态发送
+    /// 保活间隔（秒；BUZZLINK §6.1 建议 15）；空闲发 PING，固件活动发 INFO_GET
     public var keepaliveInterval: TimeInterval
     /// 进度快照节流间隔（秒）
     public var progressThrottleInterval: TimeInterval

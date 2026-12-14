@@ -58,6 +58,33 @@ final class SyncEngineRecoveryTests: XCTestCase {
         await fixture.engine.disconnect()
     }
 
+    func testFirmwareActiveDisconnectReconnects() async throws {
+        let fixture = makeSyncFixture(files: [])
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let events = SyncEventCollector()
+        let collecting = collectEvents(of: fixture.engine, into: events)
+        defer { collecting.cancel() }
+        await fixture.engine.connect()
+        let initial = await pollUntil(timeout: 5) { await fixture.engine.snapshot.state == .ready }
+        XCTAssertTrue(initial)
+        let attempts = fixture.transport.connectAttemptCount
+
+        await fixture.engine.setFirmwareActive(true)
+        fixture.transport.disconnect()
+        let restored = await pollUntil(timeout: 5) {
+            let snapshot = await fixture.engine.snapshot
+            let clientState = await fixture.client.state
+            return fixture.transport.connectAttemptCount > attempts
+                && snapshot.state == .ready && clientState == .ready
+        }
+        XCTAssertTrue(restored, "固件检查中断线应按活动任务自动重连，不能回到未连接空态")
+        XCTAssertGreaterThan(fixture.transport.connectAttemptCount, attempts)
+        XCTAssertTrue(events.values.contains(.disconnected))
+        XCTAssertFalse(events.values.contains(.deviceSleeping))
+        await fixture.engine.setFirmwareActive(false)
+        await fixture.engine.disconnect()
+    }
+
     // MARK: - 2. 随机丢块：客户端整文件重试后成功（§7）
 
     func testDropChunksRetrySucceeds() async throws {

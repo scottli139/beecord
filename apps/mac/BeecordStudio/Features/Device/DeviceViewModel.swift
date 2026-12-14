@@ -96,7 +96,10 @@ final class DeviceViewModel {
         let engine = SyncEngine(client: client, store: store, config: config)
         self.engine = engine
         firmwareController.onActiveChange = { [engine, settings] active in
-            Task { await engine.setAutoSyncEnabled(!active && settings.autoSyncEnabled) }
+            Task {
+                await engine.setFirmwareActive(active)
+                await engine.setAutoSyncEnabled(!active && settings.autoSyncEnabled)
+            }
         }
         firmwareController.onBegin = { [engine] in
             await engine.cancelSync()

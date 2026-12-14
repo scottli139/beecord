@@ -2,6 +2,7 @@ import BuzzLink
 import BuzzLinkCore
 import BuzzLinkSync
 import Foundation
+import os
 
 @MainActor
 @Observable
@@ -37,6 +38,7 @@ final class FirmwareUpdateController {
 
     let isConfigured: Bool
     private let client: BuzzLinkClient
+    private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "firmware")
     private let engineFactory: (() -> FirmwareUpdateEngine?)?
     private var engine: FirmwareUpdateEngine?
     private var operation: Task<Void, Never>?
@@ -60,6 +62,7 @@ final class FirmwareUpdateController {
         operation?.cancel()
         state = .checking
         statusText = "正在检查最新固件…"
+        logger.info("用户开始检查固件更新")
         operation = Task { await runCheck() }
     }
 
@@ -118,9 +121,11 @@ final class FirmwareUpdateController {
             if let selected {
                 state = .available
                 statusText = "发现新版本 \(selected.version) · build \(selected.build)"
+                logger.info("固件检查完成：发现 build \(selected.build)")
             } else {
                 state = .idle
                 statusText = "当前已是最新固件"
+                logger.info("固件检查完成：当前已是最新")
             }
         } catch {
             setError(error)
@@ -210,6 +215,7 @@ final class FirmwareUpdateController {
         } else {
             state = .failed(error.localizedDescription)
             statusText = error.localizedDescription
+            logger.error("固件操作失败：\(error.localizedDescription, privacy: .public)")
         }
     }
 }

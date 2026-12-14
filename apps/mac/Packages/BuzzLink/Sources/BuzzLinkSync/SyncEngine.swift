@@ -19,7 +19,8 @@ import os
 /// 回 idle 并发 ``SyncEvent/deviceSleeping``，不扫描已关闭的设备。
 /// 活动同步按 ``SyncConfig/reconnectDelays`` 退避，耗尽回 `.idle` 并发 reconnectExhausted。
 /// 空闲保活：仅 `.ready` 态按 ``SyncConfig/keepaliveInterval`` 发 PING；PING 在设备侧
-/// 不算业务活动，不会阻止 60s 休眠；ping 失败按当前是否有活动工作决定是否重连。
+/// 不算业务活动，不会阻止 60s 休眠。固件操作期间改发 INFO_GET 续期，并在异常断连后
+/// 自动重连；操作结束或重连耗尽后恢复空闲语义。
 public actor SyncEngine {
 
     /// 状态/行/进度快照流（去重后产出）
@@ -40,6 +41,8 @@ public actor SyncEngine {
     private let eventContinuation: AsyncStream<SyncEvent>.Continuation
 
     private var autoSyncEnabled: Bool
+    /// 固件检查、下载、传输与首启确认共用业务续期和断连恢复语义
+    private var isFirmwareActive = false
     /// 会话代数：取消/断连/新会话递增，旧流程的状态迁移据此放弃
     private var epoch = 0
     /// 曾经 ready 过：自动重连资格（首连失败不自动重试）
@@ -128,6 +131,7 @@ public actor SyncEngine {
     public func disconnect() async {
         suppressAutoReconnect = true
         hasEverBeenReady = false
+        isFirmwareActive = false
         interruptDeletion(reason: .disconnected)
         epoch &+= 1
         reconnectTask?.cancel()
@@ -246,6 +250,17 @@ public actor SyncEngine {
         guard snapshotValue.rows.contains(where: { $0.status == .notDownloaded }) else { return }
         epoch &+= 1
         startSessionFlow()
+    }
+
+    /// 固件操作期间以 INFO_GET 续期；普通 PING 不会重置设备业务空闲计时。
+    public func setFirmwareActive(_ active: Bool) {
+        guard isFirmwareActive != active else { return }
+        isFirmwareActive = active
+        logger.info("固件操作业务续期：\(active ? "开启" : "关闭", privacy: .public)")
+        stopKeepalive()
+        if active || snapshotValue.state == .ready {
+            startKeepalive()
+        }
     }
 
     // MARK: - 私有：会话流程（连接后/刷新/重连共用）
@@ -674,7 +689,7 @@ public actor SyncEngine {
         case .listing, .syncing, .deleting, .cancelling, .reconnecting:
             hasActiveWork = true
         case .idle, .connecting, .ready, .failed:
-            hasActiveWork = false
+            hasActiveWork = isFirmwareActive
         }
         epoch &+= 1
         reconnectTask?.cancel()
@@ -734,6 +749,7 @@ public actor SyncEngine {
 
     private func reconnectDidExhaust() {
         hasEverBeenReady = false
+        isFirmwareActive = false
         setState(.idle)
         emitEvent(.reconnectExhausted)
     }
@@ -758,13 +774,20 @@ public actor SyncEngine {
     }
 
     private func keepaliveTick() async {
-        guard snapshotValue.state == .ready else { return }
+        guard isFirmwareActive || snapshotValue.state == .ready else { return }
+        guard await client.state == .ready else { return }
+        let firmwareActive = isFirmwareActive
         do {
-            try await client.ping()
+            if firmwareActive {
+                _ = try await client.sendInfoKeepalive()
+            } else {
+                try await client.ping()
+            }
         } catch is CancellationError {
             // keepalive 任务自身被取消
         } catch {
-            logger.info("保活 PING 失败（\(error.localizedDescription)），按断连处理")
+            let command = firmwareActive ? "INFO_GET" : "PING"
+            logger.info("保活 \(command, privacy: .public) 失败（\(error.localizedDescription, privacy: .public)），按断连处理")
             await client.disconnect()
         }
     }

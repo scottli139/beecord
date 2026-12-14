@@ -27,6 +27,20 @@ private struct StubFetcher: FirmwareArtifactFetching {
     }
 }
 
+private struct DelayedFirmwareFetcher: FirmwareArtifactFetching {
+    let base = URLSessionFirmwareFetcher()
+    let delay: Duration
+
+    func data(from url: URL, maxBytes: Int) async throws -> Data {
+        let data = try await base.data(from: url, maxBytes: maxBytes)
+        if url.lastPathComponent == "firmware-manifest.json" {
+            print("LIVE_CHECK primary manifest received; holding the check for \(delay)")
+            try await Task.sleep(for: delay)
+        }
+        return data
+    }
+}
+
 final class FirmwareUpdateServiceTests: XCTestCase {
     private let manifestURL = URL(string: "https://github.test/firmware-manifest.json")!
     private let signatureURL = URL(string: "https://github.test/firmware-manifest.json.sig")!
@@ -56,6 +70,16 @@ final class FirmwareUpdateServiceTests: XCTestCase {
                                publicKey: publicKey, fetcher: fetcher)
     }
 
+    private func productionLoader(publicKey: Data, fetcher: any FirmwareArtifactFetching) -> FirmwareManifestLoader {
+        let base = "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json"
+        let mirror = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json"
+        return FirmwareManifestLoader(
+            primaryManifest: URL(string: base)!, primarySignature: URL(string: base + ".sig")!,
+            mirrorManifest: URL(string: mirror)!, mirrorSignature: URL(string: mirror + ".sig")!,
+            publicKey: publicKey, fetcher: fetcher
+        )
+    }
+
     private func temporaryDirectory() -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -64,6 +88,12 @@ final class FirmwareUpdateServiceTests: XCTestCase {
 
     private func cleanup(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
+    }
+
+    func testNetworkFetcherHasBoundedTimeouts() {
+        let fetcher = URLSessionFirmwareFetcher()
+        XCTAssertEqual(fetcher.session.configuration.timeoutIntervalForRequest, 10)
+        XCTAssertEqual(fetcher.session.configuration.timeoutIntervalForResource, 120)
     }
 
     func testManifestSignatureAndPackageDownload() async throws {
@@ -297,6 +327,48 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         XCTFail("真实 BLE 断连后未能重新连接")
     }
 
+    func testRealBLEFirmwareCheckSurvivesIdleDeadline() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["BLE_LIVE_FIRMWARE_CHECK"] == "1",
+              let publicKeyText = environment["BLE_LIVE_FIRMWARE_PUBLIC_KEY"],
+              let publicKey = Data(base64Encoded: publicKeyText), publicKey.count == 32,
+              let expectedDeviceName = environment["BLE_LIVE_FIRMWARE_DEVICE_NAME"] else {
+            throw XCTSkip("未显式启用真实 2.06 固件检查；只读实测默认关闭")
+        }
+        let root = temporaryDirectory()
+        defer { cleanup(root) }
+        let transport = await MainActor.run { BLETransport() }
+        let client = BuzzLinkClient(transport: transport)
+        var config = SyncConfig.default
+        config.autoSyncEnabled = false
+        let sync = SyncEngine(client: client, store: FileLibraryStore(rootURL: root), config: config)
+        await sync.connect()
+        let ready = await pollUntil(timeout: 15) { await sync.snapshot.state == .ready }
+        XCTAssertTrue(ready)
+        defer { Task { await sync.disconnect() } }
+        let snapshot = await sync.snapshot
+        let info = try XCTUnwrap(snapshot.deviceInfo)
+        guard info.deviceName == expectedDeviceName else {
+            XCTFail("目标设备不匹配：期望 \(expectedDeviceName)，扫描到 \(info.deviceName)")
+            return
+        }
+        let fetcher = DelayedFirmwareFetcher(delay: .seconds(75))
+        let engine = FirmwareUpdateEngine(
+            client: client, loader: productionLoader(publicKey: publicKey, fetcher: fetcher),
+            downloader: FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: root), appBuild: 8
+        )
+        await sync.setFirmwareActive(true)
+        _ = try await engine.check()
+        let finalSnapshot = await sync.snapshot
+        let finalClientState = await client.state
+        XCTAssertEqual(finalSnapshot.state, .ready)
+        XCTAssertEqual(finalClientState, .ready)
+        let status = try await client.getFirmwareStatus()
+        XCTAssertTrue(status.ota.supported)
+        print("LIVE_CHECK connected after the 75-second check: \(info.deviceName), build \(status.fwBuild)")
+        await sync.setFirmwareActive(false)
+    }
+
     func testRealBLEOnlineFirmwareUpdate() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let publicKeyText = environment["BLE_LIVE_FIRMWARE_PUBLIC_KEY"],
@@ -304,16 +376,8 @@ final class FirmwareUpdateServiceTests: XCTestCase {
               let expectedDeviceName = environment["BLE_LIVE_FIRMWARE_DEVICE_NAME"] else {
             throw XCTSkip("未提供生产公钥或目标设备名；生产线上更新测试默认关闭")
         }
-        let base = "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json"
-        let mirror = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json"
         let fetcher = URLSessionFirmwareFetcher()
-        let loader = FirmwareManifestLoader(
-            primaryManifest: URL(string: base)!,
-            primarySignature: URL(string: base + ".sig")!,
-            mirrorManifest: URL(string: mirror)!,
-            mirrorSignature: URL(string: mirror + ".sig")!,
-            publicKey: publicKey, fetcher: fetcher
-        )
+        let loader = productionLoader(publicKey: publicKey, fetcher: fetcher)
         let transport = await MainActor.run { BLETransport() }
         let client = BuzzLinkClient(transport: transport)
         try await client.connect()

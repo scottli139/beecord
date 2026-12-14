@@ -104,6 +104,30 @@ final class ClientCommandTests: XCTestCase {
         await client.disconnect()
     }
 
+    func testInfoKeepaliveSkipsWhenCommandIsInFlight() async throws {
+        let (client, transport) = try await makeConnected { frame, transport in
+            guard frame.type == BuzzLinkFrameType.infoGet.rawValue,
+                  let info = try? TestResponseBytes.info(session: frame.session) else { return }
+            transport.emitInbound(info)
+        }
+        let pending = Task { try await client.ping() }
+        let sent = await pollUntil(timeout: 1) { transport.sentFrames.count == 1 }
+        XCTAssertTrue(sent)
+        let skipped = try await client.sendInfoKeepalive()
+        XCTAssertFalse(skipped)
+        XCTAssertEqual(transport.sentFrames.map(\.type), [BuzzLinkFrameType.ping.rawValue])
+
+        let pong = try TestResponseBytes.pong(session: 1)
+        transport.emitInbound(pong)
+        try await pending.value
+        let renewed = try await client.sendInfoKeepalive()
+        XCTAssertTrue(renewed)
+        XCTAssertEqual(transport.sentFrames.map(\.type), [
+            BuzzLinkFrameType.ping.rawValue, BuzzLinkFrameType.infoGet.rawValue,
+        ])
+        await client.disconnect()
+    }
+
     func testGetDeviceInfoParsesFirmwareIdentity() async throws {
         let (client, _) = try await makeConnected { frame, transport in
             guard frame.type == BuzzLinkFrameType.infoGet.rawValue else { return }

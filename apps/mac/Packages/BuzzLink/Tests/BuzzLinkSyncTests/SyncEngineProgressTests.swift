@@ -206,6 +206,39 @@ final class SyncEngineProgressTests: XCTestCase {
         XCTAssertLessThanOrEqual(pingDelta, 1, "下载期间不应周期发 PING，实际多发 \(pingDelta) 个")
         await fixture.engine.disconnect()
     }
+
+    func testFirmwareKeepaliveUsesInfoAndRestoresIdle() async throws {
+        var config = SyncConfig.testDefault
+        config.autoSyncEnabled = false
+        config.keepaliveInterval = 0.05
+        let fixture = makeSyncFixture(files: [], config: config)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        await fixture.engine.connect()
+        let ready = await pollUntil(timeout: 5) { await fixture.engine.snapshot.state == .ready }
+        XCTAssertTrue(ready)
+
+        let infoType = BuzzLinkFrameType.infoGet.rawValue
+        let pingType = BuzzLinkFrameType.ping.rawValue
+        let baseline = fixture.transport.receivedFrameTypeCounts
+        await fixture.engine.setFirmwareActive(true)
+        let renewed = await pollUntil(timeout: 3) {
+            (fixture.transport.receivedFrameTypeCounts[infoType] ?? 0)
+                - (baseline[infoType] ?? 0) >= 2
+        }
+        XCTAssertTrue(renewed, "固件检查期间应发送 INFO_GET 重置设备业务空闲计时")
+        XCTAssertEqual(fixture.transport.receivedFrameTypeCounts[pingType] ?? 0,
+                       baseline[pingType] ?? 0, "固件业务续期不使用无效的 PING")
+
+        await fixture.engine.setFirmwareActive(false)
+        let infoAtEnd = fixture.transport.receivedFrameTypeCounts[infoType] ?? 0
+        let pinged = await pollUntil(timeout: 3) {
+            (fixture.transport.receivedFrameTypeCounts[pingType] ?? 0) > (baseline[pingType] ?? 0)
+        }
+        XCTAssertTrue(pinged, "检查结束后恢复普通空闲 PING")
+        XCTAssertLessThanOrEqual((fixture.transport.receivedFrameTypeCounts[infoType] ?? 0) - infoAtEnd,
+                                 1, "结束后只允许一拍在飞 INFO_GET")
+        await fixture.engine.disconnect()
+    }
 }
 
 /// 速率估算器单测（滑动窗口语义）
