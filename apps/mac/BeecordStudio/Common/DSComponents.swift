@@ -101,6 +101,9 @@ private struct DSVisualButtonStyle: ButtonStyle {
 struct DSMenuItem {
     let title: String
     let accessibilityID: String
+    var isEnabled: Bool = true
+    var help: String? = nil
+    var showsSeparatorBefore: Bool = false
     let action: () -> Void
 }
 
@@ -149,7 +152,9 @@ struct DSMenuButton: View {
     private func presentMenu() {
         guard let anchorView, anchorView.window != nil else { return }
         let menu = NSMenu()
+        menu.autoenablesItems = false
         for item in items {
+            if item.showsSeparatorBefore { menu.addItem(.separator()) }
             let action = DSMenuAction(action: item.action)
             let entry = NSMenuItem(
                 title: item.title,
@@ -158,6 +163,8 @@ struct DSMenuButton: View {
             )
             entry.target = action
             entry.representedObject = action
+            entry.isEnabled = item.isEnabled
+            entry.toolTip = item.help
             entry.setAccessibilityIdentifier(item.accessibilityID)
             menu.addItem(entry)
         }

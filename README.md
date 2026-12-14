@@ -20,7 +20,7 @@ ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio�
 文件同步协议，以及无需硬件的 BuzzLinkSim 虚拟设备和 2.16 LVGL 宿主仿真器。
 
 当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
-倍速、多格式导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
+倍速、多格式音频与 Markdown 转写导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
@@ -53,7 +53,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 | Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
-| Playback and export | Implemented | Waveform seeking, playback speed control, and Ogg, M4A, or WAV export |
+| Playback and export | Implemented | Waveform seeking, playback speed control, Ogg/M4A/WAV audio export, and timestamped Markdown transcript export |
 | Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline FireRed archive import |
 | Cloud transcription | Implemented | OpenAI-compatible audio transcription with a separate API key and per-upload confirmation |
 | AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |

@@ -29,6 +29,9 @@ enum LaunchOptions {
     /// （UITest 断言导出 JSON；T7 Phase B 测试友好注入，同 -libraryRoot 模式）。
     static let consoleExportPath: String? = value(for: "-consoleExportPath")
 
+    /// -transcriptExportPath <path>：转写 Markdown 直写该路径、跳过 NSSavePanel。
+    static let transcriptExportPath: String? = value(for: "-transcriptExportPath")
+
     /// -transportDefault <loopback|ble>：覆盖“未保存偏好时”的默认连接方式
     /// （UITest 在 Debug 构建验证 Release 默认 BLE 语义的注入点；
     /// 已保存偏好仍优先于注入默认，非法值忽略）。

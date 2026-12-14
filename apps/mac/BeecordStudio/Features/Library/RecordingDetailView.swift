@@ -67,10 +67,11 @@ struct RecordingDetailView: View {
                 .layoutPriority(1)
                 Spacer(minLength: DesignTokens.Space.s2)
                 DetailActionsView(
-                    itemID: item.id,
+                    meta: item.meta,
                     directoryURL: viewModel.libraryRoot
                         .appendingPathComponent("Library")
                         .appendingPathComponent(item.id, isDirectory: true),
+                    canExportTranscript: viewModel.canExportTranscript(for: item.id),
                     onDelete: { deleteTarget = item },
                     onReveal: { viewModel.revealInFinder(id: item.id) },
                     onExported: { result in

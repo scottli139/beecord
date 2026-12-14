@@ -123,17 +123,27 @@ final class DeviceSyncUITests: XCTestCase {
     }
 
     /// 启动被测 App：独立临时库根 + 重置设置（可选关自动同步）
-    private func launchApp(autoSyncOff: Bool = false) throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("beecord-uitest-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        state.libraryRoot = root
+    private func launchApp(
+        autoSyncOff: Bool = false,
+        reuseLibraryRoot: Bool = false,
+        additionalArguments: [String] = []
+    ) throws {
+        let root: URL
+        if reuseLibraryRoot, let existing = state.libraryRoot {
+            root = existing
+        } else {
+            root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("beecord-uitest-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            state.libraryRoot = root
+        }
         let app = XCUIApplication()
         dismissSystemBluetoothAlert()
         var arguments = ["-resetSettings", "-libraryRoot", root.path, "-uiTestWindow"]
         if autoSyncOff {
             arguments.append("-autoSyncOff")
         }
+        arguments.append(contentsOf: additionalArguments)
         app.launchArguments = arguments
         app.launch()
         app.activate()
@@ -244,6 +254,57 @@ final class DeviceSyncUITests: XCTestCase {
         let url = libraryRoot.appendingPathComponent("Library/\(id)/meta.json")
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    private func relaunchApp(additionalArguments: [String] = []) throws {
+        app.terminate()
+        _ = app.wait(for: .notRunning, timeout: 5)
+        try launchApp(reuseLibraryRoot: true, additionalArguments: additionalArguments)
+    }
+
+    private func seedTranscript(for id: String) throws {
+        guard let libraryRoot = state.libraryRoot, var meta = libraryMeta(id) else {
+            throw NSError(domain: "DeviceSyncUITests", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "缺少录音元数据：\(id)"
+            ])
+        }
+        let createdAt = "2026-12-14T02:30:00Z"
+        let provenance: [String: Any] = [
+            "providerID": "mock",
+            "modelID": "Markdown-Test-Model",
+            "modelRevision": "v1",
+            "runtimeVersion": "test",
+            "pipelineVersion": "test"
+        ]
+        meta["schemaVersion"] = 3
+        if var audio = meta["audio"] as? [String: Any] {
+            audio["m4a"] = "audio.m4a"
+            meta["audio"] = audio
+        }
+        meta["transcribe"] = ["status": "done"]
+        meta["transcription"] = [
+            "provenance": provenance,
+            "inputFingerprint": "markdown-ui-fingerprint",
+            "transcriptFile": "transcript.json",
+            "createdAt": createdAt
+        ]
+        let directory = libraryRoot.appendingPathComponent("Library/\(id)", isDirectory: true)
+        try JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys])
+            .write(to: directory.appendingPathComponent("meta.json"), options: .atomic)
+        let transcript: [String: Any] = [
+            "schemaVersion": 1,
+            "recordingID": id,
+            "segments": [
+                ["id": "segment-1", "startMs": 0, "endMs": 2_000, "text": "第一段 Markdown UI 测试。", "words": []],
+                ["id": "segment-2", "startMs": 4_000, "endMs": 6_000, "text": "Second segment.", "words": []]
+            ],
+            "language": "zh",
+            "provenance": provenance,
+            "inputFingerprint": "markdown-ui-fingerprint",
+            "createdAt": createdAt
+        ]
+        try JSONSerialization.data(withJSONObject: transcript, options: [.prettyPrinted, .sortedKeys])
+            .write(to: directory.appendingPathComponent("transcript.json"), options: .atomic)
     }
 
     /// Library 下的录音目录数（不含 .partial）
@@ -599,6 +660,16 @@ final class DeviceSyncUITests: XCTestCase {
         )
     }
 
+    private func showLibraryRecording(id: String) {
+        ensureSidebarVisible()
+        element("sidebar.navItem.library").click()
+        XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30))
+        if element("library.selectRecentButton").waitForExistence(timeout: 3) {
+            element("library.selectRecentButton").click()
+        }
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 30))
+    }
+
     func testSyncPopulatesLibraryAndShowsDetail() throws {
         try prepareLibraryWithReadyRows()
         element("library.selectRecentButton").click()
@@ -646,15 +717,18 @@ final class DeviceSyncUITests: XCTestCase {
         }), timeout: 5), "再次点击恢复 216pt 导航")
         XCTAssertEqual(element("sidebar.toggleButton").label, "折叠导航栏")
         XCTAssertLessThanOrEqual(element("sidebar.toggleButton").frame.maxX, element("sidebar").frame.maxX)
-        // 方案 A 定案操作行：导出合并下拉——展开断言三菜单项，点 m4a 触发 NSSavePanel（AX 取消）
+        // 方案 A 定案操作行：导出合并下拉——展开断言音频三项与转写项，点 m4a 触发 NSSavePanel（AX 取消）
         XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5), "导出下拉存在")
         element("library.exportButton").click()
         let m4aItem = app.menuItems["library.exportMenuItem.m4a"]
         let wavItem = app.menuItems["library.exportMenuItem.wav"]
         let oggItem = app.menuItems["library.exportMenuItem.ogg"]
+        let markdownItem = app.menuItems["library.exportMenuItem.transcriptMarkdown"]
         XCTAssertTrue(m4aItem.waitForExistence(timeout: 5), "导出菜单含 m4a")
         XCTAssertTrue(wavItem.waitForExistence(timeout: 5), "导出菜单含 wav")
         XCTAssertTrue(oggItem.waitForExistence(timeout: 5), "导出菜单含 ogg（原始）")
+        XCTAssertTrue(markdownItem.waitForExistence(timeout: 5), "导出菜单含转写 Markdown")
+        XCTAssertFalse(markdownItem.isEnabled, "未完成转写时 Markdown 导出禁用")
         m4aItem.click()
         // NSSavePanel 的 AX 形态是 AXWindow + subrole=AXDialog——XCUITest 按 subrole
         // 归类为 .dialog，不进 app.windows（CI run 39046000493 谓词打满 10s 实录）；
@@ -684,6 +758,57 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["生成会议纪要需要已配置的 AI 端点与完成转写"].waitForExistence(timeout: 5))
         element("library.detailTabs.transcript").click()
         XCTAssertTrue(element("library.detailTabs.transcript").isSelected)
+    }
+
+    func testTranscriptMarkdownExport() throws {
+        try prepareLibraryWithReadyRows()
+        let id = Self.sampleIDs[0]
+        let title = try XCTUnwrap(libraryMeta(id)?["title"] as? String)
+        try seedTranscript(for: id)
+        try relaunchApp()
+        showLibraryRecording(id: id)
+        XCTAssertTrue(waitForExistence("library.transcript.restartButton", timeout: 10))
+
+        element("library.exportButton").click()
+        var markdownItem = app.menuItems["library.exportMenuItem.transcriptMarkdown"]
+        XCTAssertTrue(markdownItem.waitForExistence(timeout: 5))
+        XCTAssertTrue(markdownItem.isEnabled, "完成转写后 Markdown 导出可用")
+        markdownItem.click()
+        let panelShown = waitForElement(
+            "library.detailTabs",
+            predicate: NSPredicate(block: { _, _ in
+                (self.app?.dialogs.count ?? 0) >= 1 || (self.app?.sheets.count ?? 0) >= 1
+            }),
+            timeout: 10
+        )
+        XCTAssertTrue(panelShown, "Markdown 导出使用系统保存面板")
+        let savePanel = app.dialogs.count > 0 ? app.dialogs.firstMatch : app.sheets.firstMatch
+        let cancel = savePanel.descendants(matching: .button)
+            .matching(NSPredicate(format: "title IN {'Cancel', '取消'}"))
+            .firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.click()
+        XCTAssertTrue(waitForExistence("library.exportButton", timeout: 5))
+
+        let exportURL = state.libraryRoot!.appendingPathComponent("transcript-export.md")
+        try relaunchApp(additionalArguments: ["-transcriptExportPath", exportURL.path])
+        showLibraryRecording(id: id)
+        XCTAssertTrue(waitForExistence("library.transcript.restartButton", timeout: 10))
+        element("library.exportButton").click()
+        markdownItem = app.menuItems["library.exportMenuItem.transcriptMarkdown"]
+        XCTAssertTrue(markdownItem.waitForExistence(timeout: 5))
+        XCTAssertTrue(markdownItem.isEnabled)
+        markdownItem.click()
+
+        XCTAssertTrue(pollFileExists(exportURL, timeout: 10), "Markdown 文件实际写入目标路径")
+        let data = try Data(contentsOf: exportURL)
+        XCTAssertFalse(data.starts(with: [0xEF, 0xBB, 0xBF]))
+        let markdown = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(markdown.hasPrefix("# \(title)\n\n- 录制时间："))
+        XCTAssertTrue(markdown.contains("- 时长：00:02:00\n"))
+        XCTAssertTrue(markdown.contains("- 转写模型：Markdown-Test-Model（v1）\n"))
+        XCTAssertTrue(markdown.contains("[00:00:00] 第一段 Markdown UI 测试。"))
+        XCTAssertTrue(markdown.contains("[00:00:04] Second segment."))
     }
 
     func testPlayPauseSeekAndSpeed() throws {

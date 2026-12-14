@@ -132,6 +132,18 @@ final class LibraryViewModel {
 
     var isEmpty: Bool { items.isEmpty }
 
+    func canExportTranscript(for id: String) -> Bool {
+        guard let meta = items.first(where: { $0.id == id })?.meta,
+              meta.transcribe.status == "done", meta.transcription != nil else { return false }
+        guard selectedID == id else { return true }
+        switch transcriptionState {
+        case .idle, .completed:
+            return true
+        case .preparing, .running, .failed, .cancelled:
+            return false
+        }
+    }
+
     // MARK: - 意图方法
 
     func select(_ id: String) {

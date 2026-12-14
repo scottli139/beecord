@@ -346,16 +346,21 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 - 本地失败不自动上传云端；云端上传必须由用户逐次确认，取消后不改变当前 Provider。
 - 设置页与详情页状态由 `TranscriptionController`／`LibraryViewModel` 驱动；切换录音或删除录音时
   取消在飞任务，迟到结果不得覆盖新录音。
+- **Markdown 导出（2026-12-14 已实现）**：`TranscriptMarkdownExporter` 在转写模块内提供纯渲染、
+  默认文件名清理和 UTF-8 无 BOM 原子写入；App 将 `RecordingMeta` 映射为独立展示元数据，避免模块反向依赖。
+  导出时经 `TranscriptStore` 重新读取当前录音文档并校验 `recordingID`，正文保留分段 `HH:MM:SS` 时间戳、
+  原始录制 UTC 偏移与模型版本。详情顶栏导出菜单按持久化转写状态及当前任务状态启用；UITest 可用
+  `-transcriptExportPath` 跳过系统保存面板直写目标路径，另有真实保存面板取消路径覆盖。
 
 ## 6. AX 与可测试性（落地 DESIGN_SYSTEM §4）
 
 - 每个视图提交前自检：可交互控件都有 `accessibilityIdentifier`？动态行用稳定业务 id？
   图标按钮有中文 label？进度/开关暴露 AXValue？（对应 R1-R4、R6）
 - 波形等自定义绘制包 `accessibilityElement`（R5）；快捷键表按 R7；Toast 走 `common.toast`（R8）；
-- **UITests target 当前为 38 个场景**：9 个骨架/设置、18 个设备/录音库、4 个控制台和
-  7 个 Accessibility Audit。设备源使用进程内 `UITestSimServer`；覆盖同步入列、播放/跳转/倍速、
-  自然播完直接重播、设备混合删除/4003/部分失败/断连重试、本地删除重下、历史时间、云端同意、
-  控制台收发与向量导出等。
+- **UITests target 当前为 48 个场景**：13 个骨架/设置、20 个设备/录音库、4 个控制台、
+  7 个 Accessibility Audit 和 4 个 Studio 辅助固件更新。设备源使用进程内 `UITestSimServer`；
+  覆盖同步入列、播放/跳转/倍速、自然播完直接重播、设备混合删除/4003/部分失败/断连重试、
+  本地删除重下、历史时间、云端同意、转写 Markdown 导出、控制台收发与向量导出等。
   控制台用例前置开发者模式门控，发送断言等 `console.sendGateTip` 消失（同步或删除结束后解除）；
   P0 全主流程（启动→发现 Sim→连接→列表→下载→校验→库内播放→控制台收发）已覆盖。
   **T8 已完成（2026-10-18）**：Accessibility Audit 门禁化（`AccessibilityAuditUITests`
@@ -380,8 +385,8 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 | T7 | 协议控制台 + 向量导出 | 已完成（2026-10-18；预排 1d，实测含原型修订与四轮 CI 环境适配超估，如实上报） | T2、T4 |
 | T8 | UITests 主流程 + Audit | 已完成（2026-10-18：17 用例 + Audit 7 场景门禁化） | T3、T5、T6 |
 
-后续任务复核（2026-12-03）：T9 本地/云端转写已完成；T10 AI 纪要生成未实现；
-T11 音频 m4a/wav/ogg 导出已完成，转写/纪要导出未实现；T12 英文 i18n 未排期。
+后续任务复核（2026-12-14）：T9 本地/云端转写已完成；T10 AI 纪要生成未实现；
+T11 音频 m4a/wav/ogg 与转写 Markdown 导出已完成；T12 英文 i18n 未排期。
 
 ## 8. 风险与对策
 

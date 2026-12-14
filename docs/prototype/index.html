@@ -276,6 +276,8 @@
   .menu.show{display:block}
   .menu .mi{padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;white-space:nowrap}
   .menu .mi:hover{background:rgba(0,0,0,.05)}
+  .menu .mi.disabled{color:var(--text3);opacity:.5;cursor:default}
+  .menu .mi.disabled:hover{background:transparent}
   .menu .sep{height:1px;background:var(--border);margin:4px 6px}
   .menu .mi.danger{color:var(--danger)}
   .menu-anchor.right .menu{left:auto;right:0}
@@ -380,8 +382,9 @@
   .window.compact-detail-review .titlebar>.proto-picker{display:none}
   .window.compact-detail-review .library-titlebar .library-window-title{display:block;color:var(--text);font-size:17px;font-weight:600}
   .window.compact-detail-review .toolbar-toggle{margin:0 0 0 auto;border:0;background:transparent;width:28px;height:28px;padding:0;flex:none}
-  .window.compact-detail-review .compact-detail-header{grid-column:3;display:flex;align-self:start;align-items:center;height:52px;min-width:0;min-height:0;padding:0 20px;margin:0;border-left:1px solid var(--border);box-sizing:border-box}
+  .window.compact-detail-review .compact-detail-header{position:relative;z-index:70;grid-column:3;display:flex;align-self:start;align-items:center;height:52px;min-width:0;min-height:0;padding:0 20px;margin:0;border-left:1px solid var(--border);box-sizing:border-box}
   .window.compact-detail-review .compact-detail-heading{display:flex;align-items:center}
+  .compact-export-menu{left:auto;right:0;min-width:196px}
   .window.compact-detail-review .compact-detail-heading .lib-title{font-size:17px;font-weight:600;color:var(--text)}
   .window.compact-detail-review .compact-detail-actions{gap:8px}
   .window.compact-detail-review .compact-detail-actions button{height:28px;padding:0 12px;font-size:12px;border:1px solid #c5c5ca;border-radius:6px;background:#fff}
@@ -480,7 +483,7 @@
       <span class="library-window-title">录音库</span>
     </div>
     <span id="window-page-title">Beecord Studio</span>
-    <span class="proto">交互原型 v1.31 · 设备文件批量删除（已定案） · mock</span>
+    <span class="proto">交互原型 v1.32 · 转写 Markdown 导出（已定案） · mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
@@ -493,6 +496,8 @@
         <option value="library-no-selection">录音库未选择</option>
         <option value="library-time-unknown">录音库 · 历史时间未知 / 手动修正（已评审）</option>
         <option value="library-detail-compact">录音库 · macOS 原生布局（已定案）</option>
+        <option value="library-export-transcript-ready">录音库 · 转写 Markdown 可导出（已定案）</option>
+        <option value="library-export-transcript-unavailable">录音库 · 转写 Markdown 禁用（已定案）</option>
         <option value="bluetooth-off">蓝牙不可用</option>
         <option value="console">协议控制台 · 已连接（含评审控件）</option>
         <option value="console-disconnected">控制台 · 未连接（发送区禁用）</option>
@@ -512,7 +517,16 @@
         <input class="lib-title" id="compact-title" value="2026-12-01 18:30 录音" aria-label="录音标题">
       </div>
       <div class="compact-detail-actions">
-        <button id="compact-export"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2m-3 3 3-3 3 3M3 9v4h10V9"/></svg> 导出 <span aria-hidden="true">⌄</span></button>
+        <span class="menu-anchor">
+          <button id="compact-export" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2m-3 3 3-3 3 3M3 9v4h10V9"/></svg> 导出 <span aria-hidden="true">⌄</span></button>
+          <div class="menu compact-export-menu" id="compact-export-menu" role="menu">
+            <div class="mi" role="menuitem" data-audio-format="m4a">导出 m4a</div>
+            <div class="mi" role="menuitem" data-audio-format="wav">导出 wav</div>
+            <div class="mi" role="menuitem" data-audio-format="ogg（原始）">导出 ogg（原始）</div>
+            <div class="sep" role="separator"></div>
+            <div class="mi" id="compact-export-transcript" role="menuitem" data-ax="library.exportMenuItem.transcriptMarkdown">导出转写 Markdown</div>
+          </div>
+        </span>
         <button id="compact-finder">显示于 Finder</button>
         <button class="danger" id="compact-delete" title="删除" aria-label="删除"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M6 4V2h4v2m-6 0 .7 10h6.6L12 4M6.5 6.5v5m3-5v5"/></svg></button>
       </div>
@@ -980,12 +994,12 @@ const fmtT = s => {
   const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
   return h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
 };
-const SCENARIOS=new Set(["normal","no-device","device-empty","device-delete-selection","device-delete-confirm","device-delete-partial","library-empty","library-no-selection","library-time-unknown","library-detail-compact","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
+const SCENARIOS=new Set(["normal","no-device","device-empty","device-delete-selection","device-delete-confirm","device-delete-partial","library-empty","library-no-selection","library-time-unknown","library-detail-compact","library-export-transcript-ready","library-export-transcript-unavailable","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
 const FLOW_SCENARIO=false;
 const CURRENT_LIBRARY_LAYOUT=true;
-const COMPACT_DETAIL_SCENARIO=SCENARIO==="library-detail-compact";
+const COMPACT_DETAIL_SCENARIO=SCENARIO==="library-detail-compact"||SCENARIO.startsWith("library-export-transcript-");
 $("prototype-scenario").value=SCENARIO;
 $("prototype-scenario").onchange=e=>{
   const url=new URL(location.href);
@@ -1374,11 +1388,19 @@ function compactSeek(value){
     label.textContent=fmtT(COMPACT.start+(i/(labels.length-1))*COMPACT.span);
   });
 }
+function renderCompactTranscriptExport(r){
+  const item=$("compact-export-transcript");
+  const available=(r.tr==="done"||r.tr==="summary")&&!SCENARIO.startsWith("transcript-");
+  item.classList.toggle("disabled",!available);
+  item.setAttribute("aria-disabled",String(!available));
+  item.title=available?"导出 UTF-8 Markdown 文件":"完成转写后可导出";
+}
 function renderCompactDetail(r){
   compactStop();
   $("library-detail-content").style.display="none";
   $("library-detail-compact").style.display="flex";
   $("compact-title").value=r.t;
+  renderCompactTranscriptExport(r);
   $("compact-meta").textContent=`${r.manualTime||r.m.split(" · ")[0]} · ${fmtT(r.dur)} · 本机录制`;
   $("compact-metadata-duration").textContent=fmtT(r.dur);
   const metadata=document.querySelector(".compact-metadata");
@@ -1429,7 +1451,26 @@ $("compact-progress").onclick=e=>{
   const rect=e.currentTarget.getBoundingClientRect();
   compactSeek(waveClamp((e.clientX-rect.left)/rect.width,0,1)*COMPACT.duration);
 };
-$("compact-export").onclick=()=>toast("原型演示：导出 m4a / wav / ogg（原始）");
+$("compact-export").onclick=e=>{
+  e.stopPropagation();
+  const menu=$("compact-export-menu"), opening=!menu.classList.contains("show");
+  document.querySelectorAll(".menu.show").forEach(item=>item.classList.remove("show"));
+  menu.classList.toggle("show",opening);
+  $("compact-export").setAttribute("aria-expanded",String(opening));
+};
+document.querySelectorAll("#compact-export-menu [data-audio-format]").forEach(item=>item.onclick=e=>{
+  e.stopPropagation();
+  $("compact-export-menu").classList.remove("show");
+  $("compact-export").setAttribute("aria-expanded","false");
+  toast(`原型演示：导出 ${item.dataset.audioFormat}`);
+});
+$("compact-export-transcript").onclick=e=>{
+  e.stopPropagation();
+  if(e.currentTarget.classList.contains("disabled")) return;
+  $("compact-export-menu").classList.remove("show");
+  $("compact-export").setAttribute("aria-expanded","false");
+  toast(`原型演示：导出 ${S.lib[S.curLib].t}-转写.md`);
+};
 $("compact-finder").onclick=()=>toast("原型演示：显示于 Finder");
 $("compact-delete").onclick=openDeleteDialog;
 document.querySelectorAll("[data-compact-tab]").forEach(tab=>tab.onclick=()=>{
@@ -1860,7 +1901,10 @@ function renderActions(variant){
     row.appendChild(delBtn("删除"));
   }
 }
-document.addEventListener("click",()=>document.querySelectorAll(".menu.show").forEach(m=>m.classList.remove("show")));
+document.addEventListener("click",()=>{
+  document.querySelectorAll(".menu.show").forEach(m=>m.classList.remove("show"));
+  $("compact-export").setAttribute("aria-expanded","false");
+});
 
 /* ================= 宽度评审控件（候选方案场景用） ================= */
 const urlW=+((new URLSearchParams(location.search).get("w"))||"");
@@ -2266,6 +2310,13 @@ function applyScenario(){
       {t:"2026-11-22 22:42 录音",m:"11-22 22:42 · 0:02",dur:2,tc:"ready",tr:"none"}
     ];
     renderLib(); showView("library"); selectLib(0);
+    if(SCENARIO.startsWith("library-export-transcript-")){
+      selectLib(SCENARIO==="library-export-transcript-unavailable"?1:0);
+      setTimeout(()=>{
+        $("compact-export-menu").classList.add("show");
+        $("compact-export").setAttribute("aria-expanded","true");
+      },300);
+    }
   }else if(FLOW_SCENARIO){
     S.lib=[
       {t:"28 秒访谈 · 参考视频同量级",m:"12-01 22:16 · 0:28",dur:28,tc:"ready",tr:"none"},

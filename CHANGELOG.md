@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.3] - 2026-12-14
+
+### Added
+
+- Export a completed transcript as a UTF-8 Markdown file with the recording title, original recording time and UTC offset, duration, model revision, and timestamped transcript segments.
+- Use a sanitized `<recording title>-转写.md` default filename, validate the persisted transcript's recording identity before export, and keep the action disabled until a completed transcript is available.
+
+### Changed
+
+- Increment the Studio build to 8. Device firmware remains at 0.4.1 / build 611, and the signed firmware manifest and BuzzLink protocol are unchanged.
+
+[0.4.3]: https://github.com/scottli139/beecord/releases/tag/v0.4.3
+
 ## [0.4.2] - 2026-12-14
 
 ### Fixed
