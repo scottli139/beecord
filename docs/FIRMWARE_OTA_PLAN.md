@@ -221,11 +221,13 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
   连续 4 次健康采样通过并确认新应用；这不等同于长期总线稳定性证明。
 - 2.06 首启曾出现 `console: repl create failed`，正常重启后 INFO、清单和 CRC 复核通过；首启还记录
   FT5x06 连续读错误。上述诊断单独保留，不把 OTA 成功写成控制台、触控或共享 I²C 的长期稳定性验收通过。
-- 正式公钥已接入 Studio，生产私钥只保存在本机忽略目录。v0.4.0～v0.4.4 的 ModelScope
+- 正式公钥已接入 Studio，生产私钥只保存在本机忽略目录。v0.4.0～v0.4.5 的 ModelScope
   镜像均已匿名完整下载并通过 SHA-256 校验，`channels/stable.json` 与 v0.4.1 清单原始字节及签名一致。
   Studio 0.4.3 已发布，新增转写 Markdown 导出；完整 mac-test 与 App 签名、公证均通过，最新 Release
   保留同字节清单和签名。Studio 0.4.4 已发布固件检查保活修复，完整 mac-test（run `49218047453`）与
-  签名／公证构建（run `49221491951`）通过。2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。
+  签名／公证构建（run `49221491951`）通过。Studio 0.4.5 已发布两源并发清单加载优化，完整 mac-test
+  （run `49228340353`）与签名／公证构建（run `49231317397`）通过。GitHub CDN 的匿名全量下载复核
+  受本机网络限制尚未完成，详见发布镜像记录。2.16 共享 I²C／PMIC 和长期稳定性风险不因 OTA 成功而关闭。
 - 2026-12-14 固件检查保活实测：2.06（0.4.1 / build 611）经 Studio 共用的
   `SyncEngine` 与 `FirmwareUpdateEngine` 请求 INFO、FW_STATUS 和生产清单，收到 GitHub 清单后将检查
   继续保持 75 秒，再下载签名并完成验签。全程 83.167 秒后连接仍为 ready，FW_STATUS 为 idle，
