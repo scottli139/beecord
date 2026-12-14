@@ -13,9 +13,10 @@
 - 文件按不可复用的版本目录保存，例如 `v0.3.0/`；不要发布或消费内容可变的 `latest.bin`。
 - 自动更新清单应固定到经过验收的文件版本和仓库 revision，并同时记录大小、SHA-256 与签名。
   镜像故障不能阻断本地录音；发布者签名才是安装内容的信任根，镜像账号不是信任根。
-- **已确认并上线的检查入口**：Studio 主查 GitHub 最新正式 Release 的
-  `firmware-manifest.json`，失败时读取本仓库 `channels/stable.json`；同名 `.sig` 是清单原始字节的
-  Ed25519 签名。清单只指向固定版本文件，不能以 master 提交时间或 `latest.bin` 代替版本判断。
+- **已确认并上线的检查入口**：Studio 并发请求 GitHub 最新正式 Release 的
+  `firmware-manifest.json` 和本仓库 `channels/stable.json`，采用第一份通过验签的清单并取消另一源；
+  同名 `.sig` 是清单原始字节的 Ed25519 签名。清单只指向固定版本文件，不能以 master 提交时间或
+  `latest.bin` 代替版本判断。
 - **验签职责**：Studio 验证清单签名与固件大小／SHA-256；设备验证 ESP32-S3 RSA-PSS / RSA-3072
   应用签名。首个 USB 过渡应用必须签名，才能建立后续更新的信任链；摘要不等于固件验签。
 

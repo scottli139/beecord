@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.5] - 2026-12-14
+
+### Changed
+
+- Fetch the signed firmware manifest and signature from GitHub and ModelScope concurrently, use the first fully verified response, and cancel the slower request instead of waiting for the primary source to time out.
+- Increment the Studio build to 10. Device firmware remains at 0.4.1 / build 611, and the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.4.5]: https://github.com/scottli139/beecord/releases/tag/v0.4.5
+
 ## [0.4.4] - 2026-12-14
 
 ### Fixed

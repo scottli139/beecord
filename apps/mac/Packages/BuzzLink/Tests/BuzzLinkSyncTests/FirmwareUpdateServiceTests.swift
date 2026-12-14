@@ -14,8 +14,12 @@ private struct StubError: LocalizedError {
 
 private struct StubFetcher: FirmwareArtifactFetching {
     let responses: [String: Result<Data, any Error>]
+    var delays: [String: Duration] = [:]
 
     func data(from url: URL, maxBytes: Int) async throws -> Data {
+        if let delay = delays[url.absoluteString] {
+            try await Task.sleep(for: delay)
+        }
         guard let result = responses[url.absoluteString] else {
             throw StubError(message: "missing \(url.absoluteString)")
         }
@@ -33,8 +37,8 @@ private struct DelayedFirmwareFetcher: FirmwareArtifactFetching {
 
     func data(from url: URL, maxBytes: Int) async throws -> Data {
         let data = try await base.data(from: url, maxBytes: maxBytes)
-        if url.lastPathComponent == "firmware-manifest.json" {
-            print("LIVE_CHECK primary manifest received; holding the check for \(delay)")
+        if url.lastPathComponent == "firmware-manifest.json" || url.lastPathComponent == "stable.json" {
+            print("LIVE_CHECK manifest received from \(url.host() ?? "unknown"); holding the check for \(delay)")
             try await Task.sleep(for: delay)
         }
         return data
@@ -113,6 +117,45 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         XCTAssertEqual(package.data, fixture.bytes)
         XCTAssertTrue(FileManager.default.fileExists(atPath: package.fileURL.path))
         XCTAssertEqual(package.fileURL.lastPathComponent, "\(fixture.image.sha256).bin")
+    }
+
+    func testManifestUsesFirstValidSourceWithoutWaitingForSlowPrimary() async throws {
+        let fixture = fixture()
+        let fetcher = StubFetcher(responses: [
+            manifestURL.absoluteString: .success(fixture.manifest),
+            signatureURL.absoluteString: .success(fixture.signature),
+            mirrorURL.absoluteString: .success(fixture.manifest),
+            mirrorSignatureURL.absoluteString: .success(fixture.signature),
+        ], delays: [manifestURL.absoluteString: .seconds(5)])
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let manifest = try await loader(publicKey: fixture.publicKey, fetcher: fetcher).load()
+        let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+        XCTAssertNotNil(manifest.candidate(boardId: fixture.image.boardId,
+                                          partitionSchema: "ab-v1", currentBuild: 600, appBuild: 5))
+        XCTAssertLessThan(elapsed, 2, "慢主源不应阻塞其他发布源及其取消收尾")
+    }
+
+    func testManifestCancellationStopsBothRequests() async throws {
+        let fixture = fixture()
+        let responses: [String: Result<Data, any Error>] = [
+            manifestURL.absoluteString: .success(fixture.manifest),
+            signatureURL.absoluteString: .success(fixture.signature),
+            mirrorURL.absoluteString: .success(fixture.manifest),
+            mirrorSignatureURL.absoluteString: .success(fixture.signature),
+        ]
+        let delays = responses.mapValues { _ in Duration.seconds(5) }
+        let manifestLoader = loader(publicKey: fixture.publicKey, fetcher: StubFetcher(responses: responses, delays: delays))
+        let task = Task { try await manifestLoader.load() }
+        try await Task.sleep(for: .milliseconds(20))
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("取消后不应返回清单")
+        } catch is CancellationError {
+            // 预期
+        }
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - startedAt, 2)
     }
 
     func testMirrorFallbackAndDigestRejection() async throws {
@@ -352,7 +395,8 @@ final class FirmwareUpdateServiceTests: XCTestCase {
             XCTFail("目标设备不匹配：期望 \(expectedDeviceName)，扫描到 \(info.deviceName)")
             return
         }
-        let fetcher = DelayedFirmwareFetcher(delay: .seconds(75))
+        let delay = environment["BLE_LIVE_FIRMWARE_CHECK_DELAY_SECONDS"].flatMap(Double.init) ?? 75
+        let fetcher = DelayedFirmwareFetcher(delay: .seconds(delay))
         let engine = FirmwareUpdateEngine(
             client: client, loader: productionLoader(publicKey: publicKey, fetcher: fetcher),
             downloader: FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: root), appBuild: 8
@@ -365,7 +409,7 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         XCTAssertEqual(finalClientState, .ready)
         let status = try await client.getFirmwareStatus()
         XCTAssertTrue(status.ota.supported)
-        print("LIVE_CHECK connected after the 75-second check: \(info.deviceName), build \(status.fwBuild)")
+        print("LIVE_CHECK connected after the configured \(Int(delay))-second check: \(info.deviceName), build \(status.fwBuild)")
         await sync.setFirmwareActive(false)
     }
 

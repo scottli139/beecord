@@ -372,9 +372,11 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
   swift test --skip-build --filter FirmwareUpdateServiceTests/testRealBLEOnlineFirmwareUpdate
 ```
 
-2.06 的只读检查使用相同的生产清单公钥和目标名。测试实际下载并验签 GitHub 清单，将检查保持 75 秒，
-验证同步引擎用 INFO_GET 跨越设备 60 秒业务空闲阈值，结束后核对连接与 FW_STATUS；不下载 BIN、不写入固件。
-先编译，再开启同步页并立即执行：
+2.06 的只读检查使用相同的生产清单公钥和目标名。测试并发请求两个发布源，实际下载并验签首个有效清单，
+将检查保持 75 秒，验证同步引擎用 INFO_GET 跨越设备 60 秒业务空闲阈值，结束后核对连接与 FW_STATUS；
+不下载 BIN、不写入固件。
+先编译，再开启同步页并立即执行；日常诊断可另设 `BLE_LIVE_FIRMWARE_CHECK_DELAY_SECONDS=0`，
+省去人为保持时间，正式 60 秒空闲验收仍使用默认 75 秒：
 
 ```bash
 BLE_LIVE_FIRMWARE_CHECK=1 \
@@ -388,6 +390,8 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
 本次保活回归的完整 Swift 套件为 346 项、8 项环境跳过、0 失败，`FirmwareUpdateUITests` 4 项通过。
 本机并行跑批暴露上述 40404 竞争和首启重连时序失败，顺序复跑完整 Swift 套件通过；并行 UI 跑批中的
 `testCancelDuringDownload`、`testConnectShowsDeviceCardAndFileList` 两项也已分别复跑通过。
+两源并发加载优化后的完整 Swift 套件为 348 项、8 项环境跳过、0 失败，`FirmwareUpdateUITests` 4 项通过；
+真实 2.06 快速检查含 BLE 连接共 2.615 秒，清单 0.43 秒、签名 0.35 秒。
 
 真实 BLE 重连用例由 `BLE_LIVE_RECONNECT_DEVICE_NAME` 显式开启。维护者在同一串口会话中编排
 `ble off`／`ble on`，制造远程断连和恢复；不得再开一个串口导致开发板复位。该用例不重写固件，但仍须核对

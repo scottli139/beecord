@@ -66,6 +66,10 @@ public struct URLSessionFirmwareFetcher: FirmwareArtifactFetching {
             return data
         } catch {
             let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+            if Task.isCancelled {
+                logger.debug("固件发布资产下载已取消：\(url.absoluteString, privacy: .public)，\(elapsed, format: .fixed(precision: 2))s")
+                throw CancellationError()
+            }
             logger.error("固件发布资产下载失败：\(url.absoluteString, privacy: .public)，\(elapsed, format: .fixed(precision: 2))s，\(error.localizedDescription, privacy: .public)")
             throw error
         }
@@ -90,13 +94,26 @@ public struct FirmwareManifestLoader: Sendable {
         self.fetcher = fetcher
     }
 
+    /// 两个固定发布源并发请求，第一份通过完整验签的清单胜出。
     public func load() async throws -> FirmwareManifest {
         try Task.checkCancellation()
-        do {
-            return try await load(primaryManifest, signature: primarySignature)
-        } catch {
+        return try await withThrowingTaskGroup(of: FirmwareManifest.self) { group in
+            for (manifest, signature) in [(primaryManifest, primarySignature), (mirrorManifest, mirrorSignature)] {
+                group.addTask { try await self.load(manifest, signature: signature) }
+            }
+            var firstError: (any Error)?
+            while let result = await group.nextResult() {
+                switch result {
+                case .success(let manifest):
+                    try Task.checkCancellation()
+                    group.cancelAll()
+                    return manifest
+                case .failure(let error):
+                    if firstError == nil { firstError = error }
+                }
+            }
             try Task.checkCancellation()
-            return try await load(mirrorManifest, signature: mirrorSignature)
+            throw firstError ?? FirmwareUpdateError.downloadFailed("没有可用固件清单")
         }
     }
 
