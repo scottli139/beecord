@@ -12,6 +12,21 @@ struct RecordingDetailView: View {
     @State private var selectedTab = "transcript"
     @State private var showsMetadata = false
 
+    private var recordingDirectoryURL: URL {
+        viewModel.libraryRoot
+            .appendingPathComponent("Library")
+            .appendingPathComponent(item.id, isDirectory: true)
+    }
+
+    private func exportResult(_ result: Result<Void, Error>) {
+        switch result {
+        case .success:
+            appModel.showToast(ToastMessage(kind: .info, text: "已导出"))
+        case .failure(let error):
+            appModel.showToast(ToastMessage(kind: .error, text: "导出失败：\(error.localizedDescription)"))
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -68,19 +83,25 @@ struct RecordingDetailView: View {
                 Spacer(minLength: DesignTokens.Space.s2)
                 DetailActionsView(
                     meta: item.meta,
-                    directoryURL: viewModel.libraryRoot
-                        .appendingPathComponent("Library")
-                        .appendingPathComponent(item.id, isDirectory: true),
                     canExportTranscript: viewModel.canExportTranscript(for: item.id),
                     onDelete: { deleteTarget = item },
                     onReveal: { viewModel.revealInFinder(id: item.id) },
-                    onExported: { result in
-                        switch result {
-                        case .success:
-                            appModel.showToast(ToastMessage(kind: .info, text: "已导出"))
-                        case .failure(let error):
-                            appModel.showToast(ToastMessage(kind: .error, text: "导出失败：\(error.localizedDescription)"))
-                        }
+                    onExportAudio: { format, destination in
+                        viewModel.exportAudio(
+                            meta: item.meta,
+                            directoryURL: recordingDirectoryURL,
+                            format: format,
+                            destination: destination,
+                            onExported: exportResult
+                        )
+                    },
+                    onExportTranscript: { destination in
+                        viewModel.exportTranscript(
+                            meta: item.meta,
+                            directoryURL: recordingDirectoryURL,
+                            destination: destination,
+                            onExported: exportResult
+                        )
                     }
                 )
                 .fixedSize()

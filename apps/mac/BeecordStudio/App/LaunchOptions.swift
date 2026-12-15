@@ -20,6 +20,13 @@ enum LaunchOptions {
     /// 任何 ≥1100×740 可视区完整可交互。产品值不受影响。
     static let uiTestWindow = arguments.contains("-uiTestWindow")
     static let firmwareDemo = arguments.contains("-firmwareDemo")
+    static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+        || NSClassFromString("XCTestCase") != nil
+        || arguments.contains("-uiTestWindow")
+    static let testAutomaticAppUpdateChecksKey = "BeecordUITestAppUpdateAutomaticChecks"
+    static let resetAppUpdateSettings = arguments.contains("-resetAppUpdateSettings")
+    static let appUpdateDemo = value(for: "-appUpdateDemo")
 
     static let libraryRoot: String? = value(for: "-libraryRoot")
     static let modelRoot: String? = value(for: "-modelRoot")
@@ -40,6 +47,9 @@ enum LaunchOptions {
 
     /// App 启动早期调用（须早于 SettingsModel 初始化）。
     static func applyIfNeeded() {
+        if resetAppUpdateSettings {
+            UserDefaults.standard.removeObject(forKey: testAutomaticAppUpdateChecksKey)
+        }
         guard resetSettings else { return }
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("settings.") {

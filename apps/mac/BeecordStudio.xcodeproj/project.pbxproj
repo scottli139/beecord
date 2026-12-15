@@ -16,10 +16,18 @@
 		5EED000000000000000002D2 /* BuzzLinkCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002D3 /* BuzzLinkCore */; };
 		5EED000000000000000002E0 /* BuzzLinkAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002E1 /* BuzzLinkAudio */; };
 		5EED000000000000000002F1 /* BuzzLinkTranscription in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED000000000000000002F0 /* BuzzLinkTranscription */; };
+		5EED00000000000000000312 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5EED00000000000000000311 /* Sparkle */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		5EED000000000000000001A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5EED00000000000000000100 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5EED00000000000000000130;
+			remoteInfo = BeecordStudio;
+		};
+		5EED00000000000000000407 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 5EED00000000000000000100 /* Project object */;
 			proxyType = 1;
@@ -32,6 +40,7 @@
 		5EED00000000000000000120 /* BeecordStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BeecordStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5EED00000000000000000121 /* BuzzLinkSim.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BuzzLinkSim.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5EED00000000000000000122 /* BeecordStudioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BeecordStudioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EED00000000000000000400 /* BeecordStudioTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BeecordStudioTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -50,6 +59,11 @@
 			path = BeecordStudioUITests;
 			sourceTree = "<group>";
 		};
+		5EED00000000000000000401 /* BeecordStudioTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BeecordStudioTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +76,7 @@
 				5EED000000000000000002C0 /* BuzzLinkSync in Frameworks */,
 				5EED000000000000000002E0 /* BuzzLinkAudio in Frameworks */,
 				5EED000000000000000002F1 /* BuzzLinkTranscription in Frameworks */,
+				5EED00000000000000000312 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -83,6 +98,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5EED00000000000000000404 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -92,6 +114,7 @@
 				5EED00000000000000000110 /* BeecordStudio */,
 				5EED00000000000000000111 /* BuzzLinkSim */,
 				5EED00000000000000000112 /* BeecordStudioUITests */,
+				5EED00000000000000000401 /* BeecordStudioTests */,
 				5EED00000000000000000102 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -102,6 +125,7 @@
 				5EED00000000000000000120 /* BeecordStudio.app */,
 				5EED00000000000000000121 /* BuzzLinkSim.app */,
 				5EED00000000000000000122 /* BeecordStudioUITests.xctest */,
+				5EED00000000000000000400 /* BeecordStudioTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -133,6 +157,7 @@
 				5EED000000000000000002C1 /* BuzzLinkSync */,
 				5EED000000000000000002E1 /* BuzzLinkAudio */,
 				5EED000000000000000002F0 /* BuzzLinkTranscription */,
+				5EED00000000000000000311 /* Sparkle */,
 			);
 			productName = BeecordStudio;
 			productReference = 5EED00000000000000000120 /* BeecordStudio.app */;
@@ -187,6 +212,29 @@
 			productReference = 5EED00000000000000000122 /* BeecordStudioUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		5EED00000000000000000402 /* BeecordStudioTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5EED00000000000000000408 /* Build configuration list for PBXNativeTarget "BeecordStudioTests" */;
+			buildPhases = (
+				5EED00000000000000000403 /* Sources */,
+				5EED00000000000000000404 /* Frameworks */,
+				5EED00000000000000000405 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5EED00000000000000000406 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5EED00000000000000000401 /* BeecordStudioTests */,
+			);
+			name = BeecordStudioTests;
+			packageProductDependencies = (
+			);
+			productName = BeecordStudioTests;
+			productReference = 5EED00000000000000000400 /* BeecordStudioTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -206,6 +254,9 @@
 					5EED00000000000000000132 = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					5EED00000000000000000402 = {
+						CreatedOnToolsVersion = 26.5;
+					};
 				};
 			};
 			buildConfigurationList = 5EED000000000000000001C0 /* Build configuration list for PBXProject "BeecordStudio" */;
@@ -219,6 +270,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				5EED00000000000000000190 /* XCLocalSwiftPackageReference "Packages/BuzzLink" */,
+				5EED00000000000000000310 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5EED00000000000000000102 /* Products */;
@@ -228,6 +280,7 @@
 				5EED00000000000000000130 /* BeecordStudio */,
 				5EED00000000000000000131 /* BuzzLinkSim */,
 				5EED00000000000000000132 /* BeecordStudioUITests */,
+				5EED00000000000000000402 /* BeecordStudioTests */,
 			);
 		};
 /* End PBXProject section */
@@ -248,6 +301,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		5EED00000000000000000162 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5EED00000000000000000405 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -313,6 +373,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5EED00000000000000000403 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -320,6 +387,11 @@
 			isa = PBXTargetDependency;
 			target = 5EED00000000000000000130 /* BeecordStudio */;
 			targetProxy = 5EED000000000000000001A1 /* PBXContainerItemProxy */;
+		};
+		5EED00000000000000000406 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5EED00000000000000000130 /* BeecordStudio */;
+			targetProxy = 5EED00000000000000000407 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -607,6 +679,44 @@
 			};
 			name = Release;
 		};
+		5EED00000000000000000409 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.beeuc.beecord.studio.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BeecordStudio.app/Contents/MacOS/BeecordStudio";
+				TEST_TARGET_NAME = BeecordStudio;
+			};
+			name = Debug;
+		};
+		5EED0000000000000000040A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.beeuc.beecord.studio.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BeecordStudio.app/Contents/MacOS/BeecordStudio";
+				TEST_TARGET_NAME = BeecordStudio;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -646,6 +756,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		5EED00000000000000000408 /* Build configuration list for PBXNativeTarget "BeecordStudioTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EED00000000000000000409 /* Debug */,
+				5EED0000000000000000040A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -653,7 +772,18 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BuzzLink;
 		};
-/* End XCLocalSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section *//* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5EED00000000000000000310 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		5EED00000000000000000180 /* BuzzLinkCore */ = {
@@ -700,6 +830,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5EED00000000000000000190 /* XCLocalSwiftPackageReference "Packages/BuzzLink" */;
 			productName = BuzzLinkTranscription;
+		};
+		5EED00000000000000000311 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5EED00000000000000000310 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -55,6 +55,7 @@ final class DeviceViewModel {
     let firmwareController: FirmwareUpdateController
 
     private let appModel: AppModel
+    private let activityCoordinator: AppActivityCoordinator
     nonisolated private let engine: SyncEngine
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "device")
 
@@ -62,12 +63,19 @@ final class DeviceViewModel {
     nonisolated private let consumption: ConsumptionHandle
 
     private var didAutoConnect = false
+    private var syncActivityToken: UUID?
+    private var firmwareActivityToken: UUID?
     /// 首轮自动连接（失败时 loopback 模式不弹错误 toast，避免日常空转噪音）
     private var isAutoConnectAttempt = false
 
-    init(appModel: AppModel, settings: SettingsModel) {
+    init(
+        appModel: AppModel,
+        settings: SettingsModel,
+        activityCoordinator: AppActivityCoordinator = AppActivityCoordinator()
+    ) {
         self.appModel = appModel
         self.settings = settings
+        self.activityCoordinator = activityCoordinator
         self.snapshot = SyncSnapshot(
             state: .idle, rows: [], progress: nil, deviceInfo: nil, isStorageNearlyFull: false
         )
@@ -95,12 +103,6 @@ final class DeviceViewModel {
         let config = SyncConfig(autoSyncEnabled: settings.autoSyncEnabled)
         let engine = SyncEngine(client: client, store: store, config: config)
         self.engine = engine
-        firmwareController.onActiveChange = { [engine, settings] active in
-            Task {
-                await engine.setFirmwareActive(active)
-                await engine.setAutoSyncEnabled(!active && settings.autoSyncEnabled)
-            }
-        }
         firmwareController.onBegin = { [engine] in
             await engine.cancelSync()
         }
@@ -111,6 +113,15 @@ final class DeviceViewModel {
         self.consumption = consumption
         consumption.add(makeSnapshotTask(engine: engine))
         consumption.add(makeEventTask(engine: engine))
+        firmwareController.onActiveChange = { [weak self, engine, settings] active in
+            if let self {
+                self.activityCoordinator.reconcile(&self.firmwareActivityToken, active: active, kind: .deviceFirmware)
+            }
+            Task {
+                await engine.setFirmwareActive(active)
+                await engine.setAutoSyncEnabled(!active && settings.autoSyncEnabled)
+            }
+        }
         LaunchTrace.mark("deviceVM.init")
     }
 
@@ -293,13 +304,16 @@ final class DeviceViewModel {
         }
     }
 
-    /// 传输方式切换前停用旧连接栈：静默取消流消费并断开，避免旧引擎继续上报或重连。
-    func prepareForReplacement() {
+    /// 传输方式切换前停用旧连接栈：等待固件取消和断连收尾后再释放活动。
+    func prepareForReplacement() async {
         firmwareController.cancel()
         consumption.cancelAll()
-        Task { [engine] in
-            await engine.disconnect()
-        }
+        await firmwareController.waitForIdle()
+        await engine.disconnect()
+        activityCoordinator.end(syncActivityToken)
+        activityCoordinator.end(firmwareActivityToken)
+        syncActivityToken = nil
+        firmwareActivityToken = nil
     }
 
     func refreshTapped() {
@@ -414,9 +428,27 @@ final class DeviceViewModel {
 
     // MARK: - 流消费
 
+    private func reconcileSyncActivity() {
+        let kind: AppActivityCoordinator.Kind?
+        switch snapshot.state {
+        case .listing, .syncing, .cancelling:
+            kind = .deviceSync
+        case .deleting:
+            kind = .deviceDelete
+        case .idle, .connecting, .ready, .reconnecting, .failed:
+            kind = nil
+        }
+        activityCoordinator.reconcile(
+            &syncActivityToken,
+            active: kind != nil,
+            kind: kind ?? .deviceSync
+        )
+    }
+
     private func applySnapshot(_ latest: SyncSnapshot) {
         let previousResult = snapshot.deleteResult
         snapshot = latest
+        reconcileSyncActivity()
         if latest.state == .ready {
             firmwareController.confirmIfNeeded()
         }

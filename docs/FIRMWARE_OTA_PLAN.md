@@ -15,8 +15,8 @@
 5. **先完整镜像，后评估优化**：首版不做差分、不升级 bootloader／分区表，不启用强制静默更新。
 6. **ModelScope 是镜像，不是信任根**：GitHub 保留正式 Release，ModelScope 提供同文件的国内镜像；
    App 必须验证清单签名与固件摘要，设备必须验证固件签名，不能只凭下载域名、CRC 或 SHA-256 就安装。
-7. **本期不做 Sparkle**：App 自身的 Sparkle 2 更新在固件升级链之后单独接入，二者共享发布产物规范，
-   不共享设备传输状态机。设备端 Wi-Fi 直连 OTA 本期明确不做。
+7. **固件与 App 更新分离**：App 自身的 Sparkle 2 更新按 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)
+   独立评审与验收，二者共享发布产物规范，不共享设备传输状态机。设备端 Wi-Fi 直连 OTA 本期明确不做。
 
 ## 2. 当前事实与前置修正
 
@@ -179,7 +179,7 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
 5. **双板 L4**：每块板分别完成正常升级、跨版本再升级、断连续传、断电、错板、坏 SHA、坏签名、
    低电、busy、首启失败回滚、设置与录音保留、USB 救援；不能用一块板的结果代替另一块。
 6. **发布**：生成签名应用包与清单，上传 GitHub 和 ModelScope，匿名下载复核后做真实旧版到新版升级；
-   再安排 App Sparkle 2，不把两项未验收能力捆绑开放。
+   App Sparkle 2 按 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 独立实收，不能用任一更新链的结果替代另一链验收。
 
 每次提交按 `TESTING.md` 的变更范围执行宿主测试、SwiftPM、Xcode 与双板目标构建；分区或硬件行为
 变更必须追加实机验收，不能以仿真截图代替。

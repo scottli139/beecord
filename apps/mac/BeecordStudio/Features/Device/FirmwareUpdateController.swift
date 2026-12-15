@@ -97,6 +97,10 @@ final class FirmwareUpdateController {
         }
     }
 
+    func waitForIdle() async {
+        await operation?.value
+    }
+
     func confirmIfNeeded() {
         guard state == .pendingVerify, operation == nil else { return }
         operation = Task { await runConfirm() }

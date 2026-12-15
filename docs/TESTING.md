@@ -32,6 +32,7 @@ L1-L3 全部不依赖硬件，任何贡献者本机可跑；L4 由维护者在�
 | Studio / BuzzLinkSim App、SwiftUI、Xcode UI 测试代码 | `swift test` + 完整 `xcodebuild test` |
 | 协议向量、测试数据或测试工具 | 对应的协议回放与受影响测试套件；即使未改产品代码也不得跳过 |
 | 原生 ASR 桥、CArchive、模型目录或模型存储 | `tools/asr-bridge/validate-release.sh` 及受影响测试 |
+| App 更新发布工具或 appcast 校验 | `python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v`；验签用例需 `SPARKLE_SIGN_UPDATE` 指向 Sparkle 2.11.0 工具 |
 | 多种类型同时变化 | 取上述门禁并集；不能只按文档或图片变更处理 |
 
 标准自动化命令：
@@ -52,12 +53,34 @@ cd firmware/test_host && make test
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
 本地按范围减少重复跑批不等于可以合并红色 CI。
 
-**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **341 项**；
-默认运行有 **7 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件写入、真实线上更新、真实重连、
-2 小时波形基准），其余通过。
-Xcode scheme 共 **48 个场景**：13 个骨架/设置（含连接方式默认值与持久化 4 项）、20 个设备/录音库、
-4 个控制台、7 个 Accessibility Audit、4 个 Studio 辅助固件更新场景。计数用于说明覆盖面，
-不代替每次提交的最新 CI 结果。
+**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **348 项**；
+默认运行有 **8 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件检查与写入、真实线上更新、真实重连、
+2 小时波形基准等），其余通过。
+Xcode scheme 共 **60 个场景**：8 个 App 层单元测试（7 个关键活动协调／安装选择 + 1 个真实菜单 action）、
+13 个骨架/设置（含连接方式默认值与持久化 4 项）、20 个设备/录音库、4 个控制台、7 个 Accessibility Audit、
+4 个 Studio 辅助固件更新场景，以及 4 个 App 自动更新场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
+
+App 更新测试使用 `BeecordStudioTests` 覆盖活动组合、终止提交、等待期间新增活动、安装选择、
+待安装“稍后”不永久跳过版本与真实菜单 action；`AppUpdateUITests` 覆盖默认自动检查、偏好重启持久化、
+关键任务等待和取消。UI 启动参数统一带 `-uiTestWindow`，隔离真实 Sparkle 更新器，使用无网络演示后端；
+`-resetAppUpdateSettings` 只重置测试专用偏好，不清空生产 Sparkle 状态。
+
+2026-12-15 PR2 首轮完整 Xcode 跑批：60 个场景中 **53 项通过**；App 单元测试 8/8、
+App 更新 UI 4/4、辅助固件更新 UI 4/4 通过。7 个 Accessibility Audit 仍复现本机系统 `Code=-56` 超时，
+因此首轮不记为全量通过。第二轮为 **52/60 通过**：7 个相同 AX 系统审计失败，另有自动检查偏好
+用例在设置窗已存在时重复点击侧栏入口而失败，已修正测试辅助方法。随后专项复测持续在应用启动注册阶段
+报告 `does not have a process ID`，清理残留实例后仍未形成有效结果，故该修正与完整门禁均交由干净 CI 复核，
+不记为本机专项通过。设置与菜单已实拍并读图核对：
+[设置页](images/app-update-settings-actual.png)、[App 菜单](images/app-update-menu-actual.png)，
+未见截断或异常布局。
+
+2026-12-15 appcast 发布工具本机验收：`test_validate_appcast.py` **11 项全部通过**，含临时密钥的
+真实 feed／DMG 验签及篡改拒绝；实际生成 appcast 经结构、签名与 SHA-256 复核通过。
+`sign_studio_app.sh` 已对临时副本完成 Sparkle helper 与主 App 分层签名，并核对展开后的 Sandbox mach-lookup 权限。
+独立 Release 副本另已使用正式 `Developer ID Application: Linlin Li (6GQ38A2KSP)` 完成分层签名，
+主 App、Sparkle framework、Installer／Downloader、Autoupdate、Updater 均确认该身份、Team ID 和 runtime；
+`codesign --verify --deep --strict` 通过，最终 entitlements 包含正确的 `com.beeuc.beecord.studio-spks/-spki`。
+正式公证与 protected Secret 的工作流结果单独记录，不用开发签名代替。
 
 2026-12-14 转写 Markdown 导出本机跑批：SwiftPM **341 项**（7 项按环境跳过）与
 `DeviceSyncUITests` **20/20 通过**。完整 scheme 首轮同时命中菜单通知、系统权限弹窗和 7 项

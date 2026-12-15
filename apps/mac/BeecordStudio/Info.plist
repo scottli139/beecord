@@ -4,5 +4,31 @@
 <dict>
 	<key>BeecordFirmwareManifestPublicKey</key>
 	<string>Rg7yq6XEYtbJTMo5v4KAt5VjnGLoiazMfecVSFcuUTU=</string>
+	<key>SUFeedURL</key>
+	<string>https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>ENxToXuXTL4+n8n61FCEWY/nvhKkHab6+5wlOPmty38=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUAllowsKeyRotationBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

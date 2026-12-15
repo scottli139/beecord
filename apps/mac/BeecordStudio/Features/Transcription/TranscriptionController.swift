@@ -20,12 +20,18 @@ final class TranscriptionController {
 
     let settings: SettingsModel
     let modelStore: ModelStore
+    private let activityCoordinator: AppActivityCoordinator
     private var catalog: ModelCatalog?
     private var downloadTask: Task<Void, Never>?
     private let logger = Logger(subsystem: "com.beeuc.beecord.studio", category: "transcription")
 
-    init(settings: SettingsModel, rootURL: URL? = nil) {
+    init(
+        settings: SettingsModel,
+        activityCoordinator: AppActivityCoordinator = AppActivityCoordinator(),
+        rootURL: URL? = nil
+    ) {
         self.settings = settings
+        self.activityCoordinator = activityCoordinator
         let base: URL
         if let rootURL {
             base = rootURL
@@ -74,8 +80,14 @@ final class TranscriptionController {
     }
 
     private func performDownload() async {
+        guard let activity = activityCoordinator.begin(.modelManagement, detail: "下载模型") else {
+            modelState = .failed(AppActivityCoordinator.ActivityError.terminationInProgress.localizedDescription)
+            downloadTask = nil
+            return
+        }
         isBusy = true
         defer {
+            activityCoordinator.end(activity)
             isBusy = false
             downloadTask = nil
         }
@@ -118,8 +130,15 @@ final class TranscriptionController {
 
     func deleteModels() async {
         guard !isBusy, activeTranscriptionCount == 0 else { return }
+        guard let activity = activityCoordinator.begin(.modelManagement, detail: "删除模型") else {
+            modelState = .failed(AppActivityCoordinator.ActivityError.terminationInProgress.localizedDescription)
+            return
+        }
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            activityCoordinator.end(activity)
+            isBusy = false
+        }
         do {
             let loaded = try ModelCatalog.load()
             try await modelStore.delete(modelID: "fireredasr2-aed-int8-2026-02-26", revision: "2026-02-26")
@@ -137,8 +156,15 @@ final class TranscriptionController {
 
     func importModel(from url: URL) async {
         guard !isBusy else { return }
+        guard let activity = activityCoordinator.begin(.modelManagement, detail: "导入模型") else {
+            modelState = .failed(AppActivityCoordinator.ActivityError.terminationInProgress.localizedDescription)
+            return
+        }
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            activityCoordinator.end(activity)
+            isBusy = false
+        }
         do {
             let loaded = try ModelCatalog.load()
             catalog = loaded

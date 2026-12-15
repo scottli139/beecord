@@ -53,6 +53,16 @@
                ReferencedContainer = "container:BeecordStudio.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5EED00000000000000000402"
+               BuildableName = "BeecordStudioTests.xctest"
+               BlueprintName = "BeecordStudioTests"
+               ReferencedContainer = "container:BeecordStudio.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

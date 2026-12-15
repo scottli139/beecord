@@ -16,6 +16,9 @@
 > 2026-12-13：设备页新增固件更新的候选流程见 [Studio 辅助固件 OTA 计划](FIRMWARE_OTA_PLAN.md)与
 > [独立评审原型](prototype/firmware-update.html)。该部分已于 2026-12-13 **评审通过，进入实现**；
 > 设备不自行联网更新；双板正式升级已验收，长期硬件稳定性另列，不改变现有设备信息、文件同步和删除交互。
+> 2026-12-14：App 自身 Sparkle 2 更新交互见 §3.6 与
+> [独立评审原型](prototype/app-update.html)，**已评审通过**；技术契约见
+> [App 自动更新计划](APP_UPDATE_PLAN.md)，后续产品实现以该版本为准。
 
 ## 1. 设计原则
 
@@ -208,6 +211,46 @@
   均禁用预置命令 + hex 输入 + 发送钮；
 - 导出会话为 **JSON 测试向量**（`buzzlink-vector/1` schema，可读性优先：ts/direction/
   type/session/channel/payloadHex 命名字段，可直接 diff、可回放，喂 `firmware/test_host`）。
+
+### 3.6 App 自动更新（2026-12-14 已评审）
+
+> 对应 Issue #25 与 [App 自动更新计划](APP_UPDATE_PLAN.md)。交互已于 2026-12-14 评审通过，作为 PR2 实现依据。
+> 首个包含 Sparkle 的版本仍需手动安装；
+> 设备固件更新继续使用设备页现有流程，名称和入口均与“检查 App 更新”区分。
+
+- **入口**：App 菜单增加“检查更新…”；“设置 → 关于”的版本改为 `X.Y.Z（build N）`，增加
+  “检查更新…”按钮、自动检查开关和最近检查时间。设置页仍为 680pt 标准窗口，新增内容随关于组纵向滚动。
+- **默认行为**：自动检查默认启用，不弹出授权询问；首次启动没有历史记录时由 Sparkle 安排首次检查，
+  之后按上次检查时间每 24 小时调度，用户可在设置中关闭。App 未运行时不检查，到期后的下次启动再检查；
+  不是每天固定几点。自动检查只发现新版本，下载、安装和重启始终显式确认，不提供自动下载／安装开关。
+- **发现新版**：优先使用 Sparkle 原生窗口，展示版本、build 和内嵌 Markdown 发布说明；用户可选择安装、稍后提醒或跳过。
+  无新版明确显示“已是最新版本”；取消检查或下载后不立即重复打断。
+- **跳过此版本**：后续自动检查不再提示当前 build，下一 build 正常提示；手动检查仍可找回当前版本。
+- **稍后提醒**：不跳过版本，下一次自动调度或手动检查可再次提示，具体展示时机由 Sparkle 选择。
+  已下载待安装时也取消“退出 App 自动安装”，普通退出不会绕过用户确认。
+- **关键任务等待**：检查与下载可以并行，安装重启必须等待同步／删除、设备固件、转写、模型管理、音频与 Markdown 导出、
+  入库转码及设备栈切换结束。等待提示列出具体活动，提供“继续当前任务”和“取消本次更新”；任务清零后提示可安装，
+  仍需用户再次点击“安装并重启”，不自动退出。
+- **失败与恢复**：清单检查、下载／验签、安装分别呈现错误。检查或下载失败可重试或从 GitHub 手动下载；
+  安装失败明确保留当前版本，可重试或手动覆盖。密钥轮换是后台恢复流程，不增加普通用户设置项。
+- **提示文案**：普通界面不展示 Sparkle、appcast、EdDSA、Keychain 等框架、文件格式、算法或内部存储术语；
+  安全失败统一说明“未通过安全校验”，技术细节只进入诊断日志和发布文档。
+- **菜单与设置 AX**：`app.menu.checkForUpdates`；`settings.about.{checkAppUpdatesButton,automaticAppUpdateChecksToggle,lastAppUpdateCheck}`。
+  更新状态使用 `app.update.{waiting,continueButton,cancelButton,manualDownloadButton,retryButton,installAndRelaunchButton}`；
+  Sparkle 自有窗口使用原生 AX 标识。
+
+评审入口（场景选择器含全部 14 态与深浅色）：
+
+1. `prototype/app-update.html?scene=settings`：默认启用自动检查；`scene=settings-auto` 展示最近检查记录（[调度说明截图](images/prototype-app-update-settings-auto.png)），`scene=settings-off` 为用户关闭态。
+2. `scene=menu`：App 菜单入口；`scene=checking`、`scene=latest` 分别为检查中与已最新。
+3. `scene=available`：版本和签名发布说明；`scene=downloading` 为真实字节进度。
+4. `scene=waiting`：关键任务等待；`scene=ready`：任务完成后再次确认；`scene=installing`：安装重启。
+5. `scene=error-feed`、`scene=error-download`、`scene=error-install`：三类失败与手动下载兜底。
+
+![设置默认启用自动检查](images/prototype-app-update-settings.png)
+![发现新版与发布说明](images/prototype-app-update-available.png)
+![关键任务等待](images/prototype-app-update-waiting.png)
+![任务完成后确认安装](images/prototype-app-update-ready.png)
 
 ## 4. 状态与异常
 

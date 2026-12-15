@@ -30,6 +30,22 @@ jobs:
           cd apps/mac/Packages/BuzzLink
           swift test
 
+      - name: Prepare Sparkle release tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sparkle-download" "$RUNNER_TEMP/sparkle-dist"
+          gh release download 2.11.0 --repo sparkle-project/Sparkle \
+            --pattern Sparkle-2.11.0.tar.xz --dir "$RUNNER_TEMP/sparkle-download"
+          echo '34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e  Sparkle-2.11.0.tar.xz' | \
+            (cd "$RUNNER_TEMP/sparkle-download" && shasum -a 256 -c -)
+          tar -xJf "$RUNNER_TEMP/sparkle-download/Sparkle-2.11.0.tar.xz" -C "$RUNNER_TEMP/sparkle-dist"
+
+      - name: Run appcast validation tests
+        env:
+          SPARKLE_SIGN_UPDATE: ${{ runner.temp }}/sparkle-dist/Sparkle-2.11.0/bin/sign_update
+        run: python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v
+
       - name: Run BeecordStudio unit tests
         run: |
           cd apps/mac

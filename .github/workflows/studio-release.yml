@@ -12,6 +12,7 @@ jobs:
   build-sign-notarize:
     runs-on: macos-26
     timeout-minutes: 60
+    environment: studio-app-update-production
     env:
       EXPECTED_SIGNING_IDENTITY: 'Developer ID Application: Linlin Li (6GQ38A2KSP)'
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -22,6 +23,8 @@ jobs:
       APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Select Xcode 26.6
         run: |
@@ -35,7 +38,15 @@ jobs:
           APP_VERSION="$(xcodebuild -project apps/mac/BeecordStudio.xcodeproj -target BeecordStudio -configuration Release -showBuildSettings | awk '$1 == "MARKETING_VERSION" { print $3; exit }')"
           test -n "$APP_VERSION"
           test "$VERSION" = "$APP_VERSION"
+          RELEASE_NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          test -f "$RELEASE_NOTES"
+          PREVIOUS_TAG="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^")"
+          PREVIOUS_BUILD="$(git show "$PREVIOUS_TAG:apps/mac/BeecordStudio.xcodeproj/project.pbxproj" | awk '$1 == "CURRENT_PROJECT_VERSION" { gsub(";", "", $3); print $3; exit }')"
+          test "$PREVIOUS_BUILD" -gt 0
+          test "$(xcodebuild -project apps/mac/BeecordStudio.xcodeproj -target BeecordStudio -configuration Release -showBuildSettings | awk '$1 == "CURRENT_PROJECT_VERSION" { print $3; exit }')" -gt "$PREVIOUS_BUILD"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_NOTES=$RELEASE_NOTES" >> "$GITHUB_ENV"
+          echo "PREVIOUS_BUILD=$PREVIOUS_BUILD" >> "$GITHUB_ENV"
 
       - name: Prepare Apple signing identity
         run: |
@@ -82,16 +93,8 @@ jobs:
 
       - name: Sign app and embedded runtimes
         run: |
-          for library in libbeecord_asr.dylib libsherpa-onnx-c-api.dylib libonnxruntime.dylib; do
-            codesign --force --options runtime --timestamp \
-              --sign "$EXPECTED_SIGNING_IDENTITY" "$APP_PATH/Contents/Frameworks/$library"
-            codesign --verify --strict --verbose=2 "$APP_PATH/Contents/Frameworks/$library"
-            codesign --display --verbose=2 "$APP_PATH/Contents/Frameworks/$library" 2>&1 | grep -F "Authority=$EXPECTED_SIGNING_IDENTITY"
-          done
-          codesign --force --options runtime --timestamp \
-            --entitlements apps/mac/BeecordStudio/BeecordStudio.entitlements \
-            --sign "$EXPECTED_SIGNING_IDENTITY" "$APP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          tools/sign_studio_app.sh "$APP_PATH" "$EXPECTED_SIGNING_IDENTITY" \
+            apps/mac/BeecordStudio/BeecordStudio.entitlements
           codesign --display --verbose=4 "$APP_PATH" 2>&1 | tee "$RUNNER_TEMP/beecord-codesign.txt"
           grep -F "Authority=$EXPECTED_SIGNING_IDENTITY" "$RUNNER_TEMP/beecord-codesign.txt"
           grep -E 'flags=.*\(runtime\)' "$RUNNER_TEMP/beecord-codesign.txt"
@@ -127,19 +130,52 @@ jobs:
           xcrun stapler staple "$DMG_PATH"
           xcrun stapler validate "$DMG_PATH"
 
+      - name: Prepare Sparkle release tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TOOL_DOWNLOAD="$RUNNER_TEMP/sparkle-download"
+          TOOL_DIST="$RUNNER_TEMP/sparkle-dist"
+          mkdir -p "$TOOL_DOWNLOAD" "$TOOL_DIST"
+          gh release download 2.11.0 --repo sparkle-project/Sparkle \
+            --pattern Sparkle-2.11.0.tar.xz --dir "$TOOL_DOWNLOAD"
+          echo '34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e  Sparkle-2.11.0.tar.xz' | \
+            (cd "$TOOL_DOWNLOAD" && shasum -a 256 -c -)
+          tar -xJf "$TOOL_DOWNLOAD/Sparkle-2.11.0.tar.xz" -C "$TOOL_DIST"
+          test -x "$TOOL_DIST/Sparkle-2.11.0/bin/generate_appcast"
+          echo "SPARKLE_GENERATE_APPCAST=$TOOL_DIST/Sparkle-2.11.0/bin/generate_appcast" >> "$GITHUB_ENV"
+          echo "SPARKLE_SIGN_UPDATE=$TOOL_DIST/Sparkle-2.11.0/bin/sign_update" >> "$GITHUB_ENV"
+
+      - name: Generate and validate appcast
+        env:
+          SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
+        run: |
+          APPCAST_DIR="$RUNNER_TEMP/Beecord-appcast"
+          mkdir -p "$APPCAST_DIR"
+          cp "$DMG_PATH" "$APPCAST_DIR/"
+          cp "$RELEASE_NOTES" "$APPCAST_DIR/Beecord-Studio-${VERSION}-macos-arm64.md"
+          python3 tools/prepare_appcast.py \
+            --archives-dir "$APPCAST_DIR" \
+            --app "$APP_PATH" \
+            --previous-build "$PREVIOUS_BUILD" \
+            --download-url-prefix "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/${GITHUB_REF_NAME}/"
+          echo "APPCAST_DIR=$APPCAST_DIR" >> "$GITHUB_ENV"
+
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          CHECKSUMS="$RUNNER_TEMP/SHA256SUMS.txt"
-          (cd "$(dirname "$DMG_PATH")" && shasum -a 256 "$(basename "$DMG_PATH")" > "$CHECKSUMS")
+          CHECKSUMS="$APPCAST_DIR/SHA256SUMS.txt"
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --title "Beecord Studio $GITHUB_REF_NAME" \
-              --notes "Beecord Studio $GITHUB_REF_NAME for macOS on Apple silicon."
+              --notes-file "$RELEASE_NOTES"
           fi
-          gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" "$CHECKSUMS" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" \
+            "$APPCAST_DIR/appcast.xml" \
+            "$APPCAST_DIR/Beecord-Studio-${VERSION}-macos-arm64.md" \
+            "$CHECKSUMS" --clobber
 
       - name: Remove temporary signing keychain
         if: always()

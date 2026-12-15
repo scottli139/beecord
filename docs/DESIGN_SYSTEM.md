@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.33
+# Beecord UX 设计系统（Design System）v1.34
 
-> 状态：**v1.33（2026-12-11：2.16 充电状态）**：桌面主页在充电时显示 14×14 尖头闪电，非充电隐藏；核心场景由 29 增至 30，详见 ux-desktop §4.1。
+> 状态：**v1.34（2026-12-14：Studio App 自动更新）**：设置／菜单入口、14 个更新场景、关键任务等待与失败恢复原型已评审通过；自动检查默认启用，下载、安装和重启显式确认，技术术语不进入普通用户提示。详见 ux-design §3.6 与 APP_UPDATE_PLAN.md。
+> v1.33（2026-12-11：2.16 充电状态）：桌面主页在充电时显示 14×14 尖头闪电，非充电隐藏；核心场景由 29 增至 30，详见 ux-desktop §4.1。
 > v1.32（2026-12-10：手表录音页对齐已评审原型）：§3「标记点刻度」修订为原型
 > 「◆ mm:ss」文字标记行（watch.html 录音页为唯一视觉基准，旧计时条 2×8 刻度轨道废止）；
 > 录音页 REC 状态区（红点 + REC/PAUSED 独立行）、电平区（56px 高、间距 3）与
@@ -211,6 +212,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | Toast | 底部居中胶囊，12px，2s（错误 3s） | `common.toast` |
 | 空态 | 图标 40 + 标题 15/600 + 说明 13 + 主按钮 | `{page}.emptyState` |
 | 设置行 | 左标签右控件，行距 12 | `settings.aiProviderPicker` 等 |
+| App 更新设置与提示 | 关于组复用设置行；等待与错误提示复用 NSAlert 语义并列出可操作恢复路径；检查、版本说明、下载与安装优先使用 Sparkle 原生窗口 | `settings.about.checkAppUpdatesButton`、`app.update.waiting` 等 |
 | 控制台行 | Menlo 12；方向符号 →（上行）←（下行）；行点击展开 hex | `console.logTable` |
 | 权限面罩 | 全局面罩：图标 40 + 标题 15/600 + 说明 13 + 主按钮（跳系统设置）+ 次按钮（重试） | `common.permissionOverlay`（蓝牙实例 `device.bluetoothOverlay`） |
 | 库列表行 | 列表列宽 280；行 h60、r6、padding 10×12；标题 13/600 单行截断；meta 11 secondary。未选中透明底 + 发丝行分隔，无卡片描边；选中 accent 实底白字；hover `fill.hover`。就绪时只显示转写状态，已转写为绿色小图标 + secondary 文字；转码未就绪保留文字状态 | `library.recordingTable.row.{id}` / `.title` / `.meta` / `.transcodeBadge` / `.transcribeBadge` |

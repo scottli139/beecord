@@ -9,6 +9,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settingsModel: SettingsModel
     var transcriptionController: TranscriptionController
+    @ObservedObject var appUpdateController: AppUpdateController
     /// 连接方式变化通知；默认空实现保证 Preview 与独立测试无需装配应用级重建逻辑。
     var onTransportModeChange: (TransportMode) -> Void = { _ in }
 
@@ -265,6 +266,7 @@ struct SettingsView: View {
             DSFieldRow(title: "版本") {
                 Text(appVersion)
                     .accessibilityIdentifier("settings.about.version")
+                    .accessibilityValue(appVersion)
             }
             DSFieldRow(title: "协议") {
                 Text("BuzzLink \(protocolVersion)")
@@ -274,6 +276,36 @@ struct SettingsView: View {
                 Text("Apache-2.0")
                     .accessibilityIdentifier("settings.about.license")
             }
+            DSFieldRow(title: "软件更新") {
+                DSButton(
+                    title: "检查更新…",
+                    style: .primary,
+                    isEnabled: appUpdateController.canCheckForUpdates,
+                    accessibilityID: "settings.about.checkAppUpdatesButton"
+                ) {
+                    appUpdateController.checkForUpdates()
+                }
+                .fixedSize()
+            }
+            DSFieldRow(title: "自动检查") {
+                Toggle("", isOn: Binding(
+                    get: { appUpdateController.automaticallyChecksForUpdates },
+                    set: { appUpdateController.automaticallyChecksForUpdates = $0 }
+                ))
+                .labelsHidden()
+                .accessibilityIdentifier("settings.about.automaticAppUpdateChecksToggle")
+            }
+            DSFieldRow(title: "最近检查") {
+                Text(lastAppUpdateCheckText)
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    .accessibilityIdentifier("settings.about.lastAppUpdateCheck")
+                    .accessibilityValue(lastAppUpdateCheckText)
+            }
+            Text(appUpdateStrategyText)
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                .accessibilityIdentifier("settings.about.appUpdateStrategy")
             Text("本地优先：录音与转写默认留在本机，仅在设备同步时经你许可传输。")
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
@@ -284,8 +316,36 @@ struct SettingsView: View {
     // MARK: - 值
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(version)（build \(build)）"
     }
+
+    private var lastAppUpdateCheckText: String {
+        guard let date = appUpdateController.lastUpdateCheckDate else { return "从未检查" }
+        if Calendar.current.isDateInToday(date) {
+            return "今天 \(Self.timeFormatter.string(from: date))"
+        }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private var appUpdateStrategyText: String {
+        appUpdateController.automaticallyChecksForUpdates
+            ? "App 运行期间每 24 小时检查一次；到点时未运行，则下次启动后检查。下载、安装和重启始终询问。"
+            : "已关闭自动检查；仍可随时手动检查。下载、安装和重启始终询问。"
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
 
     private var protocolVersion: String {
         String(format: "0x%02X", BuzzLinkConstants.version)
@@ -323,7 +383,8 @@ struct SettingsView: View {
     let settings = SettingsModel()
     return SettingsView(
         settingsModel: settings,
-        transcriptionController: TranscriptionController(settings: settings)
+        transcriptionController: TranscriptionController(settings: settings),
+        appUpdateController: AppUpdateController(activityCoordinator: AppActivityCoordinator())
     )
 }
 
@@ -331,7 +392,8 @@ struct SettingsView: View {
     let settings = SettingsModel()
     return SettingsView(
         settingsModel: settings,
-        transcriptionController: TranscriptionController(settings: settings)
+        transcriptionController: TranscriptionController(settings: settings),
+        appUpdateController: AppUpdateController(activityCoordinator: AppActivityCoordinator())
     )
     .preferredColorScheme(.dark)
 }

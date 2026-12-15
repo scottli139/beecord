@@ -11,6 +11,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var openWindowAction: OpenWindowAction?
+    var appUpdateController: AppUpdateController?
     /// 已应用尺寸档的窗口（每窗口只校正一次；新窗口创建后为 nil）
     private weak var sizeCorrectedWindow: NSWindow?
 
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        appUpdateController?.start()
         if NSApp.windows.isEmpty {
             openWindowAction?(id: "main")
         }
@@ -70,6 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         sizeCorrectedWindow = window
     }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        appUpdateController?.applicationShouldTerminate() ?? .terminateNow
+    }
 }
 
 /// Beecord Studio 入口：主窗口（侧栏三页）+ 显式 settings 窗口（Window(id:"settings")，
@@ -80,11 +86,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct BeecordStudioApp: App {
     @State private var appModel: AppModel
+    @State private var activityCoordinator: AppActivityCoordinator
+    @State private var appUpdateController: AppUpdateController
     @State private var settingsModel: SettingsModel
     @State private var deviceViewModel: DeviceViewModel
     @State private var libraryViewModel: LibraryViewModel
     @State private var transcriptionController: TranscriptionController
     @State private var consoleViewModel: ConsoleViewModel
+    @State private var deviceTransitionID: UUID?
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
 
@@ -93,19 +102,29 @@ struct BeecordStudioApp: App {
         LaunchOptions.applyIfNeeded()
         LaunchTrace.mark("app.init")
         let appModel = AppModel()
+        let activityCoordinator = AppActivityCoordinator()
         let settingsModel = SettingsModel()
-        let transcriptionController = TranscriptionController(settings: settingsModel)
+        let transcriptionController = TranscriptionController(
+            settings: settingsModel,
+            activityCoordinator: activityCoordinator
+        )
         let deviceViewModel = DeviceViewModel(
             appModel: appModel,
-            settings: settingsModel
+            settings: settingsModel,
+            activityCoordinator: activityCoordinator
         )
         self._appModel = State(wrappedValue: appModel)
+        self._activityCoordinator = State(wrappedValue: activityCoordinator)
+        self._appUpdateController = State(wrappedValue: AppUpdateController(
+            activityCoordinator: activityCoordinator
+        ))
         self._settingsModel = State(wrappedValue: settingsModel)
         self._transcriptionController = State(wrappedValue: transcriptionController)
         self._deviceViewModel = State(wrappedValue: deviceViewModel)
         self._libraryViewModel = State(wrappedValue: LibraryViewModel(
             appModel: appModel,
             settings: settingsModel,
+            activityCoordinator: activityCoordinator,
             transcriptionController: transcriptionController
         ))
         self._consoleViewModel = State(wrappedValue: ConsoleViewModel(
@@ -116,17 +135,30 @@ struct BeecordStudioApp: App {
 
     /// 连接方式变化后重建依赖传输层的设备/控制台栈；录音库与全局页面模型保持复用。
     private func rebuildDeviceStackForTransportChange() {
-        deviceViewModel.prepareForReplacement()
-        let replacement = DeviceViewModel(appModel: appModel, settings: settingsModel)
-        deviceViewModel = replacement
-        consoleViewModel = ConsoleViewModel(appModel: appModel, deviceViewModel: replacement)
-        appModel.selectPage(.device)
-        replacement.onAppear()
+        let previous = deviceViewModel
+        let transitionID = UUID()
+        deviceTransitionID = transitionID
+        guard let activity = activityCoordinator.begin(.deviceTransition) else { return }
+        Task { @MainActor in
+            await previous.prepareForReplacement()
+            activityCoordinator.end(activity)
+            guard deviceTransitionID == transitionID else { return }
+            let replacement = DeviceViewModel(
+                appModel: appModel,
+                settings: settingsModel,
+                activityCoordinator: activityCoordinator
+            )
+            deviceViewModel = replacement
+            consoleViewModel = ConsoleViewModel(appModel: appModel, deviceViewModel: replacement)
+            appModel.selectPage(.device)
+            replacement.onAppear()
+        }
     }
 
     var body: some Scene {
         // 每次求值注入 openWindow 动作（幂等）；无恢复态冷启动时窗口补建靠 AppDelegate。
         let _ = appDelegate.openWindowAction = openWindow
+        let _ = appDelegate.appUpdateController = appUpdateController
         Window("Beecord Studio", id: "main") {
             MainWindow(
                 appModel: appModel,
@@ -141,6 +173,9 @@ struct BeecordStudioApp: App {
         // （MainWindow.windowFitDefaultSize，含屏幕收缩）。
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(after: .appInfo) {
+                AppUpdateMenuItem(controller: appUpdateController)
+            }
             CommandGroup(replacing: .sidebar) {
                 Button(appModel.isSidebarCollapsed ? "展开导航栏" : "折叠导航栏") {
                     appModel.toggleSidebar()
@@ -175,12 +210,25 @@ struct BeecordStudioApp: App {
         Window("设置", id: "settings") {
             SettingsView(
                 settingsModel: settingsModel,
-                transcriptionController: transcriptionController
+                transcriptionController: transcriptionController,
+                appUpdateController: appUpdateController
             ) { _ in
                 rebuildDeviceStackForTransportChange()
             }
         }
         .defaultSize(width: DesignTokens.Layout.settingsWidth, height: 720)
         .windowResizability(.contentSize)
+    }
+}
+
+struct AppUpdateMenuItem: View {
+    @ObservedObject var controller: AppUpdateController
+
+    var body: some View {
+        Button("检查更新…") {
+            controller.checkForUpdates()
+        }
+        .disabled(!controller.canCheckForUpdates)
+        .accessibilityIdentifier("app.menu.checkForUpdates")
     }
 }

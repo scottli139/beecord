@@ -61,6 +61,7 @@ final class LibraryViewModel {
     let libraryRoot: URL
 
     private let appModel: AppModel
+    private let activityCoordinator: AppActivityCoordinator
     private let store: FileLibraryStore
     private let catalog: LibraryCatalog
     private let transcoder = Transcoder()
@@ -80,12 +81,21 @@ final class LibraryViewModel {
     /// 每次重新入库都换代，阻止同 ID 的旧转码回写新录音。
     private var transcodeGenerations: [String: UUID] = [:]
 
-    init(appModel: AppModel, settings: SettingsModel, transcriptionController: TranscriptionController? = nil) {
+    init(
+        appModel: AppModel,
+        settings: SettingsModel,
+        activityCoordinator: AppActivityCoordinator = AppActivityCoordinator(),
+        transcriptionController: TranscriptionController? = nil
+    ) {
         self.appModel = appModel
+        self.activityCoordinator = activityCoordinator
         self.libraryRoot = LibraryRootResolver.resolve(settings: settings, appModel: appModel)
         self.store = FileLibraryStore(rootURL: libraryRoot)
         self.catalog = LibraryCatalog(store: store)
-        self.transcriptionController = transcriptionController ?? TranscriptionController(settings: settings)
+        self.transcriptionController = transcriptionController ?? TranscriptionController(
+            settings: settings,
+            activityCoordinator: activityCoordinator
+        )
 
         catalogConsumption.add(Task { [weak self] in
             guard let self else { return }
@@ -391,9 +401,16 @@ final class LibraryViewModel {
         transcriptionState = .preparing
         transcriptionTask?.cancel()
         transcriptionRecordingID = id
+        guard let activity = activityCoordinator.begin(.transcription, detail: item.meta.title) else {
+            transcriptionState = .failed(AppActivityCoordinator.ActivityError.terminationInProgress.localizedDescription)
+            return
+        }
         transcriptionController.transcriptionDidStart()
         let task = Task {
-            defer { transcriptionController.transcriptionDidEnd() }
+            defer {
+                activityCoordinator.end(activity)
+                transcriptionController.transcriptionDidEnd()
+            }
             do {
                 let provider = try await transcriptionController.makeProvider()
                 try Task.checkCancellation()
@@ -563,6 +580,64 @@ final class LibraryViewModel {
         }
     }
 
+    // MARK: - 导出
+
+    func exportAudio(
+        meta: RecordingMeta,
+        directoryURL: URL,
+        format: String,
+        destination: URL,
+        onExported: @escaping (Result<Void, Error>) -> Void
+    ) {
+        guard let activity = activityCoordinator.begin(.audioExport, detail: meta.title) else {
+            onExported(.failure(AppActivityCoordinator.ActivityError.terminationInProgress))
+            return
+        }
+        Task {
+            defer { activityCoordinator.end(activity) }
+            do {
+                try await AudioExporter.export(sourceDirectory: directoryURL, format: format, destination: destination)
+                onExported(.success(()))
+            } catch {
+                onExported(.failure(error))
+            }
+        }
+    }
+
+    func exportTranscript(
+        meta: RecordingMeta,
+        directoryURL: URL,
+        destination: URL,
+        onExported: @escaping (Result<Void, Error>) -> Void
+    ) {
+        guard let activity = activityCoordinator.begin(.transcriptExport, detail: meta.title) else {
+            onExported(.failure(AppActivityCoordinator.ActivityError.terminationInProgress))
+            return
+        }
+        let metadata = TranscriptMarkdownMetadata(
+            recordingID: meta.id,
+            title: meta.title,
+            durationMs: meta.durationMs,
+            recordedAt: meta.recordedAt,
+            recordedAtUtcOffsetMin: meta.recordedAtUtcOffsetMin
+        )
+        Task {
+            defer { activityCoordinator.end(activity) }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try TranscriptMarkdownExporter.export(
+                        sourceDirectory: directoryURL,
+                        metadata: metadata,
+                        destination: destination
+                    )
+                }.value
+                onExported(.success(()))
+            } catch {
+                onExported(.failure(error))
+            }
+        }
+    }
+
     // MARK: - 转码队列（串行）
 
     private func enqueueTranscode(id: String) {
@@ -574,8 +649,14 @@ final class LibraryViewModel {
     private func pumpTranscode() {
         guard transcodeTask == nil, let id = transcodeQueue.first else { return }
         transcodeQueue.removeFirst()
+        guard let activity = activityCoordinator.begin(.audioTranscode, detail: id) else {
+            transcodeQueue.removeAll()
+            return
+        }
+        let coordinator = activityCoordinator
         transcodeTask = Task { [weak self] in
             defer {
+                coordinator.end(activity)
                 self?.transcodeTask = nil
                 self?.pumpTranscode()
             }

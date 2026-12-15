@@ -1,7 +1,8 @@
 # Beecord 发布镜像
 
 > 当前状态：v0.4.0～v0.4.5 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-14）。v0.4.1 的
-> `channels/stable.json` 及签名已上线。本页描述文件镜像和 Studio 辅助 OTA，**不包含 Mac App 自动更新**；
+> `channels/stable.json` 及签名已上线。Mac App 自动更新处于 PR2／PR3 实施阶段，方案见
+> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)，正式 `channels/appcast.xml` 尚未发布；
 > Studio 0.4.5 的完整 mac-test（run `49228340353`）与签名／公证构建（run `49231317397`）均通过；
 > 2.06 与 2.16 均已完成正式 OTA 实机验收，长期硬件稳定性另列。
 
@@ -19,6 +20,9 @@
   `latest.bin` 代替版本判断。
 - **验签职责**：Studio 验证清单签名与固件大小／SHA-256；设备验证 ESP32-S3 RSA-PSS / RSA-3072
   应用签名。首个 USB 过渡应用必须签名，才能建立后续更新的信任链；摘要不等于固件验签。
+- **App 更新入口（开发中，尚未上线）**：Sparkle stable feed 为 `channels/appcast.xml`，与固件
+  `channels/stable.json` 完全分离；App 使用独立 EdDSA 密钥签署 appcast 和最终 DMG，版本目录中的
+  DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
 
@@ -100,6 +104,55 @@ uvx --from modelscope-hub ms-hub upload \
 5. 用公开 URL 重新下载到另一个临时目录，重复 SHA-256 校验，并检查仓库页面中的文件映射。
 6. OTA 版本须同时上传签名应用程序包、清单和签名；清单由 Studio 校验后才允许进入升级流程。
    旧版应用镜像不会因为出现在 ModelScope 就自动获得 OTA 能力。
+
+## Studio App 自动更新发布
+
+Studio 的 App 更新使用独立 EdDSA 密钥，不复用固件清单私钥或固件 RSA 私钥。正式发布由
+`studio-app-update-production` Environment 人工审批，Sparkle 私钥只从该环境的 Secret 经标准输入传给官方工具。
+`app-update-release-check.yml` 可检查 Secret 与 App 公钥是否匹配并执行独立验签，还可验证 Developer ID 分层签名、
+App 与 DMG 公证和 staple；只保留临时 CI artifact，不创建 Release 或修改更新渠道。
+在 main 合入该工作流后运行 `gh workflow run app-update-release-check.yml`，并在 Actions 中分别批准两个 job 的
+`studio-app-update-production` 部署。签名与公证 DMG artifact 只保留 1 天，不能作为正式发布或 staging 实收包。
+
+每个正式 tag 必须先提交 `docs/releases/vX.Y.Z.md`。`studio-release.yml` 校验市场版本和递增 build，
+使用 `tools/sign_studio_app.sh` 逐层签名 ASR 运行时、Sparkle Installer／Downloader／Autoupdate／Updater／framework
+和主 App，再完成 App 与 DMG 的公证、staple 和 Gatekeeper 检查。脚本会展开并核对 `-spks`／`-spki` 的真实
+bundle id；Downloader 只签名，不启用。
+
+最终 DMG 字节固定后，`tools/prepare_appcast.py` 调用 Sparkle 2.11.0 官方 `generate_appcast` 与
+`sign_update`，生成当前单版本 stable appcast、内嵌同 basename 的 Markdown 发布说明，并校验版本、bundle id、
+固定下载地址、系统／架构要求、长度及 feed／DMG 签名。发布工具下载固定版本的 Sparkle 分发包并核对
+SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
+
+发布顺序：
+
+1. 上传固定版本目录中的 DMG 和 Markdown，再上传同版本 appcast；GitHub 先保持 draft。
+2. 合并既有固件资产后，重新生成覆盖其余全部资产的 `SHA256SUMS.txt`，包括 appcast 与 Markdown。
+3. staging 验收后公开正式 Release，最后将同一 appcast 写入 ModelScope `channels/appcast.xml`。
+4. 匿名完整下载两侧资产，复核摘要、appcast 同字节及签名。停止推送时恢复上一份已验签 appcast，
+   保留各固定版本 DMG，保证已读取 feed 的用户仍能下载。
+
+生产私钥的加密备份位于本机 Git 忽略目录 `build/ota-release-keys/sparkle-ed25519.key.enc`，
+口令单独保存在 macOS 钥匙串，已完成恢复、公钥比对与独立验签。加密文件和口令由用户分别保管到离线介质；
+私钥、备份口令及恢复明文均不得进入发布资产、镜像或日志。
+
+### staging 验收记录（2026-12-15）
+
+- 测试 Release：<https://github.com/scottli139/beecord/releases/tag/app-update-staging>，明确标记 prerelease。
+  两份 arm64 构建分别为 9000／9001，使用独立 staging 密钥和开发签名，仅验证发布链，不作为正式安装包。
+- GitHub 与 ModelScope `staging/releases/` 各发布 8 项资产：两份 DMG、两份 Markdown、当前／回滚／可变
+  appcast 和 `SHA256SUMS.txt`。ModelScope 的 8 项已通过匿名完整下载、逐项 SHA-256 和同字节核对；
+  当前 channel 与 9001 feed 一致，feed 和对应 DMG 验签通过。
+- 停止推送已把 `staging/channels/appcast.xml` 回退到 9000 的已验签 feed；回滚 feed 和 9000 DMG 再次验签通过，
+  两个固定版本文件均保留。GitHub 的 `appcast-rollback.xml` 保存同一份回滚 feed。
+- 两份匿名下载的 DMG 均已通过独立 staging 公钥验签。使用 staging App bundle、测试公钥和官方
+  `SPUUpdater.checkForUpdateInformation()` 的真实 feed 检查成功：当前 build 9001 高于回滚 9000，
+  按 `SUNoUpdateError=1001` 正常报告无更新，没有下载或安装 DMG。
+- 正式 `channels/appcast.xml` 仍为 404，固件 `channels/stable.json` 与既有正式清单逐字节一致，
+  GitHub 最新正式 Release 仍为 v0.4.5。staging 不进入生产更新渠道。
+- GitHub 直连 CDN 的匿名下载多次超时后，改用官方 releases/assets API 和 HTTP Range 续传；8 项资产均已匿名完整下载，
+  7 项内容通过 `SHA256SUMS.txt`，校验文件自身的摘要另经元数据比对。三份 appcast 与 ModelScope 同字节。
+  两侧匿名下载、摘要、签名和镜像一致性验收均已通过。
 
 ## 签名固件清单
 

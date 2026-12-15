@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beecord Studio · App 自动更新评审原型</title>
+<style>
+:root{color-scheme:light;--page:#e8e8ed;--window:#f6f6f7;--card:#fff;--card2:#f1f1f4;--text:#1d1d1f;--text2:#6e6e73;--text3:#8e8e93;--line:#d8d8de;--control:#fff;--control-border:#c5c5cb;--accent:#007aff;--green:#28a745;--amber:#bf6a02;--red:#d70015;--mask:rgba(20,20,25,.24);--shadow:0 20px 60px rgba(0,0,0,.18)}
+:root[data-theme="dark"]{color-scheme:dark;--page:#17171b;--window:#242428;--card:#2c2c31;--card2:#36363c;--text:#f2f2f5;--text2:#aaaab3;--text3:#85858f;--line:#45454d;--control:#3a3a41;--control-border:#585861;--accent:#0a84ff;--green:#30d158;--amber:#ffd60a;--red:#ff453a;--mask:rgba(0,0,0,.5);--shadow:0 20px 60px rgba(0,0,0,.45)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-width:1320px;padding:18px 24px 24px;background:var(--page);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 35%,transparent);outline-offset:2px}
+.review{max-width:1280px;margin:0 auto 14px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+h1{font-size:22px;line-height:1.35}.review p{margin-top:5px;color:var(--text2);font-size:12px}.badge{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid var(--amber);border-radius:5px;color:var(--amber);font-size:11px;vertical-align:3px}
+.controls{display:flex;gap:10px;flex:none}.controls label{display:flex;flex-direction:column;gap:4px;color:var(--text2);font-size:11px}.controls select{height:34px;padding:0 9px;border:1px solid var(--control-border);border-radius:7px;background:var(--control);color:var(--text)}
+.canvas{position:relative;max-width:1280px;height:760px;margin:0 auto;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--page)}
+.traffic{display:flex;gap:8px;flex:none}.traffic i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:nth-child(3){background:#28c840}
+.main-window{position:absolute;inset:38px 48px 34px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--window);box-shadow:var(--shadow)}
+.main-title{height:52px;display:flex;align-items:center;gap:18px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--card)}.main-title strong{font-size:13px}.main-title span{color:var(--text2);font-size:12px}
+.main-body{display:grid;grid-template-columns:216px 280px minmax(0,1fr);flex:1;min-height:0}.sidebar{padding:18px 12px;border-right:1px solid var(--line);background:var(--card2)}.brand{margin:0 8px 22px;color:var(--accent);font-size:18px;font-weight:700}.nav{padding:8px 11px;margin:4px 0;border-radius:6px;color:var(--text2);font-size:13px}.nav.active{background:var(--accent);color:#fff;font-weight:600}.sidebar-status{margin:270px 8px 0;padding-top:14px;border-top:1px solid var(--line);color:var(--text2);font-size:12px}.dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--green)}
+.library-list{border-right:1px solid var(--line);background:var(--card)}.column-title{height:52px;display:flex;align-items:center;padding:0 18px;border-bottom:1px solid var(--line);font-size:17px;font-weight:600}.recording{padding:13px 16px;border-bottom:1px solid var(--line)}.recording.active{background:var(--accent);color:#fff}.recording b{display:block;font-size:13px}.recording span{display:block;margin-top:4px;color:var(--text2);font-size:11px}.recording.active span{color:#fff}
+.detail{min-width:0;background:var(--card)}.detail-title{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--line)}.detail-title b{font-size:17px}.detail-title span{color:var(--text2);font-size:12px}.activity-banners{display:flex;gap:8px;padding:16px 20px 0}.activity-pill{padding:5px 8px;border:1px solid color-mix(in srgb,var(--amber) 40%,var(--line));border-radius:6px;color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,var(--card));font-size:11px}.player{height:116px;margin:18px 20px 12px;display:flex;align-items:center;justify-content:center;gap:3px;border-bottom:1px solid var(--line)}.player i{width:3px;border-radius:2px;background:color-mix(in srgb,var(--accent) 75%,var(--card))}.tabs{display:flex;gap:4px;margin:0 20px 16px;padding:3px;width:max-content;border-radius:7px;background:var(--card2);font-size:12px}.tabs span{padding:4px 18px}.tabs .active{border-radius:5px;background:var(--card);box-shadow:0 1px 3px #0002}.transcript{padding:0 20px;color:var(--text2);font-size:12px;line-height:2}.transcript b{display:inline-block;width:48px;color:var(--text3);font-weight:400;font-variant-numeric:tabular-nums}.transcribing{margin:16px 20px 0;color:var(--accent);font-size:12px}.meter{height:6px;margin-top:7px;overflow:hidden;border-radius:4px;background:var(--card2)}.meter i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.settings-window{position:absolute;left:50%;top:30px;width:680px;height:700px;transform:translateX(-50%);overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--window);box-shadow:var(--shadow)}.settings-title{height:42px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--card)}.settings-title strong{flex:1;text-align:center;margin-right:66px;font-size:13px}.settings-scroll{height:658px;overflow-y:auto;padding:12px 18px 18px;scrollbar-width:thin}.form-section{margin-bottom:12px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}.form-section h2{margin-bottom:8px;font-size:13px}.form-row{min-height:34px;display:flex;align-items:center;gap:12px;padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent)}.form-row:last-child{border-bottom:0}.form-row>label{width:112px;flex:none;color:var(--text2);font-size:13px}.form-row .value{min-width:0;flex:1;font-size:13px}.form-row .note{color:var(--text2);font-size:11px}.field{height:28px;padding:3px 8px;border:1px solid var(--control-border);border-radius:6px;background:var(--control);color:var(--text2);font-size:12px}.button-row{display:flex;gap:8px;align-items:center}.btn{min-height:28px;padding:4px 13px;border:1px solid var(--control-border);border-radius:7px;background:var(--control);color:var(--text);font-size:12px;font-weight:500;white-space:nowrap}.btn.primary{border-color:var(--accent);background:var(--accent);color:#fff}.btn.danger{color:var(--red)}.btn.link{padding:4px 6px;border-color:transparent;background:transparent;color:var(--accent)}.btn:disabled{cursor:default;opacity:.45}.switch{position:relative;width:36px;height:21px;display:inline-block;flex:none}.switch input{position:absolute;opacity:0}.switch i{position:absolute;inset:0;border-radius:12px;background:var(--text3);transition:.15s}.switch i:after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:.15s}.switch input:checked+i{background:var(--green)}.switch input:checked+i:after{transform:translateX(15px)}.update-divider{margin:10px 0 4px;border-top:1px solid var(--line)}.form-help{margin:8px 0 0 124px;color:var(--text2);font-size:11px;line-height:1.6}.tagline{margin-top:10px;color:var(--text2);font-size:11px;line-height:1.65}.new-mark{display:inline-block;margin-left:5px;padding:0 4px;border-radius:3px;background:color-mix(in srgb,var(--accent) 10%,var(--card));color:var(--accent);font-size:9px;vertical-align:1px}
+.mask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:26px;background:var(--mask)}.dialog{width:500px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}.dialog.wide{width:640px}.dialog-title{height:42px;display:flex;align-items:center;gap:12px;padding:0 15px;border-bottom:1px solid var(--line);background:var(--window)}.dialog-title strong{flex:1;text-align:center;margin-right:30px;font-size:13px}.dialog-body{padding:22px 24px}.app-heading{display:flex;align-items:center;gap:13px}.app-icon{width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex:none;border-radius:12px;background:var(--accent);color:#fff;font-size:25px;font-weight:700}.app-heading h2{font-size:18px;line-height:1.35}.app-heading p{margin-top:3px;color:var(--text2);font-size:12px}.dialog-copy{margin-top:16px;color:var(--text2);font-size:13px;line-height:1.7}.dialog-copy strong{color:var(--text)}.release-notes{height:230px;margin-top:18px;overflow:auto;padding:15px 16px;border:1px solid var(--line);border-radius:8px;background:var(--window);font-size:13px;line-height:1.75}.release-notes h3{margin-bottom:8px;font-size:15px}.release-notes h4{margin:14px 0 4px;font-size:13px}.release-notes ul{padding-left:20px}.release-notes li{margin:4px 0}.release-notes .muted{color:var(--text2);font-size:12px}.dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}.dialog-actions .leading{margin-right:auto}.dialog-status{display:flex;align-items:center;gap:10px}.spinner{width:18px;height:18px;display:inline-block;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.download-meta{display:flex;justify-content:space-between;margin-top:14px;color:var(--text2);font-size:12px}.waiting-list{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--window)}.waiting-item{display:flex;align-items:flex-start;gap:9px;padding:6px 0}.waiting-item+.waiting-item{border-top:1px solid var(--line)}.waiting-symbol{color:var(--amber)}.waiting-item b{display:block;font-size:12px}.waiting-item span{display:block;margin-top:2px;color:var(--text2);font-size:11px}.success-icon{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,var(--green) 12%,var(--card));color:var(--green);font-size:25px}.error-icon{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,var(--red) 10%,var(--card));color:var(--red);font-size:24px}.secure-note{display:flex;gap:7px;margin-top:14px;color:var(--text2);font-size:11px}.secure-note b{color:var(--green);font-weight:500}
+.menu-bar{position:absolute;left:0;right:0;top:0;height:30px;display:flex;align-items:center;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--card);font-size:12px}.menu-bar .active{padding:3px 9px;margin-left:-9px;border-radius:4px;background:var(--accent);color:#fff}.app-menu{position:absolute;left:64px;top:29px;width:264px;padding:5px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--card) 96%,transparent);box-shadow:0 14px 34px #0003;font-size:13px}.menu-item{display:flex;justify-content:space-between;padding:7px 10px;border-radius:5px}.menu-item.selected{background:var(--accent);color:#fff}.menu-separator{height:1px;margin:5px 7px;background:var(--line)}.menu-shortcut{color:var(--text2)}.menu-item.selected .menu-shortcut{color:#fff}.menu-window{top:68px;bottom:26px}
+.toast{position:absolute;left:50%;bottom:22px;max-width:620px;transform:translateX(-50%);padding:8px 16px;border-radius:8px;background:#25252be8;color:#fff;font-size:12px;box-shadow:0 4px 20px #0003}.review-note{max-width:1280px;margin:12px auto 0;padding:12px 15px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text2);font-size:12px;line-height:1.7}.review-note b{color:var(--text)}
+</style>
+</head>
+<body>
+<header class="review">
+<div><h1>Beecord Studio App 自动更新<span class="badge">已确认</span></h1><p>Issue #25 · Sparkle 2.11.0 · 全部版本、任务和进度均为 mock</p></div>
+<div class="controls">
+<label>评审场景<select id="scene-select" aria-label="选择 App 更新场景"></select></label>
+<label>外观<select id="theme-select" aria-label="选择外观"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+</div>
+</header>
+<main class="canvas" id="canvas" aria-label="Beecord Studio App 更新原型"></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<footer class="review-note" id="review-note"><b>评审边界：</b>设置页和等待提示是新增产品 UI；版本说明、检查、下载与安装窗口优先复用 Sparkle 原生组件。本页只评审信息、动作和状态，不要求逐像素复刻系统控件。所有按钮均为原型演示，不访问网络、不替换文件。</footer>
+<script>
+"use strict";
+const scenes={
+  settings:"设置 · 默认启用自动检查",
+  "settings-auto":"设置 · 自动检查最近记录",
+  "settings-off":"设置 · 手动关闭自动检查",
+  menu:"App 菜单 · 检查更新入口",
+  checking:"手动检查中",
+  available:"发现新版与发布说明",
+  latest:"已是最新",
+  downloading:"下载更新中",
+  waiting:"关键任务中 · 等待安装",
+  ready:"任务完成 · 确认安装并重启",
+  installing:"安装并重启中",
+  "error-feed":"检查失败 · 手动下载兜底",
+  "error-download":"下载或更新包验签失败",
+  "error-install":"安装失败 · 保留旧版"
+};
+const params=new URLSearchParams(location.search);
+let scene=scenes[params.get("scene")]?params.get("scene"):"settings";
+let theme=params.get("theme")==="dark"?"dark":"light";
+const $=id=>document.getElementById(id);
+const canvas=$("canvas");
+$("scene-select").innerHTML=Object.entries(scenes).map(([key,label])=>`<option value="${key}">${label}</option>`).join("");
+$("scene-select").value=scene;$("theme-select").value=theme;
+$("scene-select").onchange=e=>go(e.target.value);
+$("theme-select").onchange=e=>{theme=e.target.value;updateURL();render()};
+function go(next){scene=next;$("scene-select").value=next;updateURL();render()}
+function updateURL(){const q=new URLSearchParams({scene,theme});history.replaceState(null,"",`?${q}`)}
+function button(label,action="",kind="",id=""){return `<button class="btn ${kind}" ${action?`onclick="go('${action}')"`:""} ${id?`data-ax="${id}"`:""}>${label}</button>`}
+function switchControl(checked,id){return `<label class="switch"><input type="checkbox" ${checked?"checked":""} data-ax="${id}" aria-label="自动检查更新"><i></i></label>`}
+function traffic(){return `<div class="traffic"><i></i><i></i><i></i></div>`}
+function bars(){return Array.from({length:82},(_,i)=>`<i style="height:${10+((i*23)%48)}px"></i>`).join("")}
+function mainWindow(busy=false,menu=false){
+  const activities=busy?`<div class="activity-banners"><span class="activity-pill">设备固件 · 等待首启确认</span><span class="activity-pill">本地转写 · 62%</span></div>`:"";
+  return `<section class="main-window ${menu?"menu-window":""}" aria-label="Beecord Studio 录音库">
+    <div class="main-title">${traffic()}<strong>Beecord Studio</strong><span>录音库</span></div>
+    <div class="main-body"><aside class="sidebar"><div class="brand">Beecord</div><div class="nav">设备</div><div class="nav active">录音库</div><div class="nav">协议控制台</div><div class="sidebar-status"><span class="dot"></span>设备已连接</div></aside>
+    <div class="library-list"><div class="column-title">录音库</div><div class="recording active"><b>产品评审录音</b><span>12-14 14:30 · 12:47</span></div><div class="recording"><b>客户访谈</b><span>12-13 10:15 · 32:08</span></div><div class="recording"><b>每周例会</b><span>12-12 16:00 · 54:21</span></div></div>
+    <div class="detail"><div class="detail-title"><b>产品评审录音</b><span>导出&nbsp;&nbsp; 显示于 Finder</span></div>${activities}<div class="player">${bars()}</div><div class="tabs"><span class="active">转写</span><span>AI 纪要</span></div><div class="transcript"><div><b>00:00:00</b> 我们先确认这次发布需要覆盖的主要场景。</div><div><b>00:00:08</b> 录音同步和导出进行中不能被打断。</div><div><b>00:00:17</b> 更新包准备好以后，还要由用户确认安装。</div></div>${busy?`<div class="transcribing">正在本地转写 · 已处理 07:54 / 12:47 · 62%<div class="meter"><i style="width:62%"></i></div></div>`:""}</div></div></section>`
+}
+function formRow(label,value){return `<div class="form-row"><label>${label}</label><div class="value">${value}</div></div>`}
+function settings(auto,last){
+  return `<section class="settings-window" aria-label="设置窗口"><div class="settings-title">${traffic()}<strong>设置</strong></div><div class="settings-scroll" id="settings-scroll">
+    <section class="form-section"><h2>通用</h2>${formRow("连接方式",`<span class="field">蓝牙</span>`)}${formRow("下载目录",`<span class="field">~/Documents/Beecord</span>`)}${formRow("自动同步",switchControl(true,"settings.autoSyncToggle"))}${formRow("开发者模式",switchControl(false,"settings.developerModeToggle"))}</section>
+    <section class="form-section"><h2>AI 服务</h2>${formRow("服务商",`<span class="field">Kimi</span>`)}${formRow("Base URL",`<span class="field">https://api.moonshot.cn/v1</span>`)}${formRow("API Key",`<span class="field">••••••••••••</span>`)}${formRow("模型",`<span class="field">kimi-k2-0905-preview</span>`)}${formRow("功能",`<span class="note">生成摘要 · 会议纪要 · 待办提取</span>`)}</section>
+    <section class="form-section"><h2>转写</h2>${formRow("Provider",`<span class="field">本地 · FireRedASR2-AED</span>`)}${formRow("模型",`<span class="note">已就绪 · Apple silicon</span>`)}${formRow("资源",`<span class="note">约 1.31GB · 峰值内存约 1.5GB</span>`)}${formRow("语言",`<span class="field">自动检测</span>`)}</section>
+    <section class="form-section"><h2>关于</h2>${formRow("版本",`<span data-ax="settings.about.version">0.4.6（build 11）</span>`)}${formRow("协议",`<span data-ax="settings.about.protocolVersion">BuzzLink 0x05</span>`)}${formRow("许可证","Apache-2.0")}
+      <div class="update-divider"></div>${formRow(`软件更新<span class="new-mark">新增</span>`,`<div class="button-row">${button("检查更新…","checking","primary","settings.about.checkAppUpdatesButton")}</div>`)}${formRow("自动检查",switchControl(auto,"settings.about.automaticAppUpdateChecksToggle"))}${formRow("最近检查",`<span class="note" data-ax="settings.about.lastAppUpdateCheck">${last}</span>`)}
+      <p class="form-help">${auto?"App 运行期间每 24 小时检查一次；到点时未运行，则下次启动后检查。下载、安装和重启始终询问。":"已关闭自动检查；仍可随时手动检查。下载、安装和重启始终询问。"}</p><p class="tagline">本地优先：录音与转写默认留在本机，仅在设备同步时经你许可传输。</p>
+    </section></div></section>`
+}
+function dialog({wide=false,title="Beecord Studio 软件更新",body=""}){return `<div class="mask"><section class="dialog ${wide?"wide":""}" role="dialog" aria-modal="true"><div class="dialog-title">${traffic()}<strong>${title}</strong></div><div class="dialog-body">${body}</div></section></div>`}
+function checking(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="app-icon">B</div><div><h2>正在检查更新…</h2><p>正在获取最新版本信息…</p></div></div><div class="dialog-copy dialog-status"><span class="spinner"></span><span>通常只需几秒，可随时取消。</span></div><div class="dialog-actions">${button("取消","settings")}</div>`})}
+function available(){return mainWindow()+dialog({wide:true,body:`<div class="app-heading"><div class="app-icon">B</div><div><h2>发现新版本 0.4.7</h2><p>build 12 · 当前版本 0.4.6（build 11）</p></div></div><article class="release-notes" data-ax="app.update.releaseNotes"><h3>Beecord Studio 0.4.7</h3><h4>本次更新</h4><ul><li>改进录音同步与长录音导出的稳定性。</li><li>修复固件检查后设备连接可能提前断开的问题。</li><li>优化转写 Markdown 的时间格式。</li></ul><h4>安装说明</h4><ul><li>需要 macOS 15 或更高版本、Apple silicon。</li><li>录音库、设置和设备数据保持不变。</li><li>关键任务进行中时会等待，不会强制重启。</li></ul></article><div class="dialog-actions">${button("跳过此版本","settings","","app.update.skipButton")}${button("稍后提醒","settings","","app.update.laterButton")}${button("安装更新…","downloading","primary","app.update.installButton")}</div>`})}
+function latest(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="success-icon">✓</div><div><h2>已是最新版本</h2><p>Beecord Studio 0.4.6（build 11）</p></div></div><div class="dialog-copy">你当前使用的是最新版本。</div><div class="dialog-actions">${button("好","settings","primary")}</div>`})}
+function downloading(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="app-icon">B</div><div><h2>正在下载更新…</h2><p>Beecord Studio 0.4.7（build 12）</p></div></div><div class="download-meta"><span>12.8 / 26.8 MB</span><span>48%</span></div><div class="meter"><i style="width:48%"></i></div><div class="dialog-copy">下载完成后将自动准备安装。</div><div class="dialog-actions">${button("取消","settings")}</div>`})}
+function waiting(){return mainWindow(true)+dialog({body:`<div class="app-heading"><div class="app-icon">B</div><div><h2>更新已就绪，等待当前任务完成</h2><p>0.4.7（build 12）已下载并通过验证</p></div></div><div class="waiting-list" data-ax="app.update.waiting"><div class="waiting-item"><span class="waiting-symbol">◷</span><div><b>设备固件更新</b><span>正在等待设备首启健康确认</span></div></div><div class="waiting-item"><span class="waiting-symbol">◷</span><div><b>本地转写</b><span>产品评审录音 · 62%</span></div></div></div><div class="dialog-copy">Studio 不会退出。任务结束后会提示你可安装，仍需你再次确认。</div><div class="dialog-actions">${button("取消本次更新","settings","","app.update.cancelButton")}${button("继续当前任务","settings","primary","app.update.continueButton")}</div>`})}
+function ready(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="success-icon">✓</div><div><h2>当前任务已完成，可以安装</h2><p>Beecord Studio 0.4.7（build 12）</p></div></div><div class="dialog-copy">更新已下载并通过验证。点击“安装并重启”后，Studio 将退出、替换应用并重新启动。</div><div class="secure-note"><b>✓</b><span>录音库、设置和下载目录将在升级后保留。</span></div><div class="dialog-actions">${button("稍后提醒","settings","","app.update.laterButton")}${button("安装并重启","installing","primary","app.update.installAndRelaunchButton")}</div>`})}
+function installing(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="app-icon">B</div><div><h2>正在安装更新…</h2><p>Studio 将随后退出并重新启动</p></div></div><div class="dialog-copy dialog-status"><span class="spinner"></span><span>正在准备安装，请稍候。</span></div><div class="meter"><i style="width:35%;opacity:.35"></i></div></div>`})}
+function errorFeed(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="error-icon">!</div><div><h2>无法检查更新</h2><p>暂时无法获取可靠的版本信息，请稍后重试</p></div></div><div class="dialog-copy">当前版本仍可正常使用。你可以重试，或前往 GitHub 下载正式版本并手动安装。</div><div class="dialog-actions">${button("取消","settings")}${button("从 GitHub 下载","","","app.update.manualDownloadButton")}${button("重试","checking","primary","app.update.retryButton")}</div>`})}
+function errorDownload(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="error-icon">!</div><div><h2>无法下载或验证更新</h2><p>下载中断、文件损坏或更新包未通过安全校验</p></div></div><div class="dialog-copy">当前版本没有被替换。未通过安全校验的更新包不会安装；你可以重新下载，或从 GitHub 获取完整安装包。</div><div class="dialog-actions">${button("取消","settings")}${button("从 GitHub 下载","","","app.update.manualDownloadButton")}${button("重新下载","downloading","primary","app.update.retryButton")}</div>`})}
+function errorInstall(){return mainWindow()+dialog({body:`<div class="app-heading"><div class="error-icon">!</div><div><h2>更新安装失败</h2><p>无法替换当前应用，可能是安装目录没有写权限</p></div></div><div class="dialog-copy"><strong>当前版本 0.4.6 保留且可继续启动。</strong>你可以重试安装，或从 GitHub 下载完整 DMG 手动覆盖。</div><div class="dialog-actions">${button("取消","settings")}${button("从 GitHub 下载","","","app.update.manualDownloadButton")}${button("重试安装","ready","primary","app.update.retryButton")}</div>`})}
+function menu(){return `<div class="menu-bar"><span>●</span><span class="active">Beecord Studio</span><span>文件</span><span>编辑</span><span>视图</span><span>窗口</span><span>帮助</span></div>${mainWindow(false,true)}<div class="app-menu"><div class="menu-item"><span>关于 Beecord Studio</span></div><div class="menu-item selected" data-ax="app.menu.checkForUpdates"><span>检查更新…</span></div><div class="menu-separator"></div><div class="menu-item"><span>设置…</span><span class="menu-shortcut">⌘,</span></div><div class="menu-separator"></div><div class="menu-item"><span>隐藏 Beecord Studio</span><span class="menu-shortcut">⌘H</span></div><div class="menu-item"><span>退出 Beecord Studio</span><span class="menu-shortcut">⌘Q</span></div></div>`}
+function render(){
+  document.documentElement.dataset.theme=theme;
+  let content="";
+  if(scene==="settings")content=settings(true,"从未检查");
+  else if(scene==="settings-auto")content=settings(true,"今天 16:42");
+  else if(scene==="settings-off")content=settings(false,"今天 16:42");
+  else if(scene==="menu")content=menu();
+  else if(scene==="checking")content=checking();
+  else if(scene==="available")content=available();
+  else if(scene==="latest")content=latest();
+  else if(scene==="downloading")content=downloading();
+  else if(scene==="waiting")content=waiting();
+  else if(scene==="ready")content=ready();
+  else if(scene==="installing")content=installing();
+  else if(scene==="error-feed")content=errorFeed();
+  else if(scene==="error-download")content=errorDownload();
+  else if(scene==="error-install")content=errorInstall();
+  canvas.innerHTML=content;
+  const scroll=$("settings-scroll");if(scroll)scroll.scrollTop=scroll.scrollHeight;
+  document.querySelectorAll('[data-ax="app.update.manualDownloadButton"]').forEach(el=>el.onclick=()=>notify("原型演示：打开对应版本的 GitHub Release"));
+  document.querySelectorAll('[data-ax="settings.about.automaticAppUpdateChecksToggle"]').forEach(el=>el.onchange=e=>go(e.target.checked?"settings-auto":"settings-off"));
+  document.querySelectorAll('[data-ax="app.menu.checkForUpdates"]').forEach(el=>el.onclick=()=>go("checking"));
+}
+function notify(message){const toast=$("toast");toast.textContent=message;toast.hidden=false;setTimeout(()=>toast.hidden=true,2200)}
+updateURL();render();
+</script>
+</body>
+</html>

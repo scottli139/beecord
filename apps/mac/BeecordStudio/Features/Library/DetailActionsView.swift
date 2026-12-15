@@ -1,5 +1,4 @@
 import AppKit
-import BuzzLinkAudio
 import BuzzLinkSync
 import BuzzLinkTranscription
 import SwiftUI
@@ -8,11 +7,11 @@ import UniformTypeIdentifiers
 /// 详情操作：导出／Finder／删除统一控件几何与描边，删除以红色图标表达危险性。
 struct DetailActionsView: View {
     let meta: RecordingMeta
-    let directoryURL: URL
     let canExportTranscript: Bool
     let onDelete: () -> Void
     let onReveal: () -> Void
-    let onExported: (Result<Void, Error>) -> Void
+    let onExportAudio: (String, URL) -> Void
+    let onExportTranscript: (URL) -> Void
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.s2) {
@@ -47,17 +46,7 @@ struct DetailActionsView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(meta.id).\(format)"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
-        Task {
-            let result: Result<Void, Error> = await {
-                do {
-                    try await AudioExporter.export(sourceDirectory: directoryURL, format: format, destination: destination)
-                    return .success(())
-                } catch {
-                    return .failure(error)
-                }
-            }()
-            onExported(result)
-        }
+        onExportAudio(format, destination)
     }
 
     private func runTranscriptExport() {
@@ -77,27 +66,6 @@ struct DetailActionsView: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             destination = url
         }
-        let metadata = TranscriptMarkdownMetadata(
-            recordingID: meta.id,
-            title: meta.title,
-            durationMs: meta.durationMs,
-            recordedAt: meta.recordedAt,
-            recordedAtUtcOffsetMin: meta.recordedAtUtcOffsetMin
-        )
-        let sourceDirectory = directoryURL
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try TranscriptMarkdownExporter.export(
-                        sourceDirectory: sourceDirectory,
-                        metadata: metadata,
-                        destination: destination
-                    )
-                }.value
-                onExported(.success(()))
-            } catch {
-                onExported(.failure(error))
-            }
-        }
+        onExportTranscript(destination)
     }
 }
