@@ -157,6 +157,15 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
   双板构建 run `49440302348` 全部通过。公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致；
   详细结果见 [TESTING.md](TESTING.md)。
 
+### PR4 staging 实施（2026-12-15 启动）
+
+PR4 使用 `app-update-staging.yml` 和受保护的 `studio-app-update-staging` Environment。N 为
+`0.4.6/build 11`（密钥 A），N+1 为 `0.4.7/build 12`（密钥 A）；轮换演练使用
+`0.4.8/build 13`（密钥 B）及 staging 专用 60 秒宽限期。App 使用独立 bundle id、容器和偏好，
+feed 位于 `staging/pr4/channels/appcast.xml`，DMG 位于 `staging/pr4/<version>/` 固定目录。
+CI 先产出 Developer ID 签名、公证、staple 的 artifact，再上传公开 staging 镜像并执行真实升级；
+正式渠道、生产私钥和既有正式 Release 不用于这些测试。PR4 实收结果另行记录，不提前写成已支持。
+
 ## 签名固件清单
 
 `tools/sign_firmware_manifest.swift` 读取实际 BIN，计算大小与 SHA-256，复制版本化镜像，并用独立

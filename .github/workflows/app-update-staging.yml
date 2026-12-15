@@ -1,0 +1,237 @@
+name: app-update-staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Staging 市场版本（例如 0.4.6）'
+        required: true
+        type: string
+      build:
+        description: '递增的整数 build（例如 11）'
+        required: true
+        type: number
+      previous_build:
+        description: '上一正式 build'
+        required: true
+        type: number
+        default: 10
+      key_alias:
+        description: 'Staging 签名密钥'
+        required: true
+        type: choice
+        options:
+          - A
+          - B
+      rotation_grace_seconds:
+        description: '签名失败宽限秒数；0 使用默认 20 天'
+        required: true
+        type: number
+        default: 0
+      release_notes:
+        description: '内嵌 Markdown 发布说明'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-sign-notarize:
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: studio-app-update-staging
+    env:
+      EXPECTED_SIGNING_IDENTITY: 'Developer ID Application: Linlin Li (6GQ38A2KSP)'
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+      STAGING_RELEASE_VERSION: ${{ inputs.version }}
+      STAGING_BUILD: ${{ inputs.build }}
+      STAGING_BUNDLE_ID: com.beeuc.beecord.studio.staging
+      STAGING_KEY_ALIAS: ${{ inputs.key_alias }}
+      STAGING_FEED_URL: https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/staging/pr4/channels/appcast.xml
+      STAGING_RELEASE_NOTES: ${{ inputs.release_notes }}
+      STAGING_ROTATION_GRACE_SECONDS: ${{ inputs.rotation_grace_seconds }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          swift --version
+
+      - name: Prepare staging updater configuration
+        env:
+          STAGING_SPARKLE_ED25519_PRIVATE_KEY_A: ${{ secrets.STAGING_SPARKLE_ED25519_PRIVATE_KEY_A }}
+          STAGING_SPARKLE_ED25519_PRIVATE_KEY_B: ${{ secrets.STAGING_SPARKLE_ED25519_PRIVATE_KEY_B }}
+        run: |
+          test "${{ inputs.previous_build }}" -gt 0
+          test "$STAGING_BUILD" -gt "${{ inputs.previous_build }}"
+          if [[ "$STAGING_KEY_ALIAS" == "A" ]]; then
+            PRIVATE_KEY="$STAGING_SPARKLE_ED25519_PRIVATE_KEY_A"
+          elif [[ "$STAGING_KEY_ALIAS" == "B" ]]; then
+            PRIVATE_KEY="$STAGING_SPARKLE_ED25519_PRIVATE_KEY_B"
+          else
+            echo '未知 staging 密钥别名' >&2
+            exit 1
+          fi
+          test -n "$PRIVATE_KEY"
+          PUBLIC_KEY="$(printf '%s\n' "$PRIVATE_KEY" | swift tools/sparkle_public_key.swift)"
+          unset PRIVATE_KEY
+          test -n "$PUBLIC_KEY"
+          echo "STAGING_PUBLIC_KEY=$PUBLIC_KEY" >> "$GITHUB_ENV"
+          echo "STAGING_DOWNLOAD_PREFIX=https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/staging/pr4/${STAGING_RELEASE_VERSION}/" >> "$GITHUB_ENV"
+
+      - name: Prepare Apple signing identity
+        run: |
+          : "${APPLE_CERTIFICATE:?missing APPLE_CERTIFICATE secret}"
+          : "${APPLE_CERTIFICATE_PASSWORD:?missing APPLE_CERTIFICATE_PASSWORD secret}"
+          : "${APPLE_SIGNING_IDENTITY:?missing APPLE_SIGNING_IDENTITY secret}"
+          test "$APPLE_SIGNING_IDENTITY" = "$EXPECTED_SIGNING_IDENTITY"
+          CERTIFICATE_PATH="$RUNNER_TEMP/beecord-signing.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/beecord-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s\n' "$APPLE_CERTIFICATE" | base64 --decode > "$CERTIFICATE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -k "$KEYCHAIN_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -F "$EXPECTED_SIGNING_IDENTITY"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          rm "$CERTIFICATE_PATH"
+
+      - name: Prepare Apple notarization key
+        run: |
+          : "${APPLE_API_ISSUER:?missing APPLE_API_ISSUER secret}"
+          : "${APPLE_API_KEY:?missing APPLE_API_KEY secret}"
+          : "${APPLE_API_KEY_CONTENT:?missing APPLE_API_KEY_CONTENT secret}"
+          KEY_PATH="$RUNNER_TEMP/appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY}.p8"
+          mkdir -p "$(dirname "$KEY_PATH")"
+          printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Build Beecord Studio
+        run: |
+          cd apps/mac
+          xcodebuild build -scheme BeecordStudio -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/BeecordDerivedData" \
+            MARKETING_VERSION="$STAGING_RELEASE_VERSION" \
+            CURRENT_PROJECT_VERSION="$STAGING_BUILD" \
+            PRODUCT_BUNDLE_IDENTIFIER="$STAGING_BUNDLE_ID" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO
+          APP_PATH="$RUNNER_TEMP/BeecordDerivedData/Build/Products/Release/BeecordStudio.app"
+          test -d "$APP_PATH"
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")" = "$STAGING_RELEASE_VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$APP_PATH/Contents/Info.plist")" = "$STAGING_BUILD"
+          test "$(plutil -extract CFBundleIdentifier raw "$APP_PATH/Contents/Info.plist")" = "$STAGING_BUNDLE_ID"
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+
+      - name: Configure staging updater
+        run: |
+          INFO="$APP_PATH/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :SUFeedURL $STAGING_FEED_URL" "$INFO"
+          /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $STAGING_PUBLIC_KEY" "$INFO"
+          if [[ "$STAGING_ROTATION_GRACE_SECONDS" -gt 0 ]]; then
+            /usr/libexec/PlistBuddy -c "Add :SUSignedFeedFailureExpirationInterval integer $STAGING_ROTATION_GRACE_SECONDS" "$INFO" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Set :SUSignedFeedFailureExpirationInterval $STAGING_ROTATION_GRACE_SECONDS" "$INFO"
+          fi
+
+      - name: Sign app and embedded runtimes
+        run: |
+          tools/sign_studio_app.sh "$APP_PATH" "$EXPECTED_SIGNING_IDENTITY" \
+            apps/mac/BeecordStudio/BeecordStudio.entitlements
+          codesign --display --verbose=4 "$APP_PATH" 2>&1 | tee "$RUNNER_TEMP/beecord-codesign.txt"
+          grep -F "Authority=$EXPECTED_SIGNING_IDENTITY" "$RUNNER_TEMP/beecord-codesign.txt"
+          grep -E 'flags=.*\(runtime\)' "$RUNNER_TEMP/beecord-codesign.txt"
+
+      - name: Notarize and validate app
+        run: |
+          APP_ZIP="$RUNNER_TEMP/Beecord-Studio-${STAGING_RELEASE_VERSION}-app.zip"
+          ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
+          xcrun notarytool submit "$APP_ZIP" \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$APP_PATH"
+          xcrun stapler validate "$APP_PATH"
+          spctl -a -vv -t exec "$APP_PATH"
+
+      - name: Create installer DMG
+        run: |
+          STAGE="$RUNNER_TEMP/Beecord-DMG"
+          DMG_PATH="$RUNNER_TEMP/Beecord-Studio-${STAGING_RELEASE_VERSION}-macos-arm64.dmg"
+          mkdir -p "$STAGE"
+          ditto "$APP_PATH" "$STAGE/Beecord Studio.app"
+          ln -s /Applications "$STAGE/Applications"
+          cp LICENSE "$STAGE/LICENSE.txt"
+          cp tools/asr-bridge/THIRD_PARTY_NOTICES.md "$STAGE/THIRD_PARTY_NOTICES.md"
+          hdiutil create -volname "Beecord Studio staging" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"
+          echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
+
+      - name: Notarize and validate DMG
+        run: |
+          xcrun notarytool submit "$DMG_PATH" \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$DMG_PATH"
+          xcrun stapler validate "$DMG_PATH"
+
+      - name: Prepare Sparkle release tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TOOL_DOWNLOAD="$RUNNER_TEMP/sparkle-download"
+          TOOL_DIST="$RUNNER_TEMP/sparkle-dist"
+          mkdir -p "$TOOL_DOWNLOAD" "$TOOL_DIST"
+          gh release download 2.11.0 --repo sparkle-project/Sparkle \
+            --pattern Sparkle-2.11.0.tar.xz --dir "$TOOL_DOWNLOAD"
+          echo '34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e  Sparkle-2.11.0.tar.xz' | \
+            (cd "$TOOL_DOWNLOAD" && shasum -a 256 -c -)
+          tar -xJf "$TOOL_DOWNLOAD/Sparkle-2.11.0.tar.xz" -C "$TOOL_DIST"
+          test -x "$TOOL_DIST/bin/generate_appcast"
+          echo "SPARKLE_GENERATE_APPCAST=$TOOL_DIST/bin/generate_appcast" >> "$GITHUB_ENV"
+          echo "SPARKLE_SIGN_UPDATE=$TOOL_DIST/bin/sign_update" >> "$GITHUB_ENV"
+
+      - name: Generate and validate appcast
+        env:
+          STAGING_SPARKLE_ED25519_PRIVATE_KEY_A: ${{ secrets.STAGING_SPARKLE_ED25519_PRIVATE_KEY_A }}
+          STAGING_SPARKLE_ED25519_PRIVATE_KEY_B: ${{ secrets.STAGING_SPARKLE_ED25519_PRIVATE_KEY_B }}
+        run: |
+          APPCAST_DIR="$RUNNER_TEMP/Beecord-appcast"
+          mkdir -p "$APPCAST_DIR"
+          cp "$DMG_PATH" "$APPCAST_DIR/"
+          printf '%s\n' "$STAGING_RELEASE_NOTES" > "$APPCAST_DIR/Beecord-Studio-${STAGING_RELEASE_VERSION}-macos-arm64.md"
+          if [[ "$STAGING_KEY_ALIAS" == "A" ]]; then
+            export SPARKLE_ED25519_PRIVATE_KEY="$STAGING_SPARKLE_ED25519_PRIVATE_KEY_A"
+          else
+            export SPARKLE_ED25519_PRIVATE_KEY="$STAGING_SPARKLE_ED25519_PRIVATE_KEY_B"
+          fi
+          python3 tools/prepare_appcast.py \
+            --archives-dir "$APPCAST_DIR" \
+            --app "$APP_PATH" \
+            --previous-build "${{ inputs.previous_build }}" \
+            --download-url-prefix "$STAGING_DOWNLOAD_PREFIX" \
+            --staging
+
+      - name: Upload staging artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-update-staging-${{ inputs.version }}
+          path: |
+            ${{ runner.temp }}/Beecord-appcast/*.dmg
+            ${{ runner.temp }}/Beecord-appcast/*.md
+            ${{ runner.temp }}/Beecord-appcast/appcast.xml
+            ${{ runner.temp }}/Beecord-appcast/SHA256SUMS.txt
+          retention-days: 7
+
+      - name: Remove temporary signing keychain
+        if: always()
+        run: security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true

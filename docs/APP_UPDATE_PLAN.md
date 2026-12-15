@@ -1,6 +1,6 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1、PR2、PR3 已完成；后续 PR4 双版本实收与正式 stable 上线尚未启动，Issue #25 保持开放**。配套原型：
+> 状态：**PR1、PR2、PR3 已完成；PR4 独立 staging 流水线准备中，正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
 > 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
 > Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。
@@ -234,5 +234,19 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 3. **PR3：发布链（已完成，2026-12-15）**：helper 签名、appcast 生成与校验、受保护 Secret、镜像和停止推送流程。
    CI run `49440338454` 的密钥检查与 App／DMG 公证通过；公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致。
 4. **PR4：双版本实收**：staging N → N+1、异常与数据完整性、密钥轮换；随后发布首个 stable 并完成公开版本验收。
+
+## 11. PR4 staging 实施约定（2026-12-15 启动）
+
+- `app-update-staging.yml` 通过人工输入版本、build、密钥别名、轮换宽限秒数和 Markdown 发布说明，产出 Developer ID 签名、
+  Apple 公证并 staple 的 DMG、appcast 和 `SHA256SUMS.txt`。artifact 保留 7 天，不创建 Release 或修改正式渠道。
+- staging App 使用独立 `com.beeuc.beecord.studio.staging`，与正式 App 的容器、偏好和录音库隔离；
+  `SUFeedURL` 固定为 ModelScope `staging/pr4/channels/appcast.xml`，测试密钥存放在受保护的
+  `studio-app-update-staging` Environment。
+- 正常升级使用 N=`0.4.6/build 11`（密钥 A）和 N+1=`0.4.7/build 12`（密钥 A）；
+  轮换演练使用 `0.4.8/build 13`（密钥 B），staging 专用宽限期为 60 秒，正式配置仍使用默认 20 天。
+- CI 生成最终 DMG 后，再上传 `staging/pr4/<version>/` 固定目录；最后更新 staging channel。
+  生产 `channels/appcast.xml`、生产 Sparkle 私钥和现有正式 Release 均不用于 staging 实收。
+- 实收覆盖 N→N+1、取消与稍后、关键活动保护、数据完整性、异常恢复和密钥轮换；
+  完成后再决定首个正式 N 及 stable 发布时间。
 
 官方参考：[Basic Setup](https://sparkle-project.org/documentation/)、[Sandboxing](https://sparkle-project.org/documentation/sandboxing/)、[Customization](https://sparkle-project.org/documentation/customization/)、[Publishing](https://sparkle-project.org/documentation/publishing/)、[Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)。
