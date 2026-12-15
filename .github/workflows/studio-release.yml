@@ -120,6 +120,8 @@ jobs:
           cp LICENSE "$STAGE/LICENSE.txt"
           cp tools/asr-bridge/THIRD_PARTY_NOTICES.md "$STAGE/THIRD_PARTY_NOTICES.md"
           hdiutil create -volname "Beecord Studio" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"
+          codesign --force --options runtime --timestamp --sign "$EXPECTED_SIGNING_IDENTITY" "$DMG_PATH"
+          codesign --verify --verbose=2 "$DMG_PATH"
           echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
 
       - name: Notarize and validate DMG
@@ -158,7 +160,8 @@ jobs:
             --archives-dir "$APPCAST_DIR" \
             --app "$APP_PATH" \
             --previous-build "$PREVIOUS_BUILD" \
-            --download-url-prefix "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/${GITHUB_REF_NAME}/"
+            --download-url-prefix "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/${GITHUB_REF_NAME}/" \
+            --apple-signing-identity "$EXPECTED_SIGNING_IDENTITY"
           echo "APPCAST_DIR=$APPCAST_DIR" >> "$GITHUB_ENV"
 
       - name: Create draft release

@@ -78,7 +78,13 @@ class AppcastFixture:
         if not condition:
             raise AssertionError("fixture 替换目标不存在")
 
-    def validate(self, previous_build: int = 9, private_key: str | None = None) -> None:
+    def validate(
+        self,
+        previous_build: int = 9,
+        private_key: str | None = None,
+        apple_signing_identity: str | None = None,
+        codesign: str = "codesign",
+    ) -> None:
         validate_appcast(
             appcast_path=self.appcast,
             archive_path=self.archive,
@@ -87,7 +93,24 @@ class AppcastFixture:
             download_url_prefix=PREFIX,
             private_key=private_key,
             sign_update=SIGN_UPDATE or "sign_update",
+            apple_signing_identity=apple_signing_identity,
+            codesign=codesign,
         )
+
+    def fake_codesign(self, identity: str | None, valid: bool = True) -> str:
+        executable = self.root / "codesign"
+        if not valid:
+            executable.write_text("#!/bin/sh\nexit 1\n")
+        else:
+            executable.write_text(
+                "#!/bin/sh\n"
+                "if [ \"$1\" = \"--display\" ]; then\n"
+                f"  printf 'Authority={identity}\\n' >&2\n"
+                "fi\n"
+                "exit 0\n"
+            )
+        executable.chmod(0o755)
+        return str(executable)
 
 
 class ValidateAppcastTests(unittest.TestCase):
@@ -105,6 +128,25 @@ class ValidateAppcastTests(unittest.TestCase):
 
     def test_valid_fixture(self):
         self.fixture.validate()
+
+    def test_valid_apple_signing_identity(self):
+        identity = "Developer ID Application: Test (TEAM)"
+        codesign = self.fixture.fake_codesign(identity)
+        self.fixture.validate(apple_signing_identity=identity, codesign=codesign)
+
+    def test_rejects_missing_apple_signature(self):
+        identity = "Developer ID Application: Test (TEAM)"
+        codesign = self.fixture.fake_codesign(identity, valid=False)
+        with self.assertRaisesRegex(AppcastValidationError, "Apple Developer ID"):
+            self.fixture.validate(apple_signing_identity=identity, codesign=codesign)
+
+    def test_rejects_wrong_apple_signing_identity(self):
+        codesign = self.fixture.fake_codesign("Developer ID Application: Other (TEAM)")
+        with self.assertRaisesRegex(AppcastValidationError, "签名身份不符合预期"):
+            self.fixture.validate(
+                apple_signing_identity="Developer ID Application: Test (TEAM)",
+                codesign=codesign,
+            )
 
     def test_build_must_increase(self):
         self.assert_invalid("必须大于上一正式 build", previous_build=10)

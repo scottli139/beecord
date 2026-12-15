@@ -53,15 +53,15 @@ cd firmware/test_host && make test
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
 本地按范围减少重复跑批不等于可以合并红色 CI。
 
-**当前规模（2026-12-14 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **348 项**；
+**当前规模（2026-12-15 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **348 项**；
 默认运行有 **8 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件检查与写入、真实线上更新、真实重连、
 2 小时波形基准等），其余通过。
-Xcode scheme 共 **60 个场景**：8 个 App 层单元测试（7 个关键活动协调／安装选择 + 1 个真实菜单 action）、
+Xcode scheme 共 **61 个场景**：9 个 App 层单元测试（8 个关键活动协调／安装选择 + 1 个真实菜单 action）、
 13 个骨架/设置（含连接方式默认值与持久化 4 项）、20 个设备/录音库、4 个控制台、7 个 Accessibility Audit、
 4 个 Studio 辅助固件更新场景，以及 4 个 App 自动更新场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
 
-App 更新测试使用 `BeecordStudioTests` 覆盖活动组合、终止提交、等待期间新增活动、安装选择、
-待安装“稍后”不永久跳过版本与真实菜单 action；`AppUpdateUITests` 覆盖默认自动检查、偏好重启持久化、
+App 更新测试使用 `BeecordStudioTests` 覆盖活动组合、全部活动类型、终止提交、等待期间新增活动、安装选择、
+待安装“稍后”不永久跳过版本、普通退出先取消待安装再退出与真实菜单 action；`AppUpdateUITests` 覆盖默认自动检查、偏好重启持久化、
 关键任务等待和取消。UI 启动参数统一带 `-uiTestWindow`，隔离真实 Sparkle 更新器，使用无网络演示后端；
 `-resetAppUpdateSettings` 只重置测试专用偏好，不清空生产 Sparkle 状态。
 
@@ -96,6 +96,21 @@ DMG `stapler validate` 通过，App 经 `spctl` 接受为 `Notarized Developer I
 主 App、Sparkle framework、Installer／Downloader、Autoupdate、Updater 均确认该身份、Team ID 和 runtime；
 `codesign --verify --deep --strict` 通过，最终 entitlements 包含正确的 `com.beeuc.beecord.studio-spks/-spki`。
 正式公证与 protected Secret 的工作流结果单独记录，不用开发签名代替。
+
+2026-12-15 PR4 staging 实收与修复：
+
+- 完整 SwiftPM **348 项、8 项按环境跳过、0 失败**；`AppActivityCoordinatorTests` **9/9** 通过，
+  包含全部活动类型和待安装普通退出取消。完整 scheme 中 App 层单元测试 **10/10**（含真实菜单 action）通过。
+  appcast 工具 **14 项**通过，新增 DMG Apple Developer ID 验签、身份不符及未签名拒绝。
+- 完整 Xcode 跑批的 UI 测试运行器停在系统“XCTest 启用 UI 自动化”授权，最终报
+  `Timed out while enabling automation mode`，因此本机没有形成 61 个场景的完整通过结果。
+  测试运行器另遇到测试 Keychain 登录密码授权，已拒绝调试进程读取，未读取或修改登录密码和真实凭据。
+- 并行 Xcode 构建曾因共享 ASR 临时产物发生 `lipo` 文件竞争；改为顺序构建后，9 项更新相关测试通过。
+  本机门禁不并行执行多个 Xcode 构建。
+- N→N+1、异常恢复、A→B 密钥轮换、临时书签目录中的 4 条录音和 13 个文件均已实收。
+  首轮待安装退出自动安装及 DMG 缺少 Apple 签名的问题已修复；三份工作流均改为公证前给 DMG 做
+  Developer ID 签名。详细版本、CI run、镜像和恢复证据见 [APP_UPDATE_PLAN.md §12](APP_UPDATE_PLAN.md#12-pr4-实收与修复记录2026-12-15)。
+  额外 DMG 内 bundle id 不一致场景的边界也在该节单列，不写成拒绝通过。
 
 2026-12-14 转写 Markdown 导出本机跑批：SwiftPM **341 项**（7 项按环境跳过）与
 `DeviceSyncUITests` **20/20 通过**。完整 scheme 首轮同时命中菜单通知、系统权限弹窗和 7 项

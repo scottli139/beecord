@@ -187,4 +187,62 @@ final class AppActivityCoordinatorTests: XCTestCase {
         }
         await fulfillment(of: [restored], timeout: 1)
     }
+
+    func testOrdinaryTerminationCancelsReadyBeforeExit() async {
+        let coordinator = AppActivityCoordinator()
+        let activity = coordinator.begin(.transcription)
+        defer { coordinator.end(activity) }
+        var controller: AppUpdateController?
+        var selected: SPUUserUpdateChoice?
+        let terminationReply = expectation(description: "取消安装后允许退出")
+        let driver = ActivityAwareUserDriver(
+            hostBundle: .main,
+            delegate: nil,
+            activityCoordinator: coordinator,
+            onWaiting: { _, _, _ in },
+            onError: { _, _ in XCTFail("不应进入错误提示") },
+            onDismiss: { controller?.updateSessionDidDismiss() }
+        )
+        controller = AppUpdateController(
+            activityCoordinator: coordinator,
+            userDriver: driver,
+            terminationResponse: { shouldTerminate in
+                XCTAssertTrue(shouldTerminate)
+                terminationReply.fulfill()
+            }
+        )
+
+        driver.showReadyToInstallAndRelaunch { selected = $0 }
+        XCTAssertNil(selected)
+        XCTAssertEqual(controller?.applicationShouldTerminate(), .terminateLater)
+        XCTAssertEqual(selected, .skip)
+        XCTAssertFalse(coordinator.isUpdateTerminationRequested)
+
+        driver.dismissUpdateInstallation()
+        await fulfillment(of: [terminationReply], timeout: 1)
+        XCTAssertEqual(controller?.applicationShouldTerminate(), .terminateNow)
+    }
+
+    func testAllCriticalActivitiesBlockReadyInstallation() {
+        for kind in AppActivityCoordinator.Kind.allCases {
+            let coordinator = AppActivityCoordinator()
+            let activity = coordinator.begin(kind)
+            var selected: SPUUserUpdateChoice?
+            let driver = ActivityAwareUserDriver(
+                hostBundle: .main,
+                delegate: nil,
+                activityCoordinator: coordinator,
+                onWaiting: { activities, _, cancel in
+                    XCTAssertEqual(activities.map(\.kind), [kind])
+                    cancel()
+                },
+                onError: { _, _ in XCTFail("不应进入错误提示") }
+            )
+
+            driver.showReadyToInstallAndRelaunch { selected = $0 }
+            XCTAssertEqual(selected, .skip, kind.rawValue)
+            XCTAssertFalse(coordinator.requestUpdateTermination(), kind.rawValue)
+            coordinator.end(activity)
+        }
+    }
 }

@@ -121,7 +121,7 @@ bundle id；Downloader 只签名，不启用。
 
 最终 DMG 字节固定后，`tools/prepare_appcast.py` 调用 Sparkle 2.11.0 官方 `generate_appcast` 与
 `sign_update`，生成当前单版本 stable appcast、内嵌同 basename 的 Markdown 发布说明，并校验版本、bundle id、
-固定下载地址、系统／架构要求、长度及 feed／DMG 签名。发布工具下载固定版本的 Sparkle 分发包并核对
+固定下载地址、系统／架构要求、长度、feed／DMG 的 EdDSA 签名及 DMG 的 Apple Developer ID 身份。发布工具下载固定版本的 Sparkle 分发包并核对
 SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
 
 发布顺序：
@@ -157,14 +157,27 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
   双板构建 run `49440302348` 全部通过。公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致；
   详细结果见 [TESTING.md](TESTING.md)。
 
-### PR4 staging 实施（2026-12-15 启动）
+### PR4 staging 实施与实收（2026-12-15）
 
 PR4 使用 `app-update-staging.yml` 和受保护的 `studio-app-update-staging` Environment。N 为
-`0.4.6/build 11`（密钥 A），N+1 为 `0.4.7/build 12`（密钥 A）；轮换演练使用
-`0.4.8/build 13`（密钥 B）及 staging 专用 60 秒宽限期。App 使用独立 bundle id、容器和偏好，
-feed 位于 `staging/pr4/channels/appcast.xml`，DMG 位于 `staging/pr4/<version>/` 固定目录。
-CI 先产出 Developer ID 签名、公证、staple 的 artifact，再上传公开 staging 镜像并执行真实升级；
-正式渠道、生产私钥和既有正式 Release 不用于这些测试。PR4 实收结果另行记录，不提前写成已支持。
+`0.4.6/build 11`（密钥 A，CI run `49450050871`），N+1 为 `0.4.7/build 12`（密钥 A，run `49450063779`）；
+轮换演练使用 `0.4.8/build 13`（密钥 B，run `49462685308`）及 staging 专用 60 秒宽限期。
+App 使用独立 bundle id、容器和偏好，feed 位于 `staging/pr4/channels/appcast.xml`，DMG 位于
+`staging/pr4/<version>/` 固定目录。生产渠道、生产私钥和既有正式 Release 不用于这些测试。
+
+- 三版 CI 均完成 App 的 Developer ID 签名、Apple 公证和 staple。N 与 N+1 的固定目录资产均通过匿名下载和
+  SHA-256 复核，实际完成 N→N+1 的版本说明、下载、验签、安装和重启。
+- 首轮 A→B 轮换暴露了 DMG 本体没有 Apple 代码签名的问题，Developer ID 回退验证失败。
+  本机补签 Developer ID 并重新签署密钥 B 的 appcast 后，匿名下载的 `SHA256SUMS.txt` 全部通过，
+  `codesign --verify` 通过，实际完成 `0.4.7 → 0.4.8` 并确认新版公钥为 B。
+- `app-update-staging.yml`、`app-update-release-check.yml`、`studio-release.yml` 已加入 DMG 的
+  Developer ID 签名与验证，且必须在公证前完成。`validate_appcast.py` 同步检查预期的 Apple 签名身份，
+  原未签名包拒绝、补签包通过，appcast 工具测试 14 项通过。本机补签的 0.4.8 只用于 staging 恢复链验证；
+  最终资产须由修正后的 CI 重建，当前不作为正式分发包。
+- staging channel 当前指向上述密钥 B 的 0.4.8；异常 feed 和更新包分别放在 `staging/pr4/failures/`，
+  不替换正常版本目录。网络失败、损坏 feed、错误更新包签名、错误 feed bundle id 和目录权限的
+  恢复结果，以及额外 DMG 内 bundle id 不一致的边界，详见 [APP_UPDATE_PLAN.md §12](APP_UPDATE_PLAN.md#12-pr4-实收与修复记录2026-12-15)。
+  测试规模、自动化结果与本机环境限制见 [TESTING.md](TESTING.md)。
 
 ## 签名固件清单
 

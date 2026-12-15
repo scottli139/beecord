@@ -1,6 +1,6 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1、PR2、PR3 已完成；PR4 独立 staging 流水线准备中，正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
+> 状态：**PR1、PR2、PR3 已完成；PR4 正在实收修复与最终 CI 复核，正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
 > 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
 > Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。
@@ -250,3 +250,72 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
   完成后再决定首个正式 N 及 stable 发布时间。
 
 官方参考：[Basic Setup](https://sparkle-project.org/documentation/)、[Sandboxing](https://sparkle-project.org/documentation/sandboxing/)、[Customization](https://sparkle-project.org/documentation/customization/)、[Publishing](https://sparkle-project.org/documentation/publishing/)、[Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)。
+
+## 12. PR4 实收与修复记录（2026-12-15）
+
+### 12.1 版本、升级与提示策略
+
+- N=`0.4.6/build 11`、N+1=`0.4.7/build 12` 均由密钥 A 签名，CI run 分别为
+  [49450050871](https://github.com/scottli139/beecord/actions/runs/49450050871) 和
+  [49450063779](https://github.com/scottli139/beecord/actions/runs/49450063779)。App 的 Developer ID、Apple 公证、staple
+  及嵌套签名检查通过，本机 Gatekeeper 显示 `Notarized Developer ID`。
+- 已从公开 staging feed 完成 N→N+1：显示内嵌 Markdown 说明、下载、EdDSA 验签、待安装确认、替换和重启。
+  新版本菜单再次检查显示 `0.4.7 is currently the newest version available`。
+- “跳过此版本”持久化为 build `12`，自动检查不再提示，手动检查能重新发现；“稍后提醒”未留下跳过记录，
+  后续自动检查可再次提示。下载中取消不会安装。跳过与自动调度验证只把 staging 的上次检查时间调到过去，
+  正式 24 小时间隔未改。
+- 待安装状态直接退出最初实际触发了安装，已修正为：普通退出先用 `SPUUserUpdateChoiceSkip` 取消本次安装会话，
+  等待 Sparkle 完成清理后再允许退出，并恢复取消前的跳过记录；用户明确选择“安装并重启”仍按原流程执行。
+  本地 Developer ID 签名副本复验普通退出后仍为 `0.4.6/build 11`，未新增跳过记录。
+- `AppActivityCoordinatorTests` 9/9 通过，覆盖全部 9 种活动类型（包括设备同步、固件、转写、模型管理、音频／
+  Markdown 导出和转码，以及删除和连接切换）、普通退出延迟回复和安装选择。全部活动类型均验证了等待或取消，
+  没有把仅创建活动令牌表述为全部长耗时业务实收。
+
+### 12.2 异常与恢复
+
+异常资产仅位于 `staging/pr4/failures/`，固定版本资产不用于故障注入。每次失败后均验证当前版本可用，
+再用有效的版本化 appcast 手动恢复检查。
+
+- feed 地址不可连接、XML 损坏均显示“无法检查更新”；有效 feed 指向不可连接的 DMG 地址时显示
+  “无法下载或验证更新”。
+- 对已签名 DMG 再篡改一个字节，feed 签名仍有效而 DMG EdDSA 验签失败，更新被拒绝。
+- 签名有效但 `sparkle:bundleIdentifier` 与宿主不符的 feed 被拒绝，日志明确指出
+  `SURequireFeedBundleIdentifier` 的绑定失败。
+- 将 App 所在目录临时改为 `0555`，安装日志出现 `Operation not permitted`，旧版保持 `0.4.6`。
+  恢复 `0755` 后旧版可启动，并实际升级到 `0.4.7`。
+
+### 12.3 密钥轮换
+
+- `0.4.8/build 13` 的受保护 CI run 为
+  [49462685308](https://github.com/scottli139/beecord/actions/runs/49462685308)，使用密钥 B；
+  旧版 staging 和新版的 `SUSignedFeedFailureExpirationInterval` 均为 60 秒。
+- 旧密钥 A 首次拒绝密钥 B 的 feed，并记录首次失败时间；超过 60 秒后允许进入恢复流程。
+- 首次恢复暴露了发布链缺项：DMG 只经过公证，文件本身没有 Apple 代码签名，Developer ID 回退报
+  `OSStatus -67062`。在本机给 DMG 补签 Developer ID、重新生成密钥 B 的 appcast 后，日志依次出现
+  旧 EdDSA 不匹配、尝试 Developer ID 回退、更新包验签通过；最终实际安装到 `0.4.8/build 13`，
+  新版公钥为 B，随后检查显示已是最新。
+- `app-update-staging.yml`、`app-update-release-check.yml`、`studio-release.yml` 已补上
+  `codesign --force --options runtime --timestamp --sign … DMG` 和 `codesign --verify`，位置在公证之前。
+  `validate_appcast.py` 也会校验 DMG 的 Apple Developer ID：原未签名包被明确拒绝，补签包通过；
+  appcast 工具测试共 14 项通过。本机补签的 0.4.8 仅用于验证恢复链；最终分发包须由修正后的 CI
+  在公证前完成 DMG 签名并重新生成全部摘要。
+
+### 12.4 数据完整性
+
+- 基线为 3 条真实同步的隔离合成录音，另加 1 条临时书签路径样本，共 4 条录音、13 个文件。
+  升级前后逐一比较 SHA-256、设置、书签字节和两个测试 Keychain 条目的存在性。
+- N→N+1 以及轮换后的 N+2 均在实际录音库页面显示同一批 4 条录音，包含 `PR4 书签路径验证`。
+  书签字节保持一致；临时样本已在验收后删除。App 内页面验证书签目录，不能用非沙盒进程解析
+  app-scope 书签的结果代替宿主 App 的实际访问。
+
+### 12.5 尚待最终复核与额外边界
+
+- 最终包含退出修复和 DMG 签名流程的完整 mac-test、三版 staging 构建与替换仍需完成；本机补签 DMG
+  不作为最终分发资产。正式 stable、生产 Sparkle 私钥、既有正式 Release 和 `channels/appcast.xml`
+  均未用于 staging 实收。源码提交与推送仍按用户明确授权执行。
+- 额外构造“feed 的 bundle id 正确、DMG 内 `CFBundleIdentifier` 错误”的包时，Sparkle 2.11.0
+  在 EdDSA 与 Developer ID 均有效的情况下实际完成了替换。原生验签不比较新旧 bundle id；
+  发布工具会核对 appcast 与预期 App 的 bundle id，防止正常发布链误配。这个额外场景已恢复并保留证据，
+  未记为拒绝通过；是否增加自定义安装前身份校验，需在 stable 决策前另行确定。
+
+官方 Sparkle 验签实现：[SUUpdateValidator.m](https://github.com/sparkle-project/Sparkle/blob/2.11.0/Sparkle/SUUpdateValidator.m)。

@@ -174,6 +174,8 @@ jobs:
           cp LICENSE "$STAGE/LICENSE.txt"
           cp tools/asr-bridge/THIRD_PARTY_NOTICES.md "$STAGE/THIRD_PARTY_NOTICES.md"
           hdiutil create -volname "Beecord Studio staging" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"
+          codesign --force --options runtime --timestamp --sign "$EXPECTED_SIGNING_IDENTITY" "$DMG_PATH"
+          codesign --verify --verbose=2 "$DMG_PATH"
           echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
 
       - name: Notarize and validate DMG
@@ -219,6 +221,7 @@ jobs:
             --app "$APP_PATH" \
             --previous-build "${{ inputs.previous_build }}" \
             --download-url-prefix "$STAGING_DOWNLOAD_PREFIX" \
+            --apple-signing-identity "$EXPECTED_SIGNING_IDENTITY" \
             --staging
 
       - name: Upload staging artifacts

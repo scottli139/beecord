@@ -80,6 +80,26 @@ def _verify_signature(
         raise AppcastValidationError(f"Sparkle 验签失败：{path.name}：{detail}")
 
 
+def _verify_apple_signature(codesign: str, path: Path, identity: str) -> None:
+    verified = subprocess.run(
+        [codesign, "--verify", "--verbose=2", str(path)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if verified.returncode != 0:
+        detail = verified.stderr.strip() or verified.stdout.strip()
+        raise AppcastValidationError(f"DMG 未通过 Apple Developer ID 验签：{detail}")
+    displayed = subprocess.run(
+        [codesign, "--display", "--verbose=4", str(path)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if displayed.returncode != 0 or f"Authority={identity}" not in displayed.stdout + displayed.stderr:
+        raise AppcastValidationError("DMG 的 Apple Developer ID 签名身份不符合预期")
+
+
 def validate_appcast(
     appcast_path: Path,
     archive_path: Path,
@@ -89,6 +109,8 @@ def validate_appcast(
     private_key: str | None = None,
     sign_update: str = "sign_update",
     swift: str = "swift",
+    apple_signing_identity: str | None = None,
+    codesign: str = "codesign",
 ) -> None:
     raw = appcast_path.read_bytes()
     _require(b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw, "appcast 不允许 DTD 或实体声明")
@@ -146,6 +168,8 @@ def validate_appcast(
     _require(bool(description.text and description.text.strip()), "发布说明不能为空")
 
     _require(archive_path.is_file() and archive_path.suffix == ".dmg", "更新包必须是存在的 DMG")
+    if apple_signing_identity is not None:
+        _verify_apple_signature(codesign, archive_path, apple_signing_identity)
     _require(
         archive_path.name == f"Beecord-Studio-{version}-macos-arm64.dmg",
         "DMG 文件名必须符合 Beecord-Studio-版本-macos-arm64.dmg",
@@ -198,6 +222,12 @@ def main() -> int:
         help="Sparkle sign_update 路径；也可通过 SPARKLE_SIGN_UPDATE 设置",
     )
     parser.add_argument("--swift", default="swift")
+    parser.add_argument(
+        "--apple-signing-identity",
+        default=os.environ.get("EXPECTED_SIGNING_IDENTITY"),
+        help="要求 DMG 由指定 Developer ID Application 身份签名",
+    )
+    parser.add_argument("--codesign", default=os.environ.get("CODESIGN", "codesign"))
     arguments = parser.parse_args()
     private_key = None
     if arguments.verify_signatures:
@@ -214,6 +244,8 @@ def main() -> int:
             private_key=private_key,
             sign_update=arguments.sign_update,
             swift=arguments.swift,
+            apple_signing_identity=arguments.apple_signing_identity,
+            codesign=arguments.codesign,
         )
     except (AppcastValidationError, OSError, plistlib.InvalidFileException) as error:
         parser.exit(1, f"校验失败：{error}\n")

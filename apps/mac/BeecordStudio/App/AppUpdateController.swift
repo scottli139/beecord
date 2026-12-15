@@ -19,19 +19,23 @@ final class ActivityAwareUserDriver: SPUStandardUserDriver {
     private let activityCoordinator: AppActivityCoordinator
     private let onWaiting: ([AppActivityCoordinator.Activity], @escaping () -> Void, @escaping () -> Void) -> Void
     private let onError: (Error, AppUpdatePresentationStage) -> Void
+    private let onDismiss: (() -> Void)?
     private var stage: AppUpdatePresentationStage = .idle
     private var cancelPendingInstall: (() -> Void)?
+    private var readyToInstallReply: ((SPUUserUpdateChoice) -> Void)?
 
     init(
         hostBundle: Bundle,
         delegate: (any SPUStandardUserDriverDelegate)?,
         activityCoordinator: AppActivityCoordinator,
         onWaiting: @escaping ([AppActivityCoordinator.Activity], @escaping () -> Void, @escaping () -> Void) -> Void,
-        onError: @escaping (Error, AppUpdatePresentationStage) -> Void
+        onError: @escaping (Error, AppUpdatePresentationStage) -> Void,
+        onDismiss: (() -> Void)? = nil
     ) {
         self.activityCoordinator = activityCoordinator
         self.onWaiting = onWaiting
         self.onError = onError
+        self.onDismiss = onDismiss
         super.init(hostBundle: hostBundle, delegate: delegate)
     }
 
@@ -76,6 +80,7 @@ final class ActivityAwareUserDriver: SPUStandardUserDriver {
     @objc(showReadyToInstallAndRelaunch:)
     func showReadyToInstallAndRelaunch(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
         stage = .ready
+        readyToInstallReply = reply
         guard !activityCoordinator.isBusy else {
             deferInstall(reply)
             return
@@ -83,6 +88,8 @@ final class ActivityAwareUserDriver: SPUStandardUserDriver {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let choice = await self.standardReadyChoice()
+            guard self.readyToInstallReply != nil else { return }
+            self.readyToInstallReply = nil
             switch choice {
             case .install:
                 self.install(reply)
@@ -127,10 +134,19 @@ final class ActivityAwareUserDriver: SPUStandardUserDriver {
     override func dismissUpdateInstallation() {
         stage = .idle
         cancelPendingInstall = nil
+        readyToInstallReply = nil
         super.dismissUpdateInstallation()
+        onDismiss?()
+    }
+
+    func cancelPendingReadyForTermination() -> Bool {
+        guard let readyToInstallReply else { return false }
+        cancelInstallation(readyToInstallReply)
+        return true
     }
 
     private func install(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        readyToInstallReply = nil
         guard activityCoordinator.requestUpdateTermination() else {
             deferInstall(reply)
             return
@@ -148,6 +164,7 @@ final class ActivityAwareUserDriver: SPUStandardUserDriver {
     }
 
     private func cancelInstallation(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        readyToInstallReply = nil
         let defaults = UserDefaults.standard
         let keys = ["SUSkippedVersion", "SUSkippedMajorVersion", "SUSkippedMajorSubreleaseVersion"]
         let previousSkippedVersions = keys.map { defaults.object(forKey: $0) as? String }
@@ -179,6 +196,8 @@ final class AppUpdateController: NSObject, ObservableObject {
     private var started = false
     private var deferredInstall: (install: () -> Void, cancel: () -> Void)?
     private var demoActivityToken: UUID?
+    private var ordinaryTerminationPending = false
+    private let terminationResponse: (Bool) -> Void
 
     var automaticallyChecksForUpdates: Bool {
         get { automaticChecksPreference }
@@ -197,10 +216,15 @@ final class AppUpdateController: NSObject, ObservableObject {
         fatalError("Use init(activityCoordinator:)")
     }
 
-    init(activityCoordinator: AppActivityCoordinator) {
+    init(
+        activityCoordinator: AppActivityCoordinator,
+        userDriver injectedUserDriver: ActivityAwareUserDriver? = nil,
+        terminationResponse: ((Bool) -> Void)? = nil
+    ) {
         self.activityCoordinator = activityCoordinator
+        self.terminationResponse = terminationResponse ?? { NSApp.reply(toApplicationShouldTerminate: $0) }
         super.init()
-        userDriver = ActivityAwareUserDriver(
+        userDriver = injectedUserDriver ?? ActivityAwareUserDriver(
             hostBundle: .main,
             delegate: nil,
             activityCoordinator: activityCoordinator,
@@ -209,6 +233,9 @@ final class AppUpdateController: NSObject, ObservableObject {
             },
             onError: { [weak self] error, stage in
                 self?.showError(error, stage: stage)
+            },
+            onDismiss: { [weak self] in
+                self?.updateSessionDidDismiss()
             }
         )
         #if DEBUG
@@ -274,12 +301,27 @@ final class AppUpdateController: NSObject, ObservableObject {
     }
 
     func applicationShouldTerminate() -> NSApplication.TerminateReply {
-        guard activityCoordinator.isUpdateTerminationRequested else { return .terminateNow }
+        guard activityCoordinator.isUpdateTerminationRequested else {
+            if ordinaryTerminationPending { return .terminateLater }
+            ordinaryTerminationPending = true
+            if userDriver.cancelPendingReadyForTermination() {
+                return .terminateLater
+            }
+            ordinaryTerminationPending = false
+            return .terminateNow
+        }
         guard !activityCoordinator.isBusy else {
             activityCoordinator.cancelUpdateTermination()
             return .terminateCancel
         }
         return .terminateNow
+    }
+
+    func updateSessionDidDismiss() {
+        deferredInstall = nil
+        guard ordinaryTerminationPending else { return }
+        ordinaryTerminationPending = false
+        terminationResponse(true)
     }
 
     private func showWaiting(

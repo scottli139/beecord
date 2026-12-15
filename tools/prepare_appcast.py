@@ -28,6 +28,11 @@ def main() -> int:
         default=os.environ.get("SPARKLE_GENERATE_APPCAST", "generate_appcast"),
     )
     parser.add_argument("--sign-update", default=os.environ.get("SPARKLE_SIGN_UPDATE", "sign_update"))
+    parser.add_argument(
+        "--apple-signing-identity",
+        default=os.environ.get("EXPECTED_SIGNING_IDENTITY"),
+        help="要求 DMG 由指定 Developer ID Application 身份签名",
+    )
     arguments = parser.parse_args()
     if arguments.ed_key_file and not arguments.staging:
         parser.error("正式发布只接受 SPARKLE_ED25519_PRIVATE_KEY 环境变量，经标准输入传给 Sparkle")
@@ -81,6 +86,7 @@ def main() -> int:
             download_url_prefix=prefix,
             private_key=private_key,
             sign_update=arguments.sign_update,
+            apple_signing_identity=arguments.apple_signing_identity,
         )
         assets = sorted([archive, notes, appcast], key=lambda path: path.name)
         checksum_lines = []
