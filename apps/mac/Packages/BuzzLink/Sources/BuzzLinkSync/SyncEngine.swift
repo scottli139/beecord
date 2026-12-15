@@ -114,17 +114,13 @@ public actor SyncEngine {
 
     /// OTA 首启确认的重连：等断连通知收敛后再走正常连接后流程，避免与 ready 快照竞争。
     public func connectForFirmware() async {
-        print("PR4 connectForFirmware start snapshot=\(snapshotValue.state) client=\(await client.state)")
         for _ in 0..<40 {
             switch snapshotValue.state {
             case .idle:
-                print("PR4 connectForFirmware reconnecting")
                 await connect()
                 return
             case .ready:
-                let clientState = await client.state
-                print("PR4 connectForFirmware ready client=\(clientState)")
-                if clientState == .ready { return }
+                if await client.state == .ready { return }
             default:
                 try? await Task.sleep(for: .milliseconds(50))
             }
