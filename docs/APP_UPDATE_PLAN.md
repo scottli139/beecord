@@ -322,3 +322,8 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
   未记为拒绝通过。用户已确认本轮按既定 appcast bundle 绑定验收，DMG 内身份校验另行立项。
 
 官方 Sparkle 验签实现：[SUUpdateValidator.m](https://github.com/sparkle-project/Sparkle/blob/2.11.0/Sparkle/SUUpdateValidator.m)。
+
+## 13. 正式发布实施
+
+首个生产版本的准备、生产预检、tag、完整资产、draft 验收、镜像、feed 开关和公开 N→N+1 流程，见
+[APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。

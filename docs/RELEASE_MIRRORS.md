@@ -107,6 +107,8 @@ uvx --from modelscope-hub ms-hub upload \
 
 ## Studio App 自动更新发布
 
+正式发布操作清单见 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
+
 Studio 的 App 更新使用独立 EdDSA 密钥，不复用固件清单私钥或固件 RSA 私钥。正式发布由
 `studio-app-update-production` Environment 人工审批，Sparkle 私钥只从该环境的 Secret 经标准输入传给官方工具。
 `app-update-release-check.yml` 可检查 Secret 与 App 公钥是否匹配并执行独立验签，还可验证 Developer ID 分层签名、
