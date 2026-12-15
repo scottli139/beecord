@@ -153,6 +153,9 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
 - GitHub 直连 CDN 的匿名下载多次超时后，改用官方 releases/assets API 和 HTTP Range 续传；8 项资产均已匿名完整下载，
   7 项内容通过 `SHA256SUMS.txt`，校验文件自身的摘要另经元数据比对。三份 appcast 与 ModelScope 同字节。
   两侧匿名下载、摘要、签名和镜像一致性验收均已通过。
+- 最终 CI：mac-test run `49440302182` 全绿，发布检查 run `49440338454` 的密钥检查与 App／DMG 公证通过，
+  双板构建 run `49440302348` 全部通过。公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致；
+  详细结果见 [TESTING.md](TESTING.md)。
 
 ## 签名固件清单
 

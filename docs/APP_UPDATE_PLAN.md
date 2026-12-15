@@ -1,6 +1,6 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1 已完成；PR2／PR3 实现及 staging 验收已落地，完整 CI 门禁与签名公证待完成**。配套原型：
+> 状态：**PR1、PR2、PR3 已完成；后续 PR4 双版本实收与正式 stable 上线尚未启动，Issue #25 保持开放**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
 > 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
 > Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。
@@ -229,8 +229,10 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 ## 10. PR 顺序
 
 1. **PR1：设计与契约（已完成，2026-12-14 评审通过）**：本文件、原型、截图、UX 与镜像职责。
-2. **PR2：Sparkle 核心与活动协调（实现完成，专项复测与完整门禁进行中）**：依赖锁、Sandbox、设置／菜单、安装门控、导出任务上移和自动化测试。
-3. **PR3：发布链（工具、密钥与 staging 验收完成，CI 签名公证待完成）**：helper 签名、appcast 生成与校验、受保护 Secret、镜像和停止推送流程。
+2. **PR2：Sparkle 核心与活动协调（已完成，2026-12-15）**：依赖锁、Sandbox、设置／菜单、安装门控、导出任务上移和自动化测试。
+   完整 CI run `49440302182` 通过，共 60/60 个 Xcode 场景，并完成实窗截图核对。
+3. **PR3：发布链（已完成，2026-12-15）**：helper 签名、appcast 生成与校验、受保护 Secret、镜像和停止推送流程。
+   CI run `49440338454` 的密钥检查与 App／DMG 公证通过；公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致。
 4. **PR4：双版本实收**：staging N → N+1、异常与数据完整性、密钥轮换；随后发布首个 stable 并完成公开版本验收。
 
 官方参考：[Basic Setup](https://sparkle-project.org/documentation/)、[Sandboxing](https://sparkle-project.org/documentation/sandboxing/)、[Customization](https://sparkle-project.org/documentation/customization/)、[Publishing](https://sparkle-project.org/documentation/publishing/)、[Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)。

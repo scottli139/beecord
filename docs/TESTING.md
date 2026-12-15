@@ -74,6 +74,21 @@ App 更新 UI 4/4、辅助固件更新 UI 4/4 通过。7 个 Accessibility Audit
 [设置页](images/app-update-settings-actual.png)、[App 菜单](images/app-update-menu-actual.png)，
 未见截断或异常布局。
 
+CI 最终复核：main `58c95d1` 的 mac-test run
+[49440302182](https://github.com/scottli139/beecord/actions/runs/49440302182) 全部通过，SwiftPM **348 项**
+（8 项按环境跳过、0 失败）、appcast **11 项**、Xcode **52 个 UI 场景 + 8 个 App 单元测试（共 60/60）**；
+此前失败的 AX 审计与窗口恢复用例均通过。发布检查 run
+[49440338454](https://github.com/scottli139/beecord/actions/runs/49440338454) 的 Secret／公钥与独立验签通过，
+App 和 DMG 均获 Apple `Accepted`，staple 与 Gatekeeper 检查通过。双板普通／签名 A/B 构建 run
+[49440302348](https://github.com/scottli139/beecord/actions/runs/49440302348) 全部通过。
+首次发布检查曾因官方 tar 的 `bin/` 目录层级写错而失败，已在 `58c95d1` 修正并重跑通过。
+
+公证 artifact 本机复核：下载的 DMG SHA-256 为
+`8196ddea6bc5f041f2be587552b06affd162d3ef1a3025668044e659b18a07ba`，与 CI 输出逐字节一致；
+DMG `stapler validate` 通过，App 经 `spctl` 接受为 `Notarized Developer ID`，嵌套签名 `codesign --verify --deep --strict`
+通过。App 单独执行 `stapler validate` 时，本机两次遇到 Apple CloudKit `NSURLErrorDomain Code=-1005`，
+该在线复核未完成；同一 artifact 已在 CI 完成 App staple 和 Gatekeeper 验证，不以本机网络失败否定 CI 结果。
+
 2026-12-15 appcast 发布工具本机验收：`test_validate_appcast.py` **11 项全部通过**，含临时密钥的
 真实 feed／DMG 验签及篡改拒绝；实际生成 appcast 经结构、签名与 SHA-256 复核通过。
 `sign_studio_app.sh` 已对临时副本完成 Sparkle helper 与主 App 分层签名，并核对展开后的 Sandbox mach-lookup 权限。
