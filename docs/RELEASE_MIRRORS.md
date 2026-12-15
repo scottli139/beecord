@@ -1,7 +1,7 @@
 # Beecord 发布镜像
 
 > 当前状态：v0.4.0～v0.4.5 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-14）。v0.4.1 的
-> `channels/stable.json` 及签名已上线。Mac App 自动更新处于 PR2／PR3 实施阶段，方案见
+> `channels/stable.json` 及签名已上线。Mac App 自动更新的 PR4 staging 验收已完成，方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)，正式 `channels/appcast.xml` 尚未发布；
 > Studio 0.4.5 的完整 mac-test（run `49228340353`）与签名／公证构建（run `49231317397`）均通过；
 > 2.06 与 2.16 均已完成正式 OTA 实机验收，长期硬件稳定性另列。
@@ -160,13 +160,15 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
 ### PR4 staging 实施与实收（2026-12-15）
 
 PR4 使用 `app-update-staging.yml` 和受保护的 `studio-app-update-staging` Environment。N 为
-`0.4.6/build 11`（密钥 A，CI run `49450050871`），N+1 为 `0.4.7/build 12`（密钥 A，run `49450063779`）；
-轮换演练使用 `0.4.8/build 13`（密钥 B，run `49462685308`）及 staging 专用 60 秒宽限期。
+`0.4.6/build 11`（密钥 A，最终 CI run `49478653325`），N+1 为 `0.4.7/build 12`（密钥 A，run `49478668723`）；
+轮换演练使用 `0.4.8/build 13`（密钥 B，run `49478687426`）及 staging 专用 60 秒宽限期。
 App 使用独立 bundle id、容器和偏好，feed 位于 `staging/pr4/channels/appcast.xml`，DMG 位于
 `staging/pr4/<version>/` 固定目录。生产渠道、生产私钥和既有正式 Release 不用于这些测试。
 
-- 三版 CI 均完成 App 的 Developer ID 签名、Apple 公证和 staple。N 与 N+1 的固定目录资产均通过匿名下载和
-  SHA-256 复核，实际完成 N→N+1 的版本说明、下载、验签、安装和重启。
+- 三版 CI 均完成 App 的 Developer ID 签名、Apple 公证和 staple，DMG 本体也完成 Developer ID 签名。
+  App 与 DMG 的公证结果均为 `Accepted`，staple 与 appcast 校验通过。
+  三个固定版本目录的 DMG、Markdown、appcast 和 `SHA256SUMS.txt` 均已匿名完整下载并逐项通过摘要校验，
+  实际完成 N→N+1 的版本说明、下载、验签、安装和重启。
 - 首轮 A→B 轮换暴露了 DMG 本体没有 Apple 代码签名的问题，Developer ID 回退验证失败。
   本机补签 Developer ID 并重新签署密钥 B 的 appcast 后，匿名下载的 `SHA256SUMS.txt` 全部通过，
   `codesign --verify` 通过，实际完成 `0.4.7 → 0.4.8` 并确认新版公钥为 B。

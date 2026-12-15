@@ -1,6 +1,6 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1、PR2、PR3 已完成；PR4 正在实收修复与最终 CI 复核，正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
+> 状态：**PR1、PR2、PR3、PR4 staging 验收已完成；正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
 > 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
 > Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。
@@ -255,9 +255,9 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 
 ### 12.1 版本、升级与提示策略
 
-- N=`0.4.6/build 11`、N+1=`0.4.7/build 12` 均由密钥 A 签名，CI run 分别为
-  [49450050871](https://github.com/scottli139/beecord/actions/runs/49450050871) 和
-  [49450063779](https://github.com/scottli139/beecord/actions/runs/49450063779)。App 的 Developer ID、Apple 公证、staple
+- N=`0.4.6/build 11`、N+1=`0.4.7/build 12` 均由密钥 A 签名，最终 CI run 分别为
+  [49478653325](https://github.com/scottli139/beecord/actions/runs/49478653325) 和
+  [49478668723](https://github.com/scottli139/beecord/actions/runs/49478668723)。App 的 Developer ID、Apple 公证、staple
   及嵌套签名检查通过，本机 Gatekeeper 显示 `Notarized Developer ID`。
 - 已从公开 staging feed 完成 N→N+1：显示内嵌 Markdown 说明、下载、EdDSA 验签、待安装确认、替换和重启。
   新版本菜单再次检查显示 `0.4.7 is currently the newest version available`。
@@ -286,8 +286,8 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 
 ### 12.3 密钥轮换
 
-- `0.4.8/build 13` 的受保护 CI run 为
-  [49462685308](https://github.com/scottli139/beecord/actions/runs/49462685308)，使用密钥 B；
+- `0.4.8/build 13` 的最终受保护 CI run 为
+  [49478687426](https://github.com/scottli139/beecord/actions/runs/49478687426)，使用密钥 B；
   旧版 staging 和新版的 `SUSignedFeedFailureExpirationInterval` 均为 60 秒。
 - 旧密钥 A 首次拒绝密钥 B 的 feed，并记录首次失败时间；超过 60 秒后允许进入恢复流程。
 - 首次恢复暴露了发布链缺项：DMG 只经过公证，文件本身没有 Apple 代码签名，Developer ID 回退报
@@ -307,15 +307,18 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 - N→N+1 以及轮换后的 N+2 均在实际录音库页面显示同一批 4 条录音，包含 `PR4 书签路径验证`。
   书签字节保持一致；临时样本已在验收后删除。App 内页面验证书签目录，不能用非沙盒进程解析
   app-scope 书签的结果代替宿主 App 的实际访问。
+- 临时样本清理后，又以 3 条真实同步录音、10 个文件完成最终复核：N→N+1 正常升级、待安装普通退出
+  保持 N+1、A→B 轮换安装，设备页三条录音均显示已校验。
 
-### 12.5 尚待最终复核与额外边界
+### 12.5 最终复核结果与额外边界
 
-- 最终包含退出修复和 DMG 签名流程的完整 mac-test、三版 staging 构建与替换仍需完成；本机补签 DMG
-  不作为最终分发资产。正式 stable、生产 Sparkle 私钥、既有正式 Release 和 `channels/appcast.xml`
-  均未用于 staging 实收。源码提交与推送仍按用户明确授权执行。
+- 最终三版 staging 构建（`49478653325`、`49478668723`、`49478687426`）均完成 DMG 的 Developer ID
+  签名，App 与 DMG 公证结果均为 `Accepted`，staple 和 appcast 校验通过。三个固定版本目录的匿名完整下载
+  与摘要全部通过。干净提交的完整 mac-test `49485418994` 全部通过；本机补签 DMG 未作为分发资产。
+  正式 stable、生产 Sparkle 私钥、既有正式 Release 和 `channels/appcast.xml` 未用于 staging 实收。
 - 额外构造“feed 的 bundle id 正确、DMG 内 `CFBundleIdentifier` 错误”的包时，Sparkle 2.11.0
   在 EdDSA 与 Developer ID 均有效的情况下实际完成了替换。原生验签不比较新旧 bundle id；
   发布工具会核对 appcast 与预期 App 的 bundle id，防止正常发布链误配。这个额外场景已恢复并保留证据，
-  未记为拒绝通过；是否增加自定义安装前身份校验，需在 stable 决策前另行确定。
+  未记为拒绝通过。用户已确认本轮按既定 appcast bundle 绑定验收，DMG 内身份校验另行立项。
 
 官方 Sparkle 验签实现：[SUUpdateValidator.m](https://github.com/sparkle-project/Sparkle/blob/2.11.0/Sparkle/SUUpdateValidator.m)。

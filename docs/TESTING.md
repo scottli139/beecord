@@ -56,7 +56,7 @@ cd firmware/test_host && make test
 **当前规模（2026-12-15 源码与本机门禁跑批复核）**：SwiftPM 六个 test target 共 **348 项**；
 默认运行有 **8 项按环境跳过**（BLE 活体、loopback 活体、真实删除、真实固件检查与写入、真实线上更新、真实重连、
 2 小时波形基准等），其余通过。
-Xcode scheme 共 **61 个场景**：9 个 App 层单元测试（8 个关键活动协调／安装选择 + 1 个真实菜单 action）、
+Xcode scheme 共 **62 个场景**：10 个 App 层单元测试（9 个关键活动协调／安装选择 + 1 个真实菜单 action）、
 13 个骨架/设置（含连接方式默认值与持久化 4 项）、20 个设备/录音库、4 个控制台、7 个 Accessibility Audit、
 4 个 Studio 辅助固件更新场景，以及 4 个 App 自动更新场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
 
@@ -103,13 +103,20 @@ DMG `stapler validate` 通过，App 经 `spctl` 接受为 `Notarized Developer I
   包含全部活动类型和待安装普通退出取消。完整 scheme 中 App 层单元测试 **10/10**（含真实菜单 action）通过。
   appcast 工具 **14 项**通过，新增 DMG Apple Developer ID 验签、身份不符及未签名拒绝。
 - 完整 Xcode 跑批的 UI 测试运行器停在系统“XCTest 启用 UI 自动化”授权，最终报
-  `Timed out while enabling automation mode`，因此本机没有形成 61 个场景的完整通过结果。
+  `Timed out while enabling automation mode`，因此本机没有形成 62 个场景的完整通过结果。
   测试运行器另遇到测试 Keychain 登录密码授权，已拒绝调试进程读取，未读取或修改登录密码和真实凭据。
 - 并行 Xcode 构建曾因共享 ASR 临时产物发生 `lipo` 文件竞争；改为顺序构建后，9 项更新相关测试通过。
   本机门禁不并行执行多个 Xcode 构建。
 - N→N+1、异常恢复、A→B 密钥轮换、临时书签目录中的 4 条录音和 13 个文件均已实收。
+  清理辅助样本后，最终复核又以 3 条录音、10 个文件重复验证正常升级、待安装普通退出不安装和轮换，
+  设备页三条录音均显示已校验。
+  最终三版 CI（`49478653325`、`49478668723`、`49478687426`）中 App 与 DMG 的公证均为 `Accepted`，
+  DMG 本体满足 Developer ID 要求，三个版本目录的匿名下载与摘要全部通过。
   首轮待安装退出自动安装及 DMG 缺少 Apple 签名的问题已修复；三份工作流均改为公证前给 DMG 做
-  Developer ID 签名。详细版本、CI run、镜像和恢复证据见 [APP_UPDATE_PLAN.md §12](APP_UPDATE_PLAN.md#12-pr4-实收与修复记录2026-12-15)。
+  Developer ID 签名。最终干净提交的 mac-test
+  [49485418994](https://github.com/scottli139/beecord/actions/runs/49485418994) 全部通过：
+  SwiftPM **348 项**（8 项环境跳过）、appcast **14 项**、Xcode **62 项**。
+  详细版本、CI run、镜像和恢复证据见 [APP_UPDATE_PLAN.md §12](APP_UPDATE_PLAN.md#12-pr4-实收与修复记录2026-12-15)。
   额外 DMG 内 bundle id 不一致场景的边界也在该节单列，不写成拒绝通过。
 
 2026-12-14 转写 Markdown 导出本机跑批：SwiftPM **341 项**（7 项按环境跳过）与
