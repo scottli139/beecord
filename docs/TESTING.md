@@ -119,6 +119,18 @@ DMG `stapler validate` 通过，App 经 `spctl` 接受为 `Notarized Developer I
   详细版本、CI run、镜像和恢复证据见 [APP_UPDATE_PLAN.md §12](APP_UPDATE_PLAN.md#12-pr4-实收与修复记录2026-12-15)。
   额外 DMG 内 bundle id 不一致场景的边界也在该节单列，不写成拒绝通过。
 
+2026-12-15 正式发布与公开升级验收：
+
+- v0.4.6 / build 11：生产预检 run `49495046498`、正式构建 run `49496057119`、完整 mac-test run `49495039052` 全部通过。
+- v0.4.7 / build 12：生产预检 run `49507410469`、正式构建 run `49508818833`、完整 mac-test run `49507403165` 全部通过。
+- 两版均包含 App DMG、appcast、Markdown、双板 OTA BIN、双板 USB merged BIN、固件清单、清单签名和 `SHA256SUMS.txt`，共 10 项资产。
+  GitHub 与 ModelScope 的全部资产均已匿名完整下载并逐项核对 SHA-256 和同字节；appcast 独立验签通过。
+  固件仍为 0.4.1 / build 611，`channels/stable.json` 与签名原始字节不变。
+- 生产 `channels/appcast.xml` 已指向 v0.4.7，远程内容与版本目录一致，`sign_update --account beecord-studio --verify` 通过。
+- 已从 `/Applications` 的公开生产 0.4.6 完成发现、发布说明、下载、验签、安装和重启为 0.4.7 / build 12，随后检查显示已是最新版本。
+  三条真实同步录音及 10 个文件的 SHA-256 保持一致，设备页三条录音均显示“✓ 已校验”；设置、两个 Keychain 条目存在性、bundle id 和 feed URL 一致。
+  生产环境使用默认容器下载目录，无自定义安全作用域书签，升级后仍为默认目录。
+
 2026-12-14 转写 Markdown 导出本机跑批：SwiftPM **341 项**（7 项按环境跳过）与
 `DeviceSyncUITests` **20/20 通过**。完整 scheme 首轮同时命中菜单通知、系统权限弹窗和 7 项
 Accessibility Audit `Code=-56` 超时；其中本次相关的禁用态与重启竞态两项失败已修复，并经定向复跑

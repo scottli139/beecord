@@ -1,9 +1,9 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1、PR2、PR3、PR4 staging 验收已完成；v0.4.6 已发布，生产 appcast 已开启，公开 N→N+1 验收中，Issue #25 保持开放**。配套原型：
+> 状态：**PR1～PR4 已完成；v0.4.6 / build 11 与 v0.4.7 / build 12 已发布，公开生产升级验收完成，Issue #25 已完成**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
-> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
-> Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。
+> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前生产版本为 Studio 0.4.7 / build 12，
+> 生产 appcast 已指向该版本。Sparkle 2.11.0 与签名公钥已接入；首个 Sparkle-capable 版本 0.4.6 已手动安装并实际升级到 0.4.7。
 
 ## 1. 范围与基本原则
 
@@ -46,7 +46,7 @@
 
 ## 3. 生产配置契约
 
-`BeecordStudio/Info.plist` 的生产配置如下。独立 EdDSA 密钥已生成，公钥已写入工程；正式发布仍须完成 PR3 的签名与恢复验收。
+`BeecordStudio/Info.plist` 的生产配置如下。独立 EdDSA 密钥已生成，公钥已写入工程；PR3 的签名与恢复验收已完成。
 
 | 配置 | 值／约定 |
 |---|---|
@@ -233,7 +233,7 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
    完整 CI run `49440302182` 通过，共 60/60 个 Xcode 场景，并完成实窗截图核对。
 3. **PR3：发布链（已完成，2026-12-15）**：helper 签名、appcast 生成与校验、受保护 Secret、镜像和停止推送流程。
    CI run `49440338454` 的密钥检查与 App／DMG 公证通过；公证 DMG 与本机 SHA-256、staple、Gatekeeper 和嵌套签名复核一致。
-4. **PR4：双版本实收**：staging N → N+1、异常与数据完整性、密钥轮换；随后发布首个 stable 并完成公开版本验收。
+4. **PR4：双版本实收（已完成，2026-12-15）**：staging N → N+1、异常与数据完整性、密钥轮换；随后发布首个 stable 并完成公开版本验收。
 
 ## 11. PR4 staging 实施约定（2026-12-15 启动）
 
@@ -327,3 +327,8 @@ PR2 实窗核对：[设置页](images/app-update-settings-actual.png)、[App 菜
 
 首个生产版本的准备、生产预检、tag、完整资产、draft 验收、镜像、feed 开关和公开 N→N+1 流程，见
 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
+
+- v0.4.6 / build 11 与 v0.4.7 / build 12 的生产预检、正式构建、完整 mac-test 和全部资产镜像验收均通过。
+- 生产 `channels/appcast.xml` 已指向 v0.4.7。真实生产 0.4.6 已完成下载、验签、安装和重启为 0.4.7，
+  三条录音与 10 个文件完整，设备列表、设置、Keychain 条目存在性、bundle id 和 feed URL 保持一致。
+  本次使用默认容器下载目录，无自定义安全作用域书签。详细证据见 [TESTING.md](TESTING.md)。

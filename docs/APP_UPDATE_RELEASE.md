@@ -1,15 +1,18 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.4.6 已发布，生产 appcast 已开启；v0.4.7 / build 12 准备中，公开 N→N+1 验收尚未完成，Issue #25 保持开放**。
+> 状态：**v0.4.6 / build 11 与 v0.4.7 / build 12 已发布，生产 appcast 指向 v0.4.7；公开 N→N+1 验收完成，Issue #25 已完成**。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
 
-当前执行记录：
-- v0.4.6 生产预检 run `49495046498` 通过；正式构建 run `49496057119` 通过，App 与 DMG 均为 `Accepted`。
-- v0.4.6 的 10 项资产已完成 GitHub 与 ModelScope 下载校验，生产 feed 自查显示已是最新版本。
+本次执行记录：
+- v0.4.6 生产预检 run `49495046498`、正式构建 run `49496057119`、完整 mac-test run `49495039052` 均通过；App 与 DMG 均为 `Accepted`。
+- v0.4.7 生产预检 run `49507410469`、正式构建 run `49508818833`、完整 mac-test run `49507403165` 均通过；App 与 DMG 均为 `Accepted`。
+- 两版的 10 项资产均已完成 GitHub 与 ModelScope 下载校验，生产 feed 指向 v0.4.7，远程字节与版本目录一致，独立验签通过。
+- 已从公开生产 0.4.6 完成到 0.4.7 的发现、下载、验签、安装和重启；新版再次检查显示已是最新版本。
+  三条录音及 10 个文件完整保留，设备页均显示已校验，详见 [TESTING.md](TESTING.md)。
 
 ## 1. 发布边界
 
-- 首个生产 N 建议为 `v0.4.6 / build 11`，从当前 main 构建，不复用 staging App、补签 DMG 或 appcast。
+- 本次首个生产 N 为 `v0.4.6 / build 11`，N+1 为 `v0.4.7 / build 12`，均由受保护的正式构建生成。
 - 生产 App 使用 `com.beeuc.beecord.studio`，生产 Sparkle 公钥与受保护的 `SPARKLE_ED25519_PRIVATE_KEY` 配对。
 - 生产 feed 为
   `https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/appcast.xml`。
@@ -103,10 +106,13 @@
 
 ## 7. 公开 N→N+1 验收
 
-1. 发布 `v0.4.7 / build 12`，使用同一生产构建、签名、公证、镜像和验签流程。
-2. 用生产 0.4.6 完成发现、发布说明、下载、验签、安装和重启。
-3. 复核录音库、设备列表、设置、Keychain 和下载目录书签保持完整。
-4. 验收通过后关闭 Issue #25。若失败，恢复上一份已验签 appcast，保留固定版本 DMG，
+本次生产验收已完成：
+
+1. `v0.4.7 / build 12` 已发布，生产构建、签名、公证、镜像和验签结果见文首。
+2. 生产 0.4.6 已实际完成发现、发布说明、下载、验签、安装和重启，升级为 0.4.7 / build 12。
+3. 三条录音及 10 个文件哈希、设置、Keychain 条目存在性、bundle id 和 feed URL 保持一致。
+   生产环境使用默认容器下载目录，没有自定义安全作用域书签被覆盖。
+4. Issue #25 的最终 stable 验收项已完成。若后续版本验收失败，恢复上一份已验签 appcast，保留固定版本 DMG，
    再决定修复或停止推送，不把未通过版本写成已支持。
 
 ## 8. 回退与密钥管理
