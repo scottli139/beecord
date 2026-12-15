@@ -1,7 +1,11 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.4.6 / build 11 准备中**。PR4 staging 验收已完成，正式 stable 尚未上线，Issue #25 保持开放。
+> 状态：**v0.4.6 已发布，生产 appcast 已开启；v0.4.7 / build 12 准备中，公开 N→N+1 验收尚未完成，Issue #25 保持开放**。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
+
+当前执行记录：
+- v0.4.6 生产预检 run `49495046498` 通过；正式构建 run `49496057119` 通过，App 与 DMG 均为 `Accepted`。
+- v0.4.6 的 10 项资产已完成 GitHub 与 ModelScope 下载校验，生产 feed 自查显示已是最新版本。
 
 ## 1. 发布边界
 

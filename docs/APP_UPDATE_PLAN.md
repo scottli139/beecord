@@ -1,6 +1,6 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1、PR2、PR3、PR4 staging 验收已完成；正式 stable 尚未上线，Issue #25 保持开放**。配套原型：
+> 状态：**PR1、PR2、PR3、PR4 staging 验收已完成；v0.4.6 已发布，生产 appcast 已开启，公开 N→N+1 验收中，Issue #25 保持开放**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
 > 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前基线为 Studio 0.4.5 / build 10；
 > Sparkle 2.11.0 与签名公钥已接入，尚未发布 appcast。首个 Sparkle-capable 版本仍需手动安装一次。

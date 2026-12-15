@@ -1,8 +1,9 @@
 # Beecord 发布镜像
 
 > 当前状态：v0.4.0～v0.4.5 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-14）。v0.4.1 的
-> `channels/stable.json` 及签名已上线。Mac App 自动更新的 PR4 staging 验收已完成，方案见
-> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)，正式 `channels/appcast.xml` 尚未发布；
+> `channels/stable.json` 及签名已上线。Mac App 自动更新的 PR4 staging 验收已完成，v0.4.6 已发布且
+> `channels/appcast.xml` 已开启，公开 N→N+1 验收中。方案见
+> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)；
 > Studio 0.4.5 的完整 mac-test（run `49228340353`）与签名／公证构建（run `49231317397`）均通过；
 > 2.06 与 2.16 均已完成正式 OTA 实机验收，长期硬件稳定性另列。
 
@@ -38,6 +39,9 @@
 - v0.4.4（App 构建 9）修复固件检查与更新期间的 BLE 空闲断连，固件继续保持 0.4.1 / build 611。
   GitHub 与 ModelScope 各 8 项资产均已匿名完整下载并通过 SHA-256 校验；最新清单和签名与 v0.4.1
   原始字节一致，生产公钥验签通过，stable 渠道保持同一清单。
+- v0.4.6（App 构建 11）是首个 Sparkle 生产版本。正式 Release 的 10 项资产已完成 GitHub 与 ModelScope
+  匿名下载和 SHA-256 校验，生产 `channels/appcast.xml` 已开启并指向 0.4.6。固件保持 0.4.1 / build 611，
+  `channels/stable.json` 及签名原始字节不变。公开 N→N+1 验收正在进行。
 - v0.4.5（App 构建 10）并发加载 GitHub 与 ModelScope 清单，采用首份通过验签的结果并取消较慢请求。
   ModelScope 8 项资产已匿名完整下载并通过 SHA-256 校验，stable 清单和签名与 v0.4.1 原始字节一致。
   GitHub 正式 Release 的 8 项资产及摘要、公开 `SHA256SUMS.txt` 和 `releases/latest` 清单已核对；
