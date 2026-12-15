@@ -41,7 +41,7 @@ jobs:
           SAMPLE="$RUNNER_TEMP/sparkle-key-check.txt"
           printf 'Beecord Studio protected Sparkle key check\n' > "$SAMPLE"
           SIGNATURE="$(printf '%s\n' "$SPARKLE_ED25519_PRIVATE_KEY" | \
-            "$RUNNER_TEMP/sparkle-dist/Sparkle-2.11.0/bin/sign_update" --ed-key-file - -p "$SAMPLE")"
+            "$RUNNER_TEMP/sparkle-dist/bin/sign_update" --ed-key-file - -p "$SAMPLE")"
           swift -e 'import Foundation
           import CryptoKit
           let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: CommandLine.arguments[1])!)

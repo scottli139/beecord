@@ -142,9 +142,9 @@ jobs:
           echo '34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e  Sparkle-2.11.0.tar.xz' | \
             (cd "$TOOL_DOWNLOAD" && shasum -a 256 -c -)
           tar -xJf "$TOOL_DOWNLOAD/Sparkle-2.11.0.tar.xz" -C "$TOOL_DIST"
-          test -x "$TOOL_DIST/Sparkle-2.11.0/bin/generate_appcast"
-          echo "SPARKLE_GENERATE_APPCAST=$TOOL_DIST/Sparkle-2.11.0/bin/generate_appcast" >> "$GITHUB_ENV"
-          echo "SPARKLE_SIGN_UPDATE=$TOOL_DIST/Sparkle-2.11.0/bin/sign_update" >> "$GITHUB_ENV"
+          test -x "$TOOL_DIST/bin/generate_appcast"
+          echo "SPARKLE_GENERATE_APPCAST=$TOOL_DIST/bin/generate_appcast" >> "$GITHUB_ENV"
+          echo "SPARKLE_SIGN_UPDATE=$TOOL_DIST/bin/sign_update" >> "$GITHUB_ENV"
 
       - name: Generate and validate appcast
         env:

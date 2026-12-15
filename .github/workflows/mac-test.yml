@@ -43,7 +43,7 @@ jobs:
 
       - name: Run appcast validation tests
         env:
-          SPARKLE_SIGN_UPDATE: ${{ runner.temp }}/sparkle-dist/Sparkle-2.11.0/bin/sign_update
+          SPARKLE_SIGN_UPDATE: ${{ runner.temp }}/sparkle-dist/bin/sign_update
         run: python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v
 
       - name: Run BeecordStudio unit tests
