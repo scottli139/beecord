@@ -8,6 +8,8 @@
 > 需求基线：[Issue #30](https://github.com/scottli139/beecord/issues/30)、
 > [`WIDGETS_AMOLED_2_16.md`](WIDGETS_AMOLED_2_16.md) §3、
 > [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.6/§6.2/§8。
+> 任务分解、关键实现决策（代码级）、PR 门禁与实现前需拍板项见 §11（2026-12-16 补充）；
+> **T1.7 容量门禁实测（§12）与 T1.8 上限下调均已完成，§11 其余任务未开始**。
 > 本文件只提出细化设计与实施顺序，不代替专项 UX、Studio、协议与隐私评审；
 > 评审通过前不修改生产代码、不把任何草案场景写成已确认或已支持。
 
@@ -58,7 +60,7 @@
 | `name` | UTF-8 ≤ 32 字节 | 药品名 |
 | `dose` | UTF-8 ≤ 16 字节，可空 | 剂量文案，如"1 粒" |
 
-**容量上限（待评审）**：最多 6 个时段、每时段最多 4 项（全局最多 24 项）。
+**容量上限（2026-12-16 已确认，§9.1）**：最多 6 个时段、每时段最多 4 项（全局最多 24 项）。
 
 - 展示顺序即数组顺序；`slotId` 与 `itemId` 在计划内唯一。
 - 设备/Studio 对字符串做 UTF-8 字节长度校验；拒绝 NUL、控制字符、非法 UTF-8；引号与反斜杠按 JSON 转义。
@@ -172,8 +174,10 @@
   - 运行中：相邻两次快照的 `ΔRTC` 与 `Δuptime` 相差超过 10 分钟（前进或后退）→ 标记时间可疑；
   - 时间可疑期间与时间无效同样处理（暂停提醒、禁用操作、UI 明示"时间可疑，连接 Studio 重新对时"）；
   - 成功 TIME_SET 后清除标记并重新推导当前本地日；`lastTrustedEpochMs` 只在可信时刻更新并持久化。
-  - `settings_time_context_t` 需扩展 `lastTrustedEpochMs`（i64）字段；事件可选携带 `timeQuality`
-    （`synced`／`suspect`），Studio 历史对 `suspect` 记录加注"时间可能不准"。
+  - `settings_time_context_t` 扩展 `lastTrustedEpochMs`（i64）字段（2026-12-16 确认，§9.4）；因
+    `settings_esp.c` 读写都要求 blob 长度精确等于 `sizeof`，装载必须**容忍旧 4 字节 blob**（按默认值补齐），
+    否则升级后既有对时上下文会被判无效。事件可选携带 `timeQuality`（`synced`／`suspect`），Studio 历史对
+    `suspect` 记录加注"时间可能不准"。
 - Studio 展示历史时以事件自带的 `localDate` 与 `updatedUtcOffsetMin` 为准，不按查看时所在时区重新推算计划日期。
 
 ## 3. BuzzLink 协议扩展草案（目标 v0.6）
@@ -400,15 +404,14 @@ Studio 只在本地持久化成功后发送 ACK。
   解析层静默丢弃（`buzz_proto.c` length 校验）→ 表现为 5 s 超时。计划消息可达约 3.6 KB，必须先接入
   现有 `BuzzLinkFragmenter`（`BuzzLinkMessageReassembler.swift`）做多帧发送，并补向量与 Sim 测试。
   固件端 `buzz_server` 已支持 FRAG 重组，响应侧已自动分片（`buzz_server.c emit`）。
-- **入向缓冲（v0.2 修正）**：**不要**直接把共享 `BUZZ_SERVER_REQ_CAP`（512）改成 4096——
+- **入向缓冲（v0.2 修正，2026-12-16 确认方案 1）**：**不要**直接把共享 `BUZZ_SERVER_REQ_CAP`（512）改成 4096——
   `buzz_cmds.c` 的 `control_handler` 与 `ota/buzz_fw.c` 的 FW_BEGIN 处理都在**栈上**开
   `char json[BUZZ_SERVER_REQ_CAP + 1]`，而 `BUZZ_CMDS_TASK_STACK` 只有 8192，直接改常量等于在 8 KB 栈里
-  放 4 KB 局部数组。方案：
-  1. 为 med 增加**专用入向重组缓冲**（独立 `buzz_reasm_t` + 4096 缓冲 + ≥24 位分片位图），
-     只在 2.16 构建存在；或
-  2. 板型宏控制 `BUZZ_SERVER_REQ_CAP`（2.16 = 4096、2.06 = 512）**并**把两处栈上拷贝改为静态/PSRAM 缓冲
-     或原地按长度解析（不拷贝）。
-  两种方案都要记录内部 RAM／最大连续块基线对比（§4.3）。
+  放 4 KB 局部数组。**采用方案 1**：为 med 增加**专用入向重组缓冲**（独立 `buzz_reasm_t` + 4096 缓冲 +
+  ≥24 位分片位图，仅 2.16 构建存在；4096÷228 ≈ 18 片，计划 ≤3600 字节为 16 片），**先放内部 RAM**，
+  超预算再改 PSRAM 并单独复测 BLE 稳定性。
+  方案 2（板型宏放大共享 `BUZZ_SERVER_REQ_CAP` 并改造两处栈上拷贝）**不采用**。
+  采用后需记录内部 RAM／最大连续块基线对比（§4.3）。
 - **2.06 隔离（v0.2 修正）**：`proto/buzz_proto.c`（已知 type 表）、`ble/buzz_server.{h,c}`、
   `ble/buzz_cmds.c` 都是两板共享源，仅靠"源列表不含 med"不足以保证 2.06 不变。需要在
   `main/CMakeLists.txt` 的 2.16 分支新增布尔编译宏（如 `BEECORD_HAS_MED=1`；现有 `BEECORD_BOARD_ID`
@@ -449,12 +452,13 @@ Studio 只在本地持久化成功后发送 ACK。
     日期切换时重置。
 - **保留策略**：当前本地日分片永不淘汰；其余按日期保留到总预算（目标 ≤ 6 KB，约 3 个历史日分片），
   超限时按 §3.3 顺序淘汰整片并累加 `dropped`。
-- **容量核算（v0.2 补充实测口径）**：最坏情况 `sync_marks` blob ≈ 2 + 256×33 ≈ **8.4 KB**
-  （`SYNC_MARKS_MAX 256` / `SYNC_MARKS_NAME_MAX 32`），加 `fwupdate` journal 与 `bee_cfg` 若干键；
-  med 侧约 plan 1.9 + 3 个日分片 5.4 + meta/rem 0.3 ≈ **7.6 KB**。合计约 16 KB / 24 KB，
-  而 NVS 每次重写需要"旧版本仍在 + 新版本写入"的余量（最大 blob 1.9 KB），且大 blob 易受碎片影响。
-  **容量门禁必须在实现前实测**：以最坏 `sync_marks` 场景读取 `nvs_get_stats`，并做反复写入/重启测试。
-  不通过时的回退顺序：
+- **容量核算（2026-12-16 实测口径，§12）**：NVS 24 KB = 6 页 × 4096 B，entry 32 B，页头占 1 slot，
+  GC 需保留 1 个空页 → 可用于 live 数据约 **630 slots（20,160 B）**。实测占用：`phy` 校准约 62 slots
+  （BLE／RF 启动后写入）、med 固定部分（plan + meta + rem + 命名空间 + timectx）约 252 slots、
+  每个历史日分片约 56–57 slots（3 日约 171 slots）。**`sync_marks` 是瓶颈**：整表重写时新旧 blob 并存，
+  256 条（8,450 B ≈ 269 slots）时峰值超出容量、实测写入失败；**已确认回退为 `SYNC_MARKS_MAX` 256 → 96**
+  （峰值余量 112 slots），med 保留 3 个历史日分片不变。后续若再增加 NVS 消费者（固件更新 journal、
+  新设置键、BLE 绑定数据），须重新核算并复测；仍不足时的回退顺序：
   1. 减少保留的历史日分片（3 → 2 → 1）；
   2. 降低单日记录上限或压缩记录（需改文档与评审，不静默降级）；
   3. 仍不足才评估迁移到现有 `storage` FAT 分区（1 MB，不改分区表），单独补充实现与验收。
@@ -477,10 +481,12 @@ Studio 只在本地持久化成功后发送 ACK。
   由一把互斥锁保护状态（读命令只取快照，写命令在锁内完成内存合并，**落盘按 §4.2 可能延迟**）。
   不采用"BLE 任务投递命令后阻塞等待 prio 2 任务"的方案——录音（prio 5）繁忙时 med 任务可能被饿死，
   导致 5 s 命令超时并拖慢下载流控。
-- **快照复用现有模型（v0.2 修正）**：med 状态作为 `device_snapshot_t` 的子结构发布
-  （`device_model_write_begin/commit/publish` + `device_model_snapshot`，`desk_model.c` 的 100 ms `lv_timer`
-  已按值拷贝快照），不再另起一套 `med_snapshot_t` + generation 并发通道；时间字段直接用快照里已有的
-  `time_set_valid` 与本地日历，med 不额外读 I²C。
+- **快照发布（2026-12-16 确认，§9.4）**：`device_model` 主通道是**单写者 seqlock**（`device_model_write_begin/
+  commit/publish` 的写者只有 `buzz_cmds` 任务，`desk_model.c` 的 100 ms `lv_timer` 按值拷贝快照），med 任务
+  **不得**直接写它。med 使用**独立子通道**：自有 PSRAM 结构 + 自有序号 + `device_model_med_snapshot()`，
+  100 ms 泵额外取一次；med 快照控制在 ≤ 2 KB，避免放大 LVGL 任务里的整块拷贝。备选方案（med 经 `buzz_cmds`
+  队列投递刷新项、由既有唯一写者合并）不采用。时间字段仍直接用快照里已有的 `time_set_valid` 与本地日历，
+  med 不额外读 I²C。
 - 线程边界：
   - 触摸／按键回调只投递动作消息（taken/skipped/snooze/amend），不碰 NVS、不等待长操作；
   - `med_service` 串行处理动作与 tick，必要时写 NVS；生成提醒变化并发布快照；
@@ -491,9 +497,10 @@ Studio 只在本地持久化成功后发送 ACK。
   - 提醒前的提示音判定 `buzz_recorder_state() == BUZZ_REC_STATE_IDLE` 且设置提示音开启，才允许 `beep_play`；
     暂停视为录音活动；
   - 录音期间不写 NVS（§4.2），因此不会因 med 写盘阻塞或重启录音流程。
-- 资源门禁：2.16 构建在 BLE 初始化后记录内部 RAM／最大连续块基线；med 相关新增内部静态占用目标 ≤ 4 KB
-  （大缓冲放 PSRAM，参考 `desk_model.c` 的 `DESK_MODEL_EXT_RAM` 用法），任务栈高水位余量 ≥ 1 KB；
-  记录到硬体验收记录并对比 2.06 无变化。med 专用重组缓冲若超预算，改为 PSRAM 缓冲并单独测 BLE 稳定性。
+- 资源门禁：2.16 构建在 BLE 初始化后记录内部 RAM／最大连续块基线；med 相关新增**内部静态占用目标 ≤ 6 KB**
+  （入向缓冲 4096 B + 分片位图 + 服务静态状态；med 快照放 PSRAM，参考 `desk_model.c` 的 `DESK_MODEL_EXT_RAM`
+  用法），任务栈高水位余量 ≥ 1 KB；记录到硬体验收记录并对比 2.06 无变化。入向缓冲若超预算，改为 PSRAM
+  缓冲并单独测 BLE 稳定性（§3.5）。
 
 ### 4.4 桌面 UI 与优先级
 
@@ -530,7 +537,8 @@ Studio 只在本地持久化成功后发送 ACK。
     自动熄屏沿用现有设置，下次重提再次唤醒。
   - 内容：时段名／药品分组／聚合状态／"第 n/4 次提醒"／录音中静音标识
     （仅录音或暂停态显示"录音中 · 仅显示提醒，不播放提示音"）／未落盘标识／三枚操作／医疗声明；多项时可展开逐项列表。
-  - 提示音：新增 `BEEP_EVT_MEDICATION`（默认建议两声轻提示，待试听确认），遵守 `beep_set_enabled`；
+  - 提示音：新增 `BEEP_EVT_MEDICATION`（2026-12-16 确认为**两声轻提示**，实机试听后可调频／时长），
+    遵守 `beep_set_enabled`；
     录音或暂停期间绝不调用；同一 tick 多个待处理时段只响一次，不连播。
   - 录音停止／异常停止转为 idle 后，若存在未处理提醒，仅弹一次"有待处理的用药提醒"（不播提示音、
     不自动打卡、不重放历史提醒）；用户点击可打开 med 页或提醒层。
@@ -552,7 +560,8 @@ Studio 只在本地持久化成功后发送 ACK。
 ### 5.1 信息架构与导航
 
 - `AppModel.Page` 增加 `.medication`（现有 `device`／`library`／`console`，`CaseIterable`），侧栏在"录音库"与
-  开发者"控制台"之间增加"用药提醒"（名称待 UX 评审），使用独立图标与 AX 标识 `sidebar.navItem.medication`
+  开发者"控制台"之间增加"用药提醒"（名称 2026-12-16 确认，§9.4），使用独立图标与 AX 标识
+  `sidebar.navItem.medication`
   （沿用 `sidebar.navItem.{devices,library,console}` 命名）；控制台仍受开发者模式门控，用药提醒**不受**门控。
 - 页面结构（单一布局，所有状态共用）：顶部页头与当前设备状态／同步状态 → 计划管理卡（时段列表：时间、名称、
   重复星期、启停、药品条目增删改）→ 记录卡（日期/范围导航 + 按日分组的历史，见 §5.4）→ 隐私与医疗声明。
@@ -638,8 +647,8 @@ Studio 只在本地持久化成功后发送 ACK。
   本机编辑置 `pendingPush=true`：仅在连接且该事件 `localDate == 设备当前 localDate` 时经 `MED_EVENT_PUT` 下发；
   若连接时该日期已经被设备越过（更早），清除 `pendingPush` 并在记录上显示"仅保存在本机历史"，
   不占用设备事件缓冲。未连接时的编辑保留 `pendingPush`，待连接后按此规则处理。
-- **数据来源**：历史以 Studio `MedicationStore` 为准；设备拉取事件合并进来，设备保留天数与 64 条级别的容量限制
-  只影响设备侧缓冲，不影响 Studio 永久历史。更换／清除本机数据后重新连接会从设备重新导入设备仍保留的事件
+- **数据来源**：历史以 Studio `MedicationStore` 为准；设备拉取事件合并进来，设备保留天数（3 个历史日分片，
+  §9.4）与容量限制只影响设备侧缓冲，不影响 Studio 永久历史。更换／清除本机数据后重新连接会从设备重新导入设备仍保留的事件
   （并按 `storeEpoch` 判断是否需要全量重拉）。
 - **测试要点**：三层层级渲染与聚合徽标、视图分段切换（单日↔7 天↔30 天互切）、范围模式遍历空日、
   点击日期头回单日、前后日期与 DatePicker 上限、未来日期无动作、`未记录` 与 `错过` 区分、
@@ -789,14 +798,16 @@ v0.2 场景清单：
 | 阶段 | 内容 | 退出条件 |
 |---|---|---|
 | P0 评审与原型 | 本设计评审；补齐设备与 Studio 原型、UX/隐私文案；更新 `BUZZLINK.md` 前先冻结命令字与数据模型 | UX、Studio、协议、隐私评审通过；原型已通过评审（2026-12-16）；§9.2 默认值已确认（2026-12-16） |
-| P1 协议与共享模型 | 更新 `BUZZLINK.md` v0.6 草案与向量（含 `MED_PLAN_GET`、`storeEpoch`、`oldestSeq`、能力字段）；`buzz_json` 最小嵌套解析；`med_model`/`med_store`/`med_proto` + 宿主测试；`BEECORD_HAS_MED` 板型宏与 med 专用入向缓冲；BuzzLinkCore types/Client outbound 分片 + SimEngine med + Swift 测试（无 UI）；**NVS 容量门禁实测** | 两端向量回放通过；`swift test`、`test_host` 全绿；2.06 构建产物与行为 diff 仅限预期；容量门禁有实测结论（不通过则按 §4.2 回退顺序先定方案） |
-| P2 固件后端 | `med_store_esp`（按日分片 + meta）、`med_service` 任务、1Hz tick、提醒/稍后/上限/错过、TIME_SET 钩子与时间护栏、录音期延迟落盘、BLE handler（含 `MED_PLAN_GET`）、REPL `med status`；仿真后端 | 宿主全量 + 2.16 目标构建；NVS 容量/重启/断电预验收；后端无 UI 状态机测试通过 |
+| P1 协议与共享模型 | 更新 `BUZZLINK.md` v0.6 草案与向量（含 `MED_PLAN_GET`、`storeEpoch`、`oldestSeq`、能力字段）；`buzz_json` 最小嵌套解析；`med_model`/`med_store`/`med_proto` + 宿主测试；`BEECORD_HAS_MED` 板型宏与 med 专用入向缓冲；BuzzLinkCore types/Client outbound 分片 + SimEngine med + Swift 测试（无 UI）；**NVS 容量门禁实测** | 两端向量回放通过；`swift test`、`test_host` 全绿；2.06 构建产物与行为 diff 仅限预期；容量门禁有实测结论，**门禁前置：不通过不进 P2**（2026-12-16 确认），不通过时按 §4.2 回退顺序先定方案 |
+| P2 固件后端 | `med_store_esp`（按日分片 + meta）、`med_service` 任务、1Hz tick、提醒/稍后/上限/错过、TIME_SET 钩子与时间护栏、录音期延迟落盘、BLE handler（含 `MED_PLAN_GET`）、REPL `med status`；仿真后端 | 前置 P1 容量门禁通过；宿主全量 + 2.16 目标构建；NVS 容量/重启/断电预验收；后端无 UI 状态机测试通过 |
 | P3 2.16 UI | 五导航与小组件页、吃药打卡页（三层聚合与逐项操作）、提醒层、优先级仲裁、录音静音/停止单次提示、未落盘与时间可疑状态、新场景截图与操作流 | 仿真截图读图 + 实机页面/提醒/录音互斥验收；资源审计记录 |
 | P4 Studio | `MedicationStore`（绑定 + `planHistory`）、同步服务接入（串行、能力门禁、ACK 纪律）、用药管理页、三层历史与范围视图、补登/回改、控制台脱敏、AX 标识、单元/UI 测试与截图自检 | SwiftPM + Xcode 全绿；截图自检与 UI 原型一致（含浅色与深色）；隐私检查通过 |
 | P5 端到端验收 | Sim 故障矩阵、Studio↔2.16 实机全链路、双板回归、文档/发布说明更新 | 本文件 §7 验收项全部有记录；未完成项明确列为待办 |
 
 参考 PR 拆分（每步可独立评审、不把半成品伪装成已交付）：P1 协议/模型与客户端 → P2 固件后端与测试 →
 P3 设备 UI/仿真 → P4 Studio store/同步 → P5 Studio UI → P6 实机验收与文档。每个 PR 保持 2.06 构建与测试通过。
+
+**细化任务、关键实现决策（代码级）、PR 门禁与实现前需拍板项见 §11（2026-12-16 补充）。**
 
 ## 9. 拍板记录
 
@@ -816,14 +827,15 @@ P3 设备 UI/仿真 → P4 Studio store/同步 → P5 Studio UI → P6 实机验
    上限为 6 个时段 × 每时段 4 项，时段名 ≤24 字节、药品名 ≤32 字节、剂量 ≤16 字节。
 6. **Studio 入口与离线编辑**：侧栏新增"用药提醒"，位于"录音库"之后；未连接时允许先编辑本机计划，
    首次连接 2.16 时绑定设备并同步；连接 2.06 或旧固件时显示不支持并禁用同步。
-7. **提示音**：新增专用用药提示音 `BEEP_EVT_MEDICATION`，遵守现有"提示音"总开关；录音／暂停中
-   完全静音；录音停止后只弹一次静默 toast"有待处理的用药提醒"，不播声音、不自动打卡。
+7. **提示音**：新增专用用药提示音 `BEEP_EVT_MEDICATION`（音序 2026-12-16 确认为两声轻提示），遵守现有"提示音"总开关；
+   录音／暂停中完全静音；录音停止后只弹一次静默 toast"有待处理的用药提醒"，不播声音、不自动打卡。
 8. **隐私与清除**：Studio 提供"清除本机用药数据"入口（仅清除本机，带确认）；设备与 Studio 页面固定显示
    "仅用于记录与提醒，不替代医嘱或专业医疗判断"；药物数据只存本地，不进入云端转写／AI 纪要；
    开发者模式协议控制台可查看内存中的用药帧（不落盘）可接受。
 9. **稍后与错过**：确认稍后 10 分钟不顺延 T+60 错过边界的默认规则。
-10. **后续实现前待定（不阻塞原型）**：设备事件保留上限（默认 64 条与淘汰／dropped 可见警告）及
-    NVS 容量最坏场景测量；若容量门禁不通过，按 §4.2 的回退顺序处理并在实现前再次确认。
+10. **设备事件保留与容量门禁（2026-12-16 确认，§9.4）**：事件按本地日期分片保留 **3 个历史日分片**
+    （今日分片永不淘汰），淘汰／`dropped` 可见警告不变；NVS 容量门禁**前置到 P1，不通过不进 P2**，
+    不通过时按 §4.2 回退顺序处理并在实现前再次确认。
 
 ### 9.2 本轮修订新增的默认值（2026-12-16 用户已确认）
 
@@ -867,14 +879,35 @@ P3 设备 UI/仿真 → P4 Studio store/同步 → P5 Studio UI → P6 实机验
 MyTherapy（多延后、月历、库存通知、家庭档案、跟随设备深色）、Medisafe 系 iPills/Dosis（按药过滤、
 周月依从、undo 误记、PDF 报告）。
 
+### 9.4 实现细化阶段的拍板（2026-12-16 用户逐项确认）
+
+以下 7 项来自 §11.5 的"实现前需拍板"，用户已逐项选择并全部采纳推荐默认，可作为实现依据：
+
+1. **快照发布**：med 使用**独立子通道**（自有 PSRAM 结构 + 自有序号 + `device_model_med_snapshot()`），
+   不写 `device_model` 主快照通道（该通道是单写者 seqlock，写者仅 `buzz_cmds` 任务）；`desk_model.c`
+   100 ms 泵额外取一次 med 快照。§4.3 已同步。
+2. **容量门禁与 P2 的关系**：**门禁前置**——T1.7 实测不通过则不进 P2，先按 §4.2 回退顺序定方案。
+3. **设备事件保留**：**3 个历史日分片**（今日分片永不淘汰，约 5.4 KB）；按条数上限的旧口径作废。
+4. **med 入向缓冲**：**专用第二重组器**（4096 字节 + ≥24 位分片位图），**先放内部 RAM**，超预算再改
+   PSRAM 并单独复测 BLE 稳定性；不采用"板型宏放大共享 `BUZZ_SERVER_REQ_CAP`"方案。
+5. **`lastTrustedEpochMs`**：**扩展 `settings_time_context_t`**，装载容忍旧 4 字节 blob。
+6. **提醒提示音**：**两声轻提示**（`BEEP_EVT_MEDICATION`），实机试听后可调频／时长；录音／暂停中不播、
+   遵守提示音总开关的规则不变。
+7. **Studio 侧栏入口名称**：**"用药提醒"**（位于"录音库"之后，不受开发者模式门控）。
+8. **`sync_marks` 上限**：256 → **96**（T1.7 实测后于 2026-12-16 确认，§12）；med 保留 3 个历史日分片不变。
+
+NVS 容量门禁实测已完成（§12）并据此确认第 8 项；仍未决的只有提示音试听结论（T2.6），
+在拿到实测结果前不得写成已通过。
+
 ## 10. 风险与回退
 
 - **确认水位丢数据（v0.1 缺陷，已改设计）**：ACK 水位若覆盖未拉取的 seq 会导致设备淘汰未同步记录；
   现行设计靠"拉空再 ACK + 设备只在显式 ACK 前进 + `oldestSeq` 缺口检测"兜底，测试必须覆盖。
 - **序号回退／存储重置**：`storeEpoch` + 独立 meta + Studio 重拉与告警；损坏不得静默归零。
-- **NVS 容量／磨损／碎片**：`sync_marks` 最坏 ≈ 8.4 KB + med ≈ 7.6 KB 已逼近 24 KB 分区，且大 blob 重写需要余量；
-  容量门禁前置到 P1，失败显式返回 `4500` 并显示，禁止静默丢弃。回退：减少历史日分片 → 压缩/降上限 →
-  再评审 `storage` 分区方案。
+- **NVS 容量／磨损／碎片**：容量门禁已实测（§12）——最坏场景（`sync_marks` 满 256 + med 3 个历史日 + phy 校准）
+  的整表重写峰值超出容量、实测写入失败；已确认回退为 `SYNC_MARKS_MAX` 256 → 96（T1.8），med 保留 3 个历史日不变。
+  写入失败必须显式可见（`4500`／`sync_marks_last_save_ok()`），禁止静默丢弃；长期反复重写的磨损与碎片尚未实测，
+  需在 L4 记录。后续回退顺序：减少历史日分片 → 压缩／降上限（需评审）→ 再评审 `storage` 分区方案。
 - **协议缓冲与分片**：med 专用入向缓冲与出向分片是新链路风险；按 P1 独立测试向量与 Sim 验证，
   超内部 RAM 预算则改 PSRAM 缓冲（需单独测 BLE 稳定性）。
 - **录音协同**：录音期不写 NVS（未落盘可见）避免 flash cache 挂起影响采集；补写时机与掉电丢失边界必须在
@@ -885,3 +918,208 @@ MyTherapy（多延后、月历、库存通知、家庭档案、跟随设备深�
   单独更新本文档与原型再排期。
 - **2.06 回归**：med 实现仅在 2.16 构建编译，共享协议文件改动由 `BEECORD_HAS_MED` 宏隔离；
   仍需双板构建、2.06 冒烟与构建产物 diff 复核。
+
+## 11. 任务分解与实现细化（2026-12-16 补充）
+
+> 本节把 §8 的阶段细化为可独立评审、可独立回滚的任务；文件与符号均按 2026-12-16 的代码核对。
+> 任务编号 `T<阶段>.<序号>`；未完成的任务不得在文档、发布说明或微雪页面中写成已支持。
+> §11.5 的 7 项已于 2026-12-16 经用户逐项选择确认（全部采纳推荐默认），记录在 §9.4；
+> 仅 NVS 容量实测（T1.7）与提示音试听（T2.6）仍需实机结论。
+
+### 11.1 分解原则
+
+- **协议先行**：任何 `MED_*` 行为先改 `BUZZLINK.md` 与共享向量，再改 C／Swift 实现（`TESTING.md` §3）。
+- **硬件无关优先**：`med_model`／`med_store`／`med_proto`／`med_json` 禁 `esp_*`，全部进 `test_host`；
+  ESP 适配与 UI 各自成任务，便于宿主全量回归。
+- **2.06 零行为变化**：共享协议文件的每一处改动都由 `BEECORD_HAS_MED` 包住，P1 退出前给出 2.06
+  构建产物与行为 diff 复核。
+- **每任务可独立评审**：一个任务 = 一组文件 + 一条门禁命令，不把半成品伪装成已交付。
+- **门禁按范围**（`TESTING.md` §2）：固件 C／CMake 跑 `make -C firmware/test_host test` + 目标 `idf.py build`；
+  SwiftPM 跑 `swift test`；Studio／Sim UI 跑完整 `xcodebuild test`；协议向量改动必须跑两端回放。
+
+### 11.2 关键实现决策（代码级）
+
+| # | 决策 | 结论与代码依据 |
+|---|---|---|
+| 1 | med 入向重组 | `buzz_server` 只有一条共享重组路径（`buzz_server_t.reasm` + `req_buf[BUZZ_SERVER_REQ_CAP=512]` + `frag_bitmap[16/8]`），`frame_cb()` 把所有帧喂给同一 `buzz_reasm`。新增**按 type 路由的第二重组器**（仅 `BEECORD_HAS_MED` 编译）：med 缓冲 4096 字节 + 位图 ≥ 24 位（4096÷228 ≈ 18 片；计划 ≤3600 字节为 16 片）。不改共享 `BUZZ_SERVER_REQ_CAP`——`buzz_cmds.c` 与 `ota/buzz_fw.c` 都在 8 KB 任务栈上开 `char json[BUZZ_SERVER_REQ_CAP+1]` |
+| 2 | med 请求不走栈上拷贝 | `control_handler()` 把 payload 拷进栈上 `json[513]` 并 NUL 结尾；med 分支改为把 `(req->payload, req->length)` 直接交给长度感知的 `med_json` 扫描器，不拷贝、不要求 NUL 结尾 |
+| 3 | 快照通道 | `device_model.c` 是"单写者 + 序号 seqlock"（`write_begin/commit/publish/snapshot`，写者只有 `buzz_cmds` 任务；`desk_model.c` 100 ms 按值拷贝到 PSRAM 快照）。med 任务**不得**直接写这条通道。新增独立 med 子通道（自有 PSRAM 结构 + 自有序号 + `device_model_med_snapshot()`），100 ms 泵额外取一次；med 快照控制在 ≤ 2 KB，避免放大 LVGL 任务里的整块拷贝。备选：med 经 `buzz_cmds` 队列投递刷新项、由既有唯一写者合并（改动更小，但把 med 刷新绑到 BLE 服务任务） |
+| 4 | 录音事件不新增回调 | `buzz_recorder_set_event_cb()` 已被 `ui_rec.c` 的 `on_recorder_event` 占用，再注册会替换它。med 任务在 1 Hz tick 轮询 `buzz_recorder_state()`，检测 `RECORDING/PAUSED → IDLE` 迁移后补写暂存记录并置一次性"待处理提醒"标志 |
+| 5 | settings 扩展兼容 | `settings_time_context_t` 现为 4 字节（`int16 utc_offset_min; uint8 synced; uint8 reserved`），`settings_esp.c` 读写都要求长度精确等于 `sizeof`。新增 `lastTrustedEpochMs` 时装载必须**容忍旧长度**（读到旧 blob 按默认值补齐），否则升级后既有对时上下文会被判无效 |
+| 6 | 星期映射 | `rtc_weekday()` 返回 0=周日…6=周六，`daysMask` 定义 bit0=周一。`med_model` 统一用 `bit = (rtc_weekday(dt) + 6) % 7`，并写进共享向量用例，避免两端各写一套 |
+| 7 | 提示音枚举 | `beep_event_t` 末尾是 `BEEP_EVT_COUNT`，`beep_get_sequence()` 为静态表；`BEEP_EVT_MEDICATION` 必须插在 `BEEP_EVT_COUNT` 之前并同步更新 `test_host/test_beep.c` 期望 |
+| 8 | 浮层可见性与 z 序 | `desk_overlay` 只有 `show_*` 与 `render()`、`ui_ota_overlay` 同理，均无对外可见性查询。新增 `desk_overlay_is_blocking()` 与 `ui_ota_overlay_is_visible()`；提醒层阻塞判定 = 两者 + `storage_state ∈ {FORMAT_CONFIRM, FORMATTING, FORMAT_FAILED, UNAVAILABLE}` + 低电告警；提醒层须在 `desk_overlay_create()`／`ui_ota_overlay_create()` **之前**创建（或创建后 `lv_obj_move_to_index(..., 0)`）以保证 z 序更低 |
+| 9 | BLE 忙与续期 | med 控制命令走既有 `control_handler`（入口已 `s_idle_sec = 0`，算业务活动）；OTA 接收／校验期间（`buzz_fw_busy()`）对 med 写命令回 `4009 busy`；录音与下载期间允许 med（不访问 TF 卡） |
+| 10 | Studio 出向分片 | `BuzzLinkClient.runCommand(timeout:build:)` 只发单帧且无长度校验（>232 字节会被设备解析层丢弃 → 5 s 超时）。新增 `runFragmentedCommand(timeout:type:channel:payload:)`：用 `BuzzLinkFragmenter.fragment(...)` 生成帧序列，**先注册 session 等待方再顺序发送**，任一帧发送失败即移除等待方并按既有断连收敛处理；`MED_PLAN_SET` 用 10 s 超时，其余 5 s |
+| 11 | 能力门禁落点 | `INFO` 由 `build_info_json()` 拼装，`med` 对象用宏包住追加在 `ota` 之后；`BuzzLinkDeviceInfo` 解码必须用可选字段（缺失即不支持），不得因旧固件缺字段而解析失败 |
+
+### 11.3 任务清单
+
+**P1 协议与共享模型（无 UI）**
+
+| 任务 | 内容 | 主要落点 | 前置 | 验收 |
+|---|---|---|---|---|
+| T1.1 | 协议文档与共享向量：`BUZZLINK.md` 升 v0.6（§3.4 超时、§5.1 类型表 0x60–0x6B、§8.8 `MED_*` JSON 含 `MED_PLAN_GET`、§9 错误码 4601/4603、§10 兼容、§11 向量、§12 实现指引）；`TESTING.md` §3/§5 增补；新增 med 会话向量与 C 表生成规则 | `docs/BUZZLINK.md`、`docs/TESTING.md`、`Tests/BuzzLinkCoreTests/Fixtures/`、`tools/vector2c.py`、`firmware/test_host/Makefile` | — | 两端向量回放通过；文档与向量一致 |
+| T1.2 | 板型宏与共享文件隔离：2.16 分支定义 `BEECORD_HAS_MED=1`、加入 `med/` 源与 include；宏包住类型常量、`buzz_type_is_known()`、`response_type()`、handler 注册、`INFO.med` | `main/CMakeLists.txt`、`main/proto/buzz_proto.{h,c}`、`main/ble/buzz_server.c`、`main/ble/buzz_cmds.c` | T1.1 | 2.06 构建产物与行为 diff 仅限预期；2.06 宿主测试全绿 |
+| T1.3 | med 专用入向重组与路由：第二重组器 + 4096 缓冲 + ≥24 位位图；`control_handler` med 分支按 `(payload,length)` 直送；超缓冲回 `4130` | `main/ble/buzz_server.{h,c}`、`main/ble/buzz_cmds.c` | T1.2 | `test_server` 新增用例（16 片计划、超 16 片拒绝、超缓冲、与其他通道交错）；内部 RAM／最大连续块基线记录 |
+| T1.4 | 硬件无关模型与编解码：`med_model`（校验、occurrence 推导、聚合表、合并全序、提醒状态机、`planDigest`）、`med_store`（plan/meta/日分片/rem + CRC + 淘汰顺序 + 存储回调注入）、`med_json`（零 malloc 嵌套扫描器）、`med_proto`（全部命令） | `main/med/`、`main/proto/med_json.{h,c}` | T1.1 | `test_med_model`／`test_med_store`／`test_med_proto` 全绿；与 Swift 共享的摘要／合并向量逐字节一致 |
+| T1.5 | Swift 协议层：帧类型与 10 s 超时常量、出向分片命令、`BuzzLinkClient+Medication`、`INFO.med` 可选解码、摘要实现 | `Sources/BuzzLinkCore/BuzzLinkConstants.swift`、`Sources/BuzzLink/BuzzLinkClient.swift`、`Sources/BuzzLink/BuzzLinkClient+Medication.swift`、`Sources/BuzzLink/BuzzLinkModels.swift`、`Sources/BuzzLinkCore/MedicationPlanDigest.swift` | T1.1 | `swift test` 新增用例：分片发送、按命令超时、in-payload 错误、未知字段容忍、旧固件静默超时降级 |
+| T1.6 | Sim 引擎：`SimEngine` 实现 `MED_*` 全命令与合并／分页／ACK 纪律；`SimFaults` 增 med 注入开关 | `Sources/BuzzLinkSimCore/SimEngine*.swift`、`SimFaults.swift` | T1.5 | `swift test --filter SimEngine` 全绿 |
+| T1.7 | NVS 容量门禁实测：最坏 `sync_marks`（≈8.4 KB）+ `bee_cfg` + 固件更新 journal + 模拟 med ≈7.6 KB，读 `nvs_get_stats` 并做反复写入／重启／碎片测试 | 2.16 实机 + 临时诊断命令 | T1.2（可与 T1.3–T1.6 并行） | **已完成（2026-12-16，§12）**：最坏场景不通过；回退确认为 `SYNC_MARKS_MAX` 下调到 96（见 T1.8）；未覆盖长期磨损与 2.06 |
+| T1.8 | 下调 `SYNC_MARKS_MAX` 256 → 96；新增装载迁移（>96 项旧 blob 保留最新 96 项并回写，scratch 缓冲按旧上限保留）；更新 `test_host/test_sync_marks` 期望并补 5 项迁移用例；复核两端语义（Studio 不消费设备标记）；更新 `FIRMWARE.md` | `main/sys/sync_marks.{h,c}`、`firmware/test_host/test_sync_marks.c`、`docs/FIRMWARE.md` | T1.7 | **已完成（2026-12-16）**：宿主全量 27 个程序 0 失败（含 5 项迁移用例）；2.06（IDF 5.4.4）与 2.16（IDF 5.5.6）目标构建均 0 error；**实机复测通过（§12.5）**：新固件 `0/96`、旧 256 项 blob 迁移为 `96/96`、满容量整表重写成功且 Invalid=0 |
+
+**P2 固件后端（仅 2.16 构建）**
+
+| 任务 | 内容 | 主要落点 | 前置 | 验收 |
+|---|---|---|---|---|
+| T2.1 | NVS 适配：`bee_med` 命名空间、键名 ≤15 字符（`plan`／`meta`／`rem`／`d<YYYYMMDD>`）、损坏回退、`storeEpoch` 递增、容量诊断 | `main/med/med_store_esp.{h,c}` | T1.4、T1.7 | 宿主注入 + 实机读写／损坏／重启预验收 |
+| T2.2 | 服务与调度：状态机、1 Hz tick（`rtc_pcf_clock_snapshot` + 快照时间字段）、动作队列 + 任务（prio 2／4 KB）、互斥锁、录音期延迟落盘与 `unsavedCount`、IDLE 迁移补写、时间护栏、`TIME_SET` 钩子 | `main/med/med_service.{h,c}`、`main/main.c`、`main/ble/buzz_cmds.c`（`handle_time_set`） | T1.4、T2.1 | `test_med_service`（注入时钟与存储）全绿；无 UI 状态机测试通过 |
+| T2.3 | settings 扩展：`lastTrustedEpochMs` + 旧长度 blob 兼容装载 | `main/sys/settings.{h,c}`、`main/sys/settings_esp.c`、`test_host/test_settings.c` | T2.2 | 旧 4 字节 blob 升级后对时上下文不丢；`test_settings` 全绿 |
+| T2.4 | BLE 接入：med 控制分支、`INFO.med`、OTA 忙 `4009`、业务空闲续期、`MED_PLAN_GET` | `main/ble/buzz_cmds.c`、`main/ble/buzz_server.c` | T1.3、T2.2 | 独立 CLI／宿主对拍：状态、计划下发与读取、分页、ACK、PUT、断连重下 |
+| T2.5 | 快照子通道：med 快照结构（定长、PSRAM）+ 独立序号 + `device_model_med_snapshot()`；100 ms 泵取快照 | `main/ui/device_model.{h,c}`、`main/ui/desktop/desk_model.c`、`test_host/test_device_model.c` | T2.2 | 单写者不变量保持；100 ms 拷贝耗时与 RAM 基线记录 |
+| T2.6 | 提示音：`BEEP_EVT_MEDICATION` 音序 + 录音／暂停静音判定 + 遵守设置开关 | `main/sys/beep.{h,c}`、`test_host/test_beep.c` | T2.2 | `test_beep` 全绿；实机试听记录（音序见 §11.5） |
+| T2.7 | REPL：只读 `med status`（默认不打印药品名）+ 测试动作入口；`ui page` 增 `widgets`／`med` | `main/console_cmd.c`、`main/ui/desktop/desk_console.c` | T2.2 | REPL 输出与状态一致；不泄露药品名 |
+| T2.8 | 仿真后端：`sim_backend` 镜像 med 状态与时间／录音注入 | `firmware/sim/sim_backend.{h,c}`、`firmware/sim/Makefile` | T2.5 | `make -C firmware/sim BOARD=desk` 构建通过 |
+
+**P3 2.16 设备 UI**
+
+| 任务 | 内容 | 主要落点 | 前置 | 验收 |
+|---|---|---|---|---|
+| T3.1 | 五导航与小组件页：`desk_page_t` 增 `WIDGETS`／`MED`；`s_nav_items`／`s_nav_defs` 4→5、高亮映射、宽度 440÷5=88 ≥ `DESK_TOUCH_MIN`；小组件页只显示 W1 卡 + 三种空态 + 下一次推算 | `main/ui/desktop/desk_shell.{h,c}`、`desk_widgets.{h,c}`、`desk_metrics.h`、`desk_console.c` | T2.5 | 仿真截图与原型一致；导航触控 ≥48 |
+| T3.2 | 吃药打卡页：状态横条、当前／下一时段卡、逐项列表、今日列表（含停用／已移除补充行）、补登／回改确认、医疗声明 | `main/ui/desktop/desk_med.{h,c}`、`desk_metrics.h` | T3.1 | 可仿真场景截图读图；实机页面验收 |
+| T3.3 | 提醒层：`layer_top` 挂载且 z 序低于系统／OTA 浮层；阻塞判定（含新增可见性查询）；`screen_pwr_set_on(true)` 唤醒；录音静音与待保存标识；一次只显示一个 + 排队 | `main/ui/desktop/desk_med.{h,c}`、`desk_overlay.{h,c}`、`ui/ota_overlay.{h,c}`、`ui/screen_pwr.h` | T3.2 | 录音／暂停中无提示音且亮屏可见；系统浮层在前时不遮挡 |
+| T3.4 | 录音协同：停止后补写 + 仅一次静默"有待处理的用药提醒"；不自动打卡、不重放历史提醒 | `main/med/med_service.c`、`main/ui/desktop/desk_med.c`、`main/ui/ui_toast.h` | T2.2、T3.3 | 实机：录音中打卡 → 停止后补写且只提示一次 |
+| T3.5 | 仿真场景与操作流：新增 med 场景与 `--expect-*` 断言，`make flows` 扩展 | `firmware/sim/sim_scene.c`、`sim_main.c`、`sim/Makefile` | T2.8、T3.3 | `make scenes` + `make flows` 通过，截图读图 |
+| T3.6 | 资源审计：内部 RAM／最大连续块／任务栈高水位对比 2.06 基线 | 2.16 实机 | T3.5 | 审计记录入文档；超预算按 §4.3 调整 |
+
+**P4 Beecord Studio**
+
+| 任务 | 内容 | 主要落点 | 前置 | 验收 |
+|---|---|---|---|---|
+| T4.1 | 存储层：`MedicationModels` + `MedicationStore`（actor、临时文件 + 原子替换、按 `deviceID` 分键、草稿绑定、`planHistory` 去重／上限 500／`planHistoryTruncatedFromDate`、`pendingPush`） | `Sources/BuzzLinkSync/Medication*.swift`、`Package.swift` | T1.5 | `swift test` 新增用例：原子写、绑定、历史上限、清除 |
+| T4.2 | 同步服务：能力门禁 → 状态 → 拉空 → ACK → 计划对账（冲突两动作）→ PUT → 再拉空；`storeEpoch`／`oldestSeq`／`dropped` 处理；控制通道串行、固件活跃跳过；与 `SyncEngine` 会话流程挂钩（TIME_SET 之后、不受自动同步开关影响、沿用 epoch 守卫） | `Sources/BuzzLinkSync/MedicationSync.swift`、`SyncEngine.swift` | T4.1、T1.6 | `swift test` 覆盖 ACK 纪律、PUT 后未拉空不丢记录、重置／缺口／溢出告警、旧固件不发 `MED_*` |
+| T4.3 | 用药页：侧栏项 + `AppModel.Page.medication` + 页面（计划编辑器含实时字节计数与调序、记录卡三层历史 + 单日／近 7 天／近 30 天分段 + 日期导航、补登／回改弹窗、状态横幅、隐私与医疗声明） | `BeecordStudio/App/{AppModel,SidebarView,MainWindow}.swift`、`BeecordStudio/Features/Medication/`、`Common/{DesignTokens,DSComponents}.swift` | T4.2 | 截图自检与原型一致（浅色 + 深色）；未连接／不支持／冲突／失败／重置／溢出状态可见 |
+| T4.4 | 控制台脱敏：`typeName` 增 MED 名称；列表与展开默认脱敏；`export()` 默认排除 `MED_*`；显式"显示原文"仅内存、不写入导出 | `Sources/BuzzLinkCore/FrameLogBuffer.swift`、`BeecordStudio/Features/Console/ConsoleViewModel.swift` | T1.5 | 导出文件不含 MED payload；脱敏与开关行为有测试 |
+| T4.5 | AX 与 UI 测试：`MedicationUITests` + `UITestSimServer` med 支持 + AX 标识 | `BeecordStudioUITests/` | T4.3 | `xcodebuild test` 全绿；AX 标识稳定 |
+
+**P5 端到端验收与文档**
+
+| 任务 | 内容 | 主要落点 | 前置 | 验收 |
+|---|---|---|---|---|
+| T5.1 | Sim 故障矩阵：`TESTING.md` §5 增补 med 故障并全跑 | `docs/TESTING.md`、Sim | P1–P4 | 矩阵全项有记录 |
+| T5.2 | 实机全链路：计划下发／读取、提醒、打卡、回改、ACK 纪律、`storeEpoch` 重置、冲突两动作、断连重连、长录打卡、掉电未落盘、时间异常与跳变 | 2.16 + Studio | P3、P4 | §7 验收项逐条有证据 |
+| T5.3 | 双板回归：2.06 构建／冒烟／产物 diff | 2.06 | P1–P3 | 2.06 行为与产物无预期外变化 |
+| T5.4 | 文档与发布说明：`FIRMWARE.md`、`ux-design.md` 用药章节、`CHANGELOG.md`、发布说明与限制（RTC／共享 I²C 风险保留） | `docs/` | T5.2 | 文档与实现一致；未完成项明确列为待办 |
+
+### 11.4 PR 拆分与门禁
+
+| PR | 范围 | 任务 | 门禁 |
+|---|---|---|---|
+| PR1 | 协议文档 + 向量 + 共享模型（无设备行为） | T1.1、T1.2、T1.4 | `make -C firmware/test_host test`；两端向量回放 |
+| PR2 | 客户端协议层 + Sim | T1.5、T1.6 | `swift test` |
+| PR3 | 固件后端（2.16） | T1.3、T2.1–T2.8 | `test_host` + 2.16 `idf.py build` + 容量／重启预验收 |
+| PR4 | 设备 UI + 仿真 | T3.1–T3.6 | `make scenes`／`make flows` + 实机页面验收 |
+| PR5 | Studio 存储与同步 | T4.1、T4.2、T4.4 | `swift test` |
+| PR6 | Studio 页面与 UI 测试 | T4.3、T4.5 | `swift test` + 完整 `xcodebuild test` + 截图自检 |
+| PR7 | 端到端验收与文档 | T5.1–T5.4 | §7 全量记录 |
+
+每个 PR 都必须保持 2.06 构建与测试通过；PR3 起需在 2.16 实机留证。
+
+### 11.5 实现前需拍板的开放项（2026-12-16 已全部确认，见 §9.4）
+
+表中"推荐默认"即最终选择；仅"实测结论"（NVS 容量、提示音试听）需实机回写。
+
+| 项 | 触发任务 | 推荐默认 | 备注 |
+|---|---|---|---|
+| NVS 容量是否够用 | T1.7 | **已实测（§12）**：最坏场景不通过，回退为 `SYNC_MARKS_MAX` 下调到 96 | 门禁前置已执行；med 保留 3 个历史日不变；128 为可行上限但余量仅 44 slots |
+| med 入向缓冲放内部 RAM 还是 PSRAM | T1.3、T3.6 | 先内部 RAM，超预算改 PSRAM 并单独复测 BLE 稳定性 | 记录基线对比 |
+| 提醒提示音音序 | T2.6 | 两声轻提示（已确认，与现有短音同族），实机试听后可调频／时长 | 不影响录音静音规则 |
+| 设备事件保留天数 | T2.1 | 3 个历史日分片（今日永不淘汰） | 与容量门禁结论绑定 |
+| `lastTrustedEpochMs` 存放方式 | T2.3 | 扩展 `settings_time_context_t` 并容忍旧长度 | 备选：独立 NVS 键，完全不动既有 blob |
+| 快照方案 | T2.5 | 独立 med 子通道 | 委派方案改动更小但把 med 刷新绑到 BLE 服务任务 |
+| Studio 侧栏名称 | T4.3 | "用药提醒" | 需 UX 评审确认 |
+
+### 11.6 并行度与关键路径
+
+- 可并行：T1.1 之后，T1.4（宿主模型）与 T1.5／T1.6（Swift／Sim）同时推进；T1.7 实机容量门禁与
+  T1.3–T1.6 并行。
+- 串行关键路径：T1.1 → T1.2 → T1.3 → T2.2 → T2.5 → T3.1 → T3.3 → T4.2 → T4.3 → T5.2。
+- 每阶段结束回写本文档状态；未完成项保持"待办"，不得提前写成已支持。
+
+## 12. T1.7 NVS 容量门禁实测记录（2026-12-16）
+
+> 本节是 §11.3 T1.7 的实测结论，在 2.16 实机（固件 0.4.1 / build 611 / `ota_0` / ESP-IDF v5.5.6）完成，
+> 所有写入均已还原并校验。**结论：最坏场景不通过；回退方向确认为把 `sync_marks` 上限下调到 96。**
+
+### 12.1 方法与可逆性
+
+- **只读基线**：`esptool read_flash 0x9000 0x6000` 导出 NVS 分区（24 KB = 6 页 × 4096 B，entry 32 B），
+  用 IDF `nvs_partition_tool` 统计；页 5 为空页（GC 保留），可用于 live 数据的上限约 **630 slots（20,160 B）**。
+- **最坏镜像**：用 `nvs_partition_gen` 生成完整分区镜像，含 `bee_sync:marks`（256 条 × 33 B + 2 B = 8,450 B）、
+  `bee_med`（plan 1,900 B + meta 32 B + rem 256 B + 3 个 1,728 B 日分片）与 `bee_cfg:timectx`；
+  写入后启动，再用 BLE 下载一条录音触发 `sync_marks` 整表重写（`DL_END` → `sync_marks_add`）。
+- **可逆性**：测试前已备份原始 NVS（SHA-256 `fe24a522…2fd6e`，另存 `~/beecord-artifacts/`），
+  结束后写回并回读校验**字节级一致**；设备启动正常（`sync marks loaded: 0/256`）。
+- **未覆盖**：长期反复重写的磨损与碎片、2.06 板（本节只测 2.16）。
+
+### 12.2 实测数据
+
+| 场景 | 启动后 live | BLE 启动后 | 下载触发 marks 整表重写 |
+|---|---|---|---|
+| 原始基线 | 14 条目 / 77 slots（含 `phy:cal_data` 1,904 B） | — | — |
+| 最坏（marks 256 + med 3 历史日） | 521 slots | **588 slots（余量 42）** | 失败：`W buzz_dl: sync mark add failed (-2)`；旧 blob 完好、无 Invalid |
+| marks 96 + med 3 历史日 | 354 slots | 416 slots | 成功：`I buzz_dl: sync marked … (new)`；重写后 live 423 slots、**余量 207 slots**；旧分片 `Erased=2`、无 Invalid |
+
+离线扫描（同一生成器 + `nvs_tool`，含 phy 62 slots 与 med 3 历史日；"峰值"= live + 新 marks blob 并存）：
+
+| `SYNC_MARKS_MAX` | blob | live+phy | 重写峰值 | 峰值余量 |
+|---|---|---|---|---|
+| 64 | 2,114 B | 383 | 452 | +178 |
+| **96** | 3,170 B | 416 | 518 | **+112** |
+| 128 | 4,226 B | 450 | 586 | +44 |
+| 160 | 5,282 B | 483 | 652 | −22 |
+| 176 | 5,810 B | 499 | 684 | −54 |
+| 192 | 6,338 B | 516 | 718 | −88 |
+| 224 | 7,394 B | 549 | 784 | −154 |
+| 256 | 8,450 B | 583 | 852 | −222 |
+
+### 12.3 结论与影响
+
+1. **门禁结论**：最坏场景（marks 满 256 + med 3 个历史日 + phy）**不通过**；瓶颈是 `sync_marks` 的整表重写峰值
+   （新旧 blob 并存），不是 med 的历史日分片——med 保留 3 日本身余量充足。
+2. **回退（2026-12-16 确认）**：`SYNC_MARKS_MAX` 由 256 **下调到 96**（实测重写成功，峰值余量 112 slots ≈ 3.6 KB）；
+   128 为可行上限但余量仅 44 slots（≈1.4 KB），≥160 不可行。med 保留 3 个历史日分片不变。
+3. **预算修正**：BLE／RF 启动会把 **phy 校准（约 62 slots）写入 `nvs`**，必须计入容量预算；
+   med 固定部分（plan + meta + rem + 命名空间 + timectx）实测约 252 slots，每个历史日分片约 56–57 slots。
+4. **失败行为可接受**：写入失败不损坏既有数据（无 Invalid、旧 blob 完好），下载不受影响；
+   设备侧运行态保留、持久态为上次成功版本（与 `sync_marks` 既有语义一致）。
+5. **语义影响（已复核）**：`SYNC_MARKS_MAX` 是两板共享常量（`main/sys/sync_marks.h`），下调后超过 96 条按 LRU 淘汰。
+   影响仅限**设备端**"待同步"计数与列表徽标：`LIST_RESP`／`FILE_INFO_RESP` 不暴露 `synced`，Studio 不消费设备标记
+   （按本机录音库判断是否已下载），**不会触发 Studio 重新下载**。旧固件 >96 项的持久 blob 在装载时迁移为最新
+   96 项并回写（不整份丢弃），结构非法仍视为空；2.06 行为与 `test_host/test_sync_marks` 期望同步更新。
+6. **设备残留**：SD 卡上留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（25,037 B），用户已确认自行删除；
+   NVS 已字节级还原。
+
+### 12.4 由此产生的任务
+
+- **T1.8（新增，P1，已完成 2026-12-16）**：把 `SYNC_MARKS_MAX` 下调到 96，并补装载迁移（>96 项旧 blob 保留最新
+  96 项并回写），复核两端语义与测试（`test_host/test_sync_marks` 期望、2.06 回归、Studio 不消费设备标记）；
+  同步更新 `FIRMWARE.md` 与同步标记相关说明。宿主全量与两板目标构建已通过；**实机复测已完成（§12.5）**：
+  新固件 `0/96`、旧 256 项 blob 迁移为 `96/96`、满容量整表重写成功且 Invalid=0。
+- **T2.1 预算更新**：按 §12.3 第 3 条的实测槽位重算 `bee_med` 预算（plan + meta + rem + 命名空间 ≈ 79 slots，
+  每个历史日分片 ≈ 57 slots，3 日 ≈ 171 slots；合计约 250 slots ≈ 8 KB），保留"今日分片永不淘汰"与
+  `dropped` 可见告警。
+
+### 12.5 T1.8 实机复测（2026-12-16）
+
+复测在 2.16 实机完成：刷入本次构建的**非 OTA 镜像**（bootloader + 分区表 + app@factory，
+`build/t18-2.16`），设备原有的签名 A/B OTA 链因此被替换（用户确认不还原）；NVS 分区偏移不变。
+
+| 检查项 | 结果 |
+|---|---|
+| 新固件启动 | `sync marks loaded: 0/96`（容量已是 96）；内部 RAM 空闲 49,148 → **54,768 B**（+5.6 KB，与 `s_names` 缩容一致）；任务栈水位正常（`buzz_cmds` 5,356 B / 8,192 B） |
+| 旧 256 项 blob 装载迁移 | 写入旧固件风格 8,450 B blob 后启动 → `sync marks loaded: 96/96`；回读 NVS：新 blob 收敛为 96 项（102 slots），旧 3 个分片与 index 全部 erase，**Invalid=0** |
+| 满容量整表重写 | BLE 下载触发 `sync marked … (new)`（96 项满容 → LRU 淘汰 + 整表重写）；回读 Invalid=0，live 175 slots（含 phy 校准 62），余量 455 slots |
+
+测试后 NVS 已还原为测试前备份（SHA-256 `fe24a522…2fd6e`，回读字节级一致），设备启动正常；
+SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确认自行删除）。
