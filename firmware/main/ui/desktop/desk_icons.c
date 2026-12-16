@@ -3,6 +3,10 @@
 // 输出 ARGB8888 canvas（透明底 + 着色描边／填充）。描边宽度随尺寸等比（2px@24）。
 #include "desk_icons.h"
 
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,6 +120,101 @@ static const pt_t s_charge_fill[] = {
 static const icon_path_t s_charge_path = {
     .fill = s_charge_fill,
     .fill_count = 6,
+};
+
+// 药丸：旋转 -45° 胶囊轮廓 + 中线（原型 i-pill）
+static const pt_t s_pill_side1[] = { { 11.2929f, 18.3640f }, { 18.3640f, 11.2929f } };
+static const pt_t s_pill_side2[] = { { 12.7071f, 5.6360f }, { 5.6360f, 12.7071f } };
+static const pt_t s_pill_mid[] = { { 8.4645f, 15.5355f }, { 15.5355f, 8.4645f } };
+static const polyline_t s_pill_lines[] = {
+    { s_pill_side1, 2 },
+    { s_pill_side2, 2 },
+    { s_pill_mid, 2 },
+};
+static const arc_t s_pill_arcs[] = {
+    { 8.4645f, 15.5355f, 4.0f, 45.0f, 225.0f },
+    { 15.5355f, 8.4645f, 4.0f, 225.0f, 405.0f },
+};
+static const icon_path_t s_pill_path = {
+    .lines = s_pill_lines,
+    .line_count = 3,
+    .arcs = s_pill_arcs,
+    .arc_count = 2,
+    .close_capsule = false,
+};
+
+// 四宫格：四个 7×7 圆角方框（原型 i-widgets）
+static const pt_t s_grid_a[] = { { 3, 3 }, { 10, 3 }, { 10, 10 }, { 3, 10 }, { 3, 3 } };
+static const pt_t s_grid_b[] = { { 14, 3 }, { 21, 3 }, { 21, 10 }, { 14, 10 }, { 14, 3 } };
+static const pt_t s_grid_c[] = { { 3, 14 }, { 10, 14 }, { 10, 21 }, { 3, 21 }, { 3, 14 } };
+static const pt_t s_grid_d[] = { { 14, 14 }, { 21, 14 }, { 21, 21 }, { 14, 21 }, { 14, 14 } };
+static const polyline_t s_grid_lines[] = {
+    { s_grid_a, 5 }, { s_grid_b, 5 }, { s_grid_c, 5 }, { s_grid_d, 5 },
+};
+static const icon_path_t s_grid_path = {
+    .lines = s_grid_lines,
+    .line_count = 4,
+    .arcs = NULL,
+    .arc_count = 0,
+    .close_capsule = false,
+};
+
+// 底部导航统一线框图标（全部 24×24 / 2px 描边，取自原型 SVG symbol）
+static const pt_t s_nav_home_roof[] = { { 3, 11.5f }, { 12, 4 }, { 21, 11.5f } };
+static const pt_t s_nav_home_walls[] = { { 5.5f, 10 }, { 5.5f, 20 }, { 18.5f, 20 }, { 18.5f, 10 } };
+static const pt_t s_nav_home_door[] = { { 9.5f, 20 }, { 9.5f, 14 }, { 14.5f, 14 }, { 14.5f, 20 } };
+static const polyline_t s_nav_home_lines[] = {
+    { s_nav_home_roof, 3 }, { s_nav_home_walls, 4 }, { s_nav_home_door, 4 },
+};
+static const icon_path_t s_nav_home_path = {
+    .lines = s_nav_home_lines, .line_count = 3, .arcs = NULL, .arc_count = 0,
+};
+
+static const pt_t s_nav_list_l1[] = { { 9, 6 }, { 20, 6 } };
+static const pt_t s_nav_list_l2[] = { { 9, 12 }, { 20, 12 } };
+static const pt_t s_nav_list_l3[] = { { 9, 18 }, { 20, 18 } };
+static const pt_t s_nav_list_d1[] = { { 4, 6 }, { 4.05f, 6 } };
+static const pt_t s_nav_list_d2[] = { { 4, 12 }, { 4.05f, 12 } };
+static const pt_t s_nav_list_d3[] = { { 4, 18 }, { 4.05f, 18 } };
+static const polyline_t s_nav_list_lines[] = {
+    { s_nav_list_l1, 2 }, { s_nav_list_l2, 2 }, { s_nav_list_l3, 2 },
+    { s_nav_list_d1, 2 }, { s_nav_list_d2, 2 }, { s_nav_list_d3, 2 },
+};
+static const icon_path_t s_nav_list_path = {
+    .lines = s_nav_list_lines, .line_count = 6, .arcs = NULL, .arc_count = 0,
+};
+
+static const pt_t s_nav_sync_top[] = { { 8, 7 }, { 19, 7 }, { 16, 4 } };
+static const pt_t s_nav_sync_top2[] = { { 19, 7 }, { 16, 10 } };
+static const pt_t s_nav_sync_bottom[] = { { 16, 17 }, { 5, 17 }, { 8, 20 } };
+static const pt_t s_nav_sync_bottom2[] = { { 5, 17 }, { 8, 14 } };
+static const polyline_t s_nav_sync_lines[] = {
+    { s_nav_sync_top, 3 }, { s_nav_sync_top2, 2 },
+    { s_nav_sync_bottom, 3 }, { s_nav_sync_bottom2, 2 },
+};
+static const icon_path_t s_nav_sync_path = {
+    .lines = s_nav_sync_lines, .line_count = 4, .arcs = NULL, .arc_count = 0,
+};
+
+static const pt_t s_nav_gear_t0[] = { { 17.2f, 12 }, { 19.0f, 12 } };
+static const pt_t s_nav_gear_t1[] = { { 15.68f, 8.32f }, { 16.95f, 7.05f } };
+static const pt_t s_nav_gear_t2[] = { { 12, 6.8f }, { 12, 5.0f } };
+static const pt_t s_nav_gear_t3[] = { { 8.32f, 8.32f }, { 7.05f, 7.05f } };
+static const pt_t s_nav_gear_t4[] = { { 6.8f, 12 }, { 5.0f, 12 } };
+static const pt_t s_nav_gear_t5[] = { { 8.32f, 15.68f }, { 7.05f, 16.95f } };
+static const pt_t s_nav_gear_t6[] = { { 12, 17.2f }, { 12, 19.0f } };
+static const pt_t s_nav_gear_t7[] = { { 15.68f, 15.68f }, { 16.95f, 16.95f } };
+static const polyline_t s_nav_gear_lines[] = {
+    { s_nav_gear_t0, 2 }, { s_nav_gear_t1, 2 }, { s_nav_gear_t2, 2 }, { s_nav_gear_t3, 2 },
+    { s_nav_gear_t4, 2 }, { s_nav_gear_t5, 2 }, { s_nav_gear_t6, 2 }, { s_nav_gear_t7, 2 },
+};
+static const arc_t s_nav_gear_arcs[] = {
+    { 12, 12, 5.2f, 0, 360 },
+    { 12, 12, 2.0f, 0, 360 },
+};
+static const icon_path_t s_nav_gear_path = {
+    .lines = s_nav_gear_lines, .line_count = 8,
+    .arcs = s_nav_gear_arcs, .arc_count = 2,
 };
 
 // ---------- 光栅化 ----------
@@ -255,13 +354,78 @@ static const icon_path_t *path_of(desk_icon_t icon)
         return &s_alert_path;
     case DESK_ICON_CHARGE:
         return &s_charge_path;
+    case DESK_ICON_PILL:
+        return &s_pill_path;
+    case DESK_ICON_WIDGETS:
+        return &s_grid_path;
+    case DESK_ICON_NAV_HOME:
+        return &s_nav_home_path;
+    case DESK_ICON_NAV_LIST:
+        return &s_nav_list_path;
+    case DESK_ICON_NAV_SYNC:
+        return &s_nav_sync_path;
+    case DESK_ICON_NAV_SETTINGS:
+        return &s_nav_gear_path;
     case DESK_ICON_POWER:
     default:
         return &s_power_path;
     }
 }
 
-lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv_color_t color)
+// draw_buf 池：canvas 析构不释放 draw_buf；按 (icon,size,color) 复用，避免动态
+// 重建页面/提醒层时反复分配泄漏（同时保持 canvas 析构对 draw_buf 的安全引用）。
+#define ICON_BUF_POOL 16u
+typedef struct {
+    bool used;
+    desk_icon_t icon;
+    uint16_t size;
+    lv_color_t color;
+    lv_draw_buf_t *buf;
+} icon_buf_entry_t;
+static icon_buf_entry_t s_icon_bufs[ICON_BUF_POOL];
+
+static lv_draw_buf_t *icon_buf_lookup(desk_icon_t icon, uint16_t size, lv_color_t color)
+{
+    for (uint8_t i = 0; i < ICON_BUF_POOL; i++) {
+        icon_buf_entry_t *e = &s_icon_bufs[i];
+        if (e->used && e->icon == icon && e->size == size &&
+            e->color.red == color.red && e->color.green == color.green &&
+            e->color.blue == color.blue) {
+            return e->buf;
+        }
+    }
+    return NULL;
+}
+
+static void *icon_alloc_zero(size_t n)
+{
+#ifdef ESP_PLATFORM
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p == NULL) {
+        p = heap_caps_malloc(n, MALLOC_CAP_8BIT);
+    }
+#else
+    void *p = malloc(n);
+#endif
+    if (p != NULL) {
+        memset(p, 0, n);
+    }
+    return p;
+}
+
+static void icon_free(void *p)
+{
+    if (p == NULL) {
+        return;
+    }
+#ifdef ESP_PLATFORM
+    heap_caps_free(p);
+#else
+    free(p);
+#endif
+}
+
+static lv_draw_buf_t *icon_buf_new(desk_icon_t icon, uint16_t size, lv_color_t color)
 {
     const icon_path_t *path = path_of(icon);
     raster_t r;
@@ -286,14 +450,26 @@ lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv
         draw_capsule(&r);
     }
 
-    lv_draw_buf_t *draw_buf = lv_draw_buf_create(size, size, LV_COLOR_FORMAT_ARGB8888, size * 4u);
+    // 图标像素缓冲放 PSRAM：内部 RAM 留给 BLE/NimBLE 初始化（2.16 实机证）
+    const uint32_t stride = (uint32_t)size * 4u;
+    const uint32_t data_size = stride * (uint32_t)size;
+    lv_draw_buf_t *draw_buf = icon_alloc_zero(sizeof(lv_draw_buf_t));
+    uint8_t *buf = icon_alloc_zero(data_size);
     LV_ASSERT_MALLOC(draw_buf);
-    if (draw_buf == NULL) {
+    LV_ASSERT_MALLOC(buf);
+    if (draw_buf == NULL || buf == NULL) {
+        icon_free(draw_buf);
+        icon_free(buf);
         free(r.cov);
         return NULL;
     }
-    uint8_t *buf = (uint8_t *)draw_buf->data;
-    memset(buf, 0, (uint32_t)size * size * 4u);
+    if (lv_draw_buf_init(draw_buf, size, size, LV_COLOR_FORMAT_ARGB8888, stride,
+                         buf, data_size) != LV_RESULT_OK) {
+        icon_free(draw_buf);
+        icon_free(buf);
+        free(r.cov);
+        return NULL;
+    }
     // LVGL 9 lv_color_t 为 8 位通道（blue/green/red）
     const uint8_t cr = color.red;
     const uint8_t cg = color.green;
@@ -317,6 +493,28 @@ lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv
     }
     free(r.cov);
 
+    for (uint8_t i = 0; i < ICON_BUF_POOL; i++) {
+        if (!s_icon_bufs[i].used) {
+            s_icon_bufs[i].used = true;
+            s_icon_bufs[i].icon = icon;
+            s_icon_bufs[i].size = size;
+            s_icon_bufs[i].color = color;
+            s_icon_bufs[i].buf = draw_buf;
+            return draw_buf;
+        }
+    }
+    return draw_buf; // 池满：仍返回可用缓冲（不覆盖，极端情况退化为原分配）
+}
+
+lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv_color_t color)
+{
+    lv_draw_buf_t *draw_buf = icon_buf_lookup(icon, size, color);
+    if (draw_buf == NULL) {
+        draw_buf = icon_buf_new(icon, size, color);
+    }
+    if (draw_buf == NULL) {
+        return NULL;
+    }
     lv_obj_t *canvas = lv_canvas_create(parent);
     lv_canvas_set_draw_buf(canvas, draw_buf);
     lv_obj_set_size(canvas, size, size);

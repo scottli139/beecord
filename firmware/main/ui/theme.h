@@ -83,6 +83,8 @@ extern const lv_font_t ui_font_cjk18b; // 思源黑体 CN 18/700（桌面页面�
 extern const lv_font_t ui_font_brand25; // 思源黑体 CN Bold 25（关于页品牌字，仅 "Becord" 子集）
 extern const lv_font_t ui_font_num56;  // Montserrat Light 56（timer）
 extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
+// 2.16 用药提醒动态文案（时段名/药品名/剂量为用户输入）：GB2312 一级字 + UI 词表，仅 2.16 构建编入
+extern const lv_font_t ui_font_med13;
 
 #define FONT_TINY (&ui_font_cjk10)
 #define FONT_CAPTION (&ui_font_cjk11)
@@ -95,6 +97,7 @@ extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 #define FONT_BRAND (&ui_font_brand25)     // 关于页品牌字
 #define FONT_TIMER (&ui_font_num56)
 #define FONT_DISPLAY (&ui_font_num64)
+#define FONT_MED_PLAN (&ui_font_med13) // 2.16 动态计划/药品文案（≤32 字节 UTF-8）
 
 // ---------- 组件度量（DESIGN_SYSTEM §3 手表组件规范） ----------
 #define UI_STATUS_BAR_H 28        // 状态栏
@@ -156,6 +159,13 @@ extern const lv_font_t ui_font_num64;  // Montserrat Light 64（display）
 #define UI_DESK_DIALOG_ICON_BG lv_color_hex(0x3A1B1E)  // 浮层图标红底
 #define UI_DESK_DIALOG_ICON_AMBER_BG lv_color_hex(0x342A16) // 浮层图标琥珀底
 #define UI_DESK_ROW_SEPARATOR lv_color_hex(0x2A2A2D)   // 关于页行分隔线
+// 用药提醒状态徽标（原型 .med-badge.ok/.warn/.danger/.blue）
+#define UI_COLOR_MED_OK_BG lv_color_hex(0x1B3322)      // 已服用/已跳过成功底
+#define UI_COLOR_MED_WARN_BG lv_color_hex(0x302711)    // 待打卡/部分记录底
+#define UI_COLOR_MED_DANGER_BG lv_color_hex(0x321719)  // 错过/含错过底
+#define UI_COLOR_MED_BLUE_BG lv_color_hex(0x162A44)    // 稍后中底
+#define UI_COLOR_MED_BLUE_TEXT lv_color_hex(0x7AB8FF)  // 稍后中文字
+#define UI_COLOR_MED_WARN_TEXT lv_color_hex(0xFFD48A)  // 待打卡/部分记录文字
 
 // 常用文字样式速设（须在持有 LVGL 锁时调用）
 void ui_theme_apply_screen(lv_obj_t *screen);           // 纯黑背景

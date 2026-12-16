@@ -358,6 +358,8 @@ static int cmd_heap(int argc, char **argv)
     printf("total free:    %" PRIu32 " B (含 PSRAM)\n", esp_get_free_heap_size());
     printf("min internal:  %" PRIu32 " B\n",
            (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    printf("largest internal: %u B\n",
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     return 0;
 }
 
@@ -740,7 +742,6 @@ static int cmd_med(int argc, char **argv)
                                                            : (uint8_t)MED_ACTION_SKIPPED),
         .slot_index = (uint8_t)slot,
         .item_index = (uint8_t)item,
-        .reserved = 0,
     };
     const int rc = med_service_post_action(&act);
     if (rc < 0) {

@@ -177,3 +177,8 @@ void ui_ota_overlay_render(void)
         s_last_offset = offset;
     }
 }
+
+bool ui_ota_overlay_is_visible(void)
+{
+    return s_root != NULL && !lv_obj_is_hidden(s_root);
+}

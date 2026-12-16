@@ -85,7 +85,7 @@ static int cmd_ui(int argc, char **argv)
         return 0;
     }
     if (argc >= 3 && strcmp(argv[1], "page") == 0) {
-        // 调试导航：ui page home|list|sync|settings|about|rec
+        // 调试导航：ui page home|list|widgets|med|sync|settings|about|rec
         if (!ui_is_ready()) {
             printf("UI 未初始化\n");
             return 1;
@@ -95,6 +95,10 @@ static int cmd_ui(int argc, char **argv)
             ui_nav_to_home();
         } else if (strcmp(argv[2], "list") == 0) {
             desk_shell_navigate(DESK_PAGE_LIST);
+        } else if (strcmp(argv[2], "widgets") == 0) {
+            desk_shell_navigate(DESK_PAGE_WIDGETS);
+        } else if (strcmp(argv[2], "med") == 0) {
+            desk_shell_navigate(DESK_PAGE_MED);
         } else if (strcmp(argv[2], "sync") == 0) {
             desk_shell_navigate(DESK_PAGE_SYNC);
         } else if (strcmp(argv[2], "settings") == 0) {
@@ -104,7 +108,7 @@ static int cmd_ui(int argc, char **argv)
         } else if (strcmp(argv[2], "rec") == 0) {
             desk_rec_show(true);
         } else {
-            printf("page 须为 home|list|sync|settings|about|rec\n");
+            printf("page 须为 home|list|widgets|med|sync|settings|about|rec\n");
             board_display_unlock();
             return 1;
         }

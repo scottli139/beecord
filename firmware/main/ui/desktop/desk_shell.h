@@ -1,5 +1,5 @@
 // Beecord 2.16 桌面外壳（desk_shell.h）。
-// 职责：主屏页面容器 + 固定底部四项导航（桌面/录音/同步/设置）+ 页面切换 +
+// 职责：主屏页面容器 + 固定底部五项导航（桌面/录音/小组件/同步/设置）+ 页面切换 +
 // 电源状态存取 + 页头/状态栏共享助手。布局依据 ux-desktop-2.16.md §3/§6。
 // 线程约定：所有 lv_* 调用须持有 board_display_lock（与手表一致）。
 #pragma once
@@ -17,6 +17,8 @@ extern "C" {
 typedef enum {
     DESK_PAGE_HOME = 0,
     DESK_PAGE_LIST,
+    DESK_PAGE_WIDGETS, // 小组件（W1 吃药打卡入口）
+    DESK_PAGE_MED,     // 吃药打卡二级页；导航高亮归小组件
     DESK_PAGE_SYNC,
     DESK_PAGE_SETTINGS,
     DESK_PAGE_ABOUT, // 设置二级页；导航高亮仍归设置

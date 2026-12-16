@@ -18,6 +18,12 @@ typedef enum {
     DESK_ICON_POWER,   // 电源（关机警告层）
     DESK_ICON_ALERT,   // 告警三角（空态/浮层）
     DESK_ICON_CHARGE,  // 尖头闪电（状态栏充电中）
+    DESK_ICON_PILL,       // 胶囊药丸（吃药打卡）
+    DESK_ICON_WIDGETS,    // 四宫格（小组件导航）
+    DESK_ICON_NAV_HOME,   // 底部导航：桌面（统一线框风格）
+    DESK_ICON_NAV_LIST,   // 底部导航：录音
+    DESK_ICON_NAV_SYNC,   // 底部导航：同步
+    DESK_ICON_NAV_SETTINGS, // 底部导航：设置
 } desk_icon_t;
 
 // 创建图标（size 为边长 px；颜色即描边／填充色；返回 canvas 对象）

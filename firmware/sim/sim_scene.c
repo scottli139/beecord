@@ -8,6 +8,12 @@
 
 #include "desk_overlay.h"
 #include "desk_rec.h"
+#ifdef BEECORD_HAS_MED
+#include "desk_med.h"
+#include "screen_pwr.h"
+#include "sys/rtc.h"
+#include "med_model.h"
+#endif
 #include "desk_shell.h"
 #include "sim_backend.h"
 #include "ui_toast.h"
@@ -278,6 +284,415 @@ static void scene_ota_rollback(void)
     sim_backend_set_ota(FW_UPDATE_STATE_ROLLED_BACK, 0);
 }
 
+
+// ---------- 吃药打卡 W1 场景（27 个，对应 prototype/desktop-2.16.html §6.1） ----------
+#ifdef BEECORD_HAS_MED
+
+static uint32_t med_epoch_s(int hour, int minute)
+{
+    const rtc_datetime_t dt = {
+        .year = 2026, .month = 12, .day = 8, .hour = (uint8_t)hour,
+        .minute = (uint8_t)minute, .second = 0,
+    };
+    return (uint32_t)(rtc_datetime_to_epoch(&dt) - 480LL * 60LL);
+}
+
+static med_snapshot_slot_t *med_slot_init(med_snapshot_t *m, uint8_t i, const char *label,
+                                          const char *time, uint8_t days_mask, bool enabled)
+{
+    med_snapshot_slot_t *sl = &m->slots[i];
+    memset(sl, 0, sizeof(*sl));
+    snprintf(sl->label, sizeof(sl->label), "%s", label);
+    snprintf(sl->local_time, sizeof(sl->local_time), "%s", time);
+    sl->days_mask = days_mask;
+    sl->enabled = enabled ? 1u : 0u;
+    sl->active_today = enabled ? 1u : 0u;
+    sl->snooze_at_min = MED_SNAPSHOT_SNOOZE_NONE;
+    sl->agg = MED_AGG_UPCOMING;
+    sl->flags = enabled ? 0u : MED_SNAP_SLOT_DISABLED;
+    return sl;
+}
+
+static void med_item_init(med_snapshot_slot_t *sl, uint8_t j, const char *name,
+                          const char *dose, uint8_t status, uint32_t updated_s,
+                          bool auto_flag)
+{
+    med_snapshot_item_t *it = &sl->items[j];
+    memset(it, 0, sizeof(*it));
+    snprintf(it->name, sizeof(it->name), "%s", name);
+    snprintf(it->dose, sizeof(it->dose), "%s", dose);
+    it->status = status;
+    it->updated_at_s = updated_s;
+    it->flags = auto_flag ? MED_SNAP_ITEM_AUTO : 0u;
+    if (j + 1u > sl->item_count) {
+        sl->item_count = (uint8_t)(j + 1u);
+    }
+}
+
+// 原型 freshMed()：4 个时段（早餐后 2 项、午餐后 1 项、晚餐后 1 项、睡前 1 项停用）
+static med_snapshot_t *med_scene_base(void)
+{
+    med_snapshot_t *m = sim_backend_med_edit();
+    memset(m, 0, sizeof(*m));
+    m->store_epoch = 1u;
+    m->plan_version = 3u;
+    snprintf(m->plan_digest, sizeof(m->plan_digest), "e3aaa135");
+    m->has_plan = 1u;
+    m->slot_count = 4u;
+    m->time_valid = 1u;
+    m->time_suspect = 0u;
+    snprintf(m->local_date, sizeof(m->local_date), "2026-12-08");
+    snprintf(m->local_time, sizeof(m->local_time), "14:32");
+    m->weekday = 1u; // 周二（0=周一）
+    m->utc_offset_min = 480;
+    m->prompt_slot = -1;
+    m->buffered_count = 0u;
+    m->today_count = 0u;
+
+    med_snapshot_slot_t *s0 = med_slot_init(m, 0, "早餐后", "08:00", 127, true);
+    med_item_init(s0, 0, "维生素 D3", "1 粒", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    med_item_init(s0, 1, "鱼油", "1 粒", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    s0->agg = MED_AGG_PENDING;
+
+    med_snapshot_slot_t *s1 = med_slot_init(m, 1, "午餐后", "12:30", 31, true);
+    med_item_init(s1, 0, "维生素 B12", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    s1->agg = MED_AGG_UPCOMING;
+
+    med_snapshot_slot_t *s2 = med_slot_init(m, 2, "晚餐后", "18:30", 127, true);
+    med_item_init(s2, 0, "钙片", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    s2->agg = MED_AGG_UPCOMING;
+
+    med_snapshot_slot_t *s3 = med_slot_init(m, 3, "睡前", "23:40", 127, false);
+    med_item_init(s3, 0, "镁", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    return m;
+}
+
+static void med_scene_finish(med_snapshot_t *m)
+{
+    (void)m;
+    sim_backend_med_commit();
+}
+
+static void med_scene_slot_taken(med_snapshot_slot_t *sl, uint8_t agg, int hour, int minute,
+                                 bool auto_flag)
+{
+    const uint32_t ts = med_epoch_s(hour, minute);
+    for (uint8_t i = 0; i < sl->item_count; i++) {
+        sl->items[i].status = agg == MED_AGG_MISSED ? MED_STATUS_MISSED
+                              : agg == MED_AGG_SKIPPED ? MED_STATUS_SKIPPED
+                                                       : MED_STATUS_TAKEN;
+        sl->items[i].updated_at_s = ts;
+        sl->items[i].flags = auto_flag ? MED_SNAP_ITEM_AUTO : 0u;
+    }
+    sl->final_count = sl->item_count;
+    sl->agg = agg;
+}
+
+static void scene_widgets_med(void)
+{
+    med_scene_finish(med_scene_base());
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_med_today(void)
+{
+    med_scene_finish(med_scene_base());
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_multi_item(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_snapshot_slot_t *s0 = &m->slots[0];
+    s0->items[0].status = MED_STATUS_TAKEN;
+    s0->items[0].updated_at_s = med_epoch_s(8, 5);
+    s0->final_count = 1u;
+    s0->agg = MED_AGG_PARTIAL;
+    m->pending_sync_count = 1u;
+    m->today_count = 1u;
+    med_scene_finish(m);
+    desk_med_debug_view(DESK_MED_VIEW_ITEMS, 0, 0, 0);
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_snoozed(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->slots[0].snoozed = 1u;
+    m->slots[0].prompt_count = 2u;
+    m->slots[0].snooze_at_min = 8u * 60u + 10u;
+    m->slots[0].agg = MED_AGG_SNOOZED;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_snooze_limit(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->slots[0].snoozed = 1u;
+    m->slots[0].prompt_count = 4u;
+    m->slots[0].snooze_at_min = 8u * 60u + 10u;
+    m->slots[0].agg = MED_AGG_SNOOZED;
+    m->slots[0].flags |= MED_SNAP_SLOT_SNOOZE_LIMIT;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_reprompt(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 3u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
+static void scene_med_missed(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_MISSED, 9, 0, true);
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_backfill(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_MISSED, 9, 0, true);
+    med_scene_finish(m);
+    desk_med_debug_view(DESK_MED_VIEW_AMEND, 0, 0, 1);
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_amend(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    m->pending_sync_count = 2u;
+    med_scene_finish(m);
+    desk_med_debug_view(DESK_MED_VIEW_AMEND, 0, 0, 0);
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_reminder_idle(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
+static void scene_med_reminder_recording(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, SCENE_REC_ELAPSED_MS, s_scene_marks, 1);
+    med_snapshot_t *m = med_scene_base();
+    m->recording = 1u;
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_rec_show(true);
+}
+
+static void scene_med_reminder_paused(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_PAUSED, SCENE_REC_ELAPSED_MS, s_scene_marks, 1);
+    med_snapshot_t *m = med_scene_base();
+    m->recording = 1u;
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_rec_show(true);
+}
+
+static void scene_med_reminder_blocked(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, SCENE_REC_ELAPSED_MS, s_scene_marks, 1);
+    med_snapshot_t *m = med_scene_base();
+    m->recording = 1u;
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_rec_show(true);
+    desk_overlay_show_stop(SCENE_REC_ELAPSED_MS);
+}
+
+static void scene_med_reminder_blocked_power(void)
+{
+    sim_backend_set_power(9, false);
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_HOME);
+    desk_overlay_show_power();
+}
+
+static void scene_med_reminder_screen_off(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_HOME);
+    screen_pwr_set_on(false);
+}
+
+static void scene_med_multi_due(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->prompt_extra_count = 1u;
+    m->slots[0].prompt_count = 1u;
+    m->slots[1].agg = MED_AGG_PENDING;
+    m->slots[1].active_today = 1u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
+static void scene_med_midnight(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_snapshot_slot_t *s = &m->slots[3];
+    s->enabled = 1u;
+    s->active_today = 1u;
+    s->flags = MED_SNAP_SLOT_CROSS_DAY;
+    snprintf(s->date_label, sizeof(s->date_label), "12-07");
+    s->agg = MED_AGG_PENDING;
+    s->prompt_count = 2u;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_unset(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->time_valid = 0u;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_time_suspect(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    m->time_suspect = 1u;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_empty(void)
+{
+    med_snapshot_t *m = sim_backend_med_edit();
+    memset(m, 0, sizeof(*m));
+    m->store_epoch = 1u;
+    m->has_plan = 0u;
+    m->time_valid = 1u;
+    snprintf(m->local_date, sizeof(m->local_date), "2026-12-08");
+    snprintf(m->local_time, sizeof(m->local_time), "14:32");
+    m->weekday = 1u;
+    m->utc_offset_min = 480;
+    m->prompt_slot = -1;
+    snprintf(m->plan_digest, sizeof(m->plan_digest), "00000000");
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_no_schedule(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    for (uint8_t i = 0; i < m->slot_count; i++) {
+        m->slots[i].days_mask &= (uint8_t)~0x02u; // 去掉周二
+        m->slots[i].active_today = 0u;
+        m->slots[i].agg = MED_AGG_UPCOMING;
+    }
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_disabled_slot(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    med_scene_slot_taken(&m->slots[3], MED_AGG_TAKEN, 7, 10, false);
+    m->slots[3].active_today = 0u;
+    m->pending_sync_count = 2u;
+    med_scene_finish(m);
+    desk_med_debug_view(DESK_MED_VIEW_MAIN, 3, 0, 0);
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_plan_updated(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    m->flags |= MED_SNAP_FLAG_PLAN_UPDATED;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_disconnected(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    m->pending_sync_count = 2u;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_unsaved(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    m->recording = 1u;
+    m->unsaved_count = 2u;
+    m->pending_sync_count = 2u;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_synced(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    med_scene_slot_taken(&m->slots[1], MED_AGG_SKIPPED, 12, 40, false);
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+static void scene_med_time_changed(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    med_scene_slot_taken(&m->slots[1], MED_AGG_MISSED, 13, 35, true);
+    m->flags |= MED_SNAP_FLAG_TIME_CHANGED;
+    med_scene_finish(m);
+    desk_med_debug_reset();
+    desk_shell_navigate(DESK_PAGE_MED);
+}
+
+#endif // BEECORD_HAS_MED
+
 // ---------- 场景表（run_ms：电平历史 28 轮询=5600ms→6000；脉冲相位 1200 整倍数） ----------
 
 static const sim_scene_t s_scenes[] = {
@@ -316,6 +731,35 @@ static const sim_scene_t s_scenes[] = {
     { "ota-ready", 1200, scene_ota_ready },
     { "ota-pending", 1200, scene_ota_pending },
     { "ota-rollback", 1200, scene_ota_rollback },
+#ifdef BEECORD_HAS_MED
+    { "widgets-med", 1200, scene_widgets_med },
+    { "med-today", 1200, scene_med_today },
+    { "med-multi-item", 1200, scene_med_multi_item },
+    { "med-snoozed", 1200, scene_med_snoozed },
+    { "med-snooze-limit", 1200, scene_med_snooze_limit },
+    { "med-reprompt", 1200, scene_med_reprompt },
+    { "med-missed", 1200, scene_med_missed },
+    { "med-backfill", 1200, scene_med_backfill },
+    { "med-amend", 1200, scene_med_amend },
+    { "med-reminder-idle", 1200, scene_med_reminder_idle },
+    { "med-reminder-recording", 1200, scene_med_reminder_recording },
+    { "med-reminder-paused", 1200, scene_med_reminder_paused },
+    { "med-reminder-blocked", 1200, scene_med_reminder_blocked },
+    { "med-reminder-blocked-power", 1200, scene_med_reminder_blocked_power },
+    { "med-reminder-screen-off", 1200, scene_med_reminder_screen_off },
+    { "med-multi-due", 1200, scene_med_multi_due },
+    { "med-midnight", 1200, scene_med_midnight },
+    { "med-unset", 1200, scene_med_unset },
+    { "med-time-suspect", 1200, scene_med_time_suspect },
+    { "med-empty", 1200, scene_med_empty },
+    { "med-no-schedule", 1200, scene_med_no_schedule },
+    { "med-disabled-slot", 1200, scene_med_disabled_slot },
+    { "med-plan-updated", 1200, scene_med_plan_updated },
+    { "med-disconnected", 1200, scene_med_disconnected },
+    { "med-unsaved", 1200, scene_med_unsaved },
+    { "med-synced", 1200, scene_med_synced },
+    { "med-time-changed", 1200, scene_med_time_changed },
+#endif
 };
 
 uint32_t sim_scene_count(void)

@@ -10,7 +10,9 @@
 
 #include "device_model.h"
 #include "desk_overlay.h"
+#include "desk_med.h"
 #include "desk_rec.h"
+#include "desk_widgets.h"
 #include "desk_shell.h"
 #include "lvgl.h"
 #include "ota_overlay.h"
@@ -57,9 +59,11 @@ static void model_timer(lv_timer_t *timer)
     (void)timer;
     device_model_snapshot(&s_snapshot);
 #ifdef BEECORD_HAS_MED
-    // 用药提醒独立子通道（W1 T2.5）：100 ms 按值拷贝到 PSRAM，后续 UI 渲染在此消费
+    // 用药提醒独立子通道（W1 T2.5/P3）：100 ms 按值拷贝到 PSRAM 后驱动三处渲染
     device_model_med_snapshot(&s_med_snapshot);
-    (void)s_med_snapshot;
+    desk_widgets_render(&s_med_snapshot);
+    desk_med_render(&s_med_snapshot);
+    desk_med_overlay_render(&s_med_snapshot, &s_snapshot);
 #endif
     desk_shell_render(&s_snapshot);
     desk_overlay_render(&s_snapshot);
@@ -70,6 +74,10 @@ static void model_timer(lv_timer_t *timer)
 
 void desk_model_start(void)
 {
+#ifdef BEECORD_HAS_MED
+    // 提醒层必须先于系统浮层/OTA 浮层创建，保证 z 序更低
+    desk_med_overlay_create();
+#endif
     desk_overlay_create();
     ui_ota_overlay_create();
     model_timer(NULL);

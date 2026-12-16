@@ -47,6 +47,7 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/ui_toast.c $(FW)/ui/screen_pwr.c $(FW)/ui/ui_rec.c \
            $(FW)/ui/desktop/desk_task.c $(FW)/ui/desktop/desk_shell.c \
            $(FW)/ui/desktop/desk_home.c $(FW)/ui/desktop/desk_list.c \
+           $(FW)/ui/desktop/desk_widgets.c $(FW)/ui/desktop/desk_med.c \
            $(FW)/ui/desktop/desk_sync.c $(FW)/ui/desktop/desk_settings.c \
            $(FW)/ui/desktop/desk_rec.c $(FW)/ui/desktop/desk_overlay.c \
            $(FW)/ui/desktop/desk_model.c $(FW)/ui/desktop/desk_icons.c \
@@ -56,11 +57,12 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk18b.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
+           $(FW)/ui/fonts/ui_font_med13.c \
            $(FW)/sys/rtc.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
 # 2.16 桌面 sim 与 test_host 一致开启用药提醒协议/快照（W1 T2.8）
-FORM_CFLAGS := -I$(FW)/ui/desktop -DBEECORD_HAS_MED=1
+FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -DBEECORD_HAS_MED=1
 endif
 
 OBJ  := $(ROOT)/obj
@@ -163,6 +165,33 @@ flows: $(BIN)
 		--expect-storage format_failed --expect-overlay open --shot $(SHOTS)/flows/manual-format-fail.bmp
 	$(BIN) --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --act 800:4:0 \
 		--frames-ms 1500 --expect-storage candidate --expect-overlay closed --shot $(SHOTS)/flows/manual-format-fail-cancel.bmp
+	# 用药提醒 P3 操作流（W1 T3.5）：五导航/面板、三选、稍后、录音静默、阻塞、补登/回改
+	$(BIN) --scene widgets-med --frames-ms 800 --expect-med-page widgets \
+		--shot $(SHOTS)/flows/med-widgets-page.bmp
+	$(BIN) --scene med-today --act 200:6:1 --frames-ms 1500 \
+		--expect-med-agg 0:taken --expect-med-sync 1 --expect-med-overlay closed \
+		--shot $(SHOTS)/flows/med-take-all.bmp
+	$(BIN) --scene med-reprompt --act 200:6:2 --frames-ms 1500 \
+		--expect-med-agg 0:skipped --expect-med-overlay closed --expect-med-sync 1 \
+		--shot $(SHOTS)/flows/med-skip-overlay.bmp
+	$(BIN) --scene med-reprompt --act 200:6:3 --frames-ms 1500 \
+		--expect-med-agg 0:snoozed --expect-med-overlay closed --expect-med-sync 1 \
+		--shot $(SHOTS)/flows/med-snooze-overlay.bmp
+	$(BIN) --scene med-reminder-recording --act 200:6:1 --frames-ms 1500 \
+		--expect-med-agg 0:taken --expect-med-unsaved 1 --expect-med-sync 1 \
+		--expect-med-overlay closed --expect-rec recording \
+		--shot $(SHOTS)/flows/med-recording-silent-take.bmp
+	$(BIN) --scene med-reminder-recording --key key3-click --frames-ms 1500 \
+		--expect-rec idle --expect-med-unsaved 0 --shot $(SHOTS)/flows/med-stop-alert.bmp
+	$(BIN) --scene med-reminder-blocked --frames-ms 1200 \
+		--expect-overlay open --expect-med-overlay closed \
+		--shot $(SHOTS)/flows/med-blocked-by-stop-confirm.bmp
+	$(BIN) --scene med-backfill --act 200:6:4 --frames-ms 1500 \
+		--expect-med-agg 0:missed_mixed --expect-med-sync 1 \
+		--shot $(SHOTS)/flows/med-backfill-item.bmp
+	$(BIN) --scene med-amend --act 200:6:5 --frames-ms 1500 \
+		--expect-med-agg 0:partial --expect-med-sync 3 \
+		--shot $(SHOTS)/flows/med-amend-item.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

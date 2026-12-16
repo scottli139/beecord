@@ -356,7 +356,7 @@ static void test_reminder_cadence_max_and_miss(void)
     CHECK_EQ_INT(s_snap.slots[0].final_count, 2u);
     CHECK_EQ_INT(s_snap.slots[0].items[0].status, MED_STATUS_MISSED);
     CHECK((s_snap.slots[0].items[0].flags & MED_SNAP_ITEM_AUTO) != 0u);
-    CHECK_EQ_INT(s_snap.slots[0].items[0].updated_at_ms, due + MED_MISS_AFTER_MS);
+    CHECK_EQ_INT(s_snap.slots[0].items[0].updated_at_s, (uint32_t)((due + MED_MISS_AFTER_MS) / 1000LL));
     CHECK_EQ_INT(get_status().max_seq, 2u);
 
     CHECK(send_cmd(BUZZ_TYPE_MED_EVENTS_REQ, "{\"sinceSeq\":0,\"limit\":12}") > 0);
@@ -793,6 +793,9 @@ static void test_cross_midnight_carry_and_new_day_rem(void)
     CHECK_EQ_INT(s_beep_count, 2); // 旧 occurrence 到点重提（23:50+10min=00:00）
     CHECK_EQ_INT(s_snap.prompt_active, 1u);
     CHECK_EQ_INT(s_snap.buffered_count, 0u);
+    CHECK((s_snap.slots[0].flags & MED_SNAP_SLOT_CROSS_DAY) != 0u);
+    CHECK(strcmp(s_snap.slots[0].date_label, "12-16") == 0);
+    CHECK_EQ_INT(s_snap.slots[0].prompt_count, 2u);
 
     // 00:10 第三次、00:20 第四次、00:30 已到上限不响
     set_clock(2026, 12, 17, 0, 10, 0);
@@ -851,6 +854,48 @@ static void test_restart_next_day_rem_pruned(void)
     CHECK_EQ_INT(s_snap.buffered_count, 0u); // 昨日未写 missed（重启边界，按新日重推）
 }
 
+static void test_removed_rows_plan_flag_and_ids_action(void)
+{
+    setup();
+    CHECK_EQ_INT(apply_plan(1, "08:00", true, 127), 0);
+    set_clock(2026, 12, 16, 8, 0, 0);
+    // 计划更新标记（publish after MED_PLAN_SET）
+    CHECK_EQ_INT(apply_plan(2, "09:00", true, 127), 0);
+    CHECK((s_snap.flags & MED_SNAP_FLAG_PLAN_UPDATED) != 0u);
+    // 未在计划中的 slot/item 事件 → 已移除补充行；pending_sync_count 统计未 ACK 事件
+    const char *put_removed =
+        "{\"events\":[{\"eventId\":\"dddddddddddddddddddddddddddddddd\","
+        "\"slotId\":\"22222222222222222222222222222222\","
+        "\"itemId\":\"33333333333333333333333333333333\",\"localDate\":\"2026-12-16\","
+        "\"status\":\"taken\",\"auto\":false,\"revision\":1,"
+        "\"updatedAtEpochMs\":1797370000000,\"updatedUtcOffsetMin\":480,"
+        "\"origin\":\"studio\"}]}";
+    CHECK(send_cmd(BUZZ_TYPE_MED_EVENT_PUT_REQ, put_removed) > 0);
+    expect_resp("\"status\":\"ok\"");
+    CHECK_EQ_INT(s_snap.removed_count, 1u);
+    CHECK(memcmp(s_snap.removed[0].slot_id, "\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22\x22", 16) == 0);
+    CHECK_EQ_INT(s_snap.removed[0].status, MED_STATUS_TAKEN);
+    CHECK_EQ_INT(s_snap.pending_sync_count, 1u);
+    // 已移除项回改：FLAG_IDS + slot/item id
+    med_action_t act;
+    memset(&act, 0, sizeof(act));
+    act.kind = (uint8_t)MED_ACTION_SKIPPED;
+    act.flags = MED_ACTION_FLAG_IDS;
+    memset(act.slot_id, 0x22, MED_ID_BYTES);
+    memset(act.item_id, 0x33, MED_ID_BYTES);
+    CHECK_EQ_INT(med_service_apply_action(&act), 0);
+    CHECK_EQ_INT(s_snap.removed[0].status, MED_STATUS_SKIPPED);
+    CHECK_EQ_INT(s_snap.pending_sync_count, 1u); // 同一逻辑键更新仍为 1 条待同步
+    // ACK 后待同步清零
+    CHECK(send_cmd(BUZZ_TYPE_MED_EVENTS_ACK_REQ, "{\"throughSeq\":2}") > 0);
+    expect_resp("\"ackedSeq\":2");
+    CHECK_EQ_INT(s_snap.pending_sync_count, 0u);
+    // 已移除项无事件的新打卡拒绝
+    med_action_t act_unknown = act;
+    memset(act_unknown.item_id, 0x44, MED_ID_BYTES);
+    CHECK(med_service_apply_action(&act_unknown) < 0);
+}
+
 int main(void)
 {
     RUN_TEST(test_init_state_and_plan_commands);
@@ -865,5 +910,6 @@ int main(void)
     RUN_TEST(test_recording_transition_alert_pending_and_mute);
     RUN_TEST(test_cross_midnight_carry_and_new_day_rem);
     RUN_TEST(test_restart_next_day_rem_pruned);
+    RUN_TEST(test_removed_rows_plan_flag_and_ids_action);
     return test_report();
 }

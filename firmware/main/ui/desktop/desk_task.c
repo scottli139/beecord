@@ -6,6 +6,7 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "board.h"
 #include "esp_check.h"
@@ -21,6 +22,8 @@
 #include "desk_console.h"
 #include "desk_list.h"
 #include "desk_metrics.h"
+#include "desk_med.h"
+#include "med_service.h"
 #include "desk_model.h"
 #include "desk_overlay.h"
 #include "desk_rec.h"
@@ -132,6 +135,33 @@ static void msg_pump(lv_timer_t *timer)
                 desk_overlay_debug_format(msg.value != 0);
             } else if (msg.code == 5) {
                 desk_sync_debug_click();
+            } else if (msg.code == 6) {
+                // 用药动作调试/操作流：value = kind(1 take/2 skip/3 snooze/4 item take/5 item skip)
+                // + slot<<8 + item<<16
+                const uint32_t v = (uint32_t)msg.value;
+                const uint8_t op = (uint8_t)(v & 0xFFu);
+                const uint8_t slot = (uint8_t)((v >> 8) & 0xFFu);
+                const uint8_t item = (uint8_t)((v >> 16) & 0xFFu);
+                med_action_t act;
+                memset(&act, 0, sizeof(act));
+                act.slot_index = slot;
+                act.item_index = MED_ACTION_ITEM_ALL;
+                if (op == 1u) {
+                    act.kind = (uint8_t)MED_ACTION_TAKEN;
+                } else if (op == 2u) {
+                    act.kind = (uint8_t)MED_ACTION_SKIPPED;
+                } else if (op == 3u) {
+                    act.kind = (uint8_t)MED_ACTION_SNOOZE;
+                } else if (op == 4u) {
+                    act.kind = (uint8_t)MED_ACTION_TAKEN;
+                    act.item_index = item;
+                } else if (op == 5u) {
+                    act.kind = (uint8_t)MED_ACTION_SKIPPED;
+                    act.item_index = item;
+                }
+                if (op >= 1u && op <= 5u) {
+                    (void)med_service_post_action(&act);
+                }
             } else {
                 printf("ui msg: DEBUG code=%d value=%d\n", (int)msg.code, (int)msg.value);
             }
@@ -268,7 +298,7 @@ esp_err_t ui_init(void)
     ESP_RETURN_ON_ERROR(desk_console_register(), TAG, "console register failed");
 
     s_ready = true;
-    ESP_LOGI(TAG, "UI up (desktop, LVGL task prio %d, 4-page nav)", UI_TASK_PRIO);
+    ESP_LOGI(TAG, "UI up (desktop, LVGL task prio %d, 5-page nav)", UI_TASK_PRIO);
 
     char recovered[80];
     if (ui_rec_take_recovered(recovered, sizeof(recovered))) {

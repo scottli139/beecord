@@ -88,6 +88,10 @@ conv "$VENDOR/$SHANS_BOLD"  18 ui_font_cjk18b "$CHARS"
 # 关于页品牌字 "Beecord"：仅所需字母子集，体积可忽略
 conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
 
+# 2.16 用药提醒动态文案（时段名/药品名/剂量为用户输入）：GB2312 一级字 + UI 词表
+MED_CHARS="$(python3 -c "import sys; t=open(sys.argv[1],encoding='utf-8').read(); c=set(); [c.update(l.split('#',1)[0].strip()) for l in t.splitlines()]; c.update(chr(x) for x in range(0x20,0x7F)); print(''.join(sorted(c)))" "$GEN_DIR/charset_med.txt")"
+conv "$VENDOR/$SHANS_REG"   13 ui_font_med13  "$MED_CHARS"
+
 # 大数字覆盖计时数字、冒号与未对时占位符连字符
 NUM_CHARS="0123456789:-"
 conv "$VENDOR/$MONTS_LIGHT" 56 ui_font_num56 "$NUM_CHARS"

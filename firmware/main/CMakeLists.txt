@@ -7,6 +7,8 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_shell.c"
         "ui/desktop/desk_home.c"
         "ui/desktop/desk_list.c"
+        "ui/desktop/desk_widgets.c"
+        "ui/desktop/desk_med.c"
         "ui/desktop/desk_sync.c"
         "ui/desktop/desk_settings.c"
         "ui/desktop/desk_rec.c"
@@ -22,6 +24,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "med/med_proto.c"
         "med/med_store_esp.c"
         "med/med_service.c"
+        "ui/fonts/ui_font_med13.c"
         "proto/med_json.c")
     set(BEECORD_MED_INCLUDES "med")
 else()

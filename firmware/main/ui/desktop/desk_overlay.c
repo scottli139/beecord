@@ -530,3 +530,14 @@ void desk_overlay_debug_format(bool confirm)
         lv_obj_send_event(btn, LV_EVENT_CLICKED, NULL);
     }
 }
+
+bool desk_overlay_is_blocking(void)
+{
+    if (s_overlay != NULL && !lv_obj_is_hidden(s_overlay)) {
+        return true;
+    }
+    if (s_power_layer != NULL && !lv_obj_is_hidden(s_power_layer)) {
+        return true;
+    }
+    return false;
+}

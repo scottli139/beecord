@@ -71,6 +71,9 @@ typedef struct {
     int64_t prev_uptime_ms;
     int16_t utc_offset_min;
     int64_t now_ms;
+    int64_t uptime_ms;
+    int64_t plan_updated_until_up;
+    int64_t time_changed_until_up;
     char local_date[MED_DATE_LEN + 1];
     char local_time[6];
     int64_t last_trusted_ms;
@@ -101,7 +104,7 @@ static QueueHandle_t s_action_q;
 static TaskHandle_t s_task;
 #define MED_ACTION_Q_LEN 8u
 #define MED_TASK_PRIO 2u
-#define MED_TASK_STACK 4096u
+#define MED_TASK_STACK 6144u
 
 static void svc_lock(void)
 {
@@ -308,6 +311,7 @@ static void refresh_time_locked(void)
     if (s_svc.hooks.read_clock != NULL) {
         s_svc.hooks.read_clock(s_svc.hooks.ctx, &c);
     }
+    s_svc.uptime_ms = c.uptime_ms;
     char date[MED_DATE_LEN + 1];
     char time[6];
     const bool fields_ok = c.rtc_valid && c.time_synced &&
@@ -684,15 +688,20 @@ static void handle_date_change_locked(const char *today)
         }
     }
     memcpy(s_svc.rem_date, today, MED_DATE_LEN + 1);
+    s_svc.time_changed_until_up = s_svc.uptime_ms + 10000LL;
 }
 
 // 当前是否存在到点未处理提醒（宽限期内）；若有取最早到点对应 slot。
-static bool find_prompt_locked(int8_t *slot_out)
+static bool find_prompt_locked(int8_t *slot_out, uint8_t *extra_out)
 {
+    if (extra_out != NULL) {
+        *extra_out = 0u;
+    }
     if (!time_ok_locked()) {
         return false;
     }
     bool found = false;
+    uint8_t due_count = 0;
     int64_t best_due = 0;
     uint8_t best_slot = 0;
     const char *today = s_svc.local_date;
@@ -713,6 +722,7 @@ static bool find_prompt_locked(int8_t *slot_out)
         if (collect_unfinal_locked(slot, today, idx) == 0u) {
             continue;
         }
+        due_count++;
         if (!found || due_ms < best_due) {
             found = true;
             best_due = due_ms;
@@ -730,6 +740,7 @@ static bool find_prompt_locked(int8_t *slot_out)
         if (count_unfinal_ids_locked(c->slot_id, c->item_id, c->item_count, c->date) == 0u) {
             continue;
         }
+        due_count++;
         if (!found || c->due_ms < best_due) {
             found = true;
             best_due = c->due_ms;
@@ -739,16 +750,71 @@ static bool find_prompt_locked(int8_t *slot_out)
     if (slot_out != NULL) {
         *slot_out = found ? (int8_t)best_slot : -1;
     }
+    if (extra_out != NULL) {
+        *extra_out = found && due_count > 1u ? (uint8_t)(due_count - 1u) : 0u;
+    }
     return found;
 }
 
 // ---------- 快照 ----------
+
+static uint8_t weekday_mon0_from_date(const char *date)
+{
+    const uint8_t bit = med_days_mask_for_date(date);
+    for (uint8_t i = 0; i < 7u; i++) {
+        if (bit == (uint8_t)(1u << i)) {
+            return i;
+        }
+    }
+    return 0u;
+}
+
+static uint32_t count_unsynced_locked(void)
+{
+    const uint32_t acked = med_store_acked_seq(&s_store);
+    uint32_t n = 0;
+    for (uint8_t sh = 0; sh < s_store.shard_count; sh++) {
+        for (uint8_t i = 0; i < s_store.shard_event_count[sh]; i++) {
+            if (s_store.events[sh][i].seq > acked) {
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+static bool event_key_in_plan_locked(const med_event_t *ev)
+{
+    for (uint8_t si = 0; si < s_store.plan.slot_count; si++) {
+        const med_slot_t *slot = &s_store.plan.slots[si];
+        if (memcmp(slot->id, ev->slot_id, MED_ID_BYTES) != 0) {
+            continue;
+        }
+        for (uint8_t ii = 0; ii < slot->item_count; ii++) {
+            if (memcmp(slot->items[ii].id, ev->item_id, MED_ID_BYTES) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static const med_carry_t *carry_for_slot_locked(uint8_t slot_index)
+{
+    for (uint8_t i = 0; i < MED_SLOTS_MAX; i++) {
+        if (s_svc.carry[i].used && s_svc.carry[i].slot_index == slot_index) {
+            return &s_svc.carry[i];
+        }
+    }
+    return NULL;
+}
 
 static void publish_locked(void)
 {
     memset(&s_pub, 0, sizeof(s_pub));
     s_pub.store_epoch = med_store_store_epoch(&s_store);
     s_pub.plan_version = med_store_plan_version(&s_store);
+    s_pub.utc_offset_min = s_svc.utc_offset_min;
     snprintf(s_pub.plan_digest, sizeof(s_pub.plan_digest), "%08x",
              (unsigned)med_store_plan_digest(&s_store));
     s_pub.time_valid = s_svc.time_valid ? 1u : 0u;
@@ -756,6 +822,7 @@ static void publish_locked(void)
     if (s_svc.time_valid) {
         memcpy(s_pub.local_date, s_svc.local_date, sizeof(s_pub.local_date));
         memcpy(s_pub.local_time, s_svc.local_time, sizeof(s_pub.local_time));
+        s_pub.weekday = weekday_mon0_from_date(s_svc.local_date);
     }
     s_pub.has_plan = s_store.plan.plan_version != 0u ? 1u : 0u;
     s_pub.slot_count = s_store.plan.plan_version != 0u ? s_store.plan.slot_count : 0u;
@@ -764,15 +831,24 @@ static void publish_locked(void)
                             ? med_store_today_count(&s_store, s_svc.local_date)
                             : 0u;
     s_pub.unsaved_count = s_svc.unsaved_count;
+    s_pub.pending_sync_count = count_unsynced_locked();
     s_pub.max_seq = med_store_max_seq(&s_store);
     s_pub.acked_seq = med_store_acked_seq(&s_store);
     s_pub.oldest_seq = med_store_oldest_seq(&s_store);
     s_pub.dropped = med_store_dropped(&s_store);
     s_pub.recording = recorder_busy_locked() ? 1u : 0u;
     s_pub.alert_pending = s_svc.alert_pending ? 1u : 0u;
+    if (s_svc.uptime_ms < s_svc.plan_updated_until_up) {
+        s_pub.flags |= MED_SNAP_FLAG_PLAN_UPDATED;
+    }
+    if (s_svc.uptime_ms < s_svc.time_changed_until_up) {
+        s_pub.flags |= MED_SNAP_FLAG_TIME_CHANGED;
+    }
     int8_t prompt_slot = -1;
-    s_pub.prompt_active = find_prompt_locked(&prompt_slot) ? 1u : 0u;
+    uint8_t prompt_extra = 0;
+    s_pub.prompt_active = find_prompt_locked(&prompt_slot, &prompt_extra) ? 1u : 0u;
     s_pub.prompt_slot = prompt_slot;
+    s_pub.prompt_extra_count = prompt_extra;
 
     for (uint8_t si = 0; si < s_store.plan.slot_count && si < MED_SNAPSHOT_SLOTS; si++) {
         const med_slot_t *slot = &s_store.plan.slots[si];
@@ -784,22 +860,61 @@ static void publish_locked(void)
         med_hhmm_format(slot->local_min, dst->local_time);
         dst->days_mask = slot->days_mask;
         dst->enabled = slot->enabled;
-        const bool active_today = s_svc.time_valid && slot_active_on(slot, s_svc.local_date);
-        dst->active_today = active_today ? 1u : 0u;
+        dst->flags = slot->enabled ? 0u : MED_SNAP_SLOT_DISABLED;
         dst->item_count = slot->item_count <= MED_SNAPSHOT_ITEMS ? slot->item_count
                                                                  : MED_SNAPSHOT_ITEMS;
-        dst->flags = slot->enabled ? 0u : MED_SNAP_SLOT_DISABLED;
+        dst->snooze_at_min = MED_SNAPSHOT_SNOOZE_NONE;
+
+        const med_carry_t *carry = carry_for_slot_locked(si);
+        const bool active_today =
+            s_svc.time_valid && (carry != NULL || slot_active_on(slot, s_svc.local_date));
+        dst->active_today = active_today ? 1u : 0u;
+        const char *status_date = s_svc.local_date;
         int64_t due_ms = 0;
         bool have_due = false;
-        if (s_svc.time_valid) {
-            have_due = med_local_to_epoch_ms(s_svc.local_date, slot->local_min,
-                                             s_svc.utc_offset_min, &due_ms);
+        if (carry != NULL) {
+            status_date = carry->date;
+            due_ms = carry->due_ms;
+            have_due = s_svc.time_valid;
+            dst->flags |= MED_SNAP_SLOT_CROSS_DAY;
+            if (strlen(carry->date) >= MED_DATE_LEN) {
+                memcpy(dst->date_label, carry->date + 5, 5);
+                dst->date_label[5] = '\0';
+            }
+            dst->prompt_count = carry->rem.prompt_count;
+            dst->finished = carry->rem.finished;
+            dst->snoozed = carry->rem.snoozed ? 1u : 0u;
+            if (carry->rem.snooze_until_ms > 0) {
+                int64_t lmin = (carry->rem.snooze_until_ms +
+                                (int64_t)s_svc.utc_offset_min * 60000LL) / 60000LL;
+                lmin %= 1440LL;
+                if (lmin < 0) {
+                    lmin += 1440LL;
+                }
+                dst->snooze_at_min = (uint16_t)lmin;
+            }
+        } else {
+            if (s_svc.time_valid) {
+                have_due = med_local_to_epoch_ms(s_svc.local_date, slot->local_min,
+                                                 s_svc.utc_offset_min, &due_ms);
+            }
+            const med_rem_entry_t *re = med_store_rem_find(&s_store, slot->id);
+            dst->prompt_count = re != NULL ? re->prompt_count : 0u;
+            const bool snoozed = re != NULL && re->snooze_until_ms > 0;
+            dst->snoozed = snoozed ? 1u : 0u;
+            if (snoozed) {
+                int64_t lmin = (re->snooze_until_ms +
+                                (int64_t)s_svc.utc_offset_min * 60000LL) / 60000LL;
+                lmin %= 1440LL;
+                if (lmin < 0) {
+                    lmin += 1440LL;
+                }
+                dst->snooze_at_min = (uint16_t)lmin;
+            }
         }
-        const med_rem_entry_t *re = med_store_rem_find(&s_store, slot->id);
-        const bool snoozed = re != NULL && re->snooze_until_ms > 0;
-        dst->prompt_count = re != NULL ? re->prompt_count : 0u;
-        dst->snoozed = snoozed ? 1u : 0u;
+
         uint8_t statuses[MED_SNAPSHOT_ITEMS];
+        uint8_t unfinal = 0;
         for (uint8_t ii = 0; ii < dst->item_count; ii++) {
             const med_item_t *item = &slot->items[ii];
             med_snapshot_item_t *di = &dst->items[ii];
@@ -811,15 +926,17 @@ static void publish_locked(void)
             di->dose[dlen] = '\0';
             di->status = MED_SNAPSHOT_STATUS_NONE;
             const med_event_t *ev = NULL;
-            if (s_svc.time_valid && s_svc.local_date[0] != '\0') {
-                ev = med_store_find_event(&s_store, slot->id, item->id, s_svc.local_date);
+            if (s_svc.time_valid && status_date[0] != '\0') {
+                ev = med_store_find_event(&s_store, slot->id, item->id, status_date);
             }
             if (ev != NULL) {
                 di->status = ev->status;
-                di->updated_at_ms = ev->updated_at_ms;
+                di->updated_at_s = (uint32_t)(ev->updated_at_ms / 1000LL);
                 if (ev->auto_flag != 0u) {
                     di->flags |= MED_SNAP_ITEM_AUTO;
                 }
+            } else {
+                unfinal++;
             }
             statuses[ii] = ev != NULL ? ev->status : MED_STATUS_NONE;
         }
@@ -827,10 +944,43 @@ static void publish_locked(void)
                                 s_svc.now_ms >= due_ms && active_today;
         uint8_t final_count = 0;
         dst->agg = (uint8_t)med_slot_aggregate(statuses, dst->item_count, due_passed,
-                                               snoozed, &final_count);
+                                               dst->snoozed != 0u, &final_count);
         dst->final_count = final_count;
         dst->finished = dst->item_count > 0u && final_count == dst->item_count ? 1u : 0u;
+        if (active_today && due_passed && unfinal > 0u && dst->final_count < dst->item_count &&
+            s_svc.time_valid && !s_svc.time_suspect) {
+            if (dst->prompt_count >= MED_PROMPT_MAX) {
+                dst->flags |= MED_SNAP_SLOT_SNOOZE_LIMIT;
+            } else if (s_svc.now_ms + MED_SNOOZE_MS > due_ms + MED_MISS_AFTER_MS) {
+                dst->flags |= MED_SNAP_SLOT_SNOOZE_WINDOW;
+            }
+        }
     }
+
+    // 已移除的时段/药品事件补充行（仅有 ID 与状态，无名称）
+    if (s_svc.time_valid && s_svc.local_date[0] != '\0') {
+        for (uint8_t sh = 0; sh < s_store.shard_count; sh++) {
+            if (strcmp(s_store.shard_dates[sh], s_svc.local_date) != 0) {
+                continue;
+            }
+            for (uint8_t i = 0; i < s_store.shard_event_count[sh]; i++) {
+                const med_event_t *ev = &s_store.events[sh][i];
+                if (event_key_in_plan_locked(ev)) {
+                    continue;
+                }
+                if (s_pub.removed_count >= MED_SNAPSHOT_REMOVED_MAX) {
+                    break;
+                }
+                med_snapshot_removed_t *r = &s_pub.removed[s_pub.removed_count++];
+                memcpy(r->slot_id, ev->slot_id, MED_ID_BYTES);
+                memcpy(r->item_id, ev->item_id, MED_ID_BYTES);
+                r->updated_at_s = (uint32_t)(ev->updated_at_ms / 1000LL);
+                r->status = ev->status;
+                r->flags = ev->auto_flag != 0u ? MED_SNAP_ITEM_AUTO : 0u;
+            }
+        }
+    }
+
     if (s_svc.hooks.publish != NULL) {
         s_svc.hooks.publish(s_svc.hooks.ctx, &s_pub);
     }
@@ -903,6 +1053,8 @@ void med_service_notify_time_set(int64_t epoch_ms, const rtc_datetime_t *local,
     if (s_svc.hooks.read_clock != NULL) {
         s_svc.hooks.read_clock(s_svc.hooks.ctx, &c);
     }
+    s_svc.uptime_ms = c.uptime_ms;
+    s_svc.time_changed_until_up = s_svc.uptime_ms + 10000LL;
     s_svc.first_sample_done = true;
     s_svc.prev_utc_ms = epoch_ms;
     s_svc.prev_uptime_ms = c.uptime_ms;
@@ -992,7 +1144,7 @@ void med_service_tick(void)
         }
         if (transition_idle) {
             int8_t ps = -1;
-            if (find_prompt_locked(&ps)) {
+            if (find_prompt_locked(&ps, NULL)) {
                 s_svc.alert_pending = true;
             }
         }
@@ -1162,6 +1314,46 @@ static int apply_snooze_locked(const med_action_t *action)
     return 0;
 }
 
+// 已移除时段/药品：仅允许对今日已有事件回改（FLAG_IDS 定位，无计划下标）
+static int apply_ids_action_locked(const med_action_t *action)
+{
+    if (action->kind == (uint8_t)MED_ACTION_SNOOZE) {
+        return -1;
+    }
+    const char *today = s_svc.local_date;
+    const med_event_t *exist = med_store_find_event(&s_store, action->slot_id,
+                                                     action->item_id, today);
+    if (exist == NULL) {
+        return -1; // 已移除项不可新打卡
+    }
+    const uint8_t status =
+        action->kind == (uint8_t)MED_ACTION_TAKEN ? MED_STATUS_TAKEN : MED_STATUS_SKIPPED;
+    if (exist->status == status && exist->auto_flag == 0u) {
+        return 0;
+    }
+    med_event_t ev = *exist;
+    ev.status = status;
+    ev.auto_flag = 0u;
+    ev.origin = MED_ORIGIN_DEVICE;
+    ev.revision = exist->revision + 1u;
+    ev.updated_at_ms = s_svc.now_ms;
+    ev.updated_offset_min = s_svc.utc_offset_min;
+    ev.seq = 0u;
+    const bool busy = recorder_busy_locked();
+    s_svc.defer_mode = busy && defer_available_locked();
+    s_svc.deferred_wrote = false;
+    const uint32_t seq_before = med_store_max_seq(&s_store);
+    med_event_t winner;
+    const int rc = med_store_merge_events(&s_store, &ev, 1, today, &winner);
+    if (rc == MED_STORE_OK && s_svc.defer_mode && s_svc.deferred_wrote) {
+        const uint32_t delta = med_store_max_seq(&s_store) - seq_before;
+        s_svc.unsaved_count += delta > 0u ? delta : 1u;
+    }
+    s_svc.defer_mode = false;
+    s_svc.deferred_wrote = false;
+    return rc == MED_STORE_OK ? 0 : -3;
+}
+
 int med_service_apply_action(const med_action_t *action)
 {
     if (!s_svc.inited || action == NULL) {
@@ -1184,7 +1376,9 @@ int med_service_apply_action(const med_action_t *action)
         return -2;
     }
     int rc;
-    if (action->kind == (uint8_t)MED_ACTION_SNOOZE) {
+    if ((action->flags & MED_ACTION_FLAG_IDS) != 0u) {
+        rc = apply_ids_action_locked(action);
+    } else if (action->kind == (uint8_t)MED_ACTION_SNOOZE) {
         rc = apply_snooze_locked(action);
     } else {
         rc = apply_taken_or_skipped_locked(action);
@@ -1241,12 +1435,16 @@ int med_service_handle_command(uint8_t req_type, const uint8_t *payload, uint32_
                            req_type == (uint8_t)BUZZ_TYPE_MED_EVENTS_ACK_REQ ||
                            req_type == (uint8_t)BUZZ_TYPE_MED_EVENT_PUT_REQ;
     const uint32_t seq_before = med_store_max_seq(&s_store);
+    const uint32_t plan_before = med_store_plan_version(&s_store);
     if (write_cmd) {
         s_svc.defer_mode = busy_rec && defer_available_locked();
         s_svc.deferred_wrote = false;
     }
     const int n = med_proto_dispatch(&s_store, &env, req_type, payload, length, resp,
                                      resp_cap);
+    if (med_store_plan_version(&s_store) != plan_before) {
+        s_svc.plan_updated_until_up = s_svc.uptime_ms + 10000LL;
+    }
     if (write_cmd) {
         if (s_svc.defer_mode && s_svc.deferred_wrote) {
             if (req_type == (uint8_t)BUZZ_TYPE_MED_EVENT_PUT_REQ) {

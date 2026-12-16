@@ -19,6 +19,7 @@ extern "C" {
 #include "rtc.h"
 
 #define MED_ACTION_ITEM_ALL 0xFFu
+#define MED_ACTION_FLAG_IDS 0x01u // 使用 slot_id/item_id 定位（已移除项的回改）
 
 typedef enum {
     MED_ACTION_TAKEN = 0,   // 全部未终态项或单项打卡（已有终态项时为回改）
@@ -28,9 +29,11 @@ typedef enum {
 
 typedef struct {
     uint8_t kind;       // med_action_kind_t
-    uint8_t slot_index; // 计划时段下标（0..slot_count-1）
+    uint8_t slot_index; // 计划时段下标（0..slot_count-1；FLAG_IDS 时忽略）
     uint8_t item_index; // MED_ACTION_ITEM_ALL 或 0..item_count-1
-    uint8_t reserved;
+    uint8_t flags;      // MED_ACTION_FLAG_IDS
+    uint8_t slot_id[MED_ID_BYTES];
+    uint8_t item_id[MED_ID_BYTES];
 } med_action_t;
 
 // 注入时钟样本（宿主测试可逐字段控制；目标端由 rtc_pcf/clock service/settings 填入）

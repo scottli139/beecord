@@ -6,14 +6,19 @@
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_list.h"
+#include "desk_med.h"
 #include "desk_metrics.h"
 #include "desk_settings.h"
 #include "desk_sync.h"
+#include "desk_widgets.h"
 #include "theme.h"
 
 static lv_obj_t *s_pages[DESK_PAGE_COUNT];
 static lv_obj_t *s_nav;
-static lv_obj_t *s_nav_items[4]; // 桌面/录音/同步/设置
+static lv_obj_t *s_nav_items[5]; // 桌面/录音/小组件/同步/设置
+static lv_obj_t *s_nav_icons[5];
+static lv_obj_t *s_nav_labels[5];
+static uint8_t s_nav_icon_on[5] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 static desk_page_t s_current = DESK_PAGE_HOME;
 static uint8_t s_power_pct = 0xFFu;
 static bool s_power_charging;
@@ -22,15 +27,17 @@ static bool s_power_charging;
 
 typedef struct {
     desk_page_t page;
-    const char *symbol; // LV_SYMBOL_*（DS §1.5 优先）
+    desk_icon_t icon; // 五个导航统一用同风格 24×24 / 2px 线框图标（原型 SVG）
     const char *label;
 } nav_def_t;
 
-static const nav_def_t s_nav_defs[4] = {
-    { DESK_PAGE_HOME, LV_SYMBOL_HOME, "桌面" },
-    { DESK_PAGE_LIST, LV_SYMBOL_LIST, "录音" },
-    { DESK_PAGE_SYNC, LV_SYMBOL_REFRESH, "同步" },
-    { DESK_PAGE_SETTINGS, LV_SYMBOL_SETTINGS, "设置" },
+#define DESK_NAV_COUNT 5u
+static const nav_def_t s_nav_defs[DESK_NAV_COUNT] = {
+    { DESK_PAGE_HOME, DESK_ICON_NAV_HOME, "桌面" },
+    { DESK_PAGE_LIST, DESK_ICON_NAV_LIST, "录音" },
+    { DESK_PAGE_WIDGETS, DESK_ICON_WIDGETS, "小组件" },
+    { DESK_PAGE_SYNC, DESK_ICON_NAV_SYNC, "同步" },
+    { DESK_PAGE_SETTINGS, DESK_ICON_NAV_SETTINGS, "设置" },
 };
 
 static void nav_clicked(lv_event_t *e)
@@ -41,17 +48,30 @@ static void nav_clicked(lv_event_t *e)
 
 static void nav_update(void)
 {
-    const desk_page_t active = s_current == DESK_PAGE_ABOUT ? DESK_PAGE_SETTINGS : s_current;
-    for (uint8_t i = 0; i < 4u; i++) {
+    const desk_page_t active = s_current == DESK_PAGE_ABOUT ? DESK_PAGE_SETTINGS
+                              : s_current == DESK_PAGE_MED   ? DESK_PAGE_WIDGETS
+                                                                 : s_current;
+    for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         const bool on = s_nav_defs[i].page == active;
         lv_obj_t *item = s_nav_items[i];
         lv_obj_set_style_bg_color(item, on ? UI_DESK_NAV_ACTIVE_BG : UI_DESK_NAV_BG, 0);
         lv_obj_set_style_bg_opa(item, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_t *icon = lv_obj_get_child(item, 0);
-        lv_obj_t *label = lv_obj_get_child(item, 1);
         const lv_color_t color = on ? UI_COLOR_BRAND : UI_COLOR_TEXT_SECONDARY;
-        lv_obj_set_style_text_color(icon, color, 0);
-        lv_obj_set_style_text_color(label, color, 0);
+        if (s_nav_labels[i] != NULL) {
+            lv_obj_set_style_text_color(s_nav_labels[i], color, 0);
+        }
+        const uint8_t on_flag = on ? 1u : 0u;
+        if (s_nav_icons[i] == NULL || s_nav_icon_on[i] != on_flag) {
+            if (s_nav_icons[i] != NULL) {
+                lv_obj_delete(s_nav_icons[i]);
+                s_nav_icons[i] = NULL;
+            }
+            s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon, DESK_NAV_ICON, color);
+            s_nav_icon_on[i] = on_flag;
+            if (s_nav_icons[i] != NULL) {
+                lv_obj_move_to_index(s_nav_icons[i], 0);
+            }
+        }
     }
 }
 
@@ -69,7 +89,7 @@ static void nav_create(lv_obj_t *screen)
     lv_obj_set_flex_flow(s_nav, LV_FLEX_FLOW_ROW);
     lv_obj_set_scrollable(s_nav, false);
 
-    for (uint8_t i = 0; i < 4u; i++) {
+    for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         lv_obj_t *item = lv_obj_create(s_nav);
         lv_obj_set_size(item, 0, LV_PCT(100));
         lv_obj_set_flex_grow(item, 1);
@@ -84,11 +104,13 @@ static void nav_create(lv_obj_t *screen)
         lv_obj_set_clickable(item, true);
         lv_obj_add_event_cb(item, nav_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
-        desk_symbol_create(item, s_nav_defs[i].symbol, &lv_font_montserrat_20,
-                           UI_COLOR_TEXT_SECONDARY);
+        s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon, DESK_NAV_ICON,
+                                          UI_COLOR_TEXT_SECONDARY);
+        s_nav_icon_on[i] = 0u;
         lv_obj_t *label = lv_label_create(item);
         lv_label_set_text(label, s_nav_defs[i].label);
         ui_theme_apply_text(label, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        s_nav_labels[i] = label;
         s_nav_items[i] = item;
     }
     nav_update();
@@ -126,6 +148,10 @@ void desk_shell_create(lv_obj_t *screen)
     desk_home_create(s_pages[DESK_PAGE_HOME]);
     s_pages[DESK_PAGE_LIST] = page_obj_create(container);
     desk_list_create(s_pages[DESK_PAGE_LIST]);
+    s_pages[DESK_PAGE_WIDGETS] = page_obj_create(container);
+    desk_widgets_create(s_pages[DESK_PAGE_WIDGETS]);
+    s_pages[DESK_PAGE_MED] = page_obj_create(container);
+    desk_med_page_create(s_pages[DESK_PAGE_MED]);
     s_pages[DESK_PAGE_SYNC] = page_obj_create(container);
     desk_sync_create(s_pages[DESK_PAGE_SYNC]);
     s_pages[DESK_PAGE_SETTINGS] = page_obj_create(container);

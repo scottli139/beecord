@@ -23,6 +23,9 @@
 #ifdef BOARD_UI_FORM_DESK
 #include "desk_shell.h"
 #endif
+#ifdef BEECORD_HAS_MED
+#include "med_service.h"
+#endif
 
 static const char *TAG = "sim_backend";
 
@@ -147,6 +150,167 @@ void sim_backend_set_med_unsaved(uint32_t count)
 {
     s_med.unsaved_count = count;
     sim_backend_med_commit();
+}
+
+static uint32_t sim_med_now_s(void)
+{
+    const int64_t local_s = rtc_datetime_to_epoch(&s_rtc);
+    const int64_t utc_s = local_s - (int64_t)s_med.utc_offset_min * 60LL;
+    return utc_s > 0 ? (uint32_t)utc_s : 1704067200u;
+}
+
+static bool sim_item_final(uint8_t st)
+{
+    return st == MED_STATUS_TAKEN || st == MED_STATUS_SKIPPED || st == MED_STATUS_MISSED;
+}
+
+static void sim_med_recompute_slot(med_snapshot_slot_t *slot)
+{
+    uint8_t final = 0;
+    uint8_t missed = 0;
+    uint8_t taken = 0;
+    uint8_t skipped = 0;
+    for (uint8_t i = 0; i < slot->item_count && i < MED_SNAPSHOT_ITEMS; i++) {
+        const uint8_t st = slot->items[i].status;
+        if (!sim_item_final(st)) {
+            continue;
+        }
+        final++;
+        if (st == MED_STATUS_MISSED) {
+            missed++;
+        } else if (st == MED_STATUS_TAKEN) {
+            taken++;
+        } else {
+            skipped++;
+        }
+    }
+    slot->final_count = final;
+    if (slot->item_count == 0u) {
+        slot->agg = MED_AGG_NONE;
+    } else if (final == slot->item_count) {
+        if (missed == final) {
+            slot->agg = MED_AGG_MISSED;
+        } else if (missed > 0u) {
+            slot->agg = MED_AGG_MISSED_MIXED;
+        } else if (taken == final) {
+            slot->agg = MED_AGG_TAKEN;
+        } else if (skipped == final) {
+            slot->agg = MED_AGG_SKIPPED;
+        } else {
+            slot->agg = MED_AGG_PARTIAL;
+        }
+    } else if (final > 0u) {
+        slot->agg = MED_AGG_PARTIAL;
+    } else if (slot->snoozed != 0u) {
+        slot->agg = MED_AGG_SNOOZED;
+    } else if (slot->agg != MED_AGG_UPCOMING && slot->agg != MED_AGG_NONE) {
+        slot->agg = MED_AGG_PENDING;
+    }
+}
+
+int med_service_post_action(const med_action_t *action)
+{
+    if (action == NULL) {
+        return -1;
+    }
+    const uint32_t now_s = sim_med_now_s();
+    if ((action->flags & MED_ACTION_FLAG_IDS) != 0u) {
+        for (uint8_t i = 0; i < s_med.removed_count && i < MED_SNAPSHOT_REMOVED_MAX; i++) {
+            med_snapshot_removed_t *r = &s_med.removed[i];
+            if (memcmp(r->slot_id, action->slot_id, MED_ID_BYTES) == 0 &&
+                memcmp(r->item_id, action->item_id, MED_ID_BYTES) == 0) {
+                if (action->kind == (uint8_t)MED_ACTION_TAKEN) {
+                    r->status = MED_STATUS_TAKEN;
+                    r->flags &= (uint8_t)~MED_SNAP_ITEM_AUTO;
+                    r->updated_at_s = now_s;
+                } else if (action->kind == (uint8_t)MED_ACTION_SKIPPED) {
+                    r->status = MED_STATUS_SKIPPED;
+                    r->flags &= (uint8_t)~MED_SNAP_ITEM_AUTO;
+                    r->updated_at_s = now_s;
+                }
+                s_med.pending_sync_count += 1u;
+                if (s_med.recording != 0u) {
+                    s_med.unsaved_count += 1u;
+                }
+                sim_backend_med_commit();
+                return 0;
+            }
+        }
+        return -1;
+    }
+    if (action->slot_index >= s_med.slot_count || action->slot_index >= MED_SNAPSHOT_SLOTS) {
+        return -1;
+    }
+    med_snapshot_slot_t *slot = &s_med.slots[action->slot_index];
+    if (action->kind == (uint8_t)MED_ACTION_SNOOZE) {
+        if ((slot->flags & (MED_SNAP_SLOT_SNOOZE_LIMIT | MED_SNAP_SLOT_SNOOZE_WINDOW)) != 0u) {
+            return -1;
+        }
+        slot->snoozed = 1u;
+        slot->agg = MED_AGG_SNOOZED;
+        int hh = 0, mm = 0;
+        if (sscanf(s_med.local_time, "%d:%d", &hh, &mm) == 2) {
+            const unsigned total = (unsigned)((hh * 60 + mm + 10) % 1440);
+            slot->snooze_at_min = (uint16_t)total;
+        }
+        if ((uint8_t)s_med.prompt_slot == action->slot_index) {
+            s_med.prompt_active = 0u;
+            s_med.prompt_slot = -1;
+        }
+        s_med.pending_sync_count += 1u;
+        if (s_med.recording != 0u) {
+            s_med.unsaved_count += 1u;
+        }
+        sim_backend_med_commit();
+        return 0;
+    }
+    if (action->kind != (uint8_t)MED_ACTION_TAKEN &&
+        action->kind != (uint8_t)MED_ACTION_SKIPPED) {
+        return -1;
+    }
+    const uint8_t status = action->kind == (uint8_t)MED_ACTION_TAKEN ? MED_STATUS_TAKEN
+                                                                      : MED_STATUS_SKIPPED;
+    if (action->item_index == MED_ACTION_ITEM_ALL) {
+        for (uint8_t i = 0; i < slot->item_count && i < MED_SNAPSHOT_ITEMS; i++) {
+            if (sim_item_final(slot->items[i].status)) {
+                continue;
+            }
+            slot->items[i].status = status;
+            slot->items[i].flags &= (uint8_t)~MED_SNAP_ITEM_AUTO;
+            slot->items[i].updated_at_s = now_s;
+        }
+    } else if (action->item_index < slot->item_count &&
+               action->item_index < MED_SNAPSHOT_ITEMS) {
+        slot->items[action->item_index].status = status;
+        slot->items[action->item_index].flags &= (uint8_t)~MED_SNAP_ITEM_AUTO;
+        slot->items[action->item_index].updated_at_s = now_s;
+    } else {
+        return -1;
+    }
+    slot->snoozed = 0u;
+    slot->snooze_at_min = MED_SNAPSHOT_SNOOZE_NONE;
+    sim_med_recompute_slot(slot);
+    if (slot->final_count >= slot->item_count && slot->item_count > 0u) {
+        if ((uint8_t)s_med.prompt_slot == action->slot_index) {
+            s_med.prompt_active = 0u;
+            s_med.prompt_slot = -1;
+            s_med.prompt_extra_count = 0u;
+        }
+    }
+    s_med.pending_sync_count += 1u;
+    if (s_med.recording != 0u) {
+        s_med.unsaved_count += 1u;
+    }
+    sim_backend_med_commit();
+    return 0;
+}
+
+void med_service_clear_alert_pending(void)
+{
+    if (s_med.alert_pending != 0u) {
+        s_med.alert_pending = 0u;
+        sim_backend_med_commit();
+    }
 }
 #endif
 
@@ -333,6 +497,17 @@ esp_err_t buzz_recorder_stop(void)
     s_rec.state = BUZZ_REC_STATE_IDLE;
     rec_append_file();
     ESP_LOGI(TAG, "rec stop -> %s (%ums)", s_rec.path, (unsigned)s_rec.elapsed_ms);
+#ifdef BEECORD_HAS_MED
+    if (s_med.recording != 0u) {
+        // 模拟停止录音：补写暂存（unsaved 归零）；若有未处理提醒置一次性 alert_pending
+        s_med.recording = 0u;
+        s_med.unsaved_count = 0u;
+        if (s_med.prompt_active != 0u) {
+            s_med.alert_pending = 1u;
+        }
+        sim_backend_med_commit();
+    }
+#endif
     rec_fire(BUZZ_REC_EVT_STOPPED, s_rec.path, 0);
     return ESP_OK;
 }

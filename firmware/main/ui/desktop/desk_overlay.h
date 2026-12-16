@@ -23,6 +23,9 @@ void desk_overlay_show_power(void);               // PWR 长按关机警告（§
 // 模型驱动：未识别卡/执行中/失败/完成 的状态迁移（100ms 模型泵调用）
 void desk_overlay_render(const device_snapshot_t *snapshot);
 
+// 系统浮层是否可见（用药提醒层阻塞判定：停止确认/错误/格式化/关机警告等）
+bool desk_overlay_is_blocking(void);
+
 void desk_overlay_debug_format(bool confirm); // REPL/仿真调试：触发格式化确认/取消
 
 #ifdef __cplusplus

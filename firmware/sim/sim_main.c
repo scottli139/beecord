@@ -20,6 +20,12 @@
 #include "sim_scene.h"
 #include "sys/keyd.h"
 #include "ui_task.h"
+#ifdef BEECORD_HAS_MED
+#include "desk_med.h"
+#include "desk_rec.h"
+#include "desk_shell.h"
+#include "med_model.h"
+#endif
 
 static uint32_t s_virtual_tick;
 static uint32_t virtual_tick_cb(void)
@@ -253,6 +259,13 @@ static void usage(const char *argv0)
            "  --expect-overlay O    断言确认层（open|closed，经 layer_top 可观测）\n"
            "  --expect-rec S        断言录音态（idle|recording|paused，假后端）\n"
            "  --expect-marks N      断言录音标记数（假后端）\n"
+#ifdef BEECORD_HAS_MED
+           "  --expect-med-overlay O  断言用药提醒层（open|closed）\n"
+           "  --expect-med-unsaved N  断言用药未落盘条数\n"
+           "  --expect-med-sync N     断言待同步条数\n"
+           "  --expect-med-agg S:A    断言时段 S 聚合（taken/skipped/missed/missed_mixed/partial/pending/snoozed/upcoming/none）\n"
+           "  --expect-med-page P     断言当前页（home/list/widgets/med/sync/settings/about/rec）\n"
+#endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
            argv0, argv0, argv0);
@@ -268,6 +281,14 @@ int main(int argc, char **argv)
     long expect_files = -1;
     long expect_marks = -1;
     int expect_overlay = -1; // 0=closed 1=open
+#ifdef BEECORD_HAS_MED
+    int expect_med_overlay = -1;
+    long expect_med_unsaved = -1;
+    long expect_med_sync = -1;
+    int expect_med_agg_slot = -1;
+    const char *expect_med_agg = NULL;
+    const char *expect_med_page = NULL;
+#endif
     uint32_t frames_ms = 0; // 0 = 用场景默认
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) {
@@ -314,6 +335,33 @@ int main(int argc, char **argv)
                 fprintf(stderr, "--expect-overlay 应 open|closed\n");
                 return 2;
             }
+#ifdef BEECORD_HAS_MED
+        } else if (strcmp(argv[i], "--expect-med-overlay") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "open") == 0) {
+                expect_med_overlay = 1;
+            } else if (strcmp(v, "closed") == 0) {
+                expect_med_overlay = 0;
+            } else {
+                fprintf(stderr, "--expect-med-overlay 应 open|closed\n");
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--expect-med-unsaved") == 0 && i + 1 < argc) {
+            expect_med_unsaved = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-med-sync") == 0 && i + 1 < argc) {
+            expect_med_sync = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-med-agg") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            const char *colon = strchr(v, ':');
+            if (colon == NULL) {
+                fprintf(stderr, "--expect-med-agg 应 SLOT:AGG\n");
+                return 2;
+            }
+            expect_med_agg_slot = atoi(v);
+            expect_med_agg = colon + 1;
+        } else if (strcmp(argv[i], "--expect-med-page") == 0 && i + 1 < argc) {
+            expect_med_page = argv[++i];
+#endif
         } else if (strcmp(argv[i], "--list-scenes") == 0) {
             for (uint32_t k = 0; k < sim_scene_count(); k++) {
                 printf("%-24s run=%ums\n", sim_scene_at(k)->name, sim_scene_at(k)->run_ms);
@@ -414,8 +462,15 @@ int main(int argc, char **argv)
         printf("[sim] scene=%s frames=%ums -> %s\n", scene->name, frames_ms, shot_path);
 
         // 操作流期望断言（设备模型公开快照 + layer_top 可观测确认层 + 假后端录音态）
-        if (expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
-            expect_rec != NULL || expect_marks >= 0) {
+        bool have_expect = expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
+                           expect_rec != NULL || expect_marks >= 0;
+#ifdef BEECORD_HAS_MED
+        if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
+            expect_med_agg != NULL || expect_med_page != NULL) {
+            have_expect = true;
+        }
+#endif
+        if (have_expect) {
             device_snapshot_t snap;
             device_model_snapshot(&snap);
             const bool overlay = overlay_showing();
@@ -424,6 +479,82 @@ int main(int argc, char **argv)
                    overlay ? "open" : "closed", (int)sim_backend_rec_state(),
                    (unsigned)sim_backend_rec_mark_count());
             int fails = 0;
+#ifdef BEECORD_HAS_MED
+            med_snapshot_t ms;
+            device_model_med_snapshot(&ms);
+            if (expect_med_overlay >= 0) {
+                const bool mov = desk_med_overlay_is_visible();
+                if ((int)mov != expect_med_overlay) {
+                    fprintf(stderr, "EXPECT FAIL: med-overlay=%s want %s\n",
+                            mov ? "open" : "closed", expect_med_overlay ? "open" : "closed");
+                    fails++;
+                }
+            }
+            if (expect_med_unsaved >= 0 && (long)ms.unsaved_count != expect_med_unsaved) {
+                fprintf(stderr, "EXPECT FAIL: med-unsaved=%u want %ld\n",
+                        (unsigned)ms.unsaved_count, expect_med_unsaved);
+                fails++;
+            }
+            if (expect_med_sync >= 0 && (long)ms.pending_sync_count != expect_med_sync) {
+                fprintf(stderr, "EXPECT FAIL: med-sync=%u want %ld\n",
+                        (unsigned)ms.pending_sync_count, expect_med_sync);
+                fails++;
+            }
+            if (expect_med_agg != NULL) {
+                static const char *const names[] = {
+                    "none", "taken", "skipped", "missed", "missed_mixed",
+                    "partial", "pending", "snoozed", "upcoming",
+                };
+                int want = -1;
+                for (int k = 0; k < (int)(sizeof(names) / sizeof(names[0])); k++) {
+                    if (strcmp(names[k], expect_med_agg) == 0) {
+                        want = k;
+                    }
+                }
+                if (want < 0 || expect_med_agg_slot < 0 ||
+                    expect_med_agg_slot >= (int)ms.slot_count ||
+                    expect_med_agg_slot >= (int)MED_SNAPSHOT_SLOTS) {
+                    fprintf(stderr, "EXPECT FAIL: bad med-agg %d:%s\n",
+                            expect_med_agg_slot, expect_med_agg);
+                    fails++;
+                } else if ((int)ms.slots[expect_med_agg_slot].agg != want) {
+                    fprintf(stderr, "EXPECT FAIL: med-agg slot %d=%u want %s(%d)\n",
+                            expect_med_agg_slot,
+                            (unsigned)ms.slots[expect_med_agg_slot].agg,
+                            expect_med_agg, want);
+                    fails++;
+                }
+            }
+            if (expect_med_page != NULL) {
+                const bool rec_page = desk_rec_is_active();
+                const desk_page_t cur = desk_shell_current();
+                bool page_ok = false;
+                if (strcmp(expect_med_page, "rec") == 0) {
+                    page_ok = rec_page;
+                } else if (!rec_page) {
+                    if (strcmp(expect_med_page, "home") == 0) {
+                        page_ok = cur == DESK_PAGE_HOME;
+                    } else if (strcmp(expect_med_page, "list") == 0) {
+                        page_ok = cur == DESK_PAGE_LIST;
+                    } else if (strcmp(expect_med_page, "widgets") == 0) {
+                        page_ok = cur == DESK_PAGE_WIDGETS;
+                    } else if (strcmp(expect_med_page, "med") == 0) {
+                        page_ok = cur == DESK_PAGE_MED;
+                    } else if (strcmp(expect_med_page, "sync") == 0) {
+                        page_ok = cur == DESK_PAGE_SYNC;
+                    } else if (strcmp(expect_med_page, "settings") == 0) {
+                        page_ok = cur == DESK_PAGE_SETTINGS;
+                    } else if (strcmp(expect_med_page, "about") == 0) {
+                        page_ok = cur == DESK_PAGE_ABOUT;
+                    }
+                }
+                if (!page_ok) {
+                    fprintf(stderr, "EXPECT FAIL: med-page want %s (cur=%d rec=%d)\n",
+                            expect_med_page, (int)cur, (int)rec_page);
+                    fails++;
+                }
+            }
+#endif
             if (expect_storage != NULL) {
                 int want = -1;
                 if (strcmp(expect_storage, "mounted") == 0) {

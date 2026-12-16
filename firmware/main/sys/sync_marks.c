@@ -5,10 +5,18 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+#include "esp_attr.h"
+#define SYNC_MARKS_EXT_RAM EXT_RAM_BSS_ATTR
+#else
+#define SYNC_MARKS_EXT_RAM
+#endif
+
 // 持久化 blob 头：count(u16 LE) + 每项 u8 len + 字节
 #define BLOB_HDR 2u
 
-static char s_names[SYNC_MARKS_MAX][SYNC_MARKS_NAME_MAX + 1u];
+// 非实时状态：目标侧放 PSRAM，为 BLE 运行保留内部 RAM 余量（T3.6 审计）。
+static SYNC_MARKS_EXT_RAM char s_names[SYNC_MARKS_MAX][SYNC_MARKS_NAME_MAX + 1u];
 static uint32_t s_count;
 static const sync_marks_store_t *s_store;
 static void *s_ctx;
@@ -18,7 +26,7 @@ static bool s_save_ok = true;
 // 尺寸按**旧上限** 256 项（8,450 B）保留：装载旧固件 blob 做迁移时必须能整份读入；
 // 写入侧只用到当前上限（96 项 ≈ 3.2 KB）。**单上下文约定**：add/remove/clear/init 不得并发调用
 //（设备端 buzz_cmds 任务串行下发 DL_END、init 在启动期早于一切任务，天然满足；宿主单测同线程）。
-static uint8_t s_blob_buf[BLOB_HDR + SYNC_MARKS_LEGACY_MAX * (1u + SYNC_MARKS_NAME_MAX)];
+static SYNC_MARKS_EXT_RAM uint8_t s_blob_buf[BLOB_HDR + SYNC_MARKS_LEGACY_MAX * (1u + SYNC_MARKS_NAME_MAX)];
 
 // 返回 0=已持久化（或无持久化义务） -2=保存失败（运行态已更新，持久态停在上次成功版）
 static int persist(void)

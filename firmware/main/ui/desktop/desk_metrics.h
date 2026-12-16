@@ -67,6 +67,19 @@ extern "C" {
 #define DESK_REC_MARK_TRACK_H 23 // 3px 轨道线 + 刻度/标签
 #define DESK_REC_CONTROL_H 64
 
+// ---------- 用药提醒 / 小组件（W1 P3；依据 prototype/desktop-2.16.html） ----------
+#define DESK_WIDGET_CARD_MIN_H 126
+#define DESK_WIDGET_FOOTNOTE_H 24
+#define DESK_MED_CARD_RADIUS 14
+#define DESK_MED_CARD_PAD 14
+#define DESK_MED_ACTION_H 48
+#define DESK_MED_ACTION_GAP 8
+#define DESK_MED_ITEM_ROW_MIN_H 48
+#define DESK_MED_BACK_H 48
+#define DESK_MED_CONTENT_GAP 10
+#define DESK_MED_DIALOG_W (DESK_SCREEN_W - 2 * 28)
+#define DESK_MED_DIALOG_PAD 22
+
 // ---------- 浮层 ----------
 #define DESK_DIALOG_PAD 22
 #define DESK_DIALOG_ICON 40
