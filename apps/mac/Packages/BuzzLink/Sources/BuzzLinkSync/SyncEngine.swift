@@ -128,6 +128,7 @@ public actor SyncEngine {
                 return
             case .ready:
                 if await client.state == .ready { return }
+                try? await Task.sleep(for: .milliseconds(50))
             default:
                 try? await Task.sleep(for: .milliseconds(50))
             }
