@@ -2,12 +2,16 @@
 # 本机默认 clang（macOS）；CI 用 `make CC=gcc`（ubuntu）做双编译器零警告门禁。
 CC     := clang
 CFLAGS := -std=c11 -Wall -Wextra -Werror -g
+# 宿主单测模拟 2.16 目标构建（BEECORD_HAS_MED 定义开启 MED_* 协议与 med/ 源）；
+# 2.06 的隔离由固件构建（CMake 仅 2.16 分支定义该宏）与目标构建复核保证。
+CFLAGS += -DBEECORD_HAS_MED=1
 PROTO  := ../main/proto
 AUDIO  := ../main/audio
 BLE    := ../main/ble
 STORAGE := ../main/storage
 SYS := ../main/sys
 OTA := ../main/ota
+MED := ../main/med
 BUILD  := build
 
 # 会话向量回放（TESTING.md §3）：JSON 或转换脚本变更时 make 自动重新生成 C 表
@@ -22,6 +26,13 @@ DELETE_VECTOR_HDR  := $(GENERATED)/vectors_delete_session.h
 FW_VECTOR_JSON := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/firmware-update-session.json
 FW_VECTOR_SRC  := $(GENERATED)/vectors_firmware_update_session.c
 FW_VECTOR_HDR  := $(GENERATED)/vectors_firmware_update_session.h
+MED_VECTOR_JSON := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/med-session.json
+MED_VECTOR_SRC  := $(GENERATED)/vectors_med_session.c
+MED_VECTOR_HDR  := $(GENERATED)/vectors_med_session.h
+MED_MODEL_JSON  := ../../apps/mac/Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/med-model-vectors.json
+MED_MODEL_TOOL  := ../../tools/med_vectors2c.py
+MED_MODEL_SRC   := $(GENERATED)/med_model_vectors.c
+MED_MODEL_HDR   := $(GENERATED)/med_model_vectors.h
 
 # Ogg 端到端对拍：测试落盘 .ogg 后由独立 Python 校验器复核（坏页文件必须被拒）
 OGG_CHECK := ../../tools/ogg_check.py
@@ -34,9 +45,9 @@ HAVE_OPUS   := $(shell pkg-config --exists opus > /dev/null 2>&1 && echo 1)
 PIPE_SRCS   := $(AUDIO)/opus_enc.c $(AUDIO)/rec_pipe.c
 PIPE_HDRS   := $(AUDIO)/opus_enc.h $(AUDIO)/rec_pipe.h
 
-SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC) $(FW_VECTOR_SRC)
-HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) $(FW_VECTOR_HDR) test.h
-TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_ui_format test_buzz_sdcard_format
+SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC) $(FW_VECTOR_SRC) $(MED_VECTOR_SRC)
+HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) $(FW_VECTOR_HDR) $(MED_VECTOR_HDR) test.h
+TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto
 
 ifeq ($(HAVE_OPUS),1)
 TESTS += test_rec_pipe
@@ -147,6 +158,23 @@ test_rtc: test_rtc.c $(SYS)/rtc.c $(SYS)/rtc.h $(BLE)/buzz_server.c test.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(SYS) -I$(BLE) -I$(PROTO) -o $(BUILD)/$@ $< $(SYS)/rtc.c $(BLE)/buzz_server.c $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c
 
+# med_model（W1 T1.4）：用药模型纯逻辑（校验/occurrence/聚合/合并全序/提醒状态机/摘要）；
+# 摘要与合并向量与 Swift 共享（med-model-vectors.json → med_model_vectors.c）；
+# 向量中的 plan JSON 经 med_proto_parse_plan_json 解析，故一并链入编解码源。
+test_med_model: test_med_model.c $(MED)/med_model.c $(MED)/med_model.h $(MED)/med_proto.c $(MED)/med_store.c $(PROTO)/med_json.c $(PROTO)/crc16.c $(MED_MODEL_SRC) $(MED_MODEL_HDR) test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(MED) -I$(PROTO) -I$(GENERATED) -o $(BUILD)/$@ $< $(MED)/med_model.c $(MED)/med_proto.c $(MED)/med_store.c $(PROTO)/med_json.c $(PROTO)/crc16.c $(MED_MODEL_SRC)
+
+# med_store（W1 T1.4）：硬件无关存储编码/事务/淘汰/确认水位（内存回调注入）
+test_med_store: test_med_store.c $(MED)/med_store.c $(MED)/med_store.h $(MED)/med_model.c $(MED)/med_model.h $(PROTO)/crc16.c $(PROTO)/crc16.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(MED) -I$(PROTO) -o $(BUILD)/$@ $< $(MED)/med_store.c $(MED)/med_model.c $(PROTO)/crc16.c
+
+# med_proto（W1 T1.4）：MED_* 全部命令编解码（med_json/med_store/med_model）
+test_med_proto: test_med_proto.c $(MED)/med_proto.c $(MED)/med_proto.h $(MED)/med_store.c $(MED)/med_store.h $(MED)/med_model.c $(MED)/med_model.h $(PROTO)/med_json.c $(PROTO)/med_json.h $(PROTO)/crc16.c $(PROTO)/crc16.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(MED) -I$(PROTO) -o $(BUILD)/$@ $< $(MED)/med_proto.c $(MED)/med_store.c $(MED)/med_model.c $(PROTO)/med_json.c $(PROTO)/crc16.c
+
 # test_rec_pipe 需额外 libopus 头/库与 -lm（数学库），独立显式规则，不走下方模式规则
 ifeq ($(HAVE_OPUS),1)
 test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
@@ -156,7 +184,7 @@ test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
 endif
 
 # test_rec_pipe/keyd/beep 从模式规则中剔除，避免与上方显式规则重复给配方（macOS make 3.81 下同）
-$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_dl test_ui_format test_buzz_sdcard_format,$(TESTS)): %: %.c $(SRCS) $(HDRS)
+$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_dl test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto,$(TESTS)): %: %.c $(SRCS) $(HDRS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(PROTO) -I$(AUDIO) -I$(BLE) -I$(STORAGE) -I$(SYS) -I$(GENERATED) -o $(BUILD)/$@ $< $(SRCS)
 
@@ -175,6 +203,16 @@ $(FW_VECTOR_HDR): $(FW_VECTOR_SRC)
 $(FW_VECTOR_SRC): $(FW_VECTOR_JSON) $(VECTOR_TOOL)
 	@mkdir -p $(GENERATED)
 	python3 $(VECTOR_TOOL) $(FW_VECTOR_JSON) $(GENERATED)
+
+$(MED_VECTOR_HDR): $(MED_VECTOR_SRC)
+$(MED_VECTOR_SRC): $(MED_VECTOR_JSON) $(VECTOR_TOOL)
+	@mkdir -p $(GENERATED)
+	python3 $(VECTOR_TOOL) $(MED_VECTOR_JSON) $(GENERATED)
+
+$(MED_MODEL_HDR): $(MED_MODEL_SRC)
+$(MED_MODEL_SRC): $(MED_MODEL_JSON) $(MED_MODEL_TOOL)
+	@mkdir -p $(GENERATED)
+	python3 $(MED_MODEL_TOOL) $(MED_MODEL_JSON) $(GENERATED)
 
 clean:
 	rm -rf $(BUILD) $(GENERATED)

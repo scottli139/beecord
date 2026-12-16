@@ -57,6 +57,29 @@ extern "C" {
 #define BUZZ_TYPE_FW_APPLY_RESP 0x59u
 #define BUZZ_TYPE_FW_ABORT 0x5Au
 #define BUZZ_TYPE_FW_ABORT_RESP 0x5Bu
+
+// v0.6 用药提醒 MED_*（仅 2.16 构建启用的 BEECORD_HAS_MED 定义；2.06 未知 type 静默忽略）
+#ifdef BEECORD_HAS_MED
+#define BUZZ_TYPE_MED_STATE_REQ 0x60u      // C→D 状态查询（空 payload）
+#define BUZZ_TYPE_MED_STATE_RESP 0x61u     // D→C 状态快照 JSON（§8.8）
+#define BUZZ_TYPE_MED_PLAN_SET_REQ 0x62u   // C→D 下发完整计划（规范 JSON，≤3600 B）
+#define BUZZ_TYPE_MED_PLAN_SET_RESP 0x63u  // D→C 应用结果
+#define BUZZ_TYPE_MED_EVENTS_REQ 0x64u     // C→D 事件分页拉取 {"sinceSeq":N,"limit":12}
+#define BUZZ_TYPE_MED_EVENTS_RESP 0x65u    // D→C 事件页
+#define BUZZ_TYPE_MED_EVENTS_ACK_REQ 0x66u // C→D 确认水位 {"throughSeq":N}
+#define BUZZ_TYPE_MED_EVENTS_ACK_RESP 0x67u // D→C {"status":"ok","ackedSeq":N}
+#define BUZZ_TYPE_MED_EVENT_PUT_REQ 0x68u  // C→D 回改/补登（≤8 条）
+#define BUZZ_TYPE_MED_EVENT_PUT_RESP 0x69u // D→C 合并后的胜者记录
+#define BUZZ_TYPE_MED_PLAN_GET_REQ 0x6Au   // C→D 读取设备当前计划（空 payload）
+#define BUZZ_TYPE_MED_PLAN_GET_RESP 0x6Bu  // D→C 完整计划 JSON
+
+// 是否属于 MED_* 命令区段（0x60..0x6B；buzz_server 按此路由到 med 专用重组器）。
+static inline bool buzz_type_is_med(uint8_t type)
+{
+    return type >= BUZZ_TYPE_MED_STATE_REQ && type <= BUZZ_TYPE_MED_PLAN_GET_RESP;
+}
+#endif
+
 #define BUZZ_TYPE_ERROR 0x7Fu         // D→C 异步错误 JSON
 
 // 通道（§4）

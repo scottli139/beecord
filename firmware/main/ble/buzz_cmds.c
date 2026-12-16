@@ -519,26 +519,31 @@ static size_t build_info_json(char *buf, size_t cap)
         esp_ota_get_next_update_partition(NULL) != NULL ? "ab-v1" : "factory-v1";
     char ota_json[256];
     buzz_fw_info_json(ota_json, sizeof(ota_json));
+#ifdef BEECORD_HAS_MED
+    const char *med_json = ",\"med\":{\"supported\":true}"; // §8.8 能力宣告（2.16 构建）
+#else
+    const char *med_json = "";
+#endif
     jbuf_t j = {.buf = buf, .cap = cap, .pos = 0, .overflow = false};
     if (pct == 0xFFu) {
         jput(&j,
              "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"fwBuild\":%u,"
              "\"boardId\":\"%s\",\"partitionSchema\":\"%s\",\"protocol\":1,"
              "\"deviceName\":\"%s\",\"deviceID\":\"%s\",\"battery\":-1,\"charging\":false,"
-             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s}",
+             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s%s}",
              FW_VERSION, (unsigned)FW_BUILD, BEECORD_BOARD_ID, partition_schema,
              buzz_ble_device_name(), buzz_ble_device_id(),
-             (unsigned long long)total_bytes, (unsigned long long)free_bytes, ota_json);
+             (unsigned long long)total_bytes, (unsigned long long)free_bytes, ota_json, med_json);
     } else {
         jput(&j,
              "{\"model\":\"beecord-watch\",\"fwVersion\":\"%s\",\"fwBuild\":%u,"
              "\"boardId\":\"%s\",\"partitionSchema\":\"%s\",\"protocol\":1,"
              "\"deviceName\":\"%s\",\"deviceID\":\"%s\",\"battery\":%u,\"charging\":%s,"
-             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s}",
+             "\"storageTotal\":%llu,\"storageFree\":%llu,\"ota\":%s%s}",
              FW_VERSION, (unsigned)FW_BUILD, BEECORD_BOARD_ID, partition_schema,
              buzz_ble_device_name(), buzz_ble_device_id(), (unsigned)pct,
              charging ? "true" : "false", (unsigned long long)total_bytes,
-             (unsigned long long)free_bytes, ota_json);
+             (unsigned long long)free_bytes, ota_json, med_json);
     }
     return j.overflow ? 0u : j.pos;
 }
@@ -775,6 +780,25 @@ static int handle_file_delete(const char *json, char *resp, size_t resp_cap)
     return n;
 }
 
+#ifdef BEECORD_HAS_MED
+// MED_* 控制命令直送（W1 T1.3）：按 (payload,length) 交给 med 层，不经栈上 513 B 拷贝
+// （请求可达 3600+ 字节，由 buzz_server 的 med 专用重组缓冲 4096 B 把关）。
+// P1 阶段完整 med 服务尚未接入（持久化/提醒由 P2 T2.4 接入 med_service 后替换本函数）；
+// 在此之前统一回同 type 的 in-payload 4999，2.06 构建不编译本函数。
+static int handle_med_command(const uint8_t *payload, uint32_t length, uint8_t *resp,
+                              size_t resp_cap, int *err_code, const char **err_msg)
+{
+    (void)payload;
+    (void)length;
+    (void)err_code;
+    (void)err_msg;
+    const int n = snprintf((char *)resp, resp_cap,
+                           "{\"status\":\"error\",\"code\":%d,\"message\":\"internal\"}",
+                           BUZZ_ERR_CODE_INTERNAL);
+    return (n > 0 && (size_t)n < resp_cap) ? n : -1;
+}
+#endif
+
 // 控制通道分发（buzz_server 回调）：req payload 非 NUL 结尾，先拷入本地缓冲。
 // 返回 >0 响应字节数，0 静默取消；<0 由 server 层自动发 ERROR 帧（err_code/err_msg）。
 static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
@@ -782,6 +806,11 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
 {
     (void)ctx;
     s_idle_sec = 0; // 控制通道属于业务活动；link 通道 PING 不经过这里，不续期。
+#ifdef BEECORD_HAS_MED
+    if (buzz_type_is_med(req->type)) {
+        return handle_med_command(req->payload, req->length, resp, resp_cap, err_code, err_msg);
+    }
+#endif
     char json[BUZZ_SERVER_REQ_CAP + 1u];
     const size_t n = req->length < BUZZ_SERVER_REQ_CAP ? req->length : BUZZ_SERVER_REQ_CAP;
     memcpy(json, req->payload, n);

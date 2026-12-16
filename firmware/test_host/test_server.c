@@ -80,13 +80,14 @@ static int mock_send(void *ctx, const uint8_t *frame, size_t len)
 }
 
 // 业务回调 mock：记录入参，按配置返回响应或错误
+#define MOCK_REQ_CAP 4608u
 #define MOCK_RESP_CAP 1024u
 typedef struct {
     int calls;
     uint8_t req_type;
     uint8_t session;
     uint16_t channel;
-    uint8_t req[BUZZ_SERVER_REQ_CAP];
+    uint8_t req[MOCK_REQ_CAP];
     uint32_t req_len;
     size_t resp_cap_seen;
     // 行为配置：ret ≥0 表示把 resp_body 前 resp_len 字节作为响应返回；
@@ -106,7 +107,9 @@ static int mock_handle(mock_t *m, const buzz_frame_t *req, uint8_t *resp, size_t
     m->session = req->session;
     m->channel = req->channel;
     m->req_len = req->length;
-    memcpy(m->req, req->payload, req->length);
+    if (req->length <= sizeof(m->req)) {
+        memcpy(m->req, req->payload, req->length);
+    }
     m->resp_cap_seen = resp_cap;
     if (m->ret < 0) {
         *err_code = m->err_code;
@@ -756,6 +759,192 @@ static void test_fw_dispatch_and_large_begin(void)
 
 // ---------- 字节流任意切分 ----------
 
+// ---------- MED_* 专用重组与路由（W1 T1.3） ----------
+
+// 把一条长消息切成 FRAG 帧依次喂入（每片 data ≤ 228）
+static void feed_big_message(uint8_t type, uint8_t session, const uint8_t *msg, uint32_t len)
+{
+    const uint16_t count = (uint16_t)((len + BUZZ_FRAG_MAX_DATA - 1u) / BUZZ_FRAG_MAX_DATA);
+    uint32_t off = 0;
+    uint16_t idx = 0;
+    while (off < len) {
+        const uint16_t dlen =
+            (uint16_t)((len - off > BUZZ_FRAG_MAX_DATA) ? BUZZ_FRAG_MAX_DATA : len - off);
+        uint8_t b[BUZZ_FRAME_HEADER_LEN + BUZZ_FRAME_MAX_PAYLOAD + BUZZ_FRAME_CRC_LEN];
+        const int n = buzz_frag_encode(b, sizeof(b), type, session, BUZZ_CHANNEL_CONTROL, idx,
+                                       count, msg + off, dlen);
+        CHECK(n > 0);
+        CHECK_EQ_INT(buzz_server_feed(&srv, b, (size_t)n), BUZZ_OK);
+        off += dlen;
+        idx++;
+    }
+}
+
+// 16 片（3600 B）MED_PLAN_SET_REQ：独立重组器按 4096 B 缓冲拼齐并分发，
+// 响应 type 按映射表回 MED_PLAN_SET_RESP（>3600 B 的计划由 med_proto 命令层拒绝，
+// 见 test_med_proto；本层负责缓冲/片数兜底）。
+static void test_med_plan_16_fragments(void)
+{
+    fixture(true);
+    memcpy(ctl_mock.resp_body, "{}", 2);
+    ctl_mock.resp_len = 2;
+    ctl_mock.ret = 2;
+    static uint8_t msg[3600];
+    for (size_t i = 0; i < sizeof(msg); i++) {
+        msg[i] = (uint8_t)('a' + (i % 26u));
+    }
+    feed_big_message(BUZZ_TYPE_MED_PLAN_SET_REQ, 0x50, msg, sizeof(msg));
+    CHECK_EQ_INT(ctl_mock.calls, 1);
+    CHECK_EQ_INT(ctl_mock.req_type, BUZZ_TYPE_MED_PLAN_SET_REQ);
+    CHECK_EQ_INT(ctl_mock.session, 0x50);
+    CHECK_EQ_INT(ctl_mock.channel, BUZZ_CHANNEL_CONTROL);
+    CHECK_EQ_INT(ctl_mock.req_len, sizeof(msg));
+    CHECK(memcmp(ctl_mock.req, msg, sizeof(msg)) == 0);
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_MED_PLAN_SET_RESP);
+    CHECK_EQ_INT(cap.f[0].session, 0x50);
+}
+
+// 超缓冲（18 片 × 228 = 4104 B > 4096）→ ERROR 帧 4130，不分发
+static void test_med_over_buffer_4130(void)
+{
+    fixture(true);
+    static uint8_t msg[18u * 228u];
+    for (size_t i = 0; i < sizeof(msg); i++) {
+        msg[i] = (uint8_t)(i & 0xFFu);
+    }
+    feed_big_message(BUZZ_TYPE_MED_PLAN_SET_REQ, 0x51, msg, sizeof(msg));
+    CHECK_EQ_INT(ctl_mock.calls, 0);
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_ERROR);
+    CHECK_EQ_INT(cap.f[0].session, 0x51);
+    char text[BUZZ_FRAME_MAX_PAYLOAD + 1u];
+    memcpy(text, cap.pl[0], cap.f[0].length);
+    text[cap.f[0].length] = '\0';
+    CHECK(strstr(text, "\"code\":4130") != NULL);
+    CHECK_EQ_INT(file_mock.calls, 0);
+}
+
+// 超片数（fragCount=25 > 24 位位图）→ 4130，且后续帧流不受影响
+static void test_med_over_fragment_slots_4130(void)
+{
+    fixture(true);
+    uint8_t b[64];
+    const uint8_t data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    const int n = buzz_frag_encode(b, sizeof(b), BUZZ_TYPE_MED_PLAN_SET_REQ, 0x52,
+                                   BUZZ_CHANNEL_CONTROL, 0, 25, data, sizeof(data));
+    CHECK(n > 0);
+    CHECK_EQ_INT(buzz_server_feed(&srv, b, (size_t)n), BUZZ_OK);
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_ERROR);
+    CHECK_EQ_INT(cap.f[0].session, 0x52);
+    CHECK_EQ_INT(buzz_server_feed(&srv, V1_PING, sizeof(V1_PING)), BUZZ_OK);
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 2);
+    CHECK_EQ_INT(cap.f[1].type, BUZZ_TYPE_PONG);
+    CHECK_EQ_INT(ctl_mock.calls, 0);
+}
+
+// 与其他通道/消息交错：med 半消息不阻塞普通分片消息与链路 PING，反之亦然
+static void test_med_interleaved_channels(void)
+{
+    fixture(true);
+    memcpy(ctl_mock.resp_body, "{}", 2);
+    ctl_mock.resp_len = 2;
+    ctl_mock.ret = 2;
+    static uint8_t med_msg[500];
+    for (size_t i = 0; i < sizeof(med_msg); i++) {
+        med_msg[i] = (uint8_t)(i ^ 0x5Au);
+    }
+    static const char list[] = "{\"offset\":0,\"limit\":2}"; // 22 B → 2 片（共享 16 槽路径）
+    uint8_t m0[BUZZ_FRAME_HEADER_LEN + BUZZ_FRAME_MAX_PAYLOAD + BUZZ_FRAME_CRC_LEN];
+    uint8_t m1[sizeof(m0)];
+    uint8_t m2[sizeof(m0)];
+    int n0 = buzz_frag_encode(m0, sizeof(m0), BUZZ_TYPE_MED_PLAN_SET_REQ, 0x53,
+                              BUZZ_CHANNEL_CONTROL, 0, 3, med_msg, 228);
+    int n1 = buzz_frag_encode(m1, sizeof(m1), BUZZ_TYPE_MED_PLAN_SET_REQ, 0x53,
+                              BUZZ_CHANNEL_CONTROL, 1, 3, med_msg + 228, 228);
+    int n2 = buzz_frag_encode(m2, sizeof(m2), BUZZ_TYPE_MED_PLAN_SET_REQ, 0x53,
+                              BUZZ_CHANNEL_CONTROL, 2, 3, med_msg + 456, 44);
+    uint8_t l0[64], l1[64];
+    int ln0 = buzz_frag_encode(l0, sizeof(l0), BUZZ_TYPE_LIST_REQ, 0x54, BUZZ_CHANNEL_CONTROL,
+                               0, 2, (const uint8_t *)list, 12);
+    int ln1 = buzz_frag_encode(l1, sizeof(l1), BUZZ_TYPE_LIST_REQ, 0x54, BUZZ_CHANNEL_CONTROL,
+                               1, 2, (const uint8_t *)list + 12, 10);
+    CHECK(n0 > 0 && n1 > 0 && n2 > 0 && ln0 > 0 && ln1 > 0);
+
+    CHECK_EQ_INT(buzz_server_feed(&srv, m0, (size_t)n0), BUZZ_OK);
+    CHECK_EQ_INT(ctl_mock.calls, 0);
+    CHECK_EQ_INT(buzz_server_feed(&srv, l0, (size_t)ln0), BUZZ_OK);
+    CHECK_EQ_INT(buzz_server_feed(&srv, m1, (size_t)n1), BUZZ_OK);
+    CHECK_EQ_INT(buzz_server_feed(&srv, l1, (size_t)ln1), BUZZ_OK); // 普通消息先拼齐
+    CHECK_EQ_INT(ctl_mock.calls, 1);
+    CHECK_EQ_INT(ctl_mock.req_type, BUZZ_TYPE_LIST_REQ);
+    CHECK_EQ_INT(ctl_mock.req_len, 22);
+    CHECK_EQ_INT(buzz_server_feed(&srv, V1_PING, sizeof(V1_PING)), BUZZ_OK);
+    CHECK_EQ_INT(buzz_server_feed(&srv, m2, (size_t)n2), BUZZ_OK); // med 半消息不受干扰
+    CHECK_EQ_INT(ctl_mock.calls, 2);
+    CHECK_EQ_INT(ctl_mock.req_type, BUZZ_TYPE_MED_PLAN_SET_REQ);
+    CHECK_EQ_INT(ctl_mock.req_len, sizeof(med_msg));
+    CHECK(memcmp(ctl_mock.req, med_msg, sizeof(med_msg)) == 0);
+
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 3);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_LIST_RESP);
+    CHECK_EQ_INT(cap.f[1].type, BUZZ_TYPE_PONG);
+    CHECK_EQ_INT(cap.f[2].type, BUZZ_TYPE_MED_PLAN_SET_RESP);
+    CHECK_EQ_INT(cap.f[2].session, 0x53);
+}
+
+// 单帧 MED_* 分发、类型映射与错误帧路径；非控制通道的 med 帧静默忽略
+static void test_med_single_frame_dispatch(void)
+{
+    fixture(true);
+    memcpy(ctl_mock.resp_body, "{}", 2);
+    ctl_mock.resp_len = 2;
+    ctl_mock.ret = 2;
+    feed_frame(BUZZ_TYPE_MED_STATE_REQ, 0x33, BUZZ_CHANNEL_CONTROL, NULL, 0);
+    CHECK_EQ_INT(ctl_mock.calls, 1);
+    CHECK_EQ_INT(ctl_mock.req_type, BUZZ_TYPE_MED_STATE_REQ);
+    CHECK_EQ_INT(ctl_mock.req_len, 0);
+    fcap_t cap;
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_MED_STATE_RESP);
+    CHECK_EQ_INT(cap.f[0].session, 0x33);
+
+    // 非控制通道的 med 请求静默忽略（§8.8）
+    fixture(true);
+    const uint8_t junk[3] = {1, 2, 3};
+    feed_frame(BUZZ_TYPE_MED_STATE_REQ, 0x34, BUZZ_CHANNEL_FILE, junk, sizeof(junk));
+    CHECK_EQ_INT(ctl_mock.calls, 0);
+    CHECK_EQ_INT(txlog.frames, 0);
+
+    // 回调错误 → ERROR 帧（type 0x7F，§9）
+    fixture(true);
+    ctl_mock.ret = -1;
+    ctl_mock.err_code = BUZZ_ERR_CODE_STORAGE;
+    ctl_mock.err_msg = "storage";
+    feed_frame(BUZZ_TYPE_MED_EVENTS_ACK_REQ, 0x35, BUZZ_CHANNEL_CONTROL,
+               (const uint8_t *)"{\"throughSeq\":1}", 17);
+    CHECK_EQ_INT(ctl_mock.calls, 1);
+    parse_txlog(&cap);
+    CHECK_EQ_INT(cap.count, 1);
+    CHECK_EQ_INT(cap.f[0].type, BUZZ_TYPE_ERROR);
+    CHECK_EQ_INT(cap.f[0].session, 0x35);
+    char text[BUZZ_FRAME_MAX_PAYLOAD + 1u];
+    memcpy(text, cap.pl[0], cap.f[0].length);
+    text[cap.f[0].length] = '\0';
+    CHECK(strstr(text, "\"code\":4500") != NULL);
+}
+
 static void test_byte_by_byte_feed(void)
 {
     fixture(true);
@@ -862,6 +1051,12 @@ int main(void)
     RUN_TEST(test_dl_abort_maps_to_dl_end_resp);
     RUN_TEST(test_proactive_info_session0);
     RUN_TEST(test_fw_dispatch_and_large_begin);
+    // MED_* 专用重组与路由（T1.3）
+    RUN_TEST(test_med_plan_16_fragments);
+    RUN_TEST(test_med_over_buffer_4130);
+    RUN_TEST(test_med_over_fragment_slots_4130);
+    RUN_TEST(test_med_interleaved_channels);
+    RUN_TEST(test_med_single_frame_dispatch);
     // 字节流切分 + JSON 助手
     RUN_TEST(test_byte_by_byte_feed);
     RUN_TEST(test_json_get_int);

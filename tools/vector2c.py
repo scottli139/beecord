@@ -59,9 +59,13 @@ def crc16(data: bytes, crc: int = 0xFFFF) -> int:
     return crc
 
 
-def build_frame(frame_type: int, session: int, channel: int, payload: bytes) -> bytes:
+def build_frame(frame_type: int, session: int, channel: int, payload: bytes,
+                flags: int = 0) -> bytes:
     """独立实现帧封装：magic | version | type | session | flags | channel(LE)
-    | length(LE) | payload | crc16(LE)，CRC 覆盖 version..payload。"""
+    | length(LE) | payload | crc16(LE)，CRC 覆盖 version..payload。
+
+    flags 为可选的分片位（0x01=FRAG）；FRAG 帧的 payload 已含 4 字节分片头。
+    """
     if len(payload) > FRAME_MAX_PAYLOAD:
         raise VectorError(
             f"payload 长 {len(payload)} 超单帧上限 {FRAME_MAX_PAYLOAD}，"
@@ -72,7 +76,7 @@ def build_frame(frame_type: int, session: int, channel: int, payload: bytes) -> 
             VERSION,
             frame_type,
             session,
-            0x00,  # flags：会话向量均为不分片消息
+            flags & 0xFF,  # flags：会话向量缺省 0；FRAG 向量逐片列出
             channel & 0xFF,
             (channel >> 8) & 0xFF,
             len(payload) & 0xFF,
@@ -151,6 +155,13 @@ def load_vector(path: Path) -> list[dict[str, object]]:
             if session_raw is None
             else _check_range(_parse_hex_int(session_raw, "session", index), 0xFF, "session", index)
         )
+        # flags 缺省 0（不分片）；FRAG 向量逐片列出（bit0=FRAG，见 BUZZLINK §3.3）
+        flags_raw = raw.get("flags")
+        flags = (
+            0
+            if flags_raw is None
+            else _check_range(_parse_hex_int(flags_raw, "flags", index), 0xFF, "flags", index)
+        )
         payload = _parse_payload_hex(raw.get("payloadHex", ""), index)
         comment = raw.get("comment")
         normalized.append(
@@ -158,9 +169,10 @@ def load_vector(path: Path) -> list[dict[str, object]]:
                 "direction": _DIR_TX if direction == "tx" else _DIR_RX,
                 "type": frame_type,
                 "session": session,
+                "flags": flags,
                 "channel": channel,
                 "payload": payload,
-                "frame": build_frame(frame_type, session, channel, payload),
+                "frame": build_frame(frame_type, session, channel, payload, flags),
                 "comment": comment if isinstance(comment, str) else "",
             }
         )
@@ -221,6 +233,7 @@ typedef struct {{
     uint8_t direction;
     uint8_t type;
     uint8_t session;
+    uint8_t flags; // bit0 = FRAG（分片帧的 payload 含 4 字节分片头）
     uint16_t channel;
     uint32_t payload_len;
     const uint8_t *payload;
@@ -250,7 +263,7 @@ extern const size_t {count_sym};
         comment = _c_string(entry["comment"])  # type: ignore[arg-type]
         table_rows.append(
             f"    {{ {entry['direction']}u, 0x{entry['type']:02X}u, 0x{entry['session']:02X}u, "
-            f"0x{entry['channel']:04X}u, {len(entry['payload'])}u, {payload_sym}, "  # type: ignore[arg-type]
+            f"0x{entry['flags']:02X}u, 0x{entry['channel']:04X}u, {len(entry['payload'])}u, {payload_sym}, "  # type: ignore[arg-type]
             f"{len(entry['frame'])}u, {frame_sym}, \"{comment}\" }},"  # type: ignore[arg-type]
         )
 

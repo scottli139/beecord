@@ -1,0 +1,215 @@
+{
+  "schema": "med-vectors/1",
+  "comment": "用药提醒共享模型向量：planDigest（规范序列化 + FNV-1a 32）与事件合并全序；C 与 Swift 实现共同消费",
+  "digest": [
+    {
+      "comment": "单时段单条目（ASCII；dose 为空串）",
+      "plan": {
+        "planVersion": 1,
+        "slots": [
+          {
+            "slotId": "0123456789abcdef0123456789abcdef",
+            "label": "A",
+            "localTime": "08:00",
+            "daysMask": 127,
+            "enabled": true,
+            "items": [
+              {
+                "itemId": "fedcba9876543210fedcba9876543210",
+                "name": "B",
+                "dose": ""
+              }
+            ]
+          }
+        ]
+      },
+      "canonicalHex": "010123456789abcdef0123456789abcdef0141e0017f0101fedcba9876543210fedcba9876543210014200",
+      "planDigest": "e3aaa135"
+    },
+    {
+      "comment": "两个时段、中文 UTF-8 标签/药名/剂量、含停用时段与工作日掩码",
+      "plan": {
+        "planVersion": 7,
+        "slots": [
+          {
+            "slotId": "0123456789abcdef0123456789abcdef",
+            "label": "早餐后",
+            "localTime": "08:00",
+            "daysMask": 127,
+            "enabled": true,
+            "items": [
+              {
+                "itemId": "fedcba9876543210fedcba9876543210",
+                "name": "维生素 D3",
+                "dose": "1 粒"
+              },
+              {
+                "itemId": "00112233445566778899aabbccddeeff",
+                "name": "二甲双胍",
+                "dose": "500 mg"
+              }
+            ]
+          },
+          {
+            "slotId": "11223344556677889900aabbccddeeff",
+            "label": "睡前",
+            "localTime": "22:30",
+            "daysMask": 31,
+            "enabled": false,
+            "items": [
+              {
+                "itemId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "name": "阿托伐他汀",
+                "dose": "20 mg"
+              }
+            ]
+          }
+        ]
+      },
+      "canonicalHex": "020123456789abcdef0123456789abcdef09e697a9e9a490e5908ee0017f0102fedcba9876543210fedcba98765432100ce7bbb4e7949fe7b4a0204433053120e7b29200112233445566778899aabbccddeeff0ce4ba8ce794b2e58f8ce8838d06353030206d6711223344556677889900aabbccddeeff06e79da1e5898d46051f0001aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0fe998bfe68998e4bc90e4bb96e6b180053230206d67",
+      "planDigest": "63275d26"
+    }
+  ],
+  "merge": [
+    {
+      "comment": "updatedAtEpochMs 更大者胜（即使 revision 更低、eventId 更小）",
+      "a": {
+        "eventId": "ffffffffffffffffffffffffffffffff",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 5,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "b": {
+        "eventId": "00000000000000000000000000000000",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "skipped",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700001,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "winner": "b"
+    },
+    {
+      "comment": "时间戳相同：revision 更大者胜",
+      "a": {
+        "eventId": "00000000000000000000000000000001",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "b": {
+        "eventId": "00000000000000000000000000000002",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 2,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "winner": "b"
+    },
+    {
+      "comment": "时间戳与 revision 相同：origin=studio 胜 device（eventId 更小也胜）",
+      "a": {
+        "eventId": "ffffffffffffffffffffffffffffffff",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 2,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "b": {
+        "eventId": "00000000000000000000000000000000",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 2,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "studio"
+      },
+      "winner": "b"
+    },
+    {
+      "comment": "前序全同：eventId 字典序更大者胜",
+      "a": {
+        "eventId": "00000000000000000000000000000001",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "b": {
+        "eventId": "00000000000000000000000000000002",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "winner": "b"
+    },
+    {
+      "comment": "完全相同：幂等相等",
+      "a": {
+        "eventId": "00000000000000000000000000000001",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "b": {
+        "eventId": "00000000000000000000000000000001",
+        "slotId": "0123456789abcdef0123456789abcdef",
+        "itemId": "fedcba9876543210fedcba9876543210",
+        "localDate": "2026-12-16",
+        "status": "taken",
+        "auto": false,
+        "revision": 1,
+        "updatedAtEpochMs": 1797350700000,
+        "updatedUtcOffsetMin": 480,
+        "origin": "device"
+      },
+      "winner": "equal"
+    }
+  ]
+}

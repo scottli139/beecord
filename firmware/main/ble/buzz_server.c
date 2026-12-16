@@ -34,6 +34,20 @@ static uint8_t response_type(uint16_t channel, uint8_t req_type)
             return BUZZ_TYPE_FW_APPLY_RESP;
         case BUZZ_TYPE_FW_ABORT:
             return BUZZ_TYPE_FW_ABORT_RESP;
+#ifdef BEECORD_HAS_MED
+        case BUZZ_TYPE_MED_STATE_REQ:
+            return BUZZ_TYPE_MED_STATE_RESP;
+        case BUZZ_TYPE_MED_PLAN_SET_REQ:
+            return BUZZ_TYPE_MED_PLAN_SET_RESP;
+        case BUZZ_TYPE_MED_EVENTS_REQ:
+            return BUZZ_TYPE_MED_EVENTS_RESP;
+        case BUZZ_TYPE_MED_EVENTS_ACK_REQ:
+            return BUZZ_TYPE_MED_EVENTS_ACK_RESP;
+        case BUZZ_TYPE_MED_EVENT_PUT_REQ:
+            return BUZZ_TYPE_MED_EVENT_PUT_RESP;
+        case BUZZ_TYPE_MED_PLAN_GET_REQ:
+            return BUZZ_TYPE_MED_PLAN_GET_RESP;
+#endif
         default:
             return 0;
         }
@@ -158,10 +172,32 @@ static void dispatch(buzz_server_t *s, const buzz_frame_t *req)
 }
 
 // 解析器交付一帧：先过分片重组，拼齐/透传成完整消息再分发。
+// med（0x60..0x6B）按帧 type 路由到独立第二重组器（4096 B 缓冲 / 24 位位图）：
+// 与共享 16 槽重组路径互不干扰，非 med 帧（PING/DL_CHUNK 等）不受 med 半消息影响；
+// 超缓冲/超片数回 ERROR 4130（§8.8），其余重组违规静默丢弃（§10）。
 static void frame_cb(const buzz_frame_t *frame, void *ctx)
 {
     buzz_server_t *s = ctx;
     const buzz_frame_t *msg = NULL;
+#ifdef BEECORD_HAS_MED
+    if (buzz_type_is_med(frame->type)) {
+        const int mrc = buzz_reasm_feed(&s->med_reasm, frame, &msg);
+        if (mrc != BUZZ_OK) {
+            if (mrc == BUZZ_ERR_SIZE) {
+                send_error(s, frame->session, BUZZ_ERR_CODE_TOO_LARGE, "message too large");
+            }
+            return;
+        }
+        if (msg == NULL) {
+            return; // 分片未齐
+        }
+        if (msg->channel != BUZZ_CHANNEL_CONTROL) {
+            return; // MED_* 只走控制通道（§8.8）
+        }
+        dispatch(s, msg);
+        return;
+    }
+#endif
     const int rc = buzz_reasm_feed(&s->reasm, frame, &msg);
     if (rc != BUZZ_OK || msg == NULL) {
         return; // 分片未齐 / 重组违规：静默丢弃（§10）
@@ -182,6 +218,10 @@ void buzz_server_init(buzz_server_t *s, const buzz_server_io_t *io)
     buzz_parser_init(&s->parser, frame_cb, s);
     buzz_reasm_init(&s->reasm, s->req_buf, BUZZ_SERVER_REQ_CAP, s->frag_bitmap,
                     BUZZ_SERVER_FRAG_SLOTS);
+#ifdef BEECORD_HAS_MED
+    buzz_reasm_init(&s->med_reasm, s->med_req_buf, BUZZ_SERVER_MED_REQ_CAP,
+                    s->med_frag_bitmap, BUZZ_SERVER_MED_FRAG_SLOTS);
+#endif
 }
 
 int buzz_server_feed(buzz_server_t *s, const uint8_t *data, size_t len)

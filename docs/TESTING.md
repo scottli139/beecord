@@ -149,9 +149,14 @@ main 分支 CI run [47799119198](https://github.com/scottli139/beecord/actions/r
 ## 3. 测试向量（协议行为的唯一事实来源）
 
 - 向量格式为 **JSON**（可读性优先），schema 定义在 BuzzLinkCore（字段：命名的时间戳、
-  方向 `tx/rx`、帧 type、channel、payload hex、注释 `comment`）；一文件一会话。
+  方向 `tx/rx`、帧 type、channel、payload hex、注释 `comment`；可选 `flags`：缺省 0 表示不分片，
+  `"0x01"` 表示 FRAG 分片帧——超过单帧 232 B 的消息逐片列出，payload 含 4 字节分片头）；一文件一会话。
 - **合成向量入库**：`Packages/BuzzLink/Tests/BuzzLinkCoreTests/Fixtures/`（Mac 侧）与经转换脚本生成的 C 表
   （固件侧，工具在 `tools/`）。同一份 JSON 两端消费，保证 Mac 与固件对协议的理解一致。
+  当前 fixture：`basic-session.json`、`delete-session.json`、`firmware-update-session.json`、
+  `med-session.json`（v0.6 MED_*，22 帧 → 14 条消息，含 FRAG 分片帧）与 `med-model-vectors.json`
+  （schema `med-vectors/1`：planDigest 规范序列化/FNV-1a 与事件合并全序向量；C 侧由
+  `tools/med_vectors2c.py` 转表，Swift 侧直读 JSON）。
 - **控制台导出即回放输入**（T7）：协议控制台"导出向量"经 `FrameLogBuffer.exportVector()`
   **零 schema 变更**直接产同一份 JSON（ts/direction/type/session/channel/payloadHex），
   可喂固件 `test_host` 回放（ux-design §3.5）；UITest 以 `-consoleExportPath` 注入直写、
@@ -313,6 +318,16 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 | 超长文件名 / 非法字符 | UI 截断不溢出；入库文件名安全化 |
 | 存储将满（>90%） | 同步前警告条 |
 | 忽略 TIME_SET（旧固件兼容，v0.2） | 客户端对时超时 → 降级继续同步，仅 warning 无失败事件 |
+| 旧固件不支持用药（`INFO.med` 缺失 / 忽略 `MED_*`，v0.6） | 客户端不发送任何 `MED_*`；极端兜底 `MED_STATE_REQ` 超时或 ERROR 4003/4000 → 标记不支持，不阻断录音同步 |
+| 用药写忙（OTA 接收／校验期间，v0.6） | 写命令（PLAN_SET／EVENTS_ACK／EVENT_PUT）返回 in-payload 4009，本机脏状态保留稍后重试；读命令可用 |
+| 用药存储失败（v0.6） | 写命令返回 in-payload 4500，设备运行态与持久态保持旧值；Studio 显示失败、不清空本机计划／事件 |
+| 计划版本冲突（设备版本更高／同版本摘要不同，v0.6） | 不自动覆盖；UI 提示并提供"采用设备计划（`MED_PLAN_GET`）／以本机覆盖（`max+1`）" |
+| 设备事件存储重置（`storeEpoch` 变化，v0.6） | Studio 游标归零、全量重拉可拉记录并提示"设备记录已重置，本机历史未受影响" |
+| 事件游标落入淘汰区间（`oldestSeq > sinceSeq+1` / `maxSeq < sinceSeq`，v0.6） | 从 `oldestSeq-1` 重拉；`dropped` 增大显示可见警告 |
+| 设备时间无效／可疑（v0.6） | 状态提示提醒已暂停；PUT 被拒 4603 `time_untrusted`；拉取与计划对账继续 |
+| 用药入向超 4096 B 缓冲或超 24 片位图（v0.6） | 设备回 ERROR 帧 4130；请求被拒且不影响后续通道消息 |
+| PUT 后未拉空即 ACK（v0.6） | 客户端纪律：先拉空再 ACK；PUT 不隐式推进 `ackedSeq`，测试证明不丢记录 |
+| 设备事件分片损坏／meta 损坏（v0.6） | 分片损坏视为该日无记录并计诊断；meta 损坏计数归零且 `storeEpoch` +1 |
 
 每条注入场景至少有一个 L2/L3 自动化用例或 AI 手工测试脚本。
 

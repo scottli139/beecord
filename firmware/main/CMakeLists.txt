@@ -15,6 +15,13 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_icons.c"
         "ui/desktop/desk_console.c")
     set(BEECORD_UI_FORM_INCLUDES "ui/desktop")
+    # v0.6 用药提醒：硬件无关模型/存储/协议编解码仅 2.16 构建编入（W1 P1 T1.4）
+    set(BEECORD_MED_SRCS
+        "med/med_model.c"
+        "med/med_store.c"
+        "med/med_proto.c"
+        "proto/med_json.c")
+    set(BEECORD_MED_INCLUDES "med")
 else()
     set(BEECORD_UI_FORM_SRCS
         "ui/ui_task.c"
@@ -26,6 +33,8 @@ else()
         "ui/ui_shutdown.c"
         "ui/scr_rec.c")
     set(BEECORD_UI_FORM_INCLUDES "")
+    set(BEECORD_MED_SRCS "")
+    set(BEECORD_MED_INCLUDES "")
 endif()
 
 idf_component_register(SRCS "main.c"
@@ -91,6 +100,7 @@ idf_component_register(SRCS "main.c"
                             "sys/rtc_pcf.c"
                             "console_cmd.c"
                             ${BEECORD_UI_FORM_SRCS}
+                            ${BEECORD_MED_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
                                     "audio"
@@ -99,7 +109,8 @@ idf_component_register(SRCS "main.c"
                                     "ui"
                                     ${BEECORD_UI_FORM_INCLUDES}
                                     "sys"
-                                    "ota")
+                                    "ota"
+                                    ${BEECORD_MED_INCLUDES})
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
 # 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
@@ -111,4 +122,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_IMAGE_NAME="${BEECOR
 if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE SETTINGS_DEFAULT_SCREEN_OFF_S=30u)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_FILE_INDEX_CRC_BUF_INTERNAL=1)
+    # v0.6 用药提醒（MED_* 协议常量/路由/独立入向重组器与 med/ 实现）：仅 2.16 构建启用；
+    # 2.06 共享协议文件中的相关代码全部由该宏包住，保持行为与产物不变。
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_MED=1)
 endif()

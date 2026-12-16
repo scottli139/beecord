@@ -50,6 +50,20 @@ bool buzz_type_is_known(uint8_t type)
     case BUZZ_TYPE_FW_APPLY_RESP:
     case BUZZ_TYPE_FW_ABORT:
     case BUZZ_TYPE_FW_ABORT_RESP:
+#ifdef BEECORD_HAS_MED
+    case BUZZ_TYPE_MED_STATE_REQ:
+    case BUZZ_TYPE_MED_STATE_RESP:
+    case BUZZ_TYPE_MED_PLAN_SET_REQ:
+    case BUZZ_TYPE_MED_PLAN_SET_RESP:
+    case BUZZ_TYPE_MED_EVENTS_REQ:
+    case BUZZ_TYPE_MED_EVENTS_RESP:
+    case BUZZ_TYPE_MED_EVENTS_ACK_REQ:
+    case BUZZ_TYPE_MED_EVENTS_ACK_RESP:
+    case BUZZ_TYPE_MED_EVENT_PUT_REQ:
+    case BUZZ_TYPE_MED_EVENT_PUT_RESP:
+    case BUZZ_TYPE_MED_PLAN_GET_REQ:
+    case BUZZ_TYPE_MED_PLAN_GET_RESP:
+#endif
     case BUZZ_TYPE_ERROR:
         return true;
     default:

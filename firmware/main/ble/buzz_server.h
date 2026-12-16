@@ -38,6 +38,13 @@ extern "C" {
 #define BUZZ_SERVER_REQ_CAP 512u // 入向重组缓冲：覆盖 FW_BEGIN 的镜像元数据 JSON
 #define BUZZ_SERVER_FRAG_SLOTS 16u // 分片位图槽位：同一条消息最多接收的片数
 #define BUZZ_SERVER_RESP_CAP 4096u // 出向响应缓冲：§5.2 一页 ≤16 条约 2KB，4KB 留余量
+#ifdef BEECORD_HAS_MED
+// MED_* 专用入向重组缓冲（v0.6，§8.8；仅 2.16 构建）：计划规范 JSON ≤3600 B（16 片），
+// 4096/228≈18 片留余量；位图 ≥24 位。与共享 512 B 路径分离，不改 BUZZ_SERVER_REQ_CAP
+//（buzz_cmds 与 ota/buzz_fw 都在 8 KB 任务栈上开 512 B 局部数组）。
+#define BUZZ_SERVER_MED_REQ_CAP 4096u
+#define BUZZ_SERVER_MED_FRAG_SLOTS 24u
+#endif
 
 // ---------- §9 错误码（控制通道 ERROR 帧 JSON 的 code 字段） ----------
 
@@ -95,6 +102,12 @@ typedef struct {
     buzz_reasm_t reasm;   // 帧 → 完整消息（FRAG 分片重组）
     uint8_t req_buf[BUZZ_SERVER_REQ_CAP];             // reasm 重组缓冲
     uint8_t frag_bitmap[BUZZ_SERVER_FRAG_SLOTS / 8u]; // reasm 片到位位图
+#ifdef BEECORD_HAS_MED
+    // MED_* 第二重组器：frame_cb 按帧 type（0x60..0x6B）路由到这里，与共享路径互不干扰
+    buzz_reasm_t med_reasm;
+    uint8_t med_req_buf[BUZZ_SERVER_MED_REQ_CAP];
+    uint8_t med_frag_bitmap[(BUZZ_SERVER_MED_FRAG_SLOTS + 7u) / 8u];
+#endif
     uint8_t resp[BUZZ_SERVER_RESP_CAP]; // 业务响应 / ERROR JSON 缓冲
     uint8_t tx[BUZZ_FRAME_HEADER_LEN + BUZZ_FRAME_MAX_PAYLOAD + BUZZ_FRAME_CRC_LEN]; // 组帧暂存
     uint16_t max_payload;  // 运行时单帧 payload 上限（§3.3；set_max_payload 调整）
