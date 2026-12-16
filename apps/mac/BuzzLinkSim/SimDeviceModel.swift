@@ -340,6 +340,18 @@ final class SimDeviceModel {
         case .fwApplyResp: "FW_APPLY_RESP"
         case .fwAbort: "FW_ABORT"
         case .fwAbortResp: "FW_ABORT_RESP"
+        case .medStateReq: "MED_STATE_REQ"
+        case .medStateResp: "MED_STATE_RESP"
+        case .medPlanSetReq: "MED_PLAN_SET_REQ"
+        case .medPlanSetResp: "MED_PLAN_SET_RESP"
+        case .medEventsReq: "MED_EVENTS_REQ"
+        case .medEventsResp: "MED_EVENTS_RESP"
+        case .medEventsAckReq: "MED_EVENTS_ACK_REQ"
+        case .medEventsAckResp: "MED_EVENTS_ACK_RESP"
+        case .medEventPutReq: "MED_EVENT_PUT_REQ"
+        case .medEventPutResp: "MED_EVENT_PUT_RESP"
+        case .medPlanGetReq: "MED_PLAN_GET_REQ"
+        case .medPlanGetResp: "MED_PLAN_GET_RESP"
         case .error: "ERROR"
         case nil: String(format: "0x%02X", frame.type)
         }
