@@ -59,8 +59,22 @@ TYPE_DL_CHUNK = 0x32
 TYPE_DL_END_REQ = 0x33
 TYPE_DL_END_RESP = 0x34
 TYPE_DL_ABORT = 0x35
+# v0.6 medication reminder control types (BUZZLINK.md section 8.8)
+TYPE_MED_STATE_REQ = 0x60
+TYPE_MED_STATE_RESP = 0x61
+TYPE_MED_PLAN_SET_REQ = 0x62
+TYPE_MED_PLAN_SET_RESP = 0x63
+TYPE_MED_EVENTS_REQ = 0x64
+TYPE_MED_EVENTS_RESP = 0x65
+TYPE_MED_EVENTS_ACK_REQ = 0x66
+TYPE_MED_EVENTS_ACK_RESP = 0x67
+TYPE_MED_EVENT_PUT_REQ = 0x68
+TYPE_MED_EVENT_PUT_RESP = 0x69
+TYPE_MED_PLAN_GET_REQ = 0x6A
+TYPE_MED_PLAN_GET_RESP = 0x6B
 
 COMMAND_TIMEOUT_S = 5.0
+MED_PLAN_SET_TIMEOUT_S = 10.0
 # DL_BEGIN may need a cold full-file CRC on the device.
 DL_BEGIN_TIMEOUT_S = 30.0
 # Section 7: adjacent DL_CHUNK interval must not exceed 10 s.
@@ -81,9 +95,10 @@ def frame_crc(body: bytes) -> int:
     return binascii.crc_hqx(body, 0xFFFF)
 
 
-def encode_frame(ftype: int, session: int, channel: int, payload: bytes) -> bytes:
+def encode_frame(ftype: int, session: int, channel: int, payload: bytes,
+                 flags: int = 0) -> bytes:
     """Encode one BE EC frame: header + body + little-endian CRC trailer."""
-    body = struct.pack("<BBBBHH", FRAME_VERSION, ftype, session, 0, channel,
+    body = struct.pack("<BBBBHH", FRAME_VERSION, ftype, session, flags, channel,
                        len(payload))
     body += payload
     return FRAME_MAGIC + body + struct.pack("<H", frame_crc(body))
@@ -231,6 +246,51 @@ class BuzzDevice:
         raise ProtocolError(f"timeout {timeout}s waiting for type 0x{want_type:02X} "
                             f"session={session}")
 
+    async def send_message(self, ftype: int, channel: int, payload: bytes,
+                           chunk: int = 228) -> int:
+        """Send one BuzzLink message, fragmenting payloads above one-frame size."""
+        session = self._next_session()
+        if len(payload) <= chunk:
+            await self._wait_writable()
+            await self._client.write_gatt_char(
+                CMD_WRITE_UUID, encode_frame(ftype, session, channel, payload),
+                response=False)
+            return session
+        shards = [payload[i:i + chunk] for i in range(0, len(payload), chunk)]
+        count = len(shards)
+        for idx, shard in enumerate(shards):
+            frag = struct.pack("<HH", idx, count) + shard
+            await self._wait_writable()
+            await self._client.write_gatt_char(
+                CMD_WRITE_UUID,
+                encode_frame(ftype, session, channel, frag, flags=FLAG_FRAG),
+                response=False)
+        return session
+
+    async def med_command(self, ftype: int, resp_type: int, payload: bytes,
+                          timeout: float = COMMAND_TIMEOUT_S) -> tuple[dict, float]:
+        """Send one MED_* control command (auto-fragment) and await its JSON response."""
+        started = time.monotonic()
+        session = await self.send_message(ftype, CHANNEL_CONTROL, payload)
+        deadline = started + timeout
+        while time.monotonic() < deadline:
+            for msg in list(self._stream.messages):
+                mtype, msession, mchannel, mpayload = msg
+                if (mtype == 0x7F and msession == session and
+                        mchannel == CHANNEL_CONTROL):
+                    self._stream.messages.remove(msg)
+                    err = decode_json(mpayload, "ERROR")
+                    raise ProtocolError(f"ERROR frame code={err.get('code')} "
+                                        f"message={err.get('message')!r}")
+                if (mtype, msession, mchannel) != (resp_type, session, CHANNEL_CONTROL):
+                    continue
+                self._stream.messages.remove(msg)
+                return decode_json(mpayload, f"type 0x{resp_type:02X}"), \
+                    time.monotonic() - started
+            await asyncio.sleep(0.02)
+        raise ProtocolError(f"timeout {timeout}s waiting for "
+                            f"type 0x{resp_type:02X} session={session}")
+
     async def command(self, ftype: int, channel: int, payload: bytes,
                       resp_type: int) -> tuple[dict, float]:
         """Send one control-channel command and await its JSON response.
@@ -324,6 +384,68 @@ async def cmd_time(dev: BuzzDevice, _args: argparse.Namespace) -> None:
     print_json(resp, elapsed)
     check(resp.get("status") == "ok", f"TIME_SET failed: {resp!r}")
     check(resp.get("epochMs") == now_ms, f"epochMs echo mismatch: {resp!r}")
+
+def _read_json_arg(value: str) -> bytes:
+    if value.lstrip().startswith("{"):
+        return value.encode("utf-8")
+    with open(value, "rb") as fh:
+        return fh.read()
+
+
+async def cmd_med_state(dev: BuzzDevice, _args: argparse.Namespace) -> None:
+    resp, elapsed = await dev.med_command(TYPE_MED_STATE_REQ, TYPE_MED_STATE_RESP, b"")
+    print_json(resp, elapsed)
+    check(resp.get("status") == "ok", f"MED_STATE failed: {resp!r}")
+
+
+async def cmd_med_plan_get(dev: BuzzDevice, _args: argparse.Namespace) -> None:
+    resp, elapsed = await dev.med_command(TYPE_MED_PLAN_GET_REQ, TYPE_MED_PLAN_GET_RESP, b"")
+    print_json(resp, elapsed)
+    check(resp.get("status") == "ok", f"MED_PLAN_GET failed: {resp!r}")
+
+
+async def cmd_med_plan_set(dev: BuzzDevice, args: argparse.Namespace) -> None:
+    payload = _read_json_arg(args.json)
+    print(f"MED_PLAN_SET payload={len(payload)} bytes")
+    resp, elapsed = await dev.med_command(TYPE_MED_PLAN_SET_REQ, TYPE_MED_PLAN_SET_RESP,
+                                          payload, timeout=MED_PLAN_SET_TIMEOUT_S)
+    print_json(resp, elapsed)
+    if args.expect_error is not None:
+        check(resp.get("status") == "error" and resp.get("code") == args.expect_error,
+              f"expected error {args.expect_error}: {resp!r}")
+    else:
+        check(resp.get("status") == "ok", f"MED_PLAN_SET failed: {resp!r}")
+
+
+async def cmd_med_events(dev: BuzzDevice, args: argparse.Namespace) -> None:
+    req = json.dumps({"sinceSeq": args.since, "limit": args.limit},
+                     separators=(",", ":")).encode()
+    resp, elapsed = await dev.med_command(TYPE_MED_EVENTS_REQ, TYPE_MED_EVENTS_RESP, req)
+    print_json(resp, elapsed)
+    check(resp.get("status") == "ok", f"MED_EVENTS failed: {resp!r}")
+
+
+async def cmd_med_ack(dev: BuzzDevice, args: argparse.Namespace) -> None:
+    req = json.dumps({"throughSeq": args.through_seq},
+                     separators=(",", ":")).encode()
+    resp, elapsed = await dev.med_command(TYPE_MED_EVENTS_ACK_REQ,
+                                          TYPE_MED_EVENTS_ACK_RESP, req)
+    print_json(resp, elapsed)
+    check(resp.get("status") == "ok", f"MED_EVENTS_ACK failed: {resp!r}")
+
+
+async def cmd_med_put(dev: BuzzDevice, args: argparse.Namespace) -> None:
+    payload = _read_json_arg(args.json)
+    print(f"MED_EVENT_PUT payload={len(payload)} bytes")
+    resp, elapsed = await dev.med_command(TYPE_MED_EVENT_PUT_REQ,
+                                          TYPE_MED_EVENT_PUT_RESP, payload)
+    print_json(resp, elapsed)
+    if args.expect_error is not None:
+        check(resp.get("status") == "error" and resp.get("code") == args.expect_error,
+              f"expected error {args.expect_error}: {resp!r}")
+    else:
+        check(resp.get("status") == "ok", f"MED_EVENT_PUT failed: {resp!r}")
+
 
 async def cmd_list(dev: BuzzDevice, args: argparse.Namespace) -> None:
     req: dict[str, int] = {"offset": args.offset}
@@ -441,6 +563,9 @@ async def cmd_download(dev: BuzzDevice, args: argparse.Namespace) -> None:
 
 COMMANDS = {"info": cmd_info, "time": cmd_time, "list": cmd_list, "fileinfo": cmd_fileinfo,
             "download": cmd_download}
+MED_COMMANDS = {"state": cmd_med_state, "plan-get": cmd_med_plan_get,
+                "plan-set": cmd_med_plan_set, "events": cmd_med_events,
+                "ack": cmd_med_ack, "put": cmd_med_put}
 
 
 async def run(args: argparse.Namespace) -> None:
@@ -455,7 +580,10 @@ async def run(args: argparse.Namespace) -> None:
         # let the subscription settle so the device sees CCCD write before we talk
         await asyncio.sleep(0.3)
         await handshake(dev)
-        await COMMANDS[args.command](dev, args)
+        if args.command == "med":
+            await MED_COMMANDS[args.med_command](dev, args)
+        else:
+            await COMMANDS[args.command](dev, args)
 
 
 async def handshake(dev: BuzzDevice) -> None:
@@ -495,6 +623,23 @@ def main(argv: list[str]) -> int:
                       help="send DL_ABORT after N chunks (expects status=2)")
     p_dl.add_argument("--probe", action="store_true",
                       help="send PING + INFO_GET mid-download (section 3.4)")
+    p_med = sub.add_parser("med", help="medication reminder v0.6 commands (section 8.8)")
+    med_sub = p_med.add_subparsers(dest="med_command", required=True)
+    med_sub.add_parser("state", help="MED_STATE query")
+    med_sub.add_parser("plan-get", help="MED_PLAN_GET current device plan")
+    p_med_ps = med_sub.add_parser("plan-set", help="MED_PLAN_SET canonical JSON (file or inline)")
+    p_med_ps.add_argument("json", help="path to JSON file or inline JSON")
+    p_med_ps.add_argument("--expect-error", type=int, default=None,
+                          help="expect in-payload error code instead of ok")
+    p_med_ev = med_sub.add_parser("events", help="MED_EVENTS page")
+    p_med_ev.add_argument("--since", type=int, default=0)
+    p_med_ev.add_argument("--limit", type=int, default=12)
+    p_med_ack = med_sub.add_parser("ack", help="MED_EVENTS_ACK watermark")
+    p_med_ack.add_argument("through_seq", type=int)
+    p_med_put = med_sub.add_parser("put", help="MED_EVENT_PUT JSON (file or inline)")
+    p_med_put.add_argument("json", help="path to JSON file or inline JSON")
+    p_med_put.add_argument("--expect-error", type=int, default=None,
+                           help="expect in-payload error code instead of ok")
     args = parser.parse_args(argv[1:])
     try:
         asyncio.run(run(args))

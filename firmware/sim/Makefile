@@ -59,7 +59,8 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/sys/rtc.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
-FORM_CFLAGS := -I$(FW)/ui/desktop
+# 2.16 桌面 sim 与 test_host 一致开启用药提醒协议/快照（W1 T2.8）
+FORM_CFLAGS := -I$(FW)/ui/desktop -DBEECORD_HAS_MED=1
 endif
 
 OBJ  := $(ROOT)/obj

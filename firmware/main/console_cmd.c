@@ -38,6 +38,9 @@
 #include "sys/settings.h"
 #include "ui/device_model.h"
 #include "ui/ui_rec.h"
+#ifdef BEECORD_HAS_MED
+#include "med_service.h"
+#endif
 
 static const char *TAG = "console";
 
@@ -680,6 +683,75 @@ static int cmd_format(int argc, char **argv)
     return 0;
 }
 
+// ---------- med（W1 T2.7：只读状态 + 测试动作入口；默认不打印药品名） ----------
+
+#ifdef BEECORD_HAS_MED
+static int cmd_med(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        med_service_status_t st;
+        med_service_get_status(&st);
+        printf("med storeEpoch=%" PRIu32 " planVersion=%" PRIu32 " hasPlan=%u timeValid=%u timeSuspect=%u\n",
+               st.store_epoch, st.plan_version, (unsigned)st.has_plan,
+               (unsigned)st.time_valid, (unsigned)st.time_suspect);
+        printf("buffered=%" PRIu32 " today=%" PRIu32 " unsaved=%" PRIu32
+               " maxSeq=%" PRIu32 " ackedSeq=%" PRIu32 " oldestSeq=%" PRIu32
+               " dropped=%" PRIu32 "\n",
+               st.buffered_count, st.today_count, st.unsaved_count, st.max_seq,
+               st.acked_seq, st.oldest_seq, st.dropped);
+        for (uint8_t i = 0; i < st.rem_count && i < MED_STORE_REM_MAX; i++) {
+            char id[MED_ID_HEX_LEN + 1];
+            med_id_format(st.rem[i].slot_id, id);
+            printf("rem[%u] slot=%s promptCount=%u finished=%u snoozed=%u\n",
+                   (unsigned)i, id, (unsigned)st.rem[i].prompt_count,
+                   (unsigned)st.rem[i].finished, (unsigned)st.rem[i].snoozed);
+        }
+        return 0;
+    }
+    const bool is_snooze = strcmp(argv[1], "snooze") == 0;
+    if (!is_snooze && strcmp(argv[1], "taken") != 0 && strcmp(argv[1], "skipped") != 0) {
+        printf("Usage:\n  med status [--no-names]       只读状态（不含药品名）\n"
+               "  med taken|skipped <slot> [item]  测试动作（item 缺省=整时段未终态项）\n"
+               "  med snooze <slot>             稍后 10 分钟\n");
+        return 1;
+    }
+    if (argc < 3) {
+        printf("缺少 slot 下标\n");
+        return 1;
+    }
+    char *end = NULL;
+    const long slot = strtol(argv[2], &end, 10);
+    if (end == argv[2] || *end != '\0' || slot < 0 || slot >= (long)MED_SLOTS_MAX) {
+        printf("slot 须为 0..%d\n", (int)MED_SLOTS_MAX - 1);
+        return 1;
+    }
+    long item = MED_ACTION_ITEM_ALL;
+    if (!is_snooze && argc >= 4) {
+        item = strtol(argv[3], &end, 10);
+        if (end == argv[3] || *end != '\0' || item < 0 ||
+            item >= (long)MED_ITEMS_PER_SLOT_MAX) {
+            printf("item 须为 0..%d（缺省=整时段）\n", (int)MED_ITEMS_PER_SLOT_MAX - 1);
+            return 1;
+        }
+    }
+    const med_action_t act = {
+        .kind = is_snooze ? (uint8_t)MED_ACTION_SNOOZE
+                          : (strcmp(argv[1], "taken") == 0 ? (uint8_t)MED_ACTION_TAKEN
+                                                           : (uint8_t)MED_ACTION_SKIPPED),
+        .slot_index = (uint8_t)slot,
+        .item_index = (uint8_t)item,
+        .reserved = 0,
+    };
+    const int rc = med_service_post_action(&act);
+    if (rc < 0) {
+        printf("med action rejected rc=%d\n", rc);
+        return 1;
+    }
+    printf("med action %s slot=%ld item=%ld queued\n", argv[1], slot, item);
+    return 0;
+}
+#endif
+
 // ---------- REPL 启动 ----------
 
 esp_err_t console_cmd_start_repl(void)
@@ -827,6 +899,15 @@ esp_err_t console_cmd_start_repl(void)
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&rtc_cmd), TAG, "register rtc failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&format_cmd), TAG, "register format failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&model_cmd), TAG, "register model failed");
+#ifdef BEECORD_HAS_MED
+    const esp_console_cmd_t med_cmd = {
+        .command = "med",
+        .help = "用药提醒只读状态 / 测试动作（不打印药品名）",
+        .hint = "status|taken|skipped <slot> [item]|snooze <slot>",
+        .func = &cmd_med,
+    };
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&med_cmd), TAG, "register med failed");
+#endif
 
     ESP_RETURN_ON_ERROR(esp_console_start_repl(repl), TAG, "repl start failed");
 

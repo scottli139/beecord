@@ -21,6 +21,12 @@ static const beep_tone_t s_seq_connected[] = {
     {BEEP_FREQ_LONG_HZ, BEEP_DUR_RISE_MS},
     {BEEP_FREQ_HIGH_HZ, BEEP_DUR_RISE_MS},
 };
+// W1 T2.6：两声轻提示（同族短音，略短 60ms；实机试听后可调）
+#define BEEP_DUR_MED_MS 60u
+static const beep_tone_t s_seq_medication[] = {
+    {BEEP_FREQ_SHORT_HZ, BEEP_DUR_MED_MS},
+    {BEEP_FREQ_SHORT_HZ, BEEP_DUR_MED_MS},
+};
 
 // 事件 → 序列映射表（播放层也用它做总时长预算）
 typedef struct {
@@ -36,6 +42,7 @@ static const beep_seq_entry_t s_table[BEEP_EVT_COUNT] = {
     [BEEP_EVT_MARK] = {s_seq_mark, 1},
     [BEEP_EVT_ERROR] = {s_seq_error, 3},
     [BEEP_EVT_CONNECTED] = {s_seq_connected, 2},
+    [BEEP_EVT_MEDICATION] = {s_seq_medication, 2},
 };
 
 static bool s_enabled = true; // 默认开（M5.4 启动时由 settings 载入持久值）
@@ -75,4 +82,9 @@ void beep_set_enabled(bool enabled)
 bool beep_is_enabled(void)
 {
     return s_enabled;
+}
+
+bool beep_medication_playable(bool recorder_busy)
+{
+    return !recorder_busy && s_enabled;
 }

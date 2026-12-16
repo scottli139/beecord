@@ -26,6 +26,9 @@
 #include "ui/screen_pwr.h"
 #include "ui/ui_rec.h"
 #include "ui/ui_task.h"
+#ifdef BEECORD_HAS_MED
+#include "med_service.h"
+#endif
 
 static const char *TAG = "beecord";
 
@@ -88,6 +91,10 @@ void app_main(void)
     if (rtc_pcf_init() != ESP_OK) {
         ESP_LOGE(TAG, "rtc init failed, TIME_SET unavailable");
     }
+    // 时钟服务（1Hz 读 RTC 维护快照）在 BLE/med 前启动，保证 TIME_SET 与提醒 tick 有有效时间
+    if (rtc_pcf_clock_service_start() != ESP_OK) {
+        ESP_LOGE(TAG, "clock service start failed, clock unavailable");
+    }
 
     // 此处只派生 BLE 身份；按需模式保持射频关闭，常开由 buzz_cmds 服务任务启动。
     ret = buzz_ble_init();
@@ -100,17 +107,19 @@ void app_main(void)
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "local commands init failed (%s)", esp_err_to_name(ret));
     }
+#ifdef BEECORD_HAS_MED
+    // 用药提醒服务（W1 P2，仅 2.16）：NVS + 动作队列 + 1Hz tick；device_model 已由
+    // buzz_cmds_init 初始化，med 快照独立子通道在此之后开始发布。
+    if (med_service_start() != 0) {
+        ESP_LOGE(TAG, "med service start failed");
+    }
+#endif
 
     // M5.1：display + LVGL + 设备 UI 框架（失败仅无 UI，REPL 仍可用；
     // M5.5 由设备模型驱动四页，挂载失败进入格式化确认状态）
     ret = ui_init();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "UI init failed (%s), headless mode", esp_err_to_name(ret));
-    }
-
-    // M5.4 收尾：时钟服务（1Hz 读 RTC 维护快照；rtc 本体已在 BLE 前就绪）
-    if (rtc_pcf_clock_service_start() != ESP_OK) {
-        ESP_LOGE(TAG, "clock service start failed, clock unavailable");
     }
 
     // M5.4 二阶段：AXP2101 电源轮询（须在 bsp i2c 与 UI 消息队列就绪后）

@@ -17,6 +17,9 @@
 #include "ui_toast.h"
 
 static DESK_MODEL_EXT_RAM device_snapshot_t s_snapshot;
+#ifdef BEECORD_HAS_MED
+static DESK_MODEL_EXT_RAM med_snapshot_t s_med_snapshot;
+#endif
 static uint32_t s_notice_seq;
 
 static void handle_notice(const device_snapshot_t *snapshot)
@@ -53,6 +56,11 @@ static void model_timer(lv_timer_t *timer)
 {
     (void)timer;
     device_model_snapshot(&s_snapshot);
+#ifdef BEECORD_HAS_MED
+    // 用药提醒独立子通道（W1 T2.5）：100 ms 按值拷贝到 PSRAM，后续 UI 渲染在此消费
+    device_model_med_snapshot(&s_med_snapshot);
+    (void)s_med_snapshot;
+#endif
     desk_shell_render(&s_snapshot);
     desk_overlay_render(&s_snapshot);
     ui_ota_overlay_render();

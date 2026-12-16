@@ -5,6 +5,9 @@
 #include <stdint.h>
 
 #include "buzz_ble_policy.h"
+#ifdef BEECORD_HAS_MED
+#include "../med/med_snapshot.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -97,6 +100,13 @@ void device_model_publish(const device_snapshot_t *snapshot);
 
 // LVGL 通过值拷贝取得一致性快照，不持有内部缓冲指针。
 void device_model_snapshot(device_snapshot_t *out);
+
+#ifdef BEECORD_HAS_MED
+// 用药提醒独立子通道（W1 T2.5）：写者只有 med 服务任务；与主通道序号互不影响。
+void device_model_med_init(void);
+void device_model_med_publish(const med_snapshot_t *snapshot);
+void device_model_med_snapshot(med_snapshot_t *out);
+#endif
 
 void device_model_recount(device_snapshot_t *snapshot);
 bool device_model_file_is_active(bool recording_active, const char *active_path,

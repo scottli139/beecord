@@ -79,6 +79,27 @@ static void test_invalid_event_returns_null(void)
     CHECK(beep_sequence_duration_ms(BEEP_EVT_COUNT) == 0);
 }
 
+static void test_medication_two_light_beeps(void)
+{
+    uint8_t n = 0;
+    const beep_tone_t *t = beep_get_sequence(BEEP_EVT_MEDICATION, &n);
+    CHECK(n == 2);
+    CHECK(t != NULL);
+    CHECK(t[0].freq_hz == BEEP_FREQ_SHORT_HZ && t[1].freq_hz == BEEP_FREQ_SHORT_HZ);
+    CHECK(t[0].dur_ms == 60u && t[1].dur_ms == 60u); // 轻提示：短于普通短音 80ms
+    CHECK(beep_sequence_duration_ms(BEEP_EVT_MEDICATION) == 180u);
+}
+
+static void test_medication_mute_rules(void)
+{
+    beep_set_enabled(true);
+    CHECK(beep_medication_playable(false) == true);
+    CHECK(beep_medication_playable(true) == false); // 录音/暂停静音
+    beep_set_enabled(false);
+    CHECK(beep_medication_playable(false) == false); // 遵守设置开关
+    beep_set_enabled(true);
+}
+
 static void test_enabled_switch_default_on(void)
 {
     CHECK(beep_is_enabled() == true); // 默认开（单测进程内首个断言；无前置关闭）
@@ -98,6 +119,8 @@ int main(void)
     RUN_TEST(test_error_three_shorts);
     RUN_TEST(test_connected_rising_two_tones);
     RUN_TEST(test_invalid_event_returns_null);
+    RUN_TEST(test_medication_two_light_beeps);
+    RUN_TEST(test_medication_mute_rules);
     RUN_TEST(test_enabled_switch_default_on);
     return test_report();
 }

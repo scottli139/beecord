@@ -149,6 +149,65 @@ static void test_active_file_requires_active_session(void)
     CHECK(!device_model_file_is_active(true, NULL, "REC_0002.OGG"));
 }
 
+#ifdef BEECORD_HAS_MED
+static void test_med_snapshot_subchannel_independent(void)
+{
+    CHECK(sizeof(med_snapshot_t) <= 2048u);
+    device_model_init();
+    med_snapshot_t med;
+    device_model_med_snapshot(&med);
+    CHECK_EQ_INT(med.generation, 0u);
+    CHECK_EQ_INT(med.prompt_slot, -1);
+    CHECK_EQ_INT(med.has_plan, 0u);
+
+    // 主通道写入不影响 med 子通道
+    device_snapshot_t *w = device_model_write_begin();
+    w->storage_state = DEVICE_STORAGE_MOUNTED;
+    device_model_write_commit();
+    med_snapshot_t before;
+    device_model_med_snapshot(&before);
+    CHECK_EQ_INT(before.generation, 0u);
+
+    // med 子通道写入独立递增序号，且不改主通道 generation
+    device_snapshot_t main_before;
+    device_model_snapshot(&main_before);
+    const uint32_t main_gen = main_before.generation;
+    med_snapshot_t pub;
+    memset(&pub, 0, sizeof(pub));
+    pub.generation = 999u; // publish 忽略调用方值，由子通道维护
+    strcpy(pub.local_date, "2026-12-16");
+    pub.time_valid = 1u;
+    pub.has_plan = 1u;
+    pub.slot_count = 1u;
+    pub.prompt_slot = 0;
+    pub.slots[0].item_count = 1u;
+    strcpy(pub.slots[0].label, "早餐后");
+    strcpy(pub.slots[0].items[0].name, "维生素 D3");
+    device_model_med_publish(&pub);
+    med_snapshot_t out;
+    device_model_med_snapshot(&out);
+    CHECK_EQ_INT(out.generation, 1u);
+    CHECK(out.time_valid == 1u);
+    CHECK(strcmp(out.local_date, "2026-12-16") == 0);
+    CHECK(strcmp(out.slots[0].label, "早餐后") == 0);
+    CHECK(strcmp(out.slots[0].items[0].name, "维生素 D3") == 0);
+    device_snapshot_t main_after;
+    device_model_snapshot(&main_after);
+    CHECK_EQ_INT(main_after.generation, main_gen);
+
+    pub.local_time[0] = '\0';
+    strcpy(pub.local_time, "08:00");
+    device_model_med_publish(&pub);
+    device_model_med_snapshot(&out);
+    CHECK_EQ_INT(out.generation, 2u);
+    CHECK(strcmp(out.local_time, "08:00") == 0);
+    device_model_med_publish(NULL); // 空指针安全
+    device_model_med_snapshot(NULL);
+    device_model_med_snapshot(&out);
+    CHECK_EQ_INT(out.generation, 2u);
+}
+#endif
+
 int main(void)
 {
     RUN_TEST(test_snapshot_generation_and_values);
@@ -159,5 +218,8 @@ int main(void)
     RUN_TEST(test_format_manual_confirm_from_mounted);
     RUN_TEST(test_publish_leaves_current_snapshot_available_during_build);
     RUN_TEST(test_active_file_requires_active_session);
+#ifdef BEECORD_HAS_MED
+    RUN_TEST(test_med_snapshot_subchannel_independent);
+#endif
     return test_report();
 }

@@ -18,6 +18,7 @@ typedef enum {
     BEEP_EVT_MARK,          // 打标记点：嘀（极短）
     BEEP_EVT_ERROR,         // 低电自动停止/错误：滴滴滴（3 短）
     BEEP_EVT_CONNECTED,     // 连接 Mac 成功：滴-滴（2 音上扬 660→990Hz）
+    BEEP_EVT_MEDICATION,    // 用药提醒（W1 T2.6）：两声轻提示（同族短音）
     BEEP_EVT_COUNT,
 } beep_event_t;
 
@@ -50,6 +51,9 @@ uint32_t beep_sequence_duration_ms(beep_event_t evt);
 // 全局开关（M5.4 起经 settings NVS 持久化；默认开）。关闭时播放层静默。
 void beep_set_enabled(bool enabled);
 bool beep_is_enabled(void);
+
+// 用药提醒提示音是否允许播放（W1 T2.6）：录音或暂停中静音，且遵守全局开关。
+bool beep_medication_playable(bool recorder_busy);
 
 #ifdef __cplusplus
 }

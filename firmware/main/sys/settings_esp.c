@@ -45,11 +45,17 @@ static int nvs_load(void *ctx, uint8_t key, void *buf, uint32_t cap)
         if (cap < sizeof(settings_time_context_t)) {
             return -1;
         }
-        size_t len = sizeof(settings_time_context_t);
-        if (nvs_get_blob(s_h, s_keys[key], buf, &len) != ESP_OK ||
-            len != sizeof(settings_time_context_t)) {
+        // 容忍旧 4 字节 blob：剩余字节由调用方清零补齐（W1 T2.3）
+        settings_time_context_t tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        size_t len = sizeof(tmp);
+        if (nvs_get_blob(s_h, s_keys[key], &tmp, &len) != ESP_OK) {
             return -1;
         }
+        if (len != SETTINGS_TIME_CONTEXT_LEGACY_LEN && len != sizeof(tmp)) {
+            return -1;
+        }
+        memcpy(buf, &tmp, len);
         return (int)len;
     }
     if (s_is_float[key]) {
@@ -86,7 +92,11 @@ static int nvs_save(void *ctx, uint8_t key, const void *buf, uint32_t len)
         if (len != sizeof(settings_time_context_t)) {
             return -1;
         }
-        ret = nvs_set_blob(s_h, s_keys[key], buf, len);
+        // 清零结构体填充字节后再写，避免把栈垃圾落入 NVS blob
+        settings_time_context_t tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        memcpy(&tmp, buf, sizeof(tmp));
+        ret = nvs_set_blob(s_h, s_keys[key], &tmp, sizeof(tmp));
     } else if (s_is_float[key]) {
         if (len != sizeof(float)) {
             return -1;
@@ -130,12 +140,13 @@ esp_err_t settings_esp_init(void)
 void settings_esp_dump(void)
 {
     const settings_time_context_t time = settings_get_time_context();
-    ESP_LOGI(TAG, "rec_quality=%u mic_gain=%.1fdB beep=%u brightness=%u screen_off=%us ble_mode=%u time_synced=%u utc_offset=%d",
+    ESP_LOGI(TAG, "rec_quality=%u mic_gain=%.1fdB beep=%u brightness=%u screen_off=%us ble_mode=%u time_synced=%u utc_offset=%d last_trusted=%lld",
              (unsigned)settings_get_u8(SETTINGS_REC_QUALITY),
              (double)settings_get_float(SETTINGS_MIC_GAIN_DB),
              (unsigned)settings_get_u8(SETTINGS_BEEP_ENABLED),
              (unsigned)settings_get_u8(SETTINGS_BRIGHTNESS),
              (unsigned)settings_get_u8(SETTINGS_SCREEN_OFF_S),
              (unsigned)settings_get_u8(SETTINGS_BLE_MODE),
-             (unsigned)time.synced, (int)time.utc_offset_min);
+             (unsigned)time.synced, (int)time.utc_offset_min,
+             (long long)time.last_trusted_epoch_ms);
 }

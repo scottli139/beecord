@@ -9,8 +9,8 @@
 #include "../main/sys/settings.h"
 #include "test.h"
 
-// 内存后端：key→定长槽（u8=1B / float=4B），带"写失败开关"与加载计数
-static uint8_t s_mem[SETTINGS_ID_COUNT][8];
+// 内存后端：key→定长槽（u8/float/时间上下文），带"写失败开关"与加载计数
+static uint8_t s_mem[SETTINGS_ID_COUNT][sizeof(settings_time_context_t) + 8];
 static int s_mem_len[SETTINGS_ID_COUNT];
 static bool s_fail_save;
 static int s_load_calls;
@@ -258,6 +258,55 @@ static void test_time_context_single_blob_roundtrip(void)
     CHECK_EQ_INT(settings_get_time_context().utc_offset_min, -360);
 }
 
+static void test_time_context_legacy_4byte_blob_loads(void)
+{
+    backend_reset();
+    // 模拟升级前 NVS：仅旧 4 字节 time_context（offset=-360, synced=1, reserved=0）
+    const uint8_t legacy[4] = { 0x98, 0xFE, 0x01, 0x00 }; // -360 LE, synced=1, reserved=0
+    memcpy(s_mem[SETTINGS_TIME_CONTEXT], legacy, sizeof(legacy));
+    s_mem_len[SETTINGS_TIME_CONTEXT] = (int)sizeof(legacy);
+    settings_init(&s_store, NULL);
+    settings_load_all();
+    const settings_time_context_t time = settings_get_time_context();
+    CHECK_EQ_INT(time.synced, 1u);
+    CHECK_EQ_INT(time.utc_offset_min, -360);
+    CHECK_EQ_INT(time.last_trusted_epoch_ms, 0);
+    // 下一次保存写入新长度
+    settings_set_last_trusted_epoch_ms(1797350700000LL);
+    CHECK_EQ_INT(s_mem_len[SETTINGS_TIME_CONTEXT], sizeof(settings_time_context_t));
+}
+
+static void test_time_context_time_sync_roundtrip(void)
+{
+    backend_reset();
+    settings_init(&s_store, NULL);
+    settings_set_time_sync(480, 1797350700000LL);
+    settings_time_context_t time = settings_get_time_context();
+    CHECK_EQ_INT(time.synced, 1u);
+    CHECK_EQ_INT(time.utc_offset_min, 480);
+    CHECK_EQ_INT(time.last_trusted_epoch_ms, 1797350700000LL);
+    CHECK_EQ_INT(s_mem_len[SETTINGS_TIME_CONTEXT], sizeof(settings_time_context_t));
+    settings_init(&s_store, NULL);
+    settings_load_all();
+    time = settings_get_time_context();
+    CHECK_EQ_INT(time.synced, 1u);
+    CHECK_EQ_INT(time.utc_offset_min, 480);
+    CHECK_EQ_INT(time.last_trusted_epoch_ms, 1797350700000LL);
+    // 仅改偏移保留 last_trusted；非法 trusted 忽略
+    settings_set_time_context(-300);
+    CHECK_EQ_INT(settings_get_time_context().utc_offset_min, -300);
+    CHECK_EQ_INT(settings_get_last_trusted_epoch_ms(), 1797350700000LL);
+    settings_set_last_trusted_epoch_ms(-5);
+    CHECK_EQ_INT(settings_get_last_trusted_epoch_ms(), 1797350700000LL);
+    settings_set_last_trusted_epoch_ms(4202444800000LL);
+    CHECK_EQ_INT(settings_get_last_trusted_epoch_ms(), 1797350700000LL);
+    // 非法 synced/offset/time_sync 拒绝
+    settings_set_time_sync(1000, 1797350700000LL);
+    CHECK_EQ_INT(settings_get_time_context().utc_offset_min, -300);
+    settings_set_time_sync(480, 123);
+    CHECK_EQ_INT(settings_get_last_trusted_epoch_ms(), 1797350700000LL);
+}
+
 static void test_time_context_rejects_corrupt_blob(void)
 {
     backend_reset();
@@ -270,6 +319,21 @@ static void test_time_context_rejects_corrupt_blob(void)
     invalid.utc_offset_min = 480;
     invalid.reserved = 1u;
     memcpy(s_mem[SETTINGS_TIME_CONTEXT], &invalid, sizeof(invalid));
+    settings_init(&s_store, NULL);
+    settings_load_all();
+    CHECK_EQ_INT(settings_get_time_context().synced, 0u);
+    // 新长度但 last_trusted_epoch_ms 非法 → 拒绝
+    settings_time_context_t bad_trusted = {
+        .utc_offset_min = 480, .synced = 1u, .reserved = 0u,
+        .last_trusted_epoch_ms = -1,
+    };
+    memcpy(s_mem[SETTINGS_TIME_CONTEXT], &bad_trusted, sizeof(bad_trusted));
+    s_mem_len[SETTINGS_TIME_CONTEXT] = sizeof(bad_trusted);
+    settings_init(&s_store, NULL);
+    settings_load_all();
+    CHECK_EQ_INT(settings_get_time_context().synced, 0u);
+    // 长度非法（既非 4 也非当前长度）→ 拒绝
+    s_mem_len[SETTINGS_TIME_CONTEXT] = 7;
     settings_init(&s_store, NULL);
     settings_load_all();
     CHECK_EQ_INT(settings_get_time_context().synced, 0u);
@@ -291,6 +355,8 @@ int main(void)
     RUN_TEST(test_load_valid_extreme_kept);
     RUN_TEST(test_reset_to_defaults);
     RUN_TEST(test_time_context_single_blob_roundtrip);
+    RUN_TEST(test_time_context_legacy_4byte_blob_loads);
+    RUN_TEST(test_time_context_time_sync_roundtrip);
     RUN_TEST(test_time_context_rejects_corrupt_blob);
     return test_report();
 }

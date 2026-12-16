@@ -36,6 +36,9 @@ static const char *TAG = "sim_backend";
 static device_snapshot_t s_snap;
 static fw_update_t s_fw;
 static bool s_frozen = true;
+#ifdef BEECORD_HAS_MED
+static med_snapshot_t s_med;
+#endif
 
 // ---------- 假 RTC ----------
 static rtc_datetime_t s_rtc;
@@ -94,6 +97,58 @@ void sim_backend_commit(void)
     device_model_recount(&s_snap);
     device_model_publish(&s_snap);
 }
+
+#ifdef BEECORD_HAS_MED
+void sim_backend_med_reset(void)
+{
+    memset(&s_med, 0, sizeof(s_med));
+    s_med.prompt_slot = -1;
+    s_med.store_epoch = 1u;
+    s_med.time_valid = 1u;
+    snprintf(s_med.plan_digest, sizeof(s_med.plan_digest), "00000000");
+    s_med.local_date[0] = '\0';
+    s_med.local_time[0] = '\0';
+    sim_backend_med_commit();
+}
+
+med_snapshot_t *sim_backend_med_edit(void)
+{
+    return &s_med;
+}
+
+void sim_backend_med_commit(void)
+{
+    device_model_med_publish(&s_med);
+}
+
+void sim_backend_set_med_plan(bool has_plan, uint32_t plan_version)
+{
+    s_med.has_plan = has_plan ? 1u : 0u;
+    s_med.plan_version = plan_version;
+    sim_backend_med_commit();
+}
+
+void sim_backend_set_med_time(bool valid, bool suspect)
+{
+    s_med.time_valid = valid ? 1u : 0u;
+    s_med.time_suspect = suspect ? 1u : 0u;
+    sim_backend_med_commit();
+}
+
+void sim_backend_set_med_prompt(int slot_index, bool active)
+{
+    s_med.prompt_active = active ? 1u : 0u;
+    s_med.prompt_slot = active ? (int8_t)slot_index : -1;
+    s_med.alert_pending = 0u;
+    sim_backend_med_commit();
+}
+
+void sim_backend_set_med_unsaved(uint32_t count)
+{
+    s_med.unsaved_count = count;
+    sim_backend_med_commit();
+}
+#endif
 
 void sim_backend_notice(device_notice_t notice)
 {
@@ -536,6 +591,14 @@ void sim_backend_mac_connect(void)
             s_snap.time_day = dt.day;
             s_snap.time_hour = dt.hour;
             s_snap.time_minute = dt.minute;
+#ifdef BEECORD_HAS_MED
+            sim_backend_set_med_time(true, false);
+            snprintf(s_med.local_date, sizeof(s_med.local_date), "%04u-%02u-%02u",
+                     (unsigned)dt.year, (unsigned)dt.month, (unsigned)dt.day);
+            snprintf(s_med.local_time, sizeof(s_med.local_time), "%02u:%02u",
+                     (unsigned)dt.hour, (unsigned)dt.minute);
+            sim_backend_med_commit();
+#endif
         }
         ui_toast_show("已连接 Beecord Studio · 自动对时", false);
     } else if (s_snap.ble_state == BUZZ_BLE_STATE_CONNECTED) {
@@ -848,6 +911,14 @@ void sim_backend_reset(void)
 
     sim_ota_init();
     build_baseline_files();
+#ifdef BEECORD_HAS_MED
+    sim_backend_med_reset();
+    snprintf(s_med.local_date, sizeof(s_med.local_date), "%04u-%02u-%02u",
+             (unsigned)s_rtc.year, (unsigned)s_rtc.month, (unsigned)s_rtc.day);
+    snprintf(s_med.local_time, sizeof(s_med.local_time), "%02u:%02u",
+             (unsigned)s_rtc.hour, (unsigned)s_rtc.minute);
+    sim_backend_med_commit();
+#endif
     sim_backend_commit();
     // 电量经 PWR 消息路径注入（ui_init 前调用时队列未就绪，安全空转；
     // 场景装配在 ui_init 后调用即生效）
@@ -882,6 +953,10 @@ void sim_backend_set_rec(buzz_rec_state_t state, uint32_t elapsed_ms,
     if (state != BUZZ_REC_STATE_IDLE && s_rec.path[0] == '\0') {
         snprintf(s_rec.path, sizeof(s_rec.path), "/sdcard/REC_20261208_141800_A000.OGG");
     }
+#ifdef BEECORD_HAS_MED
+    s_med.recording = state != BUZZ_REC_STATE_IDLE ? 1u : 0u;
+    sim_backend_med_commit();
+#endif
 }
 
 // 无头断言用：假后端当前录音状态/标记数（--expect-rec/--expect-marks）
@@ -929,6 +1004,9 @@ void sim_backend_clear_files(void)
 void sim_backend_invalidate_rtc(void)
 {
     s_rtc_valid = false;
+#ifdef BEECORD_HAS_MED
+    sim_backend_set_med_time(false, false);
+#endif
 }
 
 void sim_backend_set_power(uint8_t pct, bool charging)

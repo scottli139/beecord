@@ -56,6 +56,18 @@ void sim_backend_set_format_instant(bool instant);
 void sim_backend_mac_connect(void);
 void sim_backend_mac_sync(void);
 
+#ifdef BEECORD_HAS_MED
+// ---------- 用药提醒仿真镜像（W1 T2.8；仅 2.16 桌面 sim 编译）----------
+// 独立 med 子通道快照（与 device_model_med_publish 同一路径）+ 时间/录音注入。
+void sim_backend_med_reset(void);
+med_snapshot_t *sim_backend_med_edit(void);
+void sim_backend_med_commit(void);
+void sim_backend_set_med_plan(bool has_plan, uint32_t plan_version);
+void sim_backend_set_med_time(bool valid, bool suspect);
+void sim_backend_set_med_prompt(int slot_index, bool active);
+void sim_backend_set_med_unsaved(uint32_t count);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

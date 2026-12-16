@@ -40,6 +40,9 @@
 #include "host/ble_gap.h"
 #include "nimble/ble.h" // BLE_ERR_REM_USER_CONN_TERM
 #include "ota/buzz_fw.h"
+#ifdef BEECORD_HAS_MED
+#include "med_service.h"
+#endif
 
 static const char *TAG = "buzz_cmds";
 
@@ -592,11 +595,15 @@ static int handle_time_set(const char *json, char *resp, size_t resp_cap, int *e
         return (int)build_error_json(resp, resp_cap, BUZZ_ERR_CODE_INTERNAL,
                                      "rtc write failed");
     }
-    settings_set_time_context((int)offset_min);
+    settings_set_time_sync((int)offset_min, epoch_ms);
     if (!settings_last_save_ok()) {
         ESP_LOGW(TAG, "time context persist failed; runtime time remains valid");
     }
     model_note_time_set(&local);
+#ifdef BEECORD_HAS_MED
+    // 时间护栏（W1 T2.2）：清除可疑标记、更新 lastTrustedEpochMs、按新时间重推本地日
+    med_service_notify_time_set(epoch_ms, &local, (int)offset_min);
+#endif
     const int n = snprintf(resp, resp_cap,
                            "{\"status\":\"ok\",\"epochMs\":%lld}",
                            (long long)epoch_ms);
@@ -781,21 +788,21 @@ static int handle_file_delete(const char *json, char *resp, size_t resp_cap)
 }
 
 #ifdef BEECORD_HAS_MED
-// MED_* 控制命令直送（W1 T1.3）：按 (payload,length) 交给 med 层，不经栈上 513 B 拷贝
-// （请求可达 3600+ 字节，由 buzz_server 的 med 专用重组缓冲 4096 B 把关）。
-// P1 阶段完整 med 服务尚未接入（持久化/提醒由 P2 T2.4 接入 med_service 后替换本函数）；
-// 在此之前统一回同 type 的 in-payload 4999，2.06 构建不编译本函数。
-static int handle_med_command(const uint8_t *payload, uint32_t length, uint8_t *resp,
-                              size_t resp_cap, int *err_code, const char **err_msg)
+// MED_* 控制命令直送（W1 T1.3/T2.4）：按 (type,payload,length) 交给 med_service，
+// 不经栈上 513 B 拷贝（请求可达 3600+ 字节，由 buzz_server 的 med 专用重组缓冲 4096 B
+// 把关）。med_service 在锁内完成命令校验/合并/延迟落盘并生成本地响应（含 in-payload
+// 错误）；invariant 违背返回 <0 → 本层回 ERROR 帧 4999。2.06 构建不编译本函数。
+static int handle_med_command(uint8_t type, const uint8_t *payload, uint32_t length,
+                              uint8_t *resp, size_t resp_cap, int *err_code,
+                              const char **err_msg)
 {
-    (void)payload;
-    (void)length;
-    (void)err_code;
-    (void)err_msg;
-    const int n = snprintf((char *)resp, resp_cap,
-                           "{\"status\":\"error\",\"code\":%d,\"message\":\"internal\"}",
-                           BUZZ_ERR_CODE_INTERNAL);
-    return (n > 0 && (size_t)n < resp_cap) ? n : -1;
+    const int n = med_service_handle_command(type, payload, length, resp, resp_cap);
+    if (n < 0) {
+        *err_code = BUZZ_ERR_CODE_INTERNAL;
+        *err_msg = "internal";
+        return -1;
+    }
+    return n;
 }
 #endif
 
@@ -808,7 +815,8 @@ static int control_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
     s_idle_sec = 0; // 控制通道属于业务活动；link 通道 PING 不经过这里，不续期。
 #ifdef BEECORD_HAS_MED
     if (buzz_type_is_med(req->type)) {
-        return handle_med_command(req->payload, req->length, resp, resp_cap, err_code, err_msg);
+        return handle_med_command(req->type, req->payload, req->length, resp, resp_cap,
+                                  err_code, err_msg);
     }
 #endif
     char json[BUZZ_SERVER_REQ_CAP + 1u];

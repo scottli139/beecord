@@ -108,9 +108,24 @@ void settings_load_all(void)
             }
         } else {
             settings_time_context_t v;
+            memset(&v, 0, sizeof(v));
             const int n = s_store->load(s_ctx, id, &v, sizeof(v));
-            if (n == (int)sizeof(v) && v.synced <= 1u && v.reserved == 0u &&
-                v.utc_offset_min >= RTC_OFFSET_MIN_M && v.utc_offset_min <= RTC_OFFSET_MAX_M) {
+            // 兼容旧 4 字节 blob（升级后不丢既有对时上下文，lastTrustedEpochMs 置 0）
+            const bool len_ok = n == (int)SETTINGS_TIME_CONTEXT_LEGACY_LEN ||
+                                n == (int)sizeof(v);
+            bool valid = len_ok && v.synced <= 1u && v.reserved == 0u &&
+                         v.utc_offset_min >= RTC_OFFSET_MIN_M &&
+                         v.utc_offset_min <= RTC_OFFSET_MAX_M;
+            if (valid && n == (int)SETTINGS_TIME_CONTEXT_LEGACY_LEN) {
+                v.last_trusted_epoch_ms = 0;
+            } else if (valid) {
+                const int64_t min_ms = RTC_EPOCH_MIN_S * 1000LL;
+                const int64_t max_ms = RTC_EPOCH_MAX_S * 1000LL + 999LL;
+                valid = v.last_trusted_epoch_ms == 0 ||
+                        (v.last_trusted_epoch_ms >= min_ms &&
+                         v.last_trusted_epoch_ms <= max_ms);
+            }
+            if (valid) {
                 s_values[id].time = v;
             }
         }
@@ -191,8 +206,49 @@ void settings_set_time_context(int utc_offset_min)
         .utc_offset_min = (int16_t)utc_offset_min,
         .synced = 1u,
         .reserved = 0u,
+        .last_trusted_epoch_ms = s_values[SETTINGS_TIME_CONTEXT].time.last_trusted_epoch_ms,
     };
     s_values[SETTINGS_TIME_CONTEXT].time = value;
+    persist(SETTINGS_TIME_CONTEXT);
+}
+
+void settings_set_time_sync(int utc_offset_min, int64_t last_trusted_epoch_ms)
+{
+    const int64_t min_ms = RTC_EPOCH_MIN_S * 1000LL;
+    const int64_t max_ms = RTC_EPOCH_MAX_S * 1000LL + 999LL;
+    if (utc_offset_min < RTC_OFFSET_MIN_M || utc_offset_min > RTC_OFFSET_MAX_M ||
+        last_trusted_epoch_ms < min_ms || last_trusted_epoch_ms > max_ms) {
+        return;
+    }
+    settings_time_context_t value = {
+        .utc_offset_min = (int16_t)utc_offset_min,
+        .synced = 1u,
+        .reserved = 0u,
+        .last_trusted_epoch_ms = last_trusted_epoch_ms,
+    };
+    s_values[SETTINGS_TIME_CONTEXT].time = value;
+    persist(SETTINGS_TIME_CONTEXT);
+}
+
+int64_t settings_get_last_trusted_epoch_ms(void)
+{
+    return s_values[SETTINGS_TIME_CONTEXT].time.last_trusted_epoch_ms;
+}
+
+void settings_set_last_trusted_epoch_ms(int64_t epoch_ms)
+{
+    const int64_t min_ms = RTC_EPOCH_MIN_S * 1000LL;
+    const int64_t max_ms = RTC_EPOCH_MAX_S * 1000LL + 999LL;
+    if (epoch_ms < min_ms || epoch_ms > max_ms) {
+        return;
+    }
+    settings_time_context_t *cur = &s_values[SETTINGS_TIME_CONTEXT].time;
+    if (cur->last_trusted_epoch_ms == epoch_ms) {
+        return;
+    }
+    settings_time_context_t value = *cur;
+    value.last_trusted_epoch_ms = epoch_ms;
+    *cur = value;
     persist(SETTINGS_TIME_CONTEXT);
 }
 

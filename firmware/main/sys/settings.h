@@ -36,7 +36,13 @@ typedef struct {
     int16_t utc_offset_min;
     uint8_t synced;
     uint8_t reserved;
+    // 用药提醒时间护栏（W1 T2.3）：最近可信时刻（UTC ms，0=未知）。
+    // 旧 4 字节 blob 升级装载时按 0 补齐。
+    int64_t last_trusted_epoch_ms;
 } settings_time_context_t;
+
+// 升级前 time_context blob 的旧长度（utc_offset_min + synced + reserved）
+#define SETTINGS_TIME_CONTEXT_LEGACY_LEN 4u
 
 // 存储后端注入：load 返回实际字节数（<0 = 无此键/读错误，保持默认）；
 // save 返回 0 成功 / <0 失败。key = settings_id_t。
@@ -57,8 +63,13 @@ void settings_set_u8(settings_id_t id, uint8_t value);
 void settings_set_float(settings_id_t id, float value);
 
 // 成功 TIME_SET 后一次性持久化；非法偏移拒绝。默认 synced=false、offset=0。
+// settings_set_time_context 保留已有 last_trusted_epoch_ms；TIME_SET 用
+// settings_set_time_sync 同时更新偏移与 lastTrustedEpochMs（一次写入）。
 settings_time_context_t settings_get_time_context(void);
 void settings_set_time_context(int utc_offset_min);
+void settings_set_time_sync(int utc_offset_min, int64_t last_trusted_epoch_ms);
+int64_t settings_get_last_trusted_epoch_ms(void);
+void settings_set_last_trusted_epoch_ms(int64_t epoch_ms);
 
 // 最近一次 set 的持久化是否成功（false 时运行值仍已生效；上层可告警/重试）
 bool settings_last_save_ok(void);

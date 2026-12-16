@@ -20,6 +20,8 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "med/med_model.c"
         "med/med_store.c"
         "med/med_proto.c"
+        "med/med_store_esp.c"
+        "med/med_service.c"
         "proto/med_json.c")
     set(BEECORD_MED_INCLUDES "med")
 else()

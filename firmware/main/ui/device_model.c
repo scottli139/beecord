@@ -13,10 +13,19 @@
 static DEVICE_MODEL_EXT_RAM device_snapshot_t s_snapshot;
 static atomic_uint s_sequence;
 
+#ifdef BEECORD_HAS_MED
+_Static_assert(sizeof(med_snapshot_t) <= 2048u, "med snapshot must stay <= 2 KB");
+static DEVICE_MODEL_EXT_RAM med_snapshot_t s_med_snapshot;
+static atomic_uint s_med_sequence;
+#endif
+
 void device_model_init(void)
 {
     memset(&s_snapshot, 0, sizeof(s_snapshot));
     atomic_init(&s_sequence, 0u);
+#ifdef BEECORD_HAS_MED
+    device_model_med_init();
+#endif
 }
 
 device_snapshot_t *device_model_write_begin(void)
@@ -60,6 +69,45 @@ void device_model_snapshot(device_snapshot_t *out)
         }
     }
 }
+
+#ifdef BEECORD_HAS_MED
+void device_model_med_init(void)
+{
+    memset(&s_med_snapshot, 0, sizeof(s_med_snapshot));
+    s_med_snapshot.prompt_slot = -1;
+    atomic_init(&s_med_sequence, 0u);
+}
+
+void device_model_med_publish(const med_snapshot_t *snapshot)
+{
+    if (snapshot == NULL) {
+        return;
+    }
+    atomic_fetch_add_explicit(&s_med_sequence, 1u, memory_order_acq_rel);
+    const uint32_t generation = s_med_snapshot.generation;
+    memcpy(&s_med_snapshot, snapshot, sizeof(s_med_snapshot));
+    s_med_snapshot.generation = generation + 1u;
+    atomic_fetch_add_explicit(&s_med_sequence, 1u, memory_order_release);
+}
+
+void device_model_med_snapshot(med_snapshot_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    for (;;) {
+        const unsigned before = atomic_load_explicit(&s_med_sequence, memory_order_acquire);
+        if ((before & 1u) != 0u) {
+            continue;
+        }
+        memcpy(out, &s_med_snapshot, sizeof(*out));
+        const unsigned after = atomic_load_explicit(&s_med_sequence, memory_order_acquire);
+        if (before == after) {
+            return;
+        }
+    }
+}
+#endif
 
 void device_model_recount(device_snapshot_t *snapshot)
 {

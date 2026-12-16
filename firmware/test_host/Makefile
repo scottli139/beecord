@@ -47,7 +47,7 @@ PIPE_HDRS   := $(AUDIO)/opus_enc.h $(AUDIO)/rec_pipe.h
 
 SRCS := $(PROTO)/crc16.c $(PROTO)/buzz_proto.c $(PROTO)/buzz_reasm.c $(AUDIO)/ogg_writer.c $(AUDIO)/wav_writer.c $(AUDIO)/rec_meta.c $(SYS)/rtc.c $(BLE)/buzz_server.c $(STORAGE)/file_index.c $(VECTOR_SRC) $(DELETE_VECTOR_SRC) $(FW_VECTOR_SRC) $(MED_VECTOR_SRC)
 HDRS := $(PROTO)/crc16.h $(PROTO)/buzz_proto.h $(PROTO)/buzz_reasm.h $(AUDIO)/ogg_writer.h $(AUDIO)/wav_writer.h $(AUDIO)/rec_meta.h $(SYS)/rtc.h $(BLE)/buzz_server.h $(STORAGE)/file_index.h $(VECTOR_HDR) $(DELETE_VECTOR_HDR) $(FW_VECTOR_HDR) $(MED_VECTOR_HDR) test.h
-TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto
+TESTS := test_crc16 test_frame test_reasm test_vector_replay test_ogg_writer test_wav_writer test_rec_meta test_server test_file_index test_dl test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto test_med_store_esp test_med_service
 
 ifeq ($(HAVE_OPUS),1)
 TESTS += test_rec_pipe
@@ -175,6 +175,16 @@ test_med_proto: test_med_proto.c $(MED)/med_proto.c $(MED)/med_proto.h $(MED)/me
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(MED) -I$(PROTO) -o $(BUILD)/$@ $< $(MED)/med_proto.c $(MED)/med_store.c $(MED)/med_model.c $(PROTO)/med_json.c $(PROTO)/crc16.c
 
+# med_service（W1 T2.2）：服务状态机/延迟落盘/时间护栏（注入时钟与存储）
+test_med_service: test_med_service.c $(MED)/med_service.c $(MED)/med_service.h $(MED)/med_proto.c $(MED)/med_store.c $(MED)/med_model.c $(MED)/med_snapshot.h $(PROTO)/med_json.c $(PROTO)/crc16.c $(SYS)/rtc.c $(SYS)/rtc.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -I$(MED) -I$(PROTO) -I$(SYS) -o $(BUILD)/$@ $< $(MED)/med_service.c $(MED)/med_proto.c $(MED)/med_store.c $(MED)/med_model.c $(PROTO)/med_json.c $(PROTO)/crc16.c $(SYS)/rtc.c
+
+# med_store_esp（W1 T2.1）：NVS 适配器（stubs/nvs.h 声明 + 测试内假 NVS 实现）
+test_med_store_esp: test_med_store_esp.c $(MED)/med_store_esp.c $(MED)/med_store_esp.h $(MED)/med_store.c $(MED)/med_store.h $(MED)/med_model.c $(MED)/med_model.h $(PROTO)/crc16.c $(PROTO)/crc16.h test.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -Istubs -I$(MED) -I$(PROTO) -o $(BUILD)/$@ $< $(MED)/med_store_esp.c $(MED)/med_store.c $(MED)/med_model.c $(PROTO)/crc16.c
+
 # test_rec_pipe 需额外 libopus 头/库与 -lm（数学库），独立显式规则，不走下方模式规则
 ifeq ($(HAVE_OPUS),1)
 test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
@@ -184,7 +194,7 @@ test_rec_pipe: test_rec_pipe.c $(SRCS) $(PIPE_SRCS) $(HDRS) $(PIPE_HDRS)
 endif
 
 # test_rec_pipe/keyd/beep 从模式规则中剔除，避免与上方显式规则重复给配方（macOS make 3.81 下同）
-$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_dl test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto,$(TESTS)): %: %.c $(SRCS) $(HDRS)
+$(filter-out test_rec_pipe test_keyd test_beep test_rec_meter test_rec_journal test_settings test_sync_marks test_power test_rtc test_device_model test_ble_policy test_fw_update test_fw_image test_fw_bridge test_fw_health_policy test_dl test_ui_format test_buzz_sdcard_format test_med_model test_med_store test_med_proto test_med_store_esp test_med_service,$(TESTS)): %: %.c $(SRCS) $(HDRS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -I$(PROTO) -I$(AUDIO) -I$(BLE) -I$(STORAGE) -I$(SYS) -I$(GENERATED) -o $(BUILD)/$@ $< $(SRCS)
 
