@@ -29,6 +29,8 @@ public actor BuzzLinkClient {
     public let downloadBeginTimeout: TimeInterval
     /// 下载中相邻 DL_CHUNK 间隔超时（§3.4：10 s）
     public let chunkTimeout: TimeInterval
+    /// MED_PLAN_SET 响应超时（§8.8.1：10 s，含设备持久化）；其余 MED_* 沿用 commandTimeout
+    public let medicationPlanSetTimeout: TimeInterval
     /// 整文件下载最大尝试趟数（含首趟）
     public let maxDownloadAttempts: Int
 
@@ -73,12 +75,14 @@ public actor BuzzLinkClient {
         commandTimeout: TimeInterval = BuzzLinkConstants.commandTimeout,
         downloadBeginTimeout: TimeInterval = BuzzLinkConstants.downloadBeginTimeout,
         chunkTimeout: TimeInterval = BuzzLinkConstants.chunkIntervalTimeout,
+        medicationPlanSetTimeout: TimeInterval = BuzzLinkConstants.medicationPlanSetTimeout,
         maxDownloadAttempts: Int = BuzzLinkConstants.maxFileDownloadRetries + 1
     ) {
         self.transport = transport
         self.commandTimeout = commandTimeout
         self.downloadBeginTimeout = downloadBeginTimeout
         self.chunkTimeout = chunkTimeout
+        self.medicationPlanSetTimeout = medicationPlanSetTimeout
         self.maxDownloadAttempts = max(1, maxDownloadAttempts)
         let stateStream = AsyncStream<BuzzLinkClientState>.makeStream()
         self.stateUpdates = stateStream.stream
@@ -201,7 +205,8 @@ public actor BuzzLinkClient {
             boardId: payload.boardId,
             fwBuild: payload.fwBuild,
             partitionSchema: payload.partitionSchema,
-            ota: payload.ota
+            ota: payload.ota,
+            med: payload.med
         )
         lastDeviceInfo = info
         return info
@@ -714,7 +719,58 @@ public actor BuzzLinkClient {
         }
     }
 
-    private func runCommand(
+    /// 出向分片命令（W1 T1.5，§3.3/§8.8）：把完整消息按 `BuzzLinkFragmenter` 切成帧序列，
+    /// **先注册 session 等待方再顺序发送**（避免响应早于注册到达）；任一帧发送失败即移除
+    /// 等待方并按既有断连收敛处理。超时按 `timeout` 计（如 MED_PLAN_SET 为 10 s）。
+    /// 用于所有需要分片的长消息（如 MED_PLAN_SET_REQ / MED_EVENT_PUT_REQ）。
+    func runFragmentedCommand(
+        timeout: TimeInterval,
+        type: UInt8,
+        channel: UInt16,
+        message: Data
+    ) async throws -> BuzzLinkFrame {
+        try requireCommandAllowed()
+        let session = nextSession()
+        let frames: [BuzzLinkFrame]
+        do {
+            frames = try BuzzLinkFragmenter.fragment(
+                type: type, session: session, channel: channel, message: message
+            )
+        } catch {
+            throw BuzzLinkError.invalidParameters
+        }
+        let waiter = ResponseWaiter()
+        pendingCommands[session] = waiter
+        do {
+            for frame in frames {
+                try await transport.send(frame.encoded())
+            }
+        } catch {
+            pendingCommands.removeValue(forKey: session)
+            let mapped = mapTransportError(error)
+            waiter.settle(with: .failure(mapped))
+            if mapped == .disconnected {
+                handleTransportDisconnected()
+            }
+            throw mapped
+        }
+        let timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(Self.milliseconds(of: timeout)))
+            guard !Task.isCancelled else { return }
+            await self?.timeoutCommand(session: session)
+        }
+        do {
+            let response = try await waiter.value()
+            timeoutTask.cancel()
+            return response
+        } catch {
+            timeoutTask.cancel()
+            throw error
+        }
+    }
+
+    /// 单帧命令：发出一条命令并等待同 session 响应（internal，供扩展文件复用）。
+    func runCommand(
         timeout: TimeInterval,
         build: (UInt8) throws -> BuzzLinkFrame
     ) async throws -> BuzzLinkFrame {
@@ -782,7 +838,7 @@ public actor BuzzLinkClient {
     }
 
     /// ERROR 帧（0x7F）统一映射（§9）。
-    private func throwIfErrorResponse(_ frame: BuzzLinkFrame) throws {
+    func throwIfErrorResponse(_ frame: BuzzLinkFrame) throws {
         guard frame.type == BuzzLinkFrameType.error.rawValue else { return }
         let payload = try decodeJSON(ErrorPayload.self, from: frame.payload, context: "ERROR")
         throw BuzzLinkError.mapErrorCode(payload.code, message: payload.message)
@@ -1046,10 +1102,11 @@ private struct InfoPayload: Decodable {
     let fwBuild: UInt32?
     let partitionSchema: String?
     let ota: BuzzLinkOTACapability?
+    let med: BuzzLinkMedCapability?
 
     enum CodingKeys: String, CodingKey {
         case model, fwVersion, deviceName, deviceID, battery, charging, storageTotal, storageFree
-        case boardId, fwBuild, partitionSchema, ota
+        case boardId, fwBuild, partitionSchema, ota, med
         case protocolVersion = "protocol"
     }
 }
@@ -1069,7 +1126,8 @@ private extension BuzzLinkDeviceInfo {
             boardId: payload.boardId,
             fwBuild: payload.fwBuild,
             partitionSchema: payload.partitionSchema,
-            ota: payload.ota
+            ota: payload.ota,
+            med: payload.med
         )
     }
 }

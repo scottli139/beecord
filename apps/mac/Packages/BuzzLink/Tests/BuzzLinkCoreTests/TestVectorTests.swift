@@ -148,6 +148,48 @@ final class TestVectorTests: XCTestCase {
         XCTAssertEqual(wrongBoard?["code"] as? Int, 4_401)
     }
 
+    func testMedSessionVectorReassembles() throws {
+        let vector = try loadFixture("med-session")
+        XCTAssertEqual(vector.entries.count, 22)
+        XCTAssertEqual(vector.entries.filter { $0.direction == .tx }.count, 9)
+        XCTAssertEqual(vector.entries.filter { $0.direction == .rx }.count, 13)
+        XCTAssertEqual(vector.entries.filter { $0.flags == 0x01 }.count, 14, "长消息以 FRAG 帧逐片列出")
+        XCTAssertEqual(vector.entries.filter { $0.flags == nil || $0.flags == 0x00 }.count, 8)
+
+        var parser = BuzzLinkFrameParser()
+        var reassembler = BuzzLinkMessageReassembler()
+        var messages: [BuzzLinkFrame] = []
+        for entry in vector.entries {
+            parser.append(try entry.makeFrame().encoded())
+            while let frame = parser.nextFrame() {
+                if let message = try reassembler.accept(frame) {
+                    messages.append(message)
+                }
+            }
+        }
+        XCTAssertEqual(parser.discardedFrameCount, 0)
+        XCTAssertEqual(messages.count, 14, "22 帧重组为 14 条完整消息（tx 6 + rx 8）")
+        XCTAssertEqual(messages.map(\.type),
+                       [0x60, 0x61, 0x62, 0x63, 0x6A, 0x6B, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x63, 0x69])
+        XCTAssertTrue(messages.allSatisfy { !$0.isFragment })
+
+        // MED_PLAN_SET_REQ（>232 B）重组后与规范 JSON 逐字节一致
+        let planSetExpected = #"{"planVersion":7,"slots":[{"slotId":"0123456789abcdef0123456789abcdef","label":"早餐后","localTime":"08:00","daysMask":127,"enabled":true,"items":[{"itemId":"fedcba9876543210fedcba9876543210","name":"维生素 D3","dose":"1 粒"},{"itemId":"00112233445566778899aabbccddeeff","name":"二甲双胍","dose":"500 mg"}]},{"slotId":"11223344556677889900aabbccddeeff","label":"睡前","localTime":"22:30","daysMask":31,"enabled":false,"items":[{"itemId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"阿托伐他汀","dose":"20 mg"}]}]}"#
+        XCTAssertEqual(messages[2].payload, Data(planSetExpected.utf8))
+
+        // 错误响应 in-payload 错误码
+        let conflict = try JSONSerialization.jsonObject(with: messages[12].payload) as? [String: Any]
+        XCTAssertEqual(conflict?["code"] as? Int, 4_601)
+        XCTAssertEqual(conflict?["message"] as? String, "plan_version_conflict")
+        let future = try JSONSerialization.jsonObject(with: messages[13].payload) as? [String: Any]
+        XCTAssertEqual(future?["code"] as? Int, 4_603)
+        XCTAssertEqual(future?["message"] as? String, "future_date")
+
+        // 带 flags 的条目编码往返仍相等
+        let encoded = try JSONEncoder().encode(vector)
+        XCTAssertEqual(try JSONDecoder().decode(BuzzLinkTestVector.self, from: encoded), vector)
+    }
+
     func testDeleteSessionVector() throws {
         let vector = try loadFixture("delete-session")
         XCTAssertEqual(vector.entries.count, 15)

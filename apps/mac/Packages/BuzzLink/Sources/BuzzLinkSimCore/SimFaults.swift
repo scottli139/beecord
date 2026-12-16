@@ -39,6 +39,21 @@ public struct SimFaults: Equatable, Sendable {
     public var firmwareSignatureInvalid: Bool
     /// Sim App 的首启结果；nil = 由测试显式确认，true = 成功，false = 回滚
     public var firmwareAutoHealthResult: Bool?
+    // MARK: 用药提醒（v0.6 §8.8）
+    /// 忽略全部 MED_* 请求（模拟旧固件：解析层丢弃未知 type → 客户端静默超时）
+    public var ignoreMedication: Bool
+    /// MED_* 写命令返回 in-payload 4500 storage_error（不改变状态）
+    public var medicationStorageError: Bool
+    /// MED_* 写命令返回 in-payload 4009 busy（OTA 接收/校验期间）
+    public var medicationBusy: Bool
+    /// MED_STATE_RESP 的 timeValid / timeSuspect（false/true 时拒绝 PUT 4603 time_untrusted）
+    public var medicationTimeValid: Bool
+    public var medicationTimeSuspect: Bool
+    /// 设备当前本地日期/时间（STATE 与 PUT future_date 判定）
+    public var medicationCurrentDate: String
+    public var medicationCurrentTime: String
+    /// MED_STATE_RESP.unsavedCount（录音期未落盘条数）
+    public var medicationUnsavedCount: Int
 
     public init(
         dropChunkProbability: Double = 0,
@@ -55,7 +70,15 @@ public struct SimFaults: Equatable, Sendable {
         deleteSilentAt: Int? = nil,
         disconnectAfterDelete: Int? = nil,
         firmwareSignatureInvalid: Bool = false,
-        firmwareAutoHealthResult: Bool? = nil
+        firmwareAutoHealthResult: Bool? = nil,
+        ignoreMedication: Bool = false,
+        medicationStorageError: Bool = false,
+        medicationBusy: Bool = false,
+        medicationTimeValid: Bool = true,
+        medicationTimeSuspect: Bool = false,
+        medicationCurrentDate: String = "2026-12-16",
+        medicationCurrentTime: String = "08:05",
+        medicationUnsavedCount: Int = 0
     ) {
         self.dropChunkProbability = dropChunkProbability
         self.throttleBytesPerSecond = throttleBytesPerSecond
@@ -72,6 +95,14 @@ public struct SimFaults: Equatable, Sendable {
         self.disconnectAfterDelete = disconnectAfterDelete
         self.firmwareSignatureInvalid = firmwareSignatureInvalid
         self.firmwareAutoHealthResult = firmwareAutoHealthResult
+        self.ignoreMedication = ignoreMedication
+        self.medicationStorageError = medicationStorageError
+        self.medicationBusy = medicationBusy
+        self.medicationTimeValid = medicationTimeValid
+        self.medicationTimeSuspect = medicationTimeSuspect
+        self.medicationCurrentDate = medicationCurrentDate
+        self.medicationCurrentTime = medicationCurrentTime
+        self.medicationUnsavedCount = medicationUnsavedCount
     }
 }
 

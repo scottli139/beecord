@@ -42,6 +42,10 @@ public enum BuzzLinkError: Error, Sendable, Equatable {
     case aborted
     /// 4500 storage_error
     case storage
+    /// 4601 plan_version_conflict（v0.6 用药计划版本冲突）
+    case planVersionConflict
+    /// 4603 event_invalid（v0.6 用药事件非法；携带短机器原因）
+    case eventInvalid(String)
     /// 4999 internal 或未知错误码（携带描述）
     case internalFailure(String)
 
@@ -82,6 +86,8 @@ extension BuzzLinkError {
         case 4_009: return .busy
         case 4_130: return .badRequest
         case 4_500: return .storage
+        case 4_601: return .planVersionConflict
+        case 4_603: return .eventInvalid(message)
         case 4_999: return .internalFailure(message)
         default: return .internalFailure("未知错误码 \(code)：\(message)")
         }
@@ -133,6 +139,10 @@ extension BuzzLinkError: LocalizedError {
             return "下载已中止（status=2）"
         case .storage:
             return "设备存储错误（4500 storage_error）"
+        case .planVersionConflict:
+            return "用药计划版本冲突（4601 plan_version_conflict）"
+        case .eventInvalid(let message):
+            return "用药事件非法（4603 event_invalid：\(message)）"
         case .internalFailure(let message):
             return "设备内部错误：\(message)"
         case .protocolViolation(let message):

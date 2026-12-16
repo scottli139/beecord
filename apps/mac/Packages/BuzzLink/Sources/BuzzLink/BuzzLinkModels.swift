@@ -38,6 +38,8 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
     public var fwBuild: UInt32?
     public var partitionSchema: String?
     public var ota: BuzzLinkOTACapability?
+    /// 用药提醒能力（v0.6 可选；缺失 = 不支持）
+    public var med: BuzzLinkMedCapability?
 
     public init(
         model: String,
@@ -52,7 +54,8 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
         boardId: String? = nil,
         fwBuild: UInt32? = nil,
         partitionSchema: String? = nil,
-        ota: BuzzLinkOTACapability? = nil
+        ota: BuzzLinkOTACapability? = nil,
+        med: BuzzLinkMedCapability? = nil
     ) {
         self.model = model
         self.fwVersion = fwVersion
@@ -67,6 +70,12 @@ public struct BuzzLinkDeviceInfo: Sendable, Equatable {
         self.fwBuild = fwBuild
         self.partitionSchema = partitionSchema
         self.ota = ota
+        self.med = med
+    }
+
+    /// 设备是否宣告支持用药提醒（`INFO.med.supported == true`）
+    public var supportsMedication: Bool {
+        med?.supported == true
     }
 }
 
@@ -200,5 +209,123 @@ public struct BuzzLinkDownloadResult: Sendable, Equatable {
         self.data = data
         self.size = size
         self.crc16 = crc16
+    }
+}
+
+// MARK: - 用药提醒协议模型（BUZZLINK.md §8.8，v0.6）
+
+/// MED_STATE_RESP（0x61）状态快照
+public struct BuzzLinkMedicationState: Equatable, Sendable {
+    public var storeEpoch: UInt32
+    public var planVersion: UInt32
+    public var planDigest: String
+    public var timeValid: Bool
+    public var timeSuspect: Bool
+    public var localDate: String
+    public var localTime: String
+    public var slotCount: UInt32
+    public var bufferedCount: UInt32
+    public var todayCount: UInt32
+    public var unsavedCount: UInt32
+    public var maxSeq: UInt32
+    public var ackedSeq: UInt32
+    public var oldestSeq: UInt32
+    public var dropped: UInt32
+
+    public init(
+        storeEpoch: UInt32,
+        planVersion: UInt32,
+        planDigest: String,
+        timeValid: Bool,
+        timeSuspect: Bool,
+        localDate: String,
+        localTime: String,
+        slotCount: UInt32,
+        bufferedCount: UInt32,
+        todayCount: UInt32,
+        unsavedCount: UInt32,
+        maxSeq: UInt32,
+        ackedSeq: UInt32,
+        oldestSeq: UInt32,
+        dropped: UInt32
+    ) {
+        self.storeEpoch = storeEpoch
+        self.planVersion = planVersion
+        self.planDigest = planDigest
+        self.timeValid = timeValid
+        self.timeSuspect = timeSuspect
+        self.localDate = localDate
+        self.localTime = localTime
+        self.slotCount = slotCount
+        self.bufferedCount = bufferedCount
+        self.todayCount = todayCount
+        self.unsavedCount = unsavedCount
+        self.maxSeq = maxSeq
+        self.ackedSeq = ackedSeq
+        self.oldestSeq = oldestSeq
+        self.dropped = dropped
+    }
+}
+
+/// MED_PLAN_SET_RESP（0x63）成功结果
+public struct BuzzLinkMedicationPlanSetResult: Equatable, Sendable {
+    public var planVersion: UInt32
+    public var planDigest: String
+
+    public init(planVersion: UInt32, planDigest: String) {
+        self.planVersion = planVersion
+        self.planDigest = planDigest
+    }
+}
+
+/// MED_PLAN_GET_RESP（0x6B）设备当前计划
+public struct BuzzLinkMedicationPlanSnapshot: Equatable, Sendable {
+    public var planVersion: UInt32
+    public var planDigest: String
+    public var slots: [BuzzLinkMedicationSlot]
+
+    public init(planVersion: UInt32, planDigest: String, slots: [BuzzLinkMedicationSlot]) {
+        self.planVersion = planVersion
+        self.planDigest = planDigest
+        self.slots = slots
+    }
+}
+
+/// MED_EVENTS_RESP（0x65）事件页
+public struct BuzzLinkMedicationEventsPage: Equatable, Sendable {
+    public var storeEpoch: UInt32
+    public var maxSeq: UInt32
+    public var oldestSeq: UInt32
+    public var nextSinceSeq: UInt32
+    public var dropped: UInt32
+    public var events: [BuzzLinkMedicationEvent]
+
+    public init(
+        storeEpoch: UInt32,
+        maxSeq: UInt32,
+        oldestSeq: UInt32,
+        nextSinceSeq: UInt32,
+        dropped: UInt32,
+        events: [BuzzLinkMedicationEvent]
+    ) {
+        self.storeEpoch = storeEpoch
+        self.maxSeq = maxSeq
+        self.oldestSeq = oldestSeq
+        self.nextSinceSeq = nextSinceSeq
+        self.dropped = dropped
+        self.events = events
+    }
+}
+
+/// MED_EVENT_PUT_RESP（0x69）成功结果（胜者记录与请求顺序一一对应）
+public struct BuzzLinkMedicationPutResult: Equatable, Sendable {
+    public var events: [BuzzLinkMedicationEvent]
+    public var maxSeq: UInt32
+    public var storeEpoch: UInt32
+
+    public init(events: [BuzzLinkMedicationEvent], maxSeq: UInt32, storeEpoch: UInt32) {
+        self.events = events
+        self.maxSeq = maxSeq
+        self.storeEpoch = storeEpoch
     }
 }

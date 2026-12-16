@@ -45,6 +45,8 @@ public struct SimEngine: Sendable {
     public var profile: SimDeviceProfile
     /// 故障注入开关
     public var faults: SimFaults
+    /// 用药提醒存储状态（v0.6 §8.8；跨断连/重启保留，随 Sim 实例生命周期）
+    public var medication = SimMedicationStore()
     /// 文件库（按文件 ID 降序 = 起录时间新→旧，§5.2）
     public private(set) var files: [SimFile]
     /// 进行中的推流；nil = 空闲
@@ -179,6 +181,9 @@ public struct SimEngine: Sendable {
             return firmwareApply(frame)
         case .fwAbort:
             return firmwareAbort(frame)
+        case .medStateReq, .medPlanSetReq, .medPlanGetReq,
+             .medEventsReq, .medEventsAckReq, .medEventPutReq:
+            return handleMedication(frame)
         default:
             return emit([errorFrame(session: frame.session, code: 4000, message: "unexpected frame type")])
         }
@@ -400,7 +405,8 @@ public struct SimEngine: Sendable {
             boardId: profile.boardId,
             fwBuild: profile.fwBuild,
             partitionSchema: profile.partitionSchema,
-            ota: profile.ota
+            ota: profile.ota,
+            med: profile.medicationSupported ? BuzzLinkMedCapability(supported: true) : nil
         )
         return encodeJSON(json, type: .info, session: session)
     }
@@ -523,7 +529,7 @@ public struct SimEngine: Sendable {
         }
     }
 
-    private func errorFrame(session: UInt8, code: Int, message: String) -> SimOutboundFrame {
+    func errorFrame(session: UInt8, code: Int, message: String) -> SimOutboundFrame {
         let frames = encodeJSON(ErrorJSON(status: "error", code: code, message: message), type: .error, session: session)
         return frames.first ?? SimOutboundFrame(frame: BuzzLinkFrame(
             type: BuzzLinkFrameType.error.rawValue,
@@ -603,10 +609,11 @@ private struct InfoJSON: Encodable {
     let fwBuild: UInt32?
     let partitionSchema: String?
     let ota: BuzzLinkOTACapability?
+    let med: BuzzLinkMedCapability?
 
     enum CodingKeys: String, CodingKey {
         case model, fwVersion, deviceName, deviceID, battery, charging, storageTotal, storageFree
-        case boardId, fwBuild, partitionSchema, ota
+        case boardId, fwBuild, partitionSchema, ota, med
         case protocolVersion = "protocol"
     }
 }

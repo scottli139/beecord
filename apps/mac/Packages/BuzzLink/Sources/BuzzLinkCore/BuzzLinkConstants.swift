@@ -60,6 +60,17 @@ public enum BuzzLinkConstants {
     public static let downloadBeginTimeout: TimeInterval = 30
     /// 下载中相邻 DL_CHUNK 间隔超时（秒）
     public static let chunkIntervalTimeout: TimeInterval = 10
+    /// MED_PLAN_SET 响应超时（秒，v0.6 §8.8.1：含设备持久化）；其余 MED_* 沿用 5 s
+    public static let medicationPlanSetTimeout: TimeInterval = 10
+
+    // MARK: - 用药提醒（v0.6 §8.8）
+
+    /// 计划规范 JSON 上限（字节）
+    public static let medicationPlanMaxJSONBytes = 3600
+    /// 事件分页每页上限（条）
+    public static let medicationEventsPageLimit = 12
+    /// 单次 MED_EVENT_PUT 事件数上限（条）
+    public static let medicationEventPutMaxCount = 8
 
     // MARK: - 数据模型（§5.2）
 
@@ -121,6 +132,19 @@ public enum BuzzLinkFrameType: UInt8, Sendable, CaseIterable {
     case fwApplyResp = 0x59
     case fwAbort = 0x5A
     case fwAbortResp = 0x5B
+    // v0.6 用药提醒（§8.8；仅 2.16 新固件支持，客户端须先看 INFO.med）
+    case medStateReq = 0x60
+    case medStateResp = 0x61
+    case medPlanSetReq = 0x62
+    case medPlanSetResp = 0x63
+    case medEventsReq = 0x64
+    case medEventsResp = 0x65
+    case medEventsAckReq = 0x66
+    case medEventsAckResp = 0x67
+    case medEventPutReq = 0x68
+    case medEventPutResp = 0x69
+    case medPlanGetReq = 0x6A
+    case medPlanGetResp = 0x6B
     case error = 0x7F
 }
 

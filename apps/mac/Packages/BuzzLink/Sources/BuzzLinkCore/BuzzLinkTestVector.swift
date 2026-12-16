@@ -49,6 +49,8 @@ extension BuzzLinkTestVector {
         public var type: UInt8
         /// 会话号，可选；缺省时由回放方分配
         public var session: UInt8?
+        /// 帧 flags（可选；缺省 0 表示不分片，0x01 = FRAG。分片消息逐片列出）
+        public var flags: UInt8?
         public var channel: UInt16
         /// payload 的 hex 编码（无空格；解析容忍空格与大小写）
         public var payloadHex: String
@@ -59,6 +61,7 @@ extension BuzzLinkTestVector {
             direction: Direction,
             type: UInt8,
             session: UInt8? = nil,
+            flags: UInt8? = nil,
             channel: UInt16,
             payloadHex: String,
             comment: String? = nil
@@ -67,6 +70,7 @@ extension BuzzLinkTestVector {
             self.direction = direction
             self.type = type
             self.session = session
+            self.flags = flags
             self.channel = channel
             self.payloadHex = payloadHex
             self.comment = comment
@@ -98,6 +102,7 @@ extension BuzzLinkTestVector {
             BuzzLinkFrame(
                 type: type,
                 session: session ?? defaultSession,
+                flags: flags ?? 0,
                 channel: channel,
                 payload: try decodedPayload()
             )
@@ -128,7 +133,7 @@ extension BuzzLinkTestVector: Codable {
 extension BuzzLinkTestVector.Entry: Codable {
 
     private enum CodingKeys: String, CodingKey {
-        case ts, direction, type, session, channel, payloadHex, comment
+        case ts, direction, type, session, flags, channel, payloadHex, comment
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +142,7 @@ extension BuzzLinkTestVector.Entry: Codable {
         self.direction = try container.decode(BuzzLinkTestVector.Direction.self, forKey: .direction)
         self.type = try Self.decodeHexInteger(container, key: .type)
         self.session = try Self.decodeOptionalHexInteger(container, key: .session)
+        self.flags = try Self.decodeOptionalHexInteger(container, key: .flags)
         self.channel = try Self.decodeHexInteger(container, key: .channel)
         self.payloadHex = try container.decode(String.self, forKey: .payloadHex)
         self.comment = try container.decodeIfPresent(String.self, forKey: .comment)
@@ -148,6 +154,7 @@ extension BuzzLinkTestVector.Entry: Codable {
         try container.encode(direction, forKey: .direction)
         try container.encode(String(format: "0x%02X", type), forKey: .type)
         try container.encodeIfPresent(session.map { String(format: "0x%02X", $0) }, forKey: .session)
+        try container.encodeIfPresent(flags.map { String(format: "0x%02X", $0) }, forKey: .flags)
         try container.encode(String(format: "0x%04X", channel), forKey: .channel)
         try container.encode(payloadHex, forKey: .payloadHex)
         try container.encodeIfPresent(comment, forKey: .comment)

@@ -22,6 +22,8 @@ public struct SimDeviceProfile: Equatable, Sendable {
     public var fwBuild: UInt32?
     public var partitionSchema: String?
     public var ota: BuzzLinkOTACapability?
+    /// v0.6 用药提醒能力（INFO.med.supported）：true 时 INFO 携带 `"med":{"supported":true}`
+    public var medicationSupported: Bool
 
     public init(
         model: String = "beecord-sim",
@@ -35,7 +37,8 @@ public struct SimDeviceProfile: Equatable, Sendable {
         boardId: String? = nil,
         fwBuild: UInt32? = nil,
         partitionSchema: String? = nil,
-        ota: BuzzLinkOTACapability? = nil
+        ota: BuzzLinkOTACapability? = nil,
+        medicationSupported: Bool = false
     ) {
         self.model = model
         self.fwVersion = fwVersion
@@ -49,6 +52,7 @@ public struct SimDeviceProfile: Equatable, Sendable {
         self.fwBuild = fwBuild
         self.partitionSchema = partitionSchema
         self.ota = ota
+        self.medicationSupported = medicationSupported
     }
 }
 
