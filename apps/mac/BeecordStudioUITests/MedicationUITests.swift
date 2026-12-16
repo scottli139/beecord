@@ -388,6 +388,13 @@ final class MedicationUITests: XCTestCase {
     }
 
     private func openSettingsViaMenu() {
+        // 优先走侧栏设置齿轮（真实用户入口，不依赖系统菜单栏打开通知）；
+        // 菜单路径仅作侧栏缺失时兜底，避免 CI 偶发 menu-open 超时。
+        let gear = element("sidebar.settingsButton")
+        if gear.waitForExistence(timeout: 3) {
+            gear.click()
+            return
+        }
         let appMenu = app.menuBars.menuBarItems.element(boundBy: 1)
         appMenu.click()
         let item = appMenu.menuItems.matching(
