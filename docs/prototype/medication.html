@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beecord Studio · 用药提醒评审原型</title>
+<style>
+:root{color-scheme:light;--page:#e8e8ed;--window:#f6f6f7;--sidebar:#f0f0f3;--card:#ffffff;--card2:#f5f5f7;--line:#e5e5ea;--control:#ffffff;--control-border:#c5c5ca;--text:#1d1d1f;--text2:#6e6e73;--text3:#8e8e93;--accent:#007aff;--accent-ink:#ffffff;--amber:#f5a623;--amber-ink:#101014;--amber-text:#d9820b;--green:#1f8a3d;--green-bg:#e6f4ea;--warn:#8a5a00;--warn-bg:#fdf3dd;--danger:#c4161c;--danger-bg:#fdeaea;--info:#0b5aa8;--info-bg:#e7f1fd;--neutral-bg:#f0f0f3;--mask:rgba(0,0,0,.16);--fill-hover:rgba(29,29,31,.05);--shadow:0 20px 60px rgba(0,0,0,.18);--seg-bg:#e9e9ee;--seg-active:#ffffff;--focus:rgba(0,122,255,.35)}
+:root[data-theme="dark"]{color-scheme:dark;--page:#17171b;--window:#242428;--sidebar:#1d1d21;--card:#2c2c31;--card2:#36363c;--line:#45454d;--control:#3a3a41;--control-border:#585861;--text:#f2f2f5;--text2:#aaaab3;--text3:#85858f;--accent:#0a84ff;--accent-ink:#ffffff;--amber:#f5a623;--amber-ink:#101014;--amber-text:#f5a623;--green:#4cd964;--green-bg:#17301f;--warn:#ffd48a;--warn-bg:#33290f;--danger:#ff8a8d;--danger-bg:#3a1b1e;--info:#86bfff;--info-bg:#17283d;--neutral-bg:#3a3a41;--mask:rgba(0,0,0,.45);--fill-hover:rgba(242,242,245,.06);--shadow:0 20px 60px rgba(0,0,0,.45);--seg-bg:#1b1b20;--seg-active:#3a3a41;--focus:rgba(10,132,255,.45)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:24px;background:var(--page);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;line-height:1.5}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.45}
+.review-head{max-width:1320px;margin:0 auto 18px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+h1{font-size:22px;line-height:1.35}.review-head p{margin-top:6px;color:var(--text2);font-size:12px;line-height:1.6}
+.draft-badge{display:inline-block;margin-left:8px;padding:3px 7px;border:1px solid var(--amber-text);border-radius:6px;color:var(--amber-text);font-size:11px;vertical-align:3px}
+.controls{display:flex;gap:10px;flex:none}.controls label{display:flex;flex-direction:column;gap:5px;color:var(--text2);font-size:11px}
+select,input[type=text],input[type=time],input[type=date]{height:32px;padding:0 9px;border:1px solid var(--control-border);border-radius:7px;background:var(--control);color:var(--text);font-size:12px}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.stage{max-width:1320px;margin:0 auto}
+.mac{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--window);box-shadow:var(--shadow)}
+.mac-title{height:44px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid var(--line);color:var(--text2);font-size:12px}
+.traffic{display:flex;gap:7px;margin-right:16px}.traffic i{width:10px;height:10px;border-radius:50%;background:#c5c5ca}.traffic i:first-child{background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:last-child{background:#28c840}
+.mac-body{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:680px}
+.mac-sidebar{padding:18px 10px;border-right:1px solid var(--line);background:var(--sidebar)}
+.brand{margin:0 8px 22px;color:var(--amber-text);font-size:17px;font-weight:700}
+.side-item{height:32px;display:flex;align-items:center;padding:0 10px;margin-top:4px;border-radius:6px;color:var(--text2);font-size:12px}
+.side-item:hover:not(.active){background:var(--fill-hover)}.side-item.active{background:var(--accent);color:var(--accent-ink);font-weight:600}.side-item.dim{opacity:.6}
+.side-note{margin:10px 8px 0;color:var(--text2);font-size:10px;line-height:1.6}
+.mac-main{min-width:0;padding:22px 26px 30px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.page-head h2{font-size:22px;font-weight:700}
+.conn{display:flex;align-items:center;gap:7px;color:var(--text2);font-size:11px;white-space:nowrap}.conn i{width:8px;height:8px;border-radius:50%;background:var(--text3)}.conn.on i{background:var(--green)}.conn.warn i{background:var(--amber)}.conn.bad i{background:var(--danger)}
+.page-sub{margin-top:4px;color:var(--text2);font-size:13px;line-height:1.6}
+.banner{margin:14px 0 0;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.6;border:1px solid transparent}
+.banner.info{background:var(--info-bg);border-color:color-mix(in srgb,var(--info) 35%,transparent);color:var(--info)}
+.banner.warn{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn) 35%,transparent);color:var(--warn)}
+.banner.danger{background:var(--danger-bg);border-color:color-mix(in srgb,var(--danger) 35%,transparent);color:var(--danger)}
+.banner.ok{background:var(--green-bg);border-color:color-mix(in srgb,var(--green) 35%,transparent);color:var(--green)}
+.section-label{margin:16px 0 8px;color:var(--text2);font-size:13px;font-weight:600;letter-spacing:.02em}
+.card{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.card h3{font-size:13px;font-weight:600}.card-sub{margin-top:4px;color:var(--text2);font-size:11px;line-height:1.6}
+.card-actions{display:flex;gap:8px;flex:none}
+.btn{min-height:28px;padding:5px 11px;border:1px solid var(--control-border);border-radius:7px;background:var(--control);color:var(--text);font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--fill-hover)}
+.btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(.92)}
+.btn.primary{border-color:transparent;background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.amber{border-color:transparent;background:var(--amber);color:var(--amber-ink);font-weight:600}
+.btn.danger{border-color:transparent;background:var(--danger);color:#fff;font-weight:600}
+.btn.danger-text{border-color:var(--control-border);background:var(--control);color:var(--danger);font-weight:600}
+.btn.small{min-height:24px;padding:3px 9px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
+.badge{display:inline-block;padding:2px 7px;border-radius:5px;background:var(--neutral-bg);color:var(--text2);font-size:12px;font-weight:500;white-space:nowrap}
+.badge.ok{background:var(--green-bg);color:var(--green)}.badge.warn{background:var(--warn-bg);color:var(--warn)}.badge.danger{background:var(--danger-bg);color:var(--danger)}.badge.blue{background:var(--info-bg);color:var(--info)}
+.slot-row{display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}.slot-row:last-child{border:0;padding-bottom:2px}
+.slot-time{width:48px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}.slot-main{min-width:0;flex:1}.slot-main b{display:block;font-size:13px;font-weight:500}.slot-main span{display:block;margin-top:3px;color:var(--text2);font-size:11px}
+.slot-row .btn{flex:none}
+.seg{display:inline-flex;padding:2px;border-radius:6px;background:var(--seg-bg)}
+.seg button{min-width:104px;height:28px;padding:0 12px;border:0;border-radius:5px;background:transparent;color:var(--text2);font-size:12px}
+.seg button.active{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.hist-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.hist-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hist-nav .btn{height:32px;min-height:32px;padding:0 10px}
+.hist-day{margin-bottom:14px}.hist-day:last-child{margin-bottom:0}
+.hist-day-head{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:7px;background:var(--card2);color:var(--text);font-size:12px;font-weight:600;text-align:left}
+.hist-day-head small{color:var(--text2);font-size:10px;font-weight:400}
+.hist-day-head .spacer{flex:1}
+.slot-group{margin-top:10px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.slot-group-head{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--card2);font-size:12px}
+.slot-group-head b{font-variant-numeric:tabular-nums}.slot-group-head .spacer{flex:1}.slot-group-head small{color:var(--text2);font-size:10px}
+.item-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-top:1px solid var(--line);font-size:12px}
+.item-main{min-width:0;flex:1}.item-main b{display:block;font-weight:500}.item-main span{display:block;margin-top:3px;color:var(--text2);font-size:10px}
+.item-side{display:flex;align-items:center;gap:8px;flex:none}
+.hist-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:150px;text-align:center;color:var(--text2);font-size:12px;line-height:1.7}.hist-empty b{display:block;margin-bottom:4px;color:var(--text);font-size:13px;font-weight:600}
+.plan-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.note{margin-top:12px;color:var(--text2);font-size:11px;line-height:1.7}
+.medical{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--text2);font-size:10px;line-height:1.7}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:240px;text-align:center}.empty-icon{width:40px;height:40px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--control-border);border-radius:12px;color:var(--amber-text);font-size:19px}.empty h3{font-size:15px}.empty p{max-width:380px;margin-top:8px;color:var(--text2);font-size:13px;line-height:1.7}.empty .btn{margin-top:14px}
+.form-grid{display:grid;grid-template-columns:1.2fr .8fr 1.4fr;gap:12px;margin-top:14px}
+.field{display:flex;flex-direction:column;gap:5px;color:var(--text2);font-size:11px}.field small{color:var(--text2);font-size:10px}.field .err{color:var(--danger);font-size:10px}
+.day-pills{display:flex;gap:4px}.day-pill{height:32px;min-width:30px;padding:0 6px;border:1px solid var(--control-border);border-radius:7px;background:var(--control);color:var(--text2);font-size:11px}.day-pill.on{border-color:var(--amber-text);background:var(--warn-bg);color:var(--amber-text);font-weight:600}
+.sub-title{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px;color:var(--text2);font-size:11px}
+.item-edit-row{display:grid;grid-template-columns:1fr 150px 64px;gap:8px;margin-bottom:8px;align-items:start}.item-edit-row .col{display:flex;flex-direction:column;gap:3px}.item-edit-row small{color:var(--text2);font-size:10px}.item-edit-row small.err{color:var(--danger)}
+.slot-order{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.slot-order-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card2);font-size:12px}
+.slot-order-row .spacer{flex:1}
+.slot-order-label{font-weight:500}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--text2)}.switch input{width:34px;height:20px;accent-color:var(--accent)}
+.form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.progress{height:6px;margin-top:10px;overflow:hidden;border-radius:3px;background:var(--card2)}.progress i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.diff-box{display:flex;align-items:center;gap:10px;margin-top:14px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:var(--card2);font-size:12px}
+.diff-box .arrow{color:var(--text2)}
+.target-pick{display:flex;gap:8px;margin-top:12px}.target-pick .btn.active{border-color:var(--accent);background:var(--info-bg);color:var(--info);font-weight:600}
+.conflict-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.conflict-card{padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--card2);font-size:12px;line-height:1.7}.conflict-card h4{font-size:12px;color:var(--text2);font-weight:500}.conflict-card b{display:block;margin-top:5px;font-size:17px;font-weight:600}.conflict-card ul{margin:7px 0 0 17px;color:var(--text2);font-size:11px}
+.modal{position:absolute;inset:44px 0 0;z-index:5;display:flex;align-items:center;justify-content:center;padding:30px;background:var(--mask)}
+.confirm-card{width:420px;max-width:100%;padding:22px;border:1px solid var(--line);border-radius:13px;background:var(--card);box-shadow:var(--shadow)}.confirm-card h2{font-size:14px;font-weight:600}.confirm-card p{margin-top:11px;color:var(--text2);font-size:12px;line-height:1.7}
+.confirm-list{margin-top:13px;padding:11px 13px;border-radius:9px;background:var(--card2);color:var(--text);font-size:11px;line-height:1.9}.confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.confirm-actions .btn:first-child:focus{outline:3px solid var(--focus);outline-offset:1px}
+.review-note{max-width:1320px;margin:20px auto 0;padding:15px 17px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--text2);font-size:12px;line-height:1.8}.review-note b{color:var(--text)}
+@media(max-width:900px){body{padding:12px}.mac-body{grid-template-columns:92px minmax(0,1fr)}.mac-sidebar{padding:12px 6px}.brand{font-size:12px;margin:0 4px 16px}.side-item{padding:7px 6px;font-size:10px}.mac-main{padding:16px 12px 22px}.form-grid,.conflict-grid{grid-template-columns:1fr}.review-head{align-items:flex-start;flex-direction:column}.controls{flex-direction:column;width:100%}.seg button{min-width:72px}}
+</style>
+</head>
+<body>
+<header class="review-head">
+<div><h1>Beecord Studio · 用药提醒<span class="draft-badge">W1 原型 · 已通过评审</span></h1><p>管理用药计划、核对历史与同步状态；所有设备、版本、记录与时间为 mock，不代表功能已实现。默认浅色（对齐 app 实际观感），可切换深色预览。</p></div>
+<div class="controls">
+<label>评审场景<select id="scene-select" aria-label="选择用药提醒评审场景"></select></label>
+<label>外观<select id="theme-select" aria-label="选择外观"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+</div>
+</header>
+<main class="stage">
+<section class="mac" aria-label="Beecord Studio 用药提醒评审原型">
+<div class="mac-title"><span class="traffic"><i></i><i></i><i></i></span>Beecord Studio · 用药提醒</div>
+<div class="mac-body">
+<aside class="mac-sidebar"><div class="brand">Beecord</div><div class="side-item" data-ax="sidebar.navItem.devices">设备</div><div class="side-item" data-ax="sidebar.navItem.library">录音库</div><div class="side-item active" data-ax="sidebar.navItem.medication">用药提醒</div><div class="side-item dim" data-ax="sidebar.navItem.console">协议控制台</div><div class="side-note">计划与记录仅保存在本机与设备。</div></aside>
+<div class="mac-main" id="main"></div>
+</div>
+<div id="mac-modal"></div>
+</section>
+</main>
+<footer class="review-note"><b>评审备注（不会出现在产品界面）· 已确认的产品规则：</b>Studio 是计划唯一写入方；计划按本地时间与星期掩码触发；每项药品独立记录，可部分记录、补登与回改；最多 6 个时段 × 4 项。<br><b>v0.2 同步约束：</b>以 INFO 宣告的能力为准，不支持时不发任何 MED_*；连接 2.16 并完成自动对时后对账（按需设备需先在「同步」页开启蓝牙）；计划带版本与摘要，冲突不自动覆盖，可读取设备计划后选择"采用设备计划"或"以本机覆盖"；事件按序号拉取，确认水位只覆盖已实际收到的记录，PUT 后必须拉空再 ACK；设备存储重置（storeEpoch）与容量溢出必须可见。<br><b>隐私与医疗边界：</b>计划与打卡记录仅存本机和设备，不进入云端转写、AI 纪要或网络服务；页面固定显示"仅用于记录与提醒，不替代医嘱或专业医疗判断"。<br><b>开发/评审注记：</b>控制台受开发者模式门控、用药提醒不受门控；MED_* 帧在控制台与导出中默认脱敏；长度上限按 UTF-8 字节校验（时段 24 / 名称 32 / 剂量 16 / 计划 3600），用户界面只呈现"过长/请缩短"。</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const TODAY="2026-12-16",PLAN_START="2026-12-14";
+const scenes={empty:"空态 · 未连接设备可编辑",plan:"计划已同步 · 今日概要",edit:"编辑时段",validation:"计划校验失败",history:"历史 · 过去日期","history-range":"历史 · 最近 7 天（含空日）","history-empty":"历史 · 当日无计划","history-plan-changed":"历史 · 当天改过计划",backfill:"补登确认（可选目标状态）",amend:"回改确认（可选目标状态）",pending:"本机待同步",syncing:"正在同步",failed:"写入失败",conflict:"计划版本冲突",unsupported:"不支持设备",unset:"设备时间未确认",suspect:"设备时间异常",reset:"设备记录已重置",dropped:"设备存储不足警告",binding:"首次绑定／换设备",clear:"清除本机用药数据"};
+const params=new URLSearchParams(location.search);
+let scene=scenes[params.get("scene")]?params.get("scene"):"plan";
+let theme=params.get("theme")==="dark"?"dark":"light";
+let historyDate="2026-12-15",historyMode="day",historyRange=7,flash="";
+let actionRef=null,modalTarget="taken",conflictConfirm=null;
+const CURRENT_PLAN={version:3,slots:[
+{id:"breakfast",time:"08:00",label:"早餐后",days:"每天",enabled:true,items:[{name:"维生素 D3",dose:"1 粒"},{name:"鱼油",dose:"1 粒"}]},
+{id:"lunch",time:"12:30",label:"午餐后",days:"周一至周五",enabled:true,items:[{name:"维生素 B12",dose:"1 片"}]},
+{id:"dinner",time:"18:30",label:"晚餐后",days:"每天",enabled:true,items:[{name:"钙片",dose:"1 片"}]}
+]};
+const DEVICE_PLAN={version:4,slots:[
+{id:"breakfast",time:"08:00",label:"早餐后",days:"每天",items:["维生素 D3","鱼油"]},
+{id:"lunch",time:"12:30",label:"午餐后",days:"周一至周五",items:["维生素 B12"]},
+{id:"dinner",time:"18:30",label:"晚餐后",days:"每天",items:["钙片"]},
+{id:"bed",time:"21:30",label:"睡前",days:"每天",items:["镁"]}
+]};
+const MED_HISTORY={
+"2026-12-16":{slots:[
+{time:"08:00",label:"早餐后",items:[{name:"维生素 D3",dose:"1 粒",status:"taken",meta:"修改于今天 08:05 · 来源 设备"},{name:"鱼油",dose:"1 粒",status:"taken",meta:"修改于今天 08:05 · 来源 设备"}]},
+{time:"12:30",label:"午餐后",items:[{name:"维生素 B12",dose:"1 片",status:"missed",auto:true,meta:"修改于今天 13:35 · 来源 设备 · 自动记为错过"}]},
+{time:"18:30",label:"晚餐后",items:[{name:"钙片",dose:"1 片",status:"notdue",meta:"未到时间 · 尚未记录"}]}
+]},
+"2026-12-15":{slots:[
+{time:"08:00",label:"早餐后",items:[{name:"维生素 D3",dose:"1 粒",status:"taken",meta:"修改于 12-15 08:05 · 来源 设备"},{name:"鱼油",dose:"1 粒",status:"skipped",meta:"修改于 12-15 08:06 · 来源 设备"}]},
+{time:"12:30",label:"午餐后",items:[{name:"维生素 B12",dose:"1 片",status:"missed",auto:true,meta:"修改于 12-15 13:35 · 来源 设备 · 自动记为错过"}]},
+{time:"18:30",label:"晚餐后",items:[{name:"钙片",dose:"1 片",status:"unrecorded",meta:"计划 18:30 · 无打卡事件（不自动记为错过）"}]}
+]},
+"2026-12-14":{planNote:"计划于 12-14 20:10 修改（v2 → v3）：新增「睡前」时段、早餐后时间不变",slots:[
+{time:"08:00",label:"早餐后",items:[{name:"维生素 D3",dose:"1 粒",status:"taken",meta:"修改于 12-14 08:07 · 来源 Studio · 仅本机历史",versionNote:"按事件时刻生效的 v2 解析"},{name:"鱼油",dose:"1 粒",status:"taken",meta:"修改于 12-14 08:07 · 来源 Studio · 仅本机历史"}]},
+{time:"12:30",label:"午餐后",items:[{name:"维生素 B12",dose:"1 片",status:"unrecorded",meta:"计划 12:30 · 无打卡事件",versionNote:"按当日最后保存的 v3 解析"}]},
+{time:"21:30",label:"睡前",items:[{name:"镁",dose:"1 片",status:"unrecorded",meta:"计划 21:30 · 无打卡事件",versionNote:"当日新增时段（v3）"}]}
+]}
+};
+function parseISO(s){const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)}
+function fmtISO(dt){return`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`}
+function addDaysISO(s,n){const dt=parseISO(s);dt.setDate(dt.getDate()+n);return fmtISO(dt)}
+function weekdayCN(s){return"周"+"日一二三四五六"[parseISO(s).getDay()]}
+function dayTitle(s){const rel=s===TODAY?"今天":s===addDaysISO(TODAY,-1)?"昨天":"";return`${s.slice(5)} · ${weekdayCN(s)}${rel?` · ${rel}`:""}`}
+function rangeDays(n){const out=[];for(let i=0;i<n;i++)out.push(addDaysISO(TODAY,-i));return out}
+function historyDay(date){if(MED_HISTORY[date])return MED_HISTORY[date];if(date<PLAN_START)return{slots:[],noPlan:true};return{derived:true,slots:CURRENT_PLAN.slots.map(s=>({time:s.time,label:s.label,items:s.items.map(i=>({name:i.name,dose:i.dose,status:date===TODAY?"notdue":"unrecorded",meta:date===TODAY?"未到时间 · 尚未记录":"计划时段 · 无打卡事件（不自动记为错过）"}))}))}}
+function statusText(st){return{taken:"已服用",skipped:"已跳过",missed:"错过",unrecorded:"未记录",notdue:"未到时"}[st]||st}
+function statusKind(st){return{taken:"ok",skipped:"",missed:"danger",unrecorded:"",notdue:""}[st]||""}
+function isFinal(st){return st==="taken"||st==="skipped"||st==="missed"}
+function aggregate(items){const n=items.length;if(!n)return"";const fin=items.filter(i=>isFinal(i.status)).length;const missed=items.filter(i=>i.status==="missed").length;if(fin===n){if(missed===n)return"错过";if(missed>0)return`含错过 ${fin}/${n}`;if(items.every(i=>i.status==="taken"))return"已服用";if(items.every(i=>i.status==="skipped"))return"已跳过";return`部分记录 ${fin}/${n}`}if(fin>0)return`部分记录 ${fin}/${n}`;return items.some(i=>i.status==="notdue")?"未到时":"未记录"}
+function aggregateKind(items){const n=items.length;const fin=items.filter(i=>isFinal(i.status)).length;const missed=items.filter(i=>i.status==="missed").length;if(fin===n&&missed===n)return"danger";if(missed>0)return"danger";if(fin>0&&fin<n)return"warn";if(fin===n&&!items.every(i=>i.status===items[0].status))return"warn";return fin===n?"ok":""}
+function daySummary(day){const c={taken:0,skipped:0,missed:0,unrecorded:0};day.slots.forEach(s=>s.items.forEach(i=>{if(i.status==="notdue")return;c[i.status]=(c[i.status]||0)+1}));const parts=[];if(c.taken)parts.push(`已服用 ${c.taken}`);if(c.skipped)parts.push(`已跳过 ${c.skipped}`);if(c.missed)parts.push(`错过 ${c.missed}`);if(c.unrecorded)parts.push(`未记录 ${c.unrecorded}`);return parts.join(" · ")||"无记录"}
+function applySceneDefaults(name){flash="";actionRef=null;conflictConfirm=null;if(name==="history"){historyDate="2026-12-15";historyMode="day"}if(name==="history-range"){historyMode="range";historyRange=7}if(name==="history-empty"){historyDate="2026-12-13";historyMode="day"}if(name==="history-plan-changed"){historyDate="2026-12-14";historyMode="day"}if(name==="backfill"){actionRef={date:"2026-12-15",slot:2,item:0};modalTarget="taken"}if(name==="amend"){actionRef={date:"2026-12-16",slot:0,item:0};modalTarget="skipped"}}
+$("scene-select").innerHTML=Object.entries(scenes).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+function syncURL(){const q=new URLSearchParams({scene,theme});history.replaceState(null,"",`?${q}`)}
+function setScene(next,keepDate){scene=scenes[next]?next:"plan";applySceneDefaults(scene);if(keepDate&&actionRef){historyDate=actionRef.date;historyMode="day"}syncURL();render()}
+function head(sub){return`<div><h2>用药提醒</h2><div class="page-sub">${sub}</div></div>`}
+function conn(kind,text){return`<div class="conn ${kind}"><i></i>${text}</div>`}
+function banner(kind,text){return`<div class="banner ${kind}">${text}</div>`}
+function privacyNote(){return`<div class="medical">仅用于记录与提醒，不替代医嘱或专业医疗判断 · 计划与打卡记录仅保存在本机和设备，不进入云端转写或 AI 纪要。</div>`}
+function slotRow(s){const meta=[s.days,s.items.map(i=>i.name).join("、"),s.enabled?"":"已停用"].filter(Boolean).join(" · ");return`<div class="slot-row"><div class="slot-time">${s.time}</div><div class="slot-main"><b>${s.label}</b><span>${meta}</span></div><span class="badge ${s.enabled?"ok":""}">${s.enabled?"已启用":"已停用"}</span><button class="btn small" data-go="edit" data-ax="medication.plan.editSlot">编辑</button></div>`}
+function planCard(opts={}){const slots=opts.slots||CURRENT_PLAN.slots;return`<div class="card"><div class="card-head"><div><h3>用药计划 <span class="badge ${opts.badgeKind||"ok"}">${opts.version||"v"+CURRENT_PLAN.version}</span></h3><div class="card-sub">${opts.sub||"设备版本 v3 · 已同步"}</div></div><div class="card-actions"><button class="btn small" data-go="edit" data-ax="medication.plan.addSlot">＋ 新增时段</button></div></div>${slots.map(slotRow).join("")}${opts.foot||""}</div>`}
+function itemRowHTML(date,si,ii,item){const future=date>TODAY;const canAct=!future&&item.status!=="notdue";const label=item.status==="unrecorded"?"补登":"回改";return`<div class="item-row"><div class="item-main"><b>${item.name}${item.dose?` · ${item.dose}`:""}</b><span>${item.meta}${item.versionNote?` · ${item.versionNote}`:""}</span></div><div class="item-side"><span class="badge ${statusKind(item.status)}">${statusText(item.status)}${item.auto?" · 自动":""}</span>${canAct?`<button class="btn small" data-act="open" data-ax="medication.history.itemAction" data-date="${date}" data-slot="${si}" data-item="${ii}">${label}</button>`:`<button class="btn small" disabled>${future?"不可补登":"未到时"}</button>`}</div></div>`}
+function slotGroupHTML(date,slot,si){return`<div class="slot-group"><div class="slot-group-head"><b>${slot.time}</b><span>${slot.label}</span><span class="spacer"></span><small>${slot.items.length} 项</small><span class="badge ${aggregateKind(slot.items)}">${aggregate(slot.items)}</span></div>${slot.items.map((it,ii)=>itemRowHTML(date,si,ii,it)).join("")}</div>`}
+function dayHeadHTML(date,clickable,right){return clickable?`<button class="hist-day-head" data-hist-day="${date}">${dayTitle(date)}<span class="spacer"></span><small>${right}</small></button>`:`<div class="hist-day-head">${dayTitle(date)}<span class="spacer"></span><small>${right}</small></div>`}
+function dayBlockHTML(date,clickable){const day=historyDay(date);if(!day.slots.length)return`<div class="hist-day">${dayHeadHTML(date,clickable,day.noPlan?"当日没有计划":"无记录")}<div class="hist-empty"><b>${day.noPlan?"当日没有计划":"当日没有记录"}</b>${day.noPlan?"该日期早于计划创建时间，没有计划时段与打卡事件；历史不会伪造“未记录”或“错过”。":"该日期没有计划时段或打卡事件。"}</div></div>`;return`<div class="hist-day">${dayHeadHTML(date,clickable,daySummary(day))}${day.planNote?`<div class="note">${day.planNote}</div>`:""}${day.slots.map((s,si)=>slotGroupHTML(date,s,si)).join("")}</div>`}
+function histToolbar(){const range=historyMode==="range";const atToday=historyDate>=TODAY;return`<div class="hist-toolbar"><div class="seg" role="tablist" aria-label="历史视图"><button class="${range?"":"active"}" data-hist-mode="day" data-ax="medication.history.mode.day">单日</button><button class="${range&&historyRange===7?"active":""}" data-hist-mode="range" data-range="7" data-ax="medication.history.mode.range7">近 7 天</button><button class="${range&&historyRange===30?"active":""}" data-hist-mode="range" data-range="30" data-ax="medication.history.mode.range30">近 30 天</button></div><div class="hist-nav"><button class="btn small" data-hist-prev data-ax="medication.history.prev" ${range?"disabled":""}>‹ 前一天</button><input type="date" id="hist-date" data-ax="medication.history.datePicker" value="${range?"":historyDate}" max="${TODAY}" ${range?"disabled":""} aria-label="选择日期"><button class="btn small" data-hist-next data-ax="medication.history.next" ${range||atToday?"disabled":""}>后一天 ›</button><button class="btn small" data-hist-today data-ax="medication.history.today" ${!range&&historyDate===TODAY?"disabled":""}>今天</button></div></div>`}
+function historyCard(opts={}){const range=historyMode==="range";let body,note;if(range){const days=rangeDays(historyRange);body=days.map(d=>dayBlockHTML(d,true)).join("");note=`按天倒序展示；点日期或「单日」可回到单天视图，「今天」回到今天。`}else{body=dayBlockHTML(historyDate,false);note=historyDate<TODAY?"过去日期的修改只保存在本机，不会发送到设备。":historyDate===TODAY?"今天的修改会在连接设备时自动同步。":"未来日期不可补登；请选择今天或更早日期。"}return`<div class="card"><div class="card-head"><div><h3>记录与历史</h3><div class="card-sub">${opts.sub||"按天查看每种药的记录；可补登或修改过去的记录"}</div></div><div class="card-actions"><span class="badge">${range?`最近 ${historyRange} 天`:dayTitle(historyDate)}</span></div></div>${histToolbar()}${body}<div class="note">${note}</div></div>`}
+function pageView(extraBanner="",opts={}){return`<div class="page-head">${head("管理时段、药品与历史；连接 2.16 后自动对账。")}${conn(opts.connKind||"on",opts.connText||"2.16 桌面终端 · 已连接")}</div>${extraBanner}<div class="section-label">用药计划</div>${planCard(opts.plan||{})}<div class="section-label">记录</div>${historyCard(opts.history||{})}${privacyNote()}`}
+function emptyView(){return`<div class="page-head">${head("先在本机准备用药计划，连接 2.16 后自动同步。")}${conn("","未连接设备")}</div>${banner("info","未连接设备 · 计划与修改保存在本机草稿；首次连接 2.16 时绑定设备并自动同步。按需设备需先在设备「同步」页开启蓝牙。")}<div class="section-label">用药计划</div><div class="card"><div class="empty"><div class="empty-icon">＋</div><h3>还没有用药计划</h3><p>创建时段与药品清单后，2.16 会按时亮屏提醒。最多 6 个时段，每个时段最多 4 种药。</p><button class="btn primary" data-go="edit">新建用药计划</button></div></div>${privacyNote()}`}
+function slotOrderHTML(){return`<div class="sub-title"><span>时段顺序（显示顺序 = 提醒顺序）</span><span>${CURRENT_PLAN.slots.length}/6</span></div><div class="slot-order">${CURRENT_PLAN.slots.map((s,i)=>`<div class="slot-order-row"><span class="slot-time">${s.time}</span><span class="slot-order-label">${s.label}</span><span class="spacer"></span><button class="btn small" data-move-slot="${i}" data-dir="-1" data-ax="medication.editor.moveUp.${s.id}" ${i===0?"disabled":""} aria-label="上移${s.label}">↑</button><button class="btn small" data-move-slot="${i}" data-dir="1" data-ax="medication.editor.moveDown.${s.id}" ${i===CURRENT_PLAN.slots.length-1?"disabled":""} aria-label="下移${s.label}">↓</button></div>`).join("")}</div>`}
+function updateEditorCounts(){document.querySelectorAll("#main input[data-limit]").forEach(inp=>{const small=inp.parentElement.querySelector("small");if(!small)return;const n=new TextEncoder().encode(inp.value).length;const lim=Number(inp.dataset.limit);small.textContent=`${n} / ${lim}`;small.classList.toggle("err",n>lim)})}
+function editorView(invalid){const slot=CURRENT_PLAN.slots[0];return`<div class="page-head">${head("编辑时段与药品；保存后递增计划版本并同步到已连接设备。")}${conn("on","2.16 桌面终端 · 已连接")}</div>${invalid?banner("danger","有内容超出长度限制，未保存。请缩短标红的内容后再保存。"):""}<div class="section-label">计划 / 编辑时段</div><div class="card"><div class="card-head"><div><h3>编辑时段</h3><div class="card-sub">正在编辑“${slot.label}”。保存后才会同步到设备。</div></div><span class="badge">v3 → v4</span></div>${slotOrderHTML()}
+<div class="form-grid"><label class="field">时段名称<input type="text" data-limit="24" data-ax="medication.editor.slotLabel" value="${invalid?"早餐后用药提醒时段名称超长示例":"早餐后"}" aria-label="时段名称"><small></small></label><label class="field">提醒时间<input type="time" value="08:00" aria-label="提醒时间"><small>到点提醒的时间（24 小时制）</small></label><div class="field"><span>重复（星期掩码）</span><div class="day-pills">${["一","二","三","四","五","六","日"].map(d=>`<button type="button" class="day-pill on" data-day data-ax="medication.editor.day.${d}">${d}</button>`).join("")}</div><small>至少选择一天</small></div></div>
+<div class="sub-title"><span>药品条目 · 2/4</span><span>名称与剂量请尽量简短</span></div>
+<div id="item-editor"><div class="item-edit-row"><div class="col"><input type="text" data-limit="32" data-ax="medication.editor.itemName.0" value="${invalid?"维生素 D3 超长名称示例超出长度上限请缩短":"维生素 D3"}" aria-label="药品名称"><small></small></div><div class="col"><input type="text" data-limit="16" data-ax="medication.editor.itemDose.0" value="1 粒" aria-label="剂量"><small></small></div><button class="btn small" data-del-item>删除</button></div><div class="item-edit-row"><div class="col"><input type="text" data-limit="32" data-ax="medication.editor.itemName.1" value="鱼油" aria-label="药品名称"><small></small></div><div class="col"><input type="text" data-limit="16" data-ax="medication.editor.itemDose.1" value="1 粒" aria-label="剂量"><small></small></div><button class="btn small" data-del-item>删除</button></div></div>
+<div class="card-actions" style="margin-top:4px"><button class="btn small" id="add-item" data-ax="medication.editor.addItem">＋ 添加药品</button><label class="switch"><input type="checkbox" checked data-ax="medication.editor.enabled" aria-label="启用该时段">启用该时段</label></div>
+${invalid?`<div class="note"><span style="color:var(--danger)">计划内容过长，无法保存到设备。请减少时段或药品数量，或缩短名称。</span></div>`:`<div class="note">最多 6 个时段、每时段 4 种药；同一时段多种药可一键全部记录，也可在设备上逐种处理。</div>`}
+<div class="form-actions"><button class="btn" data-go="plan" data-ax="medication.editor.cancel">取消</button><button class="btn" data-go="plan">删除时段</button><button class="btn amber" data-go="plan" data-ax="medication.editor.save" ${invalid?"disabled":""}>保存并同步</button></div></div>${privacyNote()}`}
+function modalView(kind){const ref=actionRef||{date:TODAY,slot:0,item:0};const day=historyDay(ref.date);const slot=day.slots[ref.slot]||day.slots[0];const item=slot&&slot.items[ref.item]?slot.items[ref.item]:slot.items[0];const isPast=ref.date<TODAY;const isBackfill=kind==="backfill";const orig=item?item.status:"unrecorded";const origText=statusText(orig);const targetText=statusText(modalTarget);return`${pageView(isPast?banner("info","过去日期的修改仅更新 Studio 本机历史，不会下发设备。"):"",{})}<div class="modal"><div class="confirm-card"><h2>${isBackfill?"补登打卡记录？":"回改打卡记录？"}</h2><p>${ref.date.slice(5)} ${slot.time} ${slot.label} · ${item.name}${item.dose?` · ${item.dose}`:""}</p><div class="diff-box"><span class="badge ${statusKind(orig)}">${origText}${item.auto?" · 自动":""}</span><span class="arrow">→</span><span class="badge ${statusKind(modalTarget)}">${targetText}</span></div><div class="target-pick"><button class="btn ${modalTarget==="taken"?"active":""}" data-target="taken">已服用</button><button class="btn ${modalTarget==="skipped"?"active":""}" data-target="skipped">已跳过</button></div><p>${isBackfill?"补登会把该次用药记录为所选状态，并保留本次修改时间。":"修改会覆盖原状态，并保留本次修改时间。"}只影响这一项，不覆盖同组其他项。${isPast?"过去日期的修改只保存在本机，不会发送到设备。":"连接设备后会自动同步；未连接时先保存在本机。"}</p><div class="confirm-actions"><button class="btn" data-act="modal-cancel" data-ax="medication.confirm.cancel">取消</button><button class="btn ${isBackfill?"amber":"primary"}" data-act="modal-confirm" data-ax="medication.confirm.confirm">${isBackfill?"确认补登":"确认修改"}</button></div></div></div>`}
+function clearView(){return`${pageView("",{})}<div class="modal"><div class="confirm-card"><h2>清除本机用药数据？</h2><p>将删除这台 Mac 上当前设备（BCD-1A2B）的用药计划、打卡历史与同步游标，用于隐私清理或重新开始。</p><div class="confirm-list">• 不会清除设备上的计划和打卡记录<br>• <b>2 条尚未同步的记录将丢失</b>（含 1 条过去日期的补登）<br>• 清除后再次连接会从设备重新导入计划与设备仍保留的记录<br>• 不会影响录音库、转写或 AI 纪要配置</div><div class="confirm-actions"><button class="btn" data-go="plan" data-ax="medication.clear.cancel">取消</button><button class="btn" data-act="clear-all" data-ax="medication.clear.clearAll">清除全部设备数据</button><button class="btn danger" data-act="clear-one" data-ax="medication.clear.clearOne">清除当前设备数据</button></div></div></div>`}
+function conflictModalHTML(){const adopt=conflictConfirm==="adopt";return`<div class="modal"><div class="confirm-card"><h2>${adopt?"采用设备计划 v4？":"以本机计划覆盖设备？"}</h2><p>${adopt?"将把设备上的 v4 计划写入本机并替换本机 v3；本机原计划会记入计划版本历史，历史日期的解释不变。":"将以 v5 重新下发本机计划，设备上的 v4 计划（含「睡前」时段）将被丢弃，且无法再从设备恢复。"}</p><div class="confirm-list">• 两种动作都不影响已有打卡历史<br>• 未确认前不会发送任何计划写命令</div><div class="confirm-actions"><button class="btn" data-act="conflict-cancel" data-ax="medication.conflict.cancel">取消</button><button class="btn ${adopt?"primary":"danger"}" data-act="conflict-confirm" data-ax="medication.conflict.confirm">${adopt?"确认采用":"确认覆盖"}</button></div></div></div>`}
+function conflictView(){return`<div class="page-head">${head("计划版本冲突时不自动覆盖，由用户显式选择处理方式。")}${conn("warn","2.16 桌面终端 · 已连接")}</div>${banner("warn","计划版本冲突：设备上的计划版本较新（或同版本摘要不一致）。已停止下发，本机与设备数据均未改动。")}<div class="section-label">版本对账</div><div class="card"><div class="card-head"><div><h3>选择处理方式</h3><div class="card-sub">仅在你确认后才会改动计划；不影响已有打卡记录。</div></div></div><div class="conflict-grid"><div class="conflict-card"><h4>本机计划</h4><b>v3</b><ul><li>3 个时段</li><li>最后编辑 12-15 20:10</li><li>摘要 1a2b3c4d</li></ul></div><div class="conflict-card"><h4>设备计划（已通过 MED_PLAN_GET 读取）</h4><b>v${DEVICE_PLAN.version}</b><ul><li>${DEVICE_PLAN.slots.length} 个时段：${DEVICE_PLAN.slots.map(s=>`${s.time} ${s.label}`).join(" / ")}</li><li>可能由另一台 Studio 或恢复快照写入</li><li>摘要 9f0e11aa</li></ul></div></div><div class="plan-actions"><button class="btn" data-go="pending">稍后处理</button><div class="card-actions"><button class="btn" data-act="conflict-ask" data-kind="adopt" data-ax="medication.conflict.adopt">采用设备计划（v4）</button><button class="btn danger-text" data-act="conflict-ask" data-kind="overwrite" data-ax="medication.conflict.overwrite">以本机计划覆盖设备（v5）</button></div></div><div class="note">采用设备计划：用设备上的计划替换本机计划；以本机覆盖：用本机计划替换设备计划。两者都会先请你确认，且不影响已有打卡记录。</div></div>${privacyNote()}${conflictConfirm?conflictModalHTML():""}`}
+function view(){
+ if(scene==="empty")return emptyView();
+ if(scene==="plan")return pageView(flash?banner("ok",flash):"",{});
+ if(scene==="edit")return editorView(false);
+ if(scene==="validation")return editorView(true);
+ if(scene==="history"||scene==="history-range"||scene==="history-empty"||scene==="history-plan-changed")return pageView(flash?banner("ok",flash):"",{history:{}});
+ if(scene==="backfill"||scene==="amend")return modalView(scene);
+ if(scene==="pending")return pageView(banner("info","本机有 1 个计划修改与 2 条打卡记录等待同步。连接 2.16 并完成对时后会自动对账；也可立即同步。"),{plan:{version:"v4",badgeKind:"warn",sub:"本机 v4 · 待同步 · 设备当前 v3"}});
+ if(scene==="syncing")return pageView(banner("info","正在同步计划与打卡记录，请保持设备连接。<div class=\"progress\"><i style=\"width:64%\"></i></div>"),{connText:"2.16 桌面终端 · 已连接 · 同步中",plan:{version:"v4",badgeKind:"warn",sub:"正在下发计划 v4 并拉取设备事件 · 64%"}});
+ if(scene==="failed")return pageView(banner("danger","设备保存失败：原计划仍然有效，本机修改已保留。请检查设备后重试。"),{plan:{version:"v4",badgeKind:"danger",sub:"本机 v4 · 同步失败 · 设备当前 v3"}});
+ if(scene==="conflict")return conflictView();
+ if(scene==="unsupported")return pageView(banner("warn","当前设备不支持用药提醒：需要 2.16 桌面设备与新固件。已暂停同步；本机计划与历史仍可查看和编辑。"),{connKind:"warn",connText:"2.06 录音手表 · 已连接",plan:{version:"本机 v3",badgeKind:"warn",sub:"本机计划 · 未同步到当前设备"}});
+ if(scene==="unset")return pageView(banner("warn","设备时间未确认，提醒已暂停。重新连接 Studio 后将自动对时；计划与打卡记录保持完整。"),{plan:{version:"v3",badgeKind:"warn",sub:"计划 v3 已同步 · 设备时间未确认"}});
+ if(scene==="suspect")return pageView(banner("warn","设备时间异常，提醒已暂停。连接 Studio 重新对时后恢复；已记录状态不会被改写。"),{plan:{version:"v3",badgeKind:"warn",sub:"计划 v3 已同步 · 设备时间可疑"}});
+ if(scene==="reset")return pageView(banner("warn","设备上的用药记录被重置过：已重新从设备导入可用记录，本机历史不受影响；设备上丢失的记录会显示为“未记录”。"),{plan:{version:"v3",badgeKind:"ok",sub:"设备版本 v3 · 已同步"}});
+ if(scene==="dropped")return pageView(banner("danger","设备存储空间不足，2 条较早记录未能同步到本机，内容无法恢复。请核对最近记录。"),{plan:{version:"v3",badgeKind:"ok",sub:"设备版本 v3 · 已同步"}});
+ if(scene==="binding")return pageView(banner("info","首次连接 2.16：草稿计划将绑定到设备 BCD-1A2B。本机现有 1 台设备的用药数据；连接第二台 2.16 会为它创建独立计划，不覆盖当前设备。"),{connText:"2.16 桌面终端 · 首次连接",plan:{version:"草稿",badgeKind:"warn",sub:"草稿计划 · 尚未绑定设备"}});
+ if(scene==="clear")return clearView();
+ return pageView();
+}
+function render(){document.documentElement.dataset.theme=theme;$("scene-select").value=scene;$("theme-select").value=theme;$("main").innerHTML=view();$("mac-modal").innerHTML="";if(scene==="edit"||scene==="validation")updateEditorCounts();const cancel=document.querySelector("#main .modal .confirm-actions .btn:first-child");if(cancel)cancel.focus()}
+document.addEventListener("click",event=>{
+ const mv=event.target.closest("[data-move-slot]");if(mv){const i=Number(mv.dataset.moveSlot),d=Number(mv.dataset.dir),j=i+d;if(j<0||j>=CURRENT_PLAN.slots.length)return;const t=CURRENT_PLAN.slots[i];CURRENT_PLAN.slots[i]=CURRENT_PLAN.slots[j];CURRENT_PLAN.slots[j]=t;render();return}
+ const mode=event.target.closest("[data-hist-mode]");if(mode){const m=mode.dataset.histMode;if(m==="range"){historyMode="range";historyRange=Number(mode.dataset.range)||7}else historyMode="day";flash="";render();return}
+ const day=event.target.closest("[data-hist-day]");if(day){historyMode="day";historyDate=day.dataset.histDay;flash="";render();return}
+ const prev=event.target.closest("[data-hist-prev]");if(prev){historyMode="day";historyDate=addDaysISO(historyDate,-1);flash="";render();return}
+ const next=event.target.closest("[data-hist-next]");if(next){if(historyDate>=TODAY)return;historyMode="day";historyDate=addDaysISO(historyDate,1);flash="";render();return}
+ const today=event.target.closest("[data-hist-today]");if(today){historyMode="day";historyDate=TODAY;flash="";render();return}
+ const target=event.target.closest("[data-target]");if(target){modalTarget=target.dataset.target;render();return}
+ const act=event.target.closest("[data-act]");if(act){const kind=act.dataset.act;
+  if(kind==="open"){actionRef={date:act.dataset.date,slot:Number(act.dataset.slot),item:Number(act.dataset.item)};const day=historyDay(actionRef.date);const item=day.slots[actionRef.slot].items[actionRef.item];modalTarget=item.status==="taken"?"skipped":"taken";setScene(item.status==="unrecorded"?"backfill":"amend",true);return}
+  if(kind==="modal-cancel"){const d=actionRef?actionRef.date:TODAY;historyDate=d;historyMode="day";scene="history";flash="";syncURL();render();return}
+  if(kind==="modal-confirm"){const ref=actionRef;const day=historyDay(ref.date);const item=day.slots[ref.slot].items[ref.item];const past=ref.date<TODAY;item.status=modalTarget;item.auto=false;item.meta=`修改于 ${past?ref.date.slice(5):"今天"} 09:12 · 来源 Studio${past?" · 仅本机历史":""}`;historyDate=ref.date;historyMode="day";scene="history";flash=past?"已保存到本机历史（过去日期不下发设备）":"已保存，待连接设备时同步";syncURL();render();return}
+  if(kind==="conflict-ask"){conflictConfirm=act.dataset.kind;render();return}
+  if(kind==="conflict-cancel"){conflictConfirm=null;render();return}
+  if(kind==="conflict-confirm"){const adopt=conflictConfirm==="adopt";conflictConfirm=null;scene="plan";flash=adopt?"已采用设备计划 v4：本机原 v3 已替换并记入计划版本历史":"已以本机计划覆盖设备（v5）：设备原 v4 计划已丢弃";syncURL();render();return}
+  if(kind==="clear-one"||kind==="clear-all"){scene="empty";flash="";syncURL();render();return}
+  return}
+ const go=event.target.closest("[data-go]");if(go){setScene(go.dataset.go);return}
+ const pill=event.target.closest("[data-day]");if(pill){pill.classList.toggle("on");return}
+ const del=event.target.closest("[data-del-item]");if(del){del.closest(".item-edit-row").remove();return}
+ if(event.target.id==="add-item"){const box=$("item-editor");if(box.children.length>=4)return;const row=document.createElement("div");row.className="item-edit-row";row.innerHTML='<div class="col"><input type="text" data-limit="32" placeholder="药品名称" aria-label="药品名称"><small></small></div><div class="col"><input type="text" data-limit="16" placeholder="剂量，可空" aria-label="剂量"><small></small></div><button class="btn small" data-del-item>删除</button>';box.appendChild(row);updateEditorCounts()}
+});
+document.addEventListener("change",event=>{if(event.target.id!=="hist-date")return;if(event.target.value){historyMode="day";historyDate=event.target.value>TODAY?TODAY:event.target.value;flash="";render()}});
+document.addEventListener("input",event=>{if(event.target.matches("input[data-limit]"))updateEditorCounts()});
+$("scene-select").addEventListener("change",event=>setScene(event.target.value));
+$("theme-select").addEventListener("change",event=>{theme=event.target.value==="dark"?"dark":"light";syncURL();render()});
+applySceneDefaults(scene);
+render();
+</script>
+</body>
+</html>

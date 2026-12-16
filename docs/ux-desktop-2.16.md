@@ -19,7 +19,7 @@
 5. **首版聚焦“录＋同步”**：不新增设备端播放、转写、AI 纪要或文件删除入口；播放、转写与远程删除继续在 Beecord Studio 完成。
 6. **无隐藏必要路径**：本期四项主导航始终可见；横滑不是必要操作，不设置抬腕、佩戴或双侧键逻辑。
 7. **小组件不喧宾夺主**：本期不开发，生产界面隐藏入口。吃药打卡、电源和水平仪只保留 2.16 后续优先级记录，
-   所有小组件原型均为未确认草案；专项启动时重新细化，见 [2.16 小组件规划](WIDGETS_AMOLED_2_16.md)。
+   W1 吃药打卡原型已通过评审，W2／W3 小组件原型仍为未确认草案；专项启动时重新细化，见 [2.16 小组件规划](WIDGETS_AMOLED_2_16.md)。
 
 ## 2. 硬件输入与当前映射
 
@@ -110,11 +110,15 @@
 - 录音质量仍在下次录音生效；设置写入失败必须反馈，不能只更新屏幕上的值。
 - 关于页区分目标板型、固件版本与硬件信息。未取得真实 2.16 构建前，原型中的版本均为排版 mock。
 
-### 4.6 小组件（本期不开发，草案未确认）
+### 4.6 小组件（本期不开发；W1 原型已通过评审）
 
 - 本期生产界面隐藏小组件入口，不创建空页面或“敬请期待”卡片，也不实现任何小组件业务。
 - 吃药打卡 → 电源状态／诊断 → 水平仪仅是后续优先级记录，不是已批准的功能需求。
 - 当前网格、吃药打卡、录音中提醒、电源和水平仪原型全部为**未确认草案存档**。
+- 2026-12-16 已按确认的产品规则补入 **W1 吃药打卡评审草案**（设备 27 个场景见 §8，
+  Studio 侧 21 个场景见 [`prototype/medication.html`](prototype/medication.html)，默认浅色并提供深色预览）；
+  同日按 [`MEDICATION_PLAN.md`](MEDICATION_PLAN.md) v0.2 修订补齐提醒对象、逐项回改、聚合口径、
+  未落盘与时间可疑等状态；W1 原型已于 2026-12-16 通过评审，本期仍不修改生产代码、不开放生产入口。
 - 专项启动时重新细化页面、字段、交互、Studio／协议范围与异常状态，评审通过后才实施。
 - 小组件不改变核心 P1～P5 验收，不为 2.06 增加入口。完整边界见 [2.16 小组件规划](WIDGETS_AMOLED_2_16.md)。
 
@@ -193,16 +197,35 @@
 
 截图自检可在上述参数后增加 `&capture=screen`，只输出 480×480 设备屏幕。
 
-## 8. 小组件草案存档（全部未确认）
+## 8. 小组件与吃药打卡草案（全部未确认）
 
-以下 7 个场景只作未来素材，**不属于已确认的 30 个核心场景，也不是本期开发依据**。
+以下场景只作评审素材，**不属于已确认的 30 个核心场景，也不是开发依据**。
 默认产品界面隐藏小组件入口；只有草案场景或显式追加 `widgets=1` 时才显示五项候选导航。
+
+### 8.1 旧小组件存档（4 个）
 
 | 草案场景 | 直达参数 |
 |---|---|
-| 小组件网格／录音中网格 | `?scene=widgets&widgets=1` / `?scene=widgets-recording&widgets=1` |
-| 吃药今日列表／录音中提醒／未对时 | `?scene=med-today&widgets=1` / `?scene=med-reminder-recording&widgets=1` / `?scene=med-unset&widgets=1` |
+| 小组件旧网格／旧录音中网格 | `?scene=widgets&widgets=1` / `?scene=widgets-recording&widgets=1` |
 | 电源诊断／水平仪 | `?scene=power&widgets=1` / `?scene=level&widgets=1` |
+
+### 8.2 W1 吃药打卡场景（27 个，已通过评审）
+
+| 草案场景 | 直达参数 |
+|---|---|
+| 小组件仅吃药卡／今日／多项逐项 | `?scene=widgets-med&widgets=1` / `?scene=med-today&widgets=1` / `?scene=med-multi-item&widgets=1` |
+| 稍后／稍后不可用／第 3 次重提 | `?scene=med-snoozed&widgets=1` / `?scene=med-snooze-limit&widgets=1` / `?scene=med-reprompt&widgets=1` |
+| 错过／补登／回改 | `?scene=med-missed&widgets=1` / `?scene=med-backfill&widgets=1` / `?scene=med-amend&widgets=1` |
+| 空闲到点／录音中静默／暂停静默 | `?scene=med-reminder-idle&widgets=1` / `?scene=med-reminder-recording&widgets=1` / `?scene=med-reminder-paused&widgets=1` |
+| 被停止确认阻塞／被关机警告阻塞／熄屏唤醒 | `?scene=med-reminder-blocked&widgets=1` / `?scene=med-reminder-blocked-power&widgets=1` / `?scene=med-reminder-screen-off&widgets=1` |
+| 多时段同时到点／跨午夜宽限 | `?scene=med-multi-due&widgets=1` / `?scene=med-midnight&widgets=1` |
+| 未对时／时间可疑 | `?scene=med-unset&widgets=1` / `?scene=med-time-suspect&widgets=1` |
+| 空计划／今日无安排／停用时段有记录 | `?scene=med-empty&widgets=1` / `?scene=med-no-schedule&widgets=1` / `?scene=med-disabled-slot&widgets=1` |
+| 计划已更新／待同步／未落盘／已同步／时间变化后 | `?scene=med-plan-updated&widgets=1` / `?scene=med-disconnected&widgets=1` / `?scene=med-unsaved&widgets=1` / `?scene=med-synced&widgets=1` / `?scene=med-time-changed&widgets=1` |
+
+Studio 侧评审原型见 [`prototype/medication.html`](prototype/medication.html)（21 个场景，全部 mock；
+默认浅色，头部可切换深色预览，历史区为「日期 → 时段组 → 药品行」三层并提供单日／近 7 天／近 30 天分段控件）；
+W1 产品规则拍板记录与细化设计见 [`MEDICATION_PLAN.md`](MEDICATION_PLAN.md)（v0.2）。
 
 ## 9. 评审结论（2026-12-08 已确认）
 
@@ -212,7 +235,7 @@
 4. 桌面默认熄屏 30 秒；首版继续不提供设备端播放和删除。
 5. 当前视觉密度、字体大小、列表滚动和异常文案作为 480×480 LVGL 截图对照基线。
 6. **设置必须提供手动格式化存储卡入口**；显式确认、取消不写卡、忙碌拒绝和无卡状态按 §4.5 与 §5 实现。
-7. **小组件本期不开发，生产入口默认隐藏；现有 7 个小组件场景全部未确认**，专项启动时重新评审。
+7. **小组件本期不开发，生产入口默认隐藏**（2026-12-08 时为 7 个；当前清单见 §8）；W1 吃药打卡原型已于 2026-12-16 通过评审，专项启动时再排期实现。
 
 核心原型设计门槛已通过，下一项可开始独立 IDF 5.5.x／BSP 构建探针与板级接口改造。
 实现仍须逐页截图对照；原型通过不等于目标构建、实机验收或“已支持”。
