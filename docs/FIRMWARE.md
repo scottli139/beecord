@@ -143,7 +143,8 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   roundtrip、buzz_server、file_index；M5 新增 keyd/beep、rec_meter/journal、settings/
   sync_marks（值域/损坏数据/写失败/LRU）、power（平滑/迟滞/阈值）与 rtc（BCD/闰年/
   epoch/时区/本地窗口）硬件无关用例，另有全量 UI 字体字符门禁；M5.5 增加设备快照/generation、
-  格式化状态转换、0 字节过滤与全量快照索引、sync_marks 清空及持久化失败用例；BLE 策略覆盖
+  格式化状态转换、0 字节过滤与全量快照索引、sync_marks 清空及持久化失败用例；2026-12-16 增加
+  sync_marks 上限下调后的装载迁移用例（超上限截断／回写／写失败／旧最坏 blob／恰好上限）；BLE 策略覆盖
   按需窗口、连接/空闲、异常断连重试、启停失败重试、常开与模式切换。
 - 本机除默认 clang 外，可用 `make -C firmware/test_host CC=gcc-16 test` 跑真 GCC；
   macOS 名为 `gcc` 的命令通常是 Apple clang 别名，不能当作 GCC 回归。
@@ -194,6 +195,23 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 - 实机已验收 20+ OGG/WAV 混合删除、删除中主动断连与重连不续删、Mac 原件逐字节不变、下载／录音 busy、
   幂等重删和路径穿越拒绝；本轮新增样本全部清理，既有录音保持不变。无卡删除已实测 4500，INFO
   容量为 0；旧固件 4003 由 Sim 兼容用例覆盖，未回刷旧固件。
+
+## 已同步标记上限下调（2026-12-16）
+
+- `SYNC_MARKS_MAX` 由 256 下调到 **96**（`main/sys/sync_marks.h`）。原因：整表重写需要新旧 blob 并存，
+  256 项（8,450 B）在 24 KB NVS 分区里实测写不进去（设备日志 `sync mark add failed (-2)`），
+  实测过程与数据见[用药专项 §12](MEDICATION_PLAN.md)。下文 M5.4 历史条目里的"256 项 LRU"是当时值。
+- **装载迁移**：旧固件写入的 >96 项 blob 结构合法时保留最新 96 项并回写，不整份丢弃；结构非法仍按既有
+  规则视为空且不回写。装载／编码 scratch 缓冲按旧上限 256 项（8,450 B）保留以容纳旧 blob，写入侧收敛到
+  96 项（≈3.2 KB）；运行态集合 `s_names` 由 8,448 B 降到 3,168 B。
+- **语义影响**：仅设备端"待同步"计数与列表徽标——`LIST_RESP`／`FILE_INFO_RESP` 不暴露 `synced`，
+  Studio 不消费设备标记（按本机录音库判断是否已下载）。被 LRU 淘汰的旧文件在设备端重新显示为未同步，
+  不会触发 Studio 重新下载。
+- 宿主单测新增 5 项迁移用例：超上限截断保留最新项、迁移回写且二次启动不再迁移、迁移写失败保留运行态、
+  旧最坏 blob（8,450 B）可装载、恰好上限不触发写回。
+- 验证：宿主全量（27 个测试程序 0 失败）与两板目标构建（2.06 IDF 5.4.4／2.16 IDF 5.5.6）通过；
+  2.16 实机复测通过——新固件 `sync marks loaded: 0/96`、旧 256 项（8,450 B）blob 装载迁移为 `96/96`、
+  满容量整表重写成功且 NVS 无 Invalid 条目；内部 RAM 空闲较旧固件增加约 5.6 KB。
 
 ## 里程碑补充（M5.4，2026-10-30）
 

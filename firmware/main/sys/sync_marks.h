@@ -1,11 +1,16 @@
 // Beecord 已同步标记集合（sync_marks.h，M5.4，M5_PLAN D3）。
 // 硬件无关纯逻辑：DL_END 推流完整结束才标记（buzz_dl 调用方保证语义），
-// 文件名集合上限 256、LRU 淘汰（重下/重复标记刷新为最新），存储回调注入
+// 文件名集合上限 96、LRU 淘汰（重下/重复标记刷新为最新），存储回调注入
 // （目标侧 NVS blob 适配在 sync_marks_esp.c，宿主单测注入内存表）。禁 esp_* 头。
 //
 // 持久化格式（blob，定长头 + 变长串）：[u16 LE count][u8 len + len 字节]×count。
 // 新增/刷新/淘汰/移除/清空后整表重写；blob 超过后端容量时 save 失败——运行态完整保留、
 // 持久态为上次成功版本（sync_marks_last_save_ok 观测）。
+//
+// 上限历史：256 → 96（2026-12-16，NVS 容量门禁实测后下调，见 docs/MEDICATION_PLAN.md §12）。
+// 整表重写需要新旧 blob 并存，256 项（8,450 B）在 24 KB NVS 分区里实测写不进去。
+// 装载迁移：旧固件写入的 >96 项 blob 结构合法时保留最新 96 项并回写，不整份丢弃。
+// 语义影响仅限设备端"待同步"计数与列表徽标——LIST/FILE_INFO 不暴露 synced，Studio 不消费设备标记。
 #pragma once
 
 #ifdef __cplusplus
@@ -15,7 +20,8 @@ extern "C" {
 #include <stdbool.h>
 #include <stdint.h>
 
-#define SYNC_MARKS_MAX 256u                          // 集合上限（M5_PLAN D3）
+#define SYNC_MARKS_MAX 96u                           // 集合上限（2026-12-16 由 256 下调，见文件头）
+#define SYNC_MARKS_LEGACY_MAX 256u                   // 旧固件上限：仅用于装载迁移与 scratch 缓冲尺寸
 #define SYNC_MARKS_NAME_MAX 32u                      // 与 BUZZ_FILE_ID_MAX_LEN 对齐
 
 // 顺序语义：运行时 entries[0] 最久未用（淘汰候选），entries[count-1] 最新。

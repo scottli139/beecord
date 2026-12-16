@@ -14,10 +14,11 @@ static const sync_marks_store_t *s_store;
 static void *s_ctx;
 static bool s_save_ok = true;
 
-// 编码 scratch：约 8.45KB 必须静态——调用方 buzz_cmds 任务栈仅 4KB，栈分配必溢出
-//（M5.4 复查实锤）。**单上下文约定**：add/remove/clear/init 不得并发调用（设备端 buzz_cmds
-// 任务串行下发 DL_END、init 在启动期早于一切任务，天然满足；宿主单测同线程）。
-static uint8_t s_blob_buf[BLOB_HDR + SYNC_MARKS_MAX * (1u + SYNC_MARKS_NAME_MAX)];
+// 编码/装载 scratch：必须静态——调用方 buzz_cmds 任务栈仅 8 KB，栈分配必溢出（M5.4 复查实锤）。
+// 尺寸按**旧上限** 256 项（8,450 B）保留：装载旧固件 blob 做迁移时必须能整份读入；
+// 写入侧只用到当前上限（96 项 ≈ 3.2 KB）。**单上下文约定**：add/remove/clear/init 不得并发调用
+//（设备端 buzz_cmds 任务串行下发 DL_END、init 在启动期早于一切任务，天然满足；宿主单测同线程）。
+static uint8_t s_blob_buf[BLOB_HDR + SYNC_MARKS_LEGACY_MAX * (1u + SYNC_MARKS_NAME_MAX)];
 
 // 返回 0=已持久化（或无持久化义务） -2=保存失败（运行态已更新，持久态停在上次成功版）
 static int persist(void)
@@ -78,10 +79,11 @@ void sync_marks_init(const sync_marks_store_t *store, void *ctx)
         return; // 无持久态
     }
     const uint32_t count = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8);
-    if (count > SYNC_MARKS_MAX) {
-        return; // 坏 blob：视为空（不回写，保留现场）
-    }
+    // 逐项校验整份 blob：结构非法一律视为空（不回写，保留现场）。
+    // 条目数超当前上限时只保留最新 SYNC_MARKS_MAX 项（旧固件 256 上限的迁移）。
+    const uint32_t keep_from = count > SYNC_MARKS_MAX ? count - SYNC_MARKS_MAX : 0u;
     uint32_t o = BLOB_HDR;
+    uint32_t kept = 0;
     for (uint32_t i = 0; i < count; i++) {
         if (o >= (uint32_t)n) {
             s_count = 0; // 截断=损坏
@@ -92,11 +94,19 @@ void sync_marks_init(const sync_marks_store_t *store, void *ctx)
             s_count = 0; // 损坏
             return;
         }
-        memcpy(s_names[i], &buf[o], len);
-        s_names[i][len] = '\0';
+        if (i >= keep_from) {
+            memcpy(s_names[kept], &buf[o], len);
+            s_names[kept][len] = '\0';
+            kept++;
+        }
         o += len;
     }
-    s_count = count;
+    s_count = kept;
+    if (count > SYNC_MARKS_MAX) {
+        // 迁移：把截断后的集合写回，避免下次启动重复解析旧 blob；
+        // 写失败仅置 s_save_ok=false，运行态已是截断后的集合。
+        (void)persist();
+    }
 }
 
 int sync_marks_add(const char *name)
