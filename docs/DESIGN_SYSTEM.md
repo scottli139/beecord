@@ -264,7 +264,9 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 组件 | 规格 | 替代范围 |
 |---|---|---|
 | `DSButton` | primary/secondary/ghost/destructive；small h24、regular h28、form h32；圆角 7；禁用系统灰化 | 页面原生按钮 |
-| `DSMenuButton` / `DSIconButton` | 与同级 DSButton 共用 h28、底色、描边和状态；菜单触发器弹原生 NSMenu | 导出、Finder、删除等详情操作 |
+| `DSMenuButton` / `DSIconButton` | 与同级 DSButton 共用高度、底色、描边和状态（`DSIconButton` 支持 regular h28／small h24）；菜单触发器弹原生 NSMenu | 导出、Finder、删除、刷新等详情/工具行操作 |
+| `DSToolTextField` / `DSSegmentedControl` | 工具行输入 h24（12px 字、自绘圆角描边）；工具行分段外框 h24（选项 h20 + 2px 内边距）——原生输入框/分段在 small 档实际只有 20–22px，不得靠 frame 硬拉 | 过滤行、发送行（`console.filterField`、`console.hexField`、`console.directionFilter`） |
+| `DSDateField` | 表单日期/时间字段 h32（`NSDatePicker` 无边框 + 自绘 controlBackground/controlBorder 外框）；原生 DatePicker 字段实际只画 24px | 录制时间编辑、用药计划时间、历史日期导航 |
 | `DSProgressSlider` | 原生 Slider；macOS 26 隐藏圆钮，旧系统保留原生外观；真实 AXSlider + 连续 AXValue | 全程播放进度 |
 | `DSFieldRow` | 标签列 92，控件列最大 360，字段 h32；帮助／错误文本 11，间距 4 | 设置与时间编辑字段 |
 | `DSBadge` | neutral/accent/success/warning/danger；10px，r5，padding 7×2，语义色 12% 底；不用于录音库已转写状态的大面积绿底 | 设备列表与状态徽标 |

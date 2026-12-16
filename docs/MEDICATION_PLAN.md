@@ -479,8 +479,9 @@ Studio 只在本地持久化成功后发送 ACK。
 
 ### 4.3 服务任务、线程与资源预算
 
-- 新增单个低优先级 `med` 任务：优先级 **2**（低于 LVGL 3、BLE 服务 4、音频采集 5），栈 **4 KB**（放内部或 PSRAM
-  由实测决定），1 秒超时轮询 + 任务通知唤醒；静态缓冲、热路径零 malloc。
+- 新增单个低优先级 `med` 任务：优先级 **2**（低于 LVGL 3、BLE 服务 4、音频采集 5），栈 **6 KB**（原定 4 KB；
+  T3.6 实机在 plan-set v2＋录音协同后测得 4 KB 栈余量仅 500 B、低于 ≥1 KB 门禁，2026-12-16 调至 6 KB，单次 +2 KB），
+  1 秒超时轮询 + 任务通知唤醒；静态缓冲、热路径零 malloc。
 - **命令处理不跨任务阻塞等待（v0.2 修正）**：BLE 控制 handler 直接在 `buzz_cmds` 任务内调用 med 服务接口，
   由一把互斥锁保护状态（读命令只取快照，写命令在锁内完成内存合并，**落盘按 §4.2 可能延迟**）。
   不采用"BLE 任务投递命令后阻塞等待 prio 2 任务"的方案——录音（prio 5）繁忙时 med 任务可能被饿死，
@@ -977,7 +978,7 @@ NVS 容量门禁实测已完成（§12）并据此确认第 8 项；仍未决的
 | 任务 | 内容 | 主要落点 | 前置 | 验收 |
 |---|---|---|---|---|
 | T2.1 | NVS 适配：`bee_med` 命名空间、键名 ≤15 字符（`plan`／`meta`／`rem`／`d<YYYYMMDD>`）、损坏回退、`storeEpoch` 递增、容量诊断 | `main/med/med_store_esp.{h,c}` | T1.4、T1.7 | **已完成（2026-12-16）**：新增 `med_store_esp.{h,c}`（`bee_med` 命名空间、键白名单 `plan`/`meta`/`rem`/`dYYYYMMDD` ≤15 字符、commit 失败传播、`nvs_get_stats` 容量日志）；`test_med_store_esp` 76 checks（假 NVS 注入 load/save/erase 失败、损坏回退、重启重载）；2.16 实机 `ns=bee_med ready used=82 free=674 total=756`，写入计划/事件/ACK 后重启 `used=98` 且状态完整；实机损坏注入留 T5.2 |
-| T2.2 | 服务与调度：状态机、1 Hz tick（`rtc_pcf_clock_snapshot` + 快照时间字段）、动作队列 + 任务（prio 2／4 KB）、互斥锁、录音期延迟落盘与 `unsavedCount`、IDLE 迁移补写、时间护栏、`TIME_SET` 钩子 | `main/med/med_service.{h,c}`、`main/main.c`、`main/ble/buzz_cmds.c`（`handle_time_set`） | T1.4、T2.1 | **已完成（2026-12-16）**：新增 `med_service.{h,c}`（硬件无关核心 + ESP 目标端：任务 prio 2/栈 4 KB、动作队列、互斥锁、延迟落盘 IO 包装、1 Hz tick、时间护栏、TIME_SET 钩子、跨午夜 carry）；`test_med_service` 261 checks（注入时钟/存储）；实机 `med service up`、`tasks` 显示 med prio 2 栈高水位余 2,160 B（余量 1,936 B ≥1 KB）、到点提示计数 `promptCount=1`；`med_store_t` 18,264 B + 服务状态 21,600 B + 快照 1,912 B 均放 PSRAM，内部 DIRAM `.bss` 63,848→63,960 B（+112 B）；录音期延迟落盘/补写/失败重试由宿主用例覆盖，实机录音协同留 T3/T5.2 |
+| T2.2 | 服务与调度：状态机、1 Hz tick（`rtc_pcf_clock_snapshot` + 快照时间字段）、动作队列 + 任务（prio 2／4 KB）、互斥锁、录音期延迟落盘与 `unsavedCount`、IDLE 迁移补写、时间护栏、`TIME_SET` 钩子 | `main/med/med_service.{h,c}`、`main/main.c`、`main/ble/buzz_cmds.c`（`handle_time_set`） | T1.4、T2.1 | **已完成（2026-12-16）**：新增 `med_service.{h,c}`（硬件无关核心 + ESP 目标端：任务 prio 2/栈 4 KB（T3.6 实测后调至 6 KB）、动作队列、互斥锁、延迟落盘 IO 包装、1 Hz tick、时间护栏、TIME_SET 钩子、跨午夜 carry）；`test_med_service` 261 checks（注入时钟/存储）；实机 `med service up`、`tasks` 显示 med prio 2 栈高水位余 2,160 B（余量 1,936 B ≥1 KB）、到点提示计数 `promptCount=1`；`med_store_t` 18,264 B + 服务状态 21,600 B + 快照 1,912 B 均放 PSRAM，内部 DIRAM `.bss` 63,848→63,960 B（+112 B）；录音期延迟落盘/补写/失败重试由宿主用例覆盖，实机录音协同留 T3/T5.2 |
 | T2.3 | settings 扩展：`lastTrustedEpochMs` + 旧长度 blob 兼容装载 | `main/sys/settings.{h,c}`、`main/sys/settings_esp.c`、`test_host/test_settings.c` | T2.2 | **已完成（2026-12-16）**：`settings_time_context_t` 增 `last_trusted_epoch_ms`（结构 16 B），装载容忍旧 4 B blob 并按 0 补齐、拒绝非法长度/值；新增 `settings_set_time_sync` / `settings_set_last_trusted_epoch_ms`（单次持久化）；`test_settings` 76 checks；实机旧 4 B blob 升级启动日志 `time_synced=1 utc_offset=480 last_trusted=…`，TIME_SET 后 `last_trusted` 更新且对时上下文不丢 |
 | T2.4 | BLE 接入：med 控制分支、`INFO.med`、OTA 忙 `4009`、业务空闲续期、`MED_PLAN_GET` | `main/ble/buzz_cmds.c`、`main/ble/buzz_server.c` | T1.3、T2.2 | **已完成（2026-12-16）**：`handle_med_command` 接入 `med_service_handle_command`（按 `(type,payload,length)` 直送，占位 4999 已移除）；`control_handler` 入口续期空闲计时；`env.write_busy=buzz_fw_busy()` 使 OTA 写命令回 `4009 busy`；`handle_time_set` 调 `settings_set_time_sync` + `med_service_notify_time_set`；`tools/buzzlink_cli.py` 新增 `med state`／`plan-get`／`plan-set`／`events`／`ack`／`put`（自动分片、10 s 计划超时、`--expect-error`）；2.16 实机验证 310 B 分片计划下发/读取（digest `d7cf5fd3`）、到点提示、Studio PUT/events/ACK、冲突 4601、多次断连重连后状态保持、重启持久；OTA busy 由 `test_med_service` 覆盖（当前非 OTA 镜像无 OTA 槽） |
 | T2.5 | 快照子通道：med 快照结构（定长、PSRAM）+ 独立序号 + `device_model_med_snapshot()`；100 ms 泵取快照 | `main/ui/device_model.{h,c}`、`main/ui/desktop/desk_model.c`、`test_host/test_device_model.c` | T2.2 | **已完成（2026-12-16）**：新增 `med_snapshot.h`（1,912 B，`_Static_assert ≤2048`）、`device_model_med_publish/_snapshot` 独立 seqlock 子通道、`desk_model.c` 100 ms 泵按值拷贝；`test_device_model` 53 checks（与主通道互不干扰、独立序号、空指针安全）；2.16 静态 PSRAM：`s_pub` 1,912 B + `s_med_snapshot` 1,912 B；宿主 O2 循环拷贝 20 万次约 26 ns/次（1.9 KB 量级参考）；实机 `internal free=45,800 B`、med 栈余量 1,936 B |
@@ -989,22 +990,22 @@ NVS 容量门禁实测已完成（§12）并据此确认第 8 项；仍未决的
 
 | 任务 | 内容 | 主要落点 | 前置 | 验收 |
 |---|---|---|---|---|
-| T3.1 | 五导航与小组件页：`desk_page_t` 增 `WIDGETS`／`MED`；`s_nav_items`／`s_nav_defs` 4→5、高亮映射、宽度 440÷5=88 ≥ `DESK_TOUCH_MIN`；小组件页只显示 W1 卡 + 三种空态 + 下一次推算 | `main/ui/desktop/desk_shell.{h,c}`、`desk_widgets.{h,c}`、`desk_metrics.h`、`desk_console.c` | T2.5 | 仿真截图与原型一致；导航触控 ≥48 |
-| T3.2 | 吃药打卡页：状态横条、当前／下一时段卡、逐项列表、今日列表（含停用／已移除补充行）、补登／回改确认、医疗声明 | `main/ui/desktop/desk_med.{h,c}`、`desk_metrics.h` | T3.1 | 可仿真场景截图读图；实机页面验收 |
-| T3.3 | 提醒层：`layer_top` 挂载且 z 序低于系统／OTA 浮层；阻塞判定（含新增可见性查询）；`screen_pwr_set_on(true)` 唤醒；录音静音与待保存标识；一次只显示一个 + 排队 | `main/ui/desktop/desk_med.{h,c}`、`desk_overlay.{h,c}`、`ui/ota_overlay.{h,c}`、`ui/screen_pwr.h` | T3.2 | 录音／暂停中无提示音且亮屏可见；系统浮层在前时不遮挡 |
-| T3.4 | 录音协同：停止后补写 + 仅一次静默"有待处理的用药提醒"；不自动打卡、不重放历史提醒 | `main/med/med_service.c`、`main/ui/desktop/desk_med.c`、`main/ui/ui_toast.h` | T2.2、T3.3 | 实机：录音中打卡 → 停止后补写且只提示一次 |
-| T3.5 | 仿真场景与操作流：新增 med 场景与 `--expect-*` 断言，`make flows` 扩展 | `firmware/sim/sim_scene.c`、`sim_main.c`、`sim/Makefile` | T2.8、T3.3 | `make scenes` + `make flows` 通过，截图读图 |
-| T3.6 | 资源审计：内部 RAM／最大连续块／任务栈高水位对比 2.06 基线 | 2.16 实机 | T3.5 | 审计记录入文档；超预算按 §4.3 调整 |
+| T3.1 | 五导航与小组件页：`desk_page_t` 增 `WIDGETS`／`MED`；`s_nav_items`／`s_nav_defs` 4→5、高亮映射、宽度 440÷5=88 ≥ `DESK_TOUCH_MIN`；小组件页只显示 W1 卡 + 三种空态 + 下一次推算 | `main/ui/desktop/desk_shell.{h,c}`、`desk_widgets.{h,c}`、`desk_metrics.h`、`desk_console.c` | T2.5 | **已完成（2026-12-16）**：`desk_page_t` 增 `DESK_PAGE_WIDGETS`／`DESK_PAGE_MED`，导航 5 项（桌面／录音／小组件／同步／设置），高亮 `MED→WIDGETS`、`ABOUT→SETTINGS`；`ui page` 增 `widgets`／`med`；按反馈把 5 个导航图标统一为 24×24、2 px 线框自定义路径（有界线框缓存，像素与 draw_buf 放 PSRAM），移除混用的 `LV_SYMBOL_*`；小组件页只显示 W1 吃药卡＋无计划／无安排／已停用空态＋下一次推算；仿真场景与操作流 PASS，2.16 实机连续切页稳定并截图核对五图标风格一致 |
+| T3.2 | 吃药打卡页：状态横条、当前／下一时段卡、逐项列表、今日列表（含停用／已移除补充行）、补登／回改确认、医疗声明 | `main/ui/desktop/desk_med.{h,c}`、`desk_metrics.h` | T3.1 | **已完成（2026-12-16）**：`desk_med.{h,c}` 落地主／逐项／回改三视图、状态横条、时段卡、今日列表（含停用／已移除补充行）、补登／回改确认、无计划／无安排空态与医疗声明；药品名等动态文案用 13 px 2 bpp 的 `ui_font_med13`（GB2312 一级 3755 字＋UI 词表，仅 2.16／desk sim 编入）；27 个 med 仿真场景渲染并抽查读图，2.16 实机页面截图核对通过 |
+| T3.3 | 提醒层：`layer_top` 挂载且 z 序低于系统／OTA 浮层；阻塞判定（含新增可见性查询）；`screen_pwr_set_on(true)` 唤醒；录音静音与待保存标识；一次只显示一个 + 排队 | `main/ui/desktop/desk_med.{h,c}`、`desk_overlay.{h,c}`、`ui/ota_overlay.{h,c}`、`ui/screen_pwr.h` | T3.2 | **已完成（2026-12-16）**：提醒层挂 `layer_top` 且在系统／OTA 浮层之前创建；阻塞条件含 `desk_overlay_is_blocking()`、`ui_ota_overlay_is_visible()`、存储 `FORMAT_*`／UNAVAILABLE 与低电；显示时 `screen_pwr_set_on(true)` 刷新活动计时；录音静默 badge、待保存 badge、多时段到点 extra 提示由 sim 场景（reminder-idle／recording／paused／blocked／blocked-power／screen-off／multi-due）覆盖；2.16 实机 plan-set 后 `promptCount=1` 且两声提示音触发 |
+| T3.4 | 录音协同：停止后补写 + 仅一次静默“有待处理的用药提醒”；不自动打卡、不重放历史提醒 | `main/med/med_service.c`、`main/ui/desktop/desk_med.c`、`main/ui/ui_toast.h` | T2.2、T3.3 | **已完成（2026-12-16）**：宿主用例覆盖录音期延迟落盘／停录补写／仅一次提醒；2.16 实机两轮验证：录音中 `med skipped`／`med taken` → `unsaved=1`、`maxSeq` 递增，`rec stop` 后 `unsaved=0` 且补写落库，日志出现一次 `已保存录音 · 有待处理的用药提醒`；随后 `med taken` 清掉剩余提示项，未自动打卡、未重放历史提醒 |
+| T3.5 | 仿真场景与操作流：新增 med 场景与 `--expect-*` 断言，`make flows` 扩展 | `firmware/sim/sim_scene.c`、`sim_main.c`、`sim/Makefile` | T2.8、T3.3 | **已完成（2026-12-16）**：`sim_scene.c` 新增 27 个 med 场景（共 62 场景），`sim_main` 增 `--expect-med-overlay`／`--expect-med-unsaved`／`--expect-med-sync`／`--expect-med-agg`／`--expect-med-page`；`sim/Makefile` 增 9 条 med 操作流（小组件页、整时段打卡、提醒层跳过／稍后、录音静默打卡、停录一次性提示、被停录确认阻挡、补登、逐项回改），`make scenes` 与 `make flows` 均 PASS |
+| T3.6 | 资源审计：内部 RAM／最大连续块／任务栈高水位对比 2.06 基线 | 2.16 实机 | T3.5 | **已完成（2026-12-16，§12.6）**：med 入向重组器 +4,403 B（`buzz_server` 合计 9,920 B），服务状态／存储／快照全部 PSRAM；2.16 DIRAM 174,963 B（51.19%），`.bss` 52,752 B。审计处置：`sync_marks` 的 `s_names`＋`s_blob_buf`（11,618 B）移至 PSRAM，`heap` 增加最大连续块输出，`med` 任务栈 4 KB→6 KB（峰值余量 500 B→2,548 B）。实机启动 `heap` 49,856 B／最大连续块 31,744 B；BLE 广播中（4 KB 栈版本）10,028 B／8,192 B（`tasks` 17,456 B）；BLE＋双时段提醒浮层最差 4,356 B／6,656 B（`tasks` 11,684 B、min 5,252 B）；BLE 关闭恢复并稳定。2.06 构建通过、DIRAM 146,727 B（42.93%）、ELF 无 med 符号；2.06 实机冒烟留给 T5.3 |
 
 **P4 Beecord Studio**
 
 | 任务 | 内容 | 主要落点 | 前置 | 验收 |
 |---|---|---|---|---|
-| T4.1 | 存储层：`MedicationModels` + `MedicationStore`（actor、临时文件 + 原子替换、按 `deviceID` 分键、草稿绑定、`planHistory` 去重／上限 500／`planHistoryTruncatedFromDate`、`pendingPush`） | `Sources/BuzzLinkSync/Medication*.swift`、`Package.swift` | T1.5 | `swift test` 新增用例：原子写、绑定、历史上限、清除 |
-| T4.2 | 同步服务：能力门禁 → 状态 → 拉空 → ACK → 计划对账（冲突两动作）→ PUT → 再拉空；`storeEpoch`／`oldestSeq`／`dropped` 处理；控制通道串行、固件活跃跳过；与 `SyncEngine` 会话流程挂钩（TIME_SET 之后、不受自动同步开关影响、沿用 epoch 守卫） | `Sources/BuzzLinkSync/MedicationSync.swift`、`SyncEngine.swift` | T4.1、T1.6 | `swift test` 覆盖 ACK 纪律、PUT 后未拉空不丢记录、重置／缺口／溢出告警、旧固件不发 `MED_*` |
-| T4.3 | 用药页：侧栏项 + `AppModel.Page.medication` + 页面（计划编辑器含实时字节计数与调序、记录卡三层历史 + 单日／近 7 天／近 30 天分段 + 日期导航、补登／回改弹窗、状态横幅、隐私与医疗声明） | `BeecordStudio/App/{AppModel,SidebarView,MainWindow}.swift`、`BeecordStudio/Features/Medication/`、`Common/{DesignTokens,DSComponents}.swift` | T4.2 | 截图自检与原型一致（浅色 + 深色）；未连接／不支持／冲突／失败／重置／溢出状态可见 |
-| T4.4 | 控制台脱敏：`typeName` 增 MED 名称；列表与展开默认脱敏；`export()` 默认排除 `MED_*`；显式"显示原文"仅内存、不写入导出 | `Sources/BuzzLinkCore/FrameLogBuffer.swift`、`BeecordStudio/Features/Console/ConsoleViewModel.swift` | T1.5 | 导出文件不含 MED payload；脱敏与开关行为有测试 |
-| T4.5 | AX 与 UI 测试：`MedicationUITests` + `UITestSimServer` med 支持 + AX 标识 | `BeecordStudioUITests/` | T4.3 | `xcodebuild test` 全绿；AX 标识稳定 |
+| T4.1 | 存储层：`MedicationModels` + `MedicationStore`（actor、临时文件 + 原子替换、按 `deviceID` 分键、草稿绑定、`planHistory` 去重／上限 500／`planHistoryTruncatedFromDate`、`pendingPush`） | `Sources/BuzzLinkSync/Medication*.swift`、`Package.swift` | T1.5 | **已完成（2026-12-16）**：新增 `MedicationStore.swift`（actor，JSON 存 `Application Support/Beecord/Medication/state.json`，临时文件 + `replaceItemAt` 原子替换、按 `deviceID` 分桶、草稿首次绑定、`planHistory` 去重／上限 500／`truncatedFromDate`、事件 `pendingPush`／`localOnly`、覆盖前版本 bump、损坏回退空库并暴露 `loadErrorDescription`）；`MedicationStoreTests` 7 用例通过 |
+| T4.2 | 同步服务：能力门禁 → 状态 → 拉空 → ACK → 计划对账（冲突两动作）→ PUT → 再拉空；`storeEpoch`／`oldestSeq`／`dropped` 处理；控制通道串行、固件活跃跳过；与 `SyncEngine` 会话流程挂钩（TIME_SET 之后、不受自动同步开关影响、沿用 epoch 守卫） | `Sources/BuzzLinkSync/MedicationSync.swift`、`SyncEngine.swift` | T4.1、T1.6 | **已完成（2026-12-16）**：新增 `MedicationSync.swift`（能力门禁 → `MED_STATE` → 逐页拉取合并→持久化→显式 ACK → 计划对账/冲突不自动覆盖 → 仅设备当前本地日 PUT → 再拉空 ACK；处理 storeEpoch 重置、oldestSeq 缺口与 dropped 告警）；`SyncEngine` 在 `TIME_SET` 后网关内调用（失败不阻断文件同步、不受自动同步开关影响），结果写 `SyncSnapshot.medicationOutcome`；`MedicationSyncTests` 8 用例通过 |
+| T4.3 | 用药页：侧栏项 + `AppModel.Page.medication` + 页面（计划编辑器含实时字节计数与调序、记录卡三层历史 + 单日／近 7 天／近 30 天分段 + 日期导航、补登／回改弹窗、状态横幅、隐私与医疗声明） | `BeecordStudio/App/{AppModel,SidebarView,MainWindow}.swift`、`BeecordStudio/Features/Medication/`、`Common/{DesignTokens,DSComponents}.swift` | T4.2 | **已完成（2026-12-17）**：侧栏“用药提醒”与 `AppModel.Page.medication` 接入；`MedicationView`／`MedicationEditorView`／`MedicationHistoryView`／`MedicationDialogs`／`MedicationComponents`／`MedicationViewModel` 落地计划编辑（实时 UTF-8 字节计数与调序、校验失败不写库、保存并同步）、三层历史、补登／回改确认、冲突两动作与清除确认、横幅与隐私／医疗声明；按高度一致性复核统一同行控件：历史分段改 `DSTabs`（h32／选项 h28，替代实际 24px 的原生 segmented）、日期／时间改 `DSDateField`（h32，`NSDatePicker` 自绘外框，替代原生 24px DatePicker）、工具行改用 `DSToolTextField`／`DSSegmentedControl`（h24）、编辑条目删除钮与输入同 h32、复选框行高 24；浅色／深色应用截图与原型对照核对 |
+| T4.4 | 控制台脱敏：`typeName` 增 MED 名称；列表与展开默认脱敏；`export()` 默认排除 `MED_*`；显式"显示原文"仅内存、不写入导出 | `Sources/BuzzLinkCore/FrameLogBuffer.swift`、`BeecordStudio/Features/Console/ConsoleViewModel.swift` | T1.5 | **已完成（2026-12-16）**：`FrameLogBuffer` 增 0x60–0x6B `typeName`、`isMedication`、脱敏摘要与 `Filter.showMedicationPayload`（默认 false，文本过滤不扫 med payload）；`exportVector(comment:includeMedicationFrames:)` 默认排除 MED 帧；`ConsoleViewModel/View` 增“显示用药帧原文”开关（AX `console.showMedicationPayload`），摘要与展开默认脱敏；`FrameLogBufferTests.testMedicationRedactionFilterAndExportExclusion` 通过 |
+| T4.5 | AX 与 UI 测试：`MedicationUITests` + `UITestSimServer` med 支持 + AX 标识 | `BeecordStudioUITests/` | T4.3 | **实现已完成（2026-12-17，CI 复核中）**：`MedicationUITests` 9 用例（连接同步/历史模式与导航/编辑器字节计数与超长拦截/补登回改/冲突采用/非支持设备本地编辑/控制台脱敏与导出排除）与 `UITestSimServer` med 帧注入落地；本地 `swift test` 393 项（8 skip、0 fail）、`xcodebuild build`（BeecordStudio＋BuzzLinkSim）通过；本地 `xcodebuild test` 中 20 项 DeviceSync、9 项用药页用例通过，其余受本机输入法授权弹窗/键盘注入与无障碍审计超时环境影响，以 mac-test CI 全量结果为准 |
 
 **P5 端到端验收与文档**
 
@@ -1127,3 +1128,34 @@ NVS 容量门禁实测已完成（§12）并据此确认第 8 项；仍未决的
 
 测试后 NVS 已还原为测试前备份（SHA-256 `fe24a522…2fd6e`，回读字节级一致），设备启动正常；
 SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确认自行删除）。
+
+### 12.6 P3 设备 UI 实机验收与资源审计（2026-12-16）
+
+在 2.16 实机刷入 P3 镜像（`build/p2-2.16`，IDF 5.5.6）完成页面、提醒与录音协同验收，并据审计结果做了两处调整：
+`sync_marks` 的非实时 `s_names`＋`s_blob_buf`（11,618 B）移入 PSRAM（两板共享，宿主测试通过）；`med` 任务栈
+由 4 KB 调至 6 KB（见下），`heap` 命令增加最大连续块输出。2.06 以 IDF 5.4.4 构建与 `test_host` 回归验证。
+
+| 检查项 | 结果 |
+|---|---|
+| 构建与静态占用 | 2.16 DIRAM 174,963 B（51.19%），`.bss` 52,752 B；med 服务/存储/快照均在 `.ext_ram.bss`，med 入向重组器 +4,403 B（`buzz_server` 合计 9,920 B，仍满足 ≤6 KB 静态预算）；2.06 DIRAM 146,727 B（42.93%），ELF 中 med 符号 0 个 |
+| 宿主/Sim 回归 | `make -C firmware/test_host test` 全通过（含 `test_med_service` 280 checks）；`make -C firmware/sim BOARD=desk` 与 `make flows` 通过；62 场景（27 个 med）+ 9 条 med 操作流 |
+| 2.16 页面与图标 | `ui page home／widgets／med` 连续切换无崩溃、无泄漏；`ui snapusb` 抓取 480×480 BMP 并读图：5 个 dock 图标为统一 24×24／2 px 线框（桌面／录音／小组件／同步／设置），小组件页与吃药打卡页显示正常；多轮切页内部 RAM 稳定 |
+| BLE 与下载 | `ble on` 无 `Malloc failed`，独立 CLI `info`／`med state`／`med plan-get`／`med plan-set`（v2、v3）／`list`／`download` 均通过；25,037 B 样本三方 CRC=32186、68.0 KB/s |
+| 提醒与录音协同 | plan-set 后 `rem[0] promptCount=1`、两声提示音；录音中 `med taken` → `buffered=5 today=5 unsaved=1 maxSeq=7`；`rec stop` 后 `unsaved=0`，依次出现一次 `已保存` 与 `已保存录音 · 有待处理的用药提醒`；补 `med taken` 后提示结束（`buffered=6 maxSeq=8`） |
+| 内部 RAM（`heap`／`tasks`） | 启动后 49,856 B／最大连续 31,744 B；BLE 广播中（4 KB 栈版本）10,028 B／8,192 B（`tasks` 17,456 B、min 15,760 B）；BLE＋双时段提醒浮层最差（6 KB 栈版本）4,356 B／6,656 B（`tasks` 11,684 B、min 5,252 B）；BLE 关闭后回升，无泄漏趋势 |
+| 任务栈（余量） | `med` 4 KB 栈时峰值余 500 B（低于 ≥1 KB 门禁）→ 调至 6 KB 后余 **2,548 B**；`lvgl` 9,160 B、`buzz_cmds` 4,784 B、`buzz_rec` 4,408 B；`nimble_host` 余 524 B 属既有 NimBLE 任务，本轮未改动 |
+
+**测试残留（开发板，用户可自行清理）**：SD 卡新增本轮测试录音 `REC_20261216_233402_8C1E.OGG`（25,037 B）、
+`REC_20261216_233424_4EE5.OGG`（19,569 B）、`REC_20261216_233844_9759.OGG`（29,432 B）、
+`REC_20261216_234553_6CBF.OGG`（21,079 B）；设备用药数据为 planVersion 3（2 个时段 6 项）、6 条本地事件
+（maxSeq 8、ackedSeq 3），未清理。
+
+### 12.7 P4 Studio 验收与控件高度一致性复核（2026-12-17）
+
+- **包测试/构建**：`swift test`（BuzzLink）393 项、8 skip、0 fail；`xcodebuild build -scheme BeecordStudio` 与 `-scheme BuzzLinkSim`（macOS，`CODE_SIGNING_ALLOWED=NO`）均成功。
+- **本地 UI 测试**：`xcodebuild test -scheme BeecordStudio` 中 DeviceSync 20 项、用药页 9 项全部通过；菜单/键盘注入与无障碍审计类用例受本机 macOS 环境限制（微信输入法触发的 testmanagerd 授权弹窗遮挡、本机 XCTest 键注入失效、`accessibilityAudit` 超时），以 mac-test CI 全量结果为准（run 记录见提交日志）。
+- **控件高度一致性复核（用户反馈）**：按 `DESIGN_SYSTEM` §2.3/§2.7「同一行按钮、复选、滑块、输入框同高；工具行 24／常规 28／表单 32」逐页核对并修正：
+  - 原生 macOS 控件实测：工具行 `Picker.segmented .small` 仅 20px、`.regular` 24px，原生 `DatePicker.field` 仅 24px，`TextField.roundedBorder .small` 21–22px；不能靠外层 `frame` 拉伸；
+  - 新增共享组件：`DSSegmentedControl`（工具行分段 h24，选项 h20 + 2px 内边距）、`DSToolTextField`（工具行输入 h24）、`DSDateField`（`NSDatePicker` 无边框 + 自绘 h32 外框）、`DSIconButton.Size.small`（h24）；
+  - 用药历史工具栏改用 `DSTabs`（h32／选项 h28）+ `DSDateField`（h32）+ `tall` 按钮（h32）；用药编辑页时间字段用 `DSDateField`、条目删除钮与输入同为 h32、复选行高 24；控制台方向过滤/文本过滤/自定义 hex 改用 `DSSegmentedControl`／`DSToolTextField`（h24），“显示用药帧原文”复选行高 24；设备页刷新图标钮改 `DSIconButton(size: .small)` 匹配 h24 工具行；录音时间编辑行日期/时间字段改 `DSDateField` 与 form 按钮同为 h32；
+  - Web 原型 `prototype/medication.html` 同步 `.item-edit-row .btn` 为 32px；应用浅色／深色截图读图确认用药页、编辑页、控制台行内控件高度已对齐。
