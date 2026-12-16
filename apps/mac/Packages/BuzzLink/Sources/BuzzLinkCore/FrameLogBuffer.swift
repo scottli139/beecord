@@ -29,11 +29,19 @@ public struct FrameLogBuffer: Sendable {
         public var types: Set<UInt8>
         /// payload hex / 注释 / type 名子串（小写包含匹配）；空 = 不限
         public var text: String
+        /// 用药帧（MED_*）默认脱敏：文本过滤不匹配 payload hex；显式开启才匹配
+        public var showMedicationPayload: Bool
 
-        public init(direction: Direction? = nil, types: Set<UInt8> = [], text: String = "") {
+        public init(
+            direction: Direction? = nil,
+            types: Set<UInt8> = [],
+            text: String = "",
+            showMedicationPayload: Bool = false
+        ) {
             self.direction = direction
             self.types = types
             self.text = text
+            self.showMedicationPayload = showMedicationPayload
         }
     }
 
@@ -85,9 +93,15 @@ public struct FrameLogBuffer: Sendable {
             if !filter.types.isEmpty && !filter.types.contains(entry.frame.type) { return false }
             let text = filter.text.trimmingCharacters(in: .whitespaces)
             if !text.isEmpty {
+                let payloadPart: String
+                if Self.isMedication(entry.frame.type) && !filter.showMedicationPayload {
+                    payloadPart = Self.medicationRedactedSummary(byteCount: entry.frame.payload.count)
+                } else {
+                    payloadPart = hexString(entry.frame.payload)
+                }
                 let haystack = (
                     Self.typeName(entry.frame.type) + " "
-                        + hexString(entry.frame.payload) + " "
+                        + payloadPart + " "
                         + (entry.comment ?? "")
                 ).lowercased()
                 guard haystack.contains(text.lowercased()) else { return false }
@@ -98,10 +112,15 @@ public struct FrameLogBuffer: Sendable {
 
     /// 导出为 `buzzlink-vector/1` 测试向量（schema 复用 ``BuzzLinkTestVector``；
     /// comment 补 type 名，导出为全量原始帧——回放需完整会话，非过滤结果）。
-    public func exportVector(comment: String? = nil) -> BuzzLinkTestVector {
-        BuzzLinkTestVector(
+    /// 用药帧默认不进入导出文件（§5.5 隐私）；显式参数仅测试/诊断用。
+    public func exportVector(
+        comment: String? = nil,
+        includeMedicationFrames: Bool = false
+    ) -> BuzzLinkTestVector {
+        let exported = storage.filter { includeMedicationFrames || !Self.isMedication($0.frame.type) }
+        return BuzzLinkTestVector(
             comment: comment ?? "Beecord Studio 协议控制台导出",
-            entries: storage.map { entry in
+            entries: exported.map { entry in
                 BuzzLinkTestVector.Entry(
                     ts: entry.ts,
                     direction: entry.direction,
@@ -135,9 +154,31 @@ public struct FrameLogBuffer: Sendable {
         case 0x35: return "DL_ABORT"
         case 0x40: return "FILE_DELETE_REQ"
         case 0x41: return "FILE_DELETE_RESP"
+        case 0x60: return "MED_STATE_REQ"
+        case 0x61: return "MED_STATE_RESP"
+        case 0x62: return "MED_PLAN_SET_REQ"
+        case 0x63: return "MED_PLAN_SET_RESP"
+        case 0x64: return "MED_EVENTS_REQ"
+        case 0x65: return "MED_EVENTS_RESP"
+        case 0x66: return "MED_EVENTS_ACK_REQ"
+        case 0x67: return "MED_EVENTS_ACK_RESP"
+        case 0x68: return "MED_EVENT_PUT_REQ"
+        case 0x69: return "MED_EVENT_PUT_RESP"
+        case 0x6A: return "MED_PLAN_GET_REQ"
+        case 0x6B: return "MED_PLAN_GET_RESP"
         case 0x7F: return "ERROR"
         default: return String(format: "0x%02X", type)
         }
+    }
+
+    /// 用药提醒控制帧（0x60...0x6B）：默认脱敏、默认不导出。
+    public static func isMedication(_ type: UInt8) -> Bool {
+        (0x60...0x6B).contains(type)
+    }
+
+    /// 脱敏占位文本（§5.5）：只暴露类型、方向、长度；payload 不显示原文。
+    public static func medicationRedactedSummary(byteCount: Int) -> String {
+        "<med payload redacted, \(byteCount) bytes>"
     }
 
     private func hexString(_ data: Data) -> String {

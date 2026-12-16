@@ -53,6 +53,9 @@ final class DeviceViewModel {
 
     private let client: BuzzLinkClient
     let firmwareController: FirmwareUpdateController
+    /// 用药提醒本地存储与对账服务（用时页共用；W1 T4.2/T4.3）。
+    let medicationStore: MedicationStore
+    let medicationSync: MedicationSync
 
     private let appModel: AppModel
     private let activityCoordinator: AppActivityCoordinator
@@ -101,7 +104,15 @@ final class DeviceViewModel {
         self.firmwareController = FirmwareUpdateController(client: client)
         let store = FileLibraryStore(rootURL: Self.makeLibraryRoot(settings: settings, appModel: appModel))
         let config = SyncConfig(autoSyncEnabled: settings.autoSyncEnabled)
-        let engine = SyncEngine(client: client, store: store, config: config)
+        let medicationStore = MedicationStore(
+            fileURL: LaunchOptions.medicationStorePath.map { URL(fileURLWithPath: $0) }
+        )
+        let medicationSync = MedicationSync(client: client, store: medicationStore)
+        self.medicationStore = medicationStore
+        self.medicationSync = medicationSync
+        let engine = SyncEngine(
+            client: client, store: store, config: config, medicationSync: medicationSync
+        )
         self.engine = engine
         firmwareController.onBegin = { [engine] in
             await engine.cancelSync()
@@ -322,6 +333,12 @@ final class DeviceViewModel {
         Task { [engine] in
             await engine.refresh()
         }
+    }
+
+    /// 用药页在保存计划、补登/回改或冲突处理后请求一轮设备对账：
+    /// 复用设备页刷新路径（仅已连接且空闲时有效；内部含用药对账）。
+    func refreshForMedication() {
+        refreshTapped()
     }
 
     func toggleSelectAll() {

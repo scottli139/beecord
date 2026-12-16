@@ -108,6 +108,30 @@ final class FrameLogBufferTests: XCTestCase {
     }
 }
 
+extension FrameLogBufferTests {
+    func testMedicationRedactionFilterAndExportExclusion() throws {
+        var buffer = FrameLogBuffer()
+        buffer.append(frame: frame(0x62, payload: [0x7B, 0x22, 0x73]), direction: .tx, comment: "MED_PLAN_SET_REQ")
+        buffer.append(frame: frame(0x11, payload: [0x7B, 0x22]), direction: .rx, comment: "LIST_RESP")
+        XCTAssertEqual(buffer.filtered(FrameLogBuffer.Filter(text: "7b22")).count, 1)
+        XCTAssertEqual(buffer.filtered(FrameLogBuffer.Filter(text: "med_plan_set")).count, 1)
+        XCTAssertEqual(
+            buffer.filtered(FrameLogBuffer.Filter(text: "7b22", showMedicationPayload: true)).count, 2
+        )
+        let exported = buffer.exportVector(comment: "脱敏导出")
+        XCTAssertEqual(exported.entries.count, 1)
+        XCTAssertEqual(exported.entries.first?.type, 0x11)
+        let full = buffer.exportVector(comment: "完整", includeMedicationFrames: true)
+        XCTAssertEqual(full.entries.count, 2)
+        XCTAssertEqual(FrameLogBuffer.typeName(0x60), "MED_STATE_REQ")
+        XCTAssertEqual(FrameLogBuffer.typeName(0x6B), "MED_PLAN_GET_RESP")
+        XCTAssertTrue(FrameLogBuffer.isMedication(0x65))
+        XCTAssertFalse(FrameLogBuffer.isMedication(0x11))
+        XCTAssertEqual(FrameLogBuffer.medicationRedactedSummary(byteCount: 12),
+                       "<med payload redacted, 12 bytes>")
+    }
+}
+
 private extension Array {
     func zipWithNext() -> [(Element, Element)] {
         zip(self, dropFirst()).map { ($0, $1) }

@@ -97,8 +97,15 @@ final class SettingsModel {
         transcriptionLanguage = defaults.string(forKey: Keys.transcriptionLanguage) ?? "auto"
         transcriptionCloudBaseURL = defaults.string(forKey: Keys.transcriptionCloudBaseURL) ?? ""
         transcriptionCloudModel = defaults.string(forKey: Keys.transcriptionCloudModel) ?? ""
-        transcriptionAPIKey = (try? KeychainStore.read(service: keychainService, account: transcriptionKeychainAccount)) ?? ""
-        apiKey = (try? KeychainStore.read(service: keychainService, account: keychainAccount)) ?? ""
+        if LaunchOptions.isRunningTests {
+            // 测试启动（含 UITest）不访问登录 Keychain：本地 ad-hoc 签名随构建变化会触发
+            // 系统钥匙串授权弹窗并阻塞启动（CI 无既有条目不受影响）；测试也不需要真实密钥。
+            transcriptionAPIKey = ""
+            apiKey = ""
+        } else {
+            transcriptionAPIKey = (try? KeychainStore.read(service: keychainService, account: transcriptionKeychainAccount)) ?? ""
+            apiKey = (try? KeychainStore.read(service: keychainService, account: keychainAccount)) ?? ""
+        }
     }
 
     // MARK: - 意图方法
@@ -127,6 +134,7 @@ final class SettingsModel {
     func setTranscriptionCloudModel(_ value: String) { transcriptionCloudModel = value }
     func setTranscriptionAPIKey(_ value: String) {
         transcriptionAPIKey = value
+        guard !LaunchOptions.isRunningTests else { return }
         do {
             try KeychainStore.write(value, service: keychainService, account: transcriptionKeychainAccount)
         } catch {
@@ -150,6 +158,7 @@ final class SettingsModel {
     /// 更新 API Key 并同步写入 Keychain；空串视为清除。
     func setAPIKey(_ value: String) {
         apiKey = value
+        guard !LaunchOptions.isRunningTests else { return }
         do {
             try KeychainStore.write(value, service: keychainService, account: keychainAccount)
         } catch {

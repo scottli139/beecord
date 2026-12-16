@@ -51,6 +51,8 @@ final class ConsoleViewModel {
     private(set) var directionFilter: FrameLogBuffer.Direction?
     private(set) var typeFilter = Set<UInt8>()
     private(set) var textFilter = ""
+    /// 显式勾选“显示用药帧原文”（仅内存显示；不写入导出文件）
+    private(set) var showMedicationPayload = false
     /// 高亮行（自定义 hex 响应反馈：3s）
     private(set) var highlightedRowID: Int?
 
@@ -95,7 +97,10 @@ final class ConsoleViewModel {
     var isLogEmpty: Bool { buffer.isEmpty }
 
     var filter: FrameLogBuffer.Filter {
-        FrameLogBuffer.Filter(direction: directionFilter, types: typeFilter, text: textFilter)
+        FrameLogBuffer.Filter(
+            direction: directionFilter, types: typeFilter, text: textFilter,
+            showMedicationPayload: showMedicationPayload
+        )
     }
 
     /// 展示行：过滤 → 连续 ≥4 块同向 DL_CHUNK 聚合折叠（计划 §6 风险对策的 UI 形态）
@@ -134,15 +139,35 @@ final class ConsoleViewModel {
 
     var hasTypeFilter: Bool { !typeFilter.isEmpty }
 
-    /// 展开态的完整帧 hex dump（offset + hex + ASCII 对照）
+    /// 展开态的完整帧 hex dump（offset + hex + ASCII 对照）；用药帧默认脱敏。
     func hexDump(for entry: FrameLogBuffer.Entry) -> String {
-        Self.hexDump(bytes: [UInt8]((try? entry.frame.encoded()) ?? Data()))
+        if FrameLogBuffer.isMedication(entry.frame.type), !showMedicationPayload {
+            return FrameLogBuffer.medicationRedactedSummary(byteCount: entry.frame.payload.count)
+        }
+        return Self.hexDump(bytes: [UInt8]((try? entry.frame.encoded()) ?? Data()))
     }
 
-    /// 全量 17 种 type（多选并集全列）
+    /// 列表摘要：用药帧默认只显示长度占位，显式开启后显示 hex。
+    func payloadSummary(for entry: FrameLogBuffer.Entry) -> String {
+        if FrameLogBuffer.isMedication(entry.frame.type), !showMedicationPayload {
+            return FrameLogBuffer.medicationRedactedSummary(byteCount: entry.frame.payload.count)
+        }
+        let payload = entry.frame.payload
+        guard !payload.isEmpty else { return "（空）" }
+        let hex = payload.map { String(format: "%02x", $0) }.joined(separator: " ")
+        return String(hex.prefix(96))
+    }
+
+    func setShowMedicationPayload(_ show: Bool) {
+        showMedicationPayload = show
+    }
+
+    /// 全量 type（含 v0.6 用药提醒 0x60...0x6B）
     static let allTypes: [UInt8] = [
         0x01, 0x02, 0x03, 0x04, 0x10, 0x11, 0x20, 0x21,
-        0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x40, 0x41, 0x7F
+        0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x40, 0x41,
+        0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
+        0x68, 0x69, 0x6A, 0x6B, 0x7F
     ]
 
     static func typeName(_ type: UInt8) -> String { FrameLogBuffer.typeName(type) }

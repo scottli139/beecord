@@ -361,6 +361,182 @@ struct DSTabs: View {
     }
 }
 
+struct DSSegmentItem: Identifiable {
+    let id: String
+    let title: String
+}
+
+/// 工具行分段控件（h24 外框，选项 h20 + 2px 内边距）；原生 segmented 无法拉伸到令牌高度。
+struct DSSegmentedControl: View {
+    let items: [DSSegmentItem]
+    let selection: String
+    var height: CGFloat = DesignTokens.Metrics.smallButtonHeight
+    var equalWidth: Bool = false
+    var accessibilityPrefix: String? = nil
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                Button {
+                    onSelect(item.id)
+                } label: {
+                    Text(item.title)
+                        .font(DesignTokens.FontToken.toolRow)
+                        .fontWeight(selection == item.id ? .medium : .regular)
+                        .foregroundStyle(selection == item.id ? DesignTokens.ColorToken.textPrimary : DesignTokens.ColorToken.textSecondary)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: equalWidth ? .infinity : nil)
+                        .frame(height: height - 4)
+                        .background(
+                            selection == item.id ? DesignTokens.ColorToken.controlBackground : .clear,
+                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.xs)
+                        )
+                        .shadow(color: selection == item.id ? .black.opacity(0.1) : .clear, radius: 1, y: 0.5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(accessibilityPrefix.map { "\($0).\(item.id)" } ?? "")
+                .accessibilityAddTraits(selection == item.id ? [.isSelected] : [])
+            }
+        }
+        .padding(2)
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+        .frame(height: height)
+    }
+}
+
+/// 工具行输入框（h24，12px 字，custom 边框避免原生 small 输入框 21–22px 高度不齐）。
+struct DSToolTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    var monospaced: Bool = false
+    var accessibilityLabel: String? = nil
+    var accessibilityID: String? = nil
+    var onSubmit: (() -> Void)? = nil
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(monospaced ? DesignTokens.FontToken.toolRowMono : DesignTokens.FontToken.toolRow)
+            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(height: DesignTokens.Metrics.smallButtonHeight)
+            .background(
+                DesignTokens.ColorToken.controlBackground,
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(
+                        isFocused ? DesignTokens.ColorToken.focusRing : DesignTokens.ColorToken.controlBorder,
+                        lineWidth: isFocused ? 2 : 1
+                    )
+            )
+            .focused($isFocused)
+            .onSubmit { onSubmit?() }
+            .accessibilityLabel(accessibilityLabel ?? placeholder)
+            .accessibilityIdentifier(accessibilityID ?? "")
+    }
+}
+
+enum DSDateFieldComponents {
+    case date
+    case hourAndMinute
+}
+
+/// 表单日期/时间字段（h32，与 DSButton form／输入框一致；原生 DatePicker 字段实际只画 24px）。
+struct DSDateField: View {
+    @Binding var date: Date
+    var components: DSDateFieldComponents = .date
+    var minDate: Date? = nil
+    var maxDate: Date? = nil
+    var accessibilityLabel: String = ""
+    var accessibilityID: String? = nil
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        DSDatePickerRepresentable(
+            date: $date,
+            components: components,
+            minDate: minDate,
+            maxDate: maxDate,
+            enabled: isEnabled,
+            a11yLabel: accessibilityLabel,
+            a11yID: accessibilityID
+        )
+        .padding(.horizontal, 8)
+        .frame(height: DesignTokens.Metrics.formHeight)
+        .background(
+            DesignTokens.ColorToken.controlBackground,
+            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                .strokeBorder(DesignTokens.ColorToken.controlBorder, lineWidth: 1)
+        )
+        .opacity(isEnabled ? 1 : DesignTokens.Metrics.disabledAlpha)
+    }
+}
+
+private struct DSDatePickerRepresentable: NSViewRepresentable {
+    @Binding var date: Date
+    let components: DSDateFieldComponents
+    let minDate: Date?
+    let maxDate: Date?
+    let enabled: Bool
+    let a11yLabel: String
+    let a11yID: String?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject {
+        var parent: DSDatePickerRepresentable
+
+        init(_ parent: DSDatePickerRepresentable) {
+            self.parent = parent
+        }
+
+        @objc func dateChanged(_ sender: NSDatePicker) {
+            if abs(sender.dateValue.timeIntervalSince(parent.date)) > 0.5 {
+                parent.date = sender.dateValue
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textField
+        picker.isBordered = false
+        picker.drawsBackground = false
+        picker.font = NSFont.systemFont(ofSize: 12)
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.dateChanged(_:))
+        picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return picker
+    }
+
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.parent = self
+        picker.datePickerElements = components == .date ? .yearMonthDay : .hourMinute
+        picker.minDate = minDate
+        picker.maxDate = maxDate
+        if abs(picker.dateValue.timeIntervalSince(date)) > 0.5 {
+            picker.dateValue = date
+        }
+        picker.isEnabled = enabled
+        picker.setAccessibilityLabel(a11yLabel)
+        if let a11yID {
+            picker.setAccessibilityElement(true)
+            picker.setAccessibilityIdentifier(a11yID)
+        }
+    }
+}
+
 struct DSNavigationRow: View {
     let title: String
     let icon: DSSidebarIcon
@@ -398,9 +574,29 @@ struct DSNavigationRow: View {
 }
 
 struct DSIconButton: View {
+    enum Size {
+        case regular
+        case small
+
+        var height: CGFloat {
+            switch self {
+            case .regular: DesignTokens.Metrics.buttonHeight
+            case .small: DesignTokens.Metrics.smallButtonHeight
+            }
+        }
+
+        var iconSize: CGFloat {
+            switch self {
+            case .regular: DesignTokens.Metrics.iconButton
+            case .small: DesignTokens.Metrics.iconSmall
+            }
+        }
+    }
+
     let systemImage: String
     let accessibilityLabel: String
     var style: DSButtonStyle = .secondary
+    var size: Size = .regular
     var accessibilityID: String? = nil
     let action: () -> Void
 
@@ -408,9 +604,9 @@ struct DSIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            DSIcon(systemName: systemImage, size: DesignTokens.Metrics.iconButton,
+            DSIcon(systemName: systemImage, size: size.iconSize,
                    color: style == .destructive ? DesignTokens.ColorToken.stateDanger : DesignTokens.ColorToken.textPrimary)
-                .frame(width: DesignTokens.Metrics.buttonHeight, height: DesignTokens.Metrics.buttonHeight)
+                .frame(width: size.height, height: size.height)
                 .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
@@ -437,6 +633,7 @@ enum DSSidebarIcon: String {
     case toggle = "PhosphorSidebarSimple"
     case device = "PhosphorWatch"
     case library = "PhosphorWaveform"
+    case medication = "PhosphorPill"
     case console = "PhosphorTerminal"
     case settings = "PhosphorGearSix"
 }

@@ -39,7 +39,11 @@ final class UITestSimServer: @unchecked Sendable {
     init(engine: SimEngine) {
         var engine = engine
         if engine.profile.ota == nil {
-            engine.profile = .otaCapable()
+            // 仅补齐 OTA 能力字段，保留调用方设置的档案（如 medicationSupported/deviceID）
+            engine.profile.boardId = engine.profile.boardId ?? "esp32_s3_touch_amoled_2_06"
+            engine.profile.fwBuild = engine.profile.fwBuild ?? 600
+            engine.profile.partitionSchema = engine.profile.partitionSchema ?? "ab-v1"
+            engine.profile.ota = BuzzLinkOTACapability(supported: true, state: "idle", activeSlot: "factory")
         }
         if engine.faults.firmwareAutoHealthResult == nil {
             engine.faults.firmwareAutoHealthResult = true
@@ -61,6 +65,11 @@ final class UITestSimServer: @unchecked Sendable {
 
     func updateFaults(_ mutate: (inout SimFaults) -> Void) {
         queue.sync { mutate(&engine.faults) }
+    }
+
+    /// 在引擎串行队列上访问/修改当前引擎状态（用药提醒测试的种子与断言用）。
+    func withEngine<T>(_ body: (inout SimEngine) -> T) -> T {
+        queue.sync { body(&engine) }
     }
 
     func completeFirmwareHealthCheck(passed: Bool) {

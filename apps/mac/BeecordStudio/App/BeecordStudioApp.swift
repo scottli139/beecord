@@ -91,6 +91,7 @@ struct BeecordStudioApp: App {
     @State private var settingsModel: SettingsModel
     @State private var deviceViewModel: DeviceViewModel
     @State private var libraryViewModel: LibraryViewModel
+    @State private var medicationViewModel: MedicationViewModel
     @State private var transcriptionController: TranscriptionController
     @State private var consoleViewModel: ConsoleViewModel
     @State private var deviceTransitionID: UUID?
@@ -131,6 +132,10 @@ struct BeecordStudioApp: App {
             appModel: appModel,
             deviceViewModel: deviceViewModel
         ))
+        self._medicationViewModel = State(wrappedValue: MedicationViewModel(
+            appModel: appModel,
+            deviceViewModel: deviceViewModel
+        ))
     }
 
     /// 连接方式变化后重建依赖传输层的设备/控制台栈；录音库与全局页面模型保持复用。
@@ -150,6 +155,7 @@ struct BeecordStudioApp: App {
             )
             deviceViewModel = replacement
             consoleViewModel = ConsoleViewModel(appModel: appModel, deviceViewModel: replacement)
+            medicationViewModel = MedicationViewModel(appModel: appModel, deviceViewModel: replacement)
             appModel.selectPage(.device)
             replacement.onAppear()
         }
@@ -165,6 +171,7 @@ struct BeecordStudioApp: App {
                 settingsModel: settingsModel,
                 deviceViewModel: deviceViewModel,
                 libraryViewModel: libraryViewModel,
+                medicationViewModel: medicationViewModel,
                 consoleViewModel: consoleViewModel
             )
         }
@@ -202,8 +209,12 @@ struct BeecordStudioApp: App {
                 Button("控制台") {
                     appModel.selectPage(.console)
                 }
-                .keyboardShortcut("3", modifiers: .command)
+                .keyboardShortcut("4", modifiers: .command)
                 .disabled(!settingsModel.developerMode)
+                Button("用药提醒") {
+                    appModel.selectPage(.medication)
+                }
+                .keyboardShortcut("3", modifiers: .command)
             }
         }
         // 显式设置窗（替代自动 Settings 场景；同 id 幂等聚焦，不叠窗）

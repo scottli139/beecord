@@ -91,6 +91,16 @@ public final class SimEngineTransport: BuzzLinkTransport, @unchecked Sendable {
         lock.withLock { mutate(&engine.faults) }
     }
 
+    /// 测试编排：直接读写引擎状态（如预置 medication 存储/计划事件）。
+    public func mutateEngine(_ body: (inout SimEngine) -> Void) {
+        lock.withLock { body(&engine) }
+    }
+
+    /// 测试观测：读取引擎状态快照。
+    public func withEngine<T>(_ body: (SimEngine) -> T) -> T {
+        lock.withLock { body(engine) }
+    }
+
     // MARK: - BuzzLinkTransport
 
     public func connect() async throws {

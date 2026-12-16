@@ -33,6 +33,13 @@ struct SidebarView: View {
                     accessibilityID: "sidebar.navItem.library",
                     appModel: appModel
                 )
+                SidebarItem(
+                    icon: .medication,
+                    title: "用药提醒",
+                    page: .medication,
+                    accessibilityID: "sidebar.navItem.medication",
+                    appModel: appModel
+                )
                 if settingsModel.developerMode {
                     SidebarItem(
                         icon: .console,

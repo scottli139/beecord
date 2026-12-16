@@ -5,10 +5,11 @@ import Foundation
 @Observable
 final class AppModel {
 
-    /// 侧栏页面（设备 / 录音库 / 控制台）。
+    /// 侧栏页面（设备 / 录音库 / 用药提醒 / 控制台[开发者模式门控]）。
     enum Page: String, CaseIterable, Identifiable {
         case device
         case library
+        case medication
         case console
 
         var id: String { rawValue }

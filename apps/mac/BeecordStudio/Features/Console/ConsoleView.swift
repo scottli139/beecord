@@ -14,7 +14,6 @@ struct ConsoleView: View {
     @State private var hexError: String?
     @State private var hoveredRowID: Int?
     @State private var typePanelShown = false
-    @FocusState private var hexFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,6 +66,16 @@ struct ConsoleView: View {
                 .fixedSize()
             }
             Spacer()
+            Toggle("显示用药帧原文", isOn: Binding(
+                get: { viewModel.showMedicationPayload },
+                set: { viewModel.setShowMedicationPayload($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .frame(height: DesignTokens.Metrics.smallButtonHeight)
+            .font(DesignTokens.FontToken.caption)
+            .accessibilityIdentifier("console.showMedicationPayload")
+            .help("仅在内存中显示 MED_* 帧原文；导出文件默认排除用药帧")
             DSButton(title: "导出向量", style: .secondary, size: .small, accessibilityID: "console.exportButton") {
                 viewModel.export()
             }
@@ -78,19 +87,20 @@ struct ConsoleView: View {
 
     private var filterRow: some View {
         HStack(spacing: DesignTokens.Space.s2) {
-            Picker("方向", selection: directionBinding) {
-                Text("全部").tag(FrameLogBuffer.Direction?.none)
-                    .accessibilityIdentifier("console.directionFilter.all")
-                Text("→ 上行").tag(FrameLogBuffer.Direction?.some(.tx))
-                    .accessibilityIdentifier("console.directionFilter.tx")
-                Text("← 下行").tag(FrameLogBuffer.Direction?.some(.rx))
-                    .accessibilityIdentifier("console.directionFilter.rx")
+            DSSegmentedControl(
+                items: [
+                    DSSegmentItem(id: "all", title: "全部"),
+                    DSSegmentItem(id: "tx", title: "→ 上行"),
+                    DSSegmentItem(id: "rx", title: "← 下行"),
+                ],
+                selection: directionKey,
+                equalWidth: true,
+                accessibilityPrefix: "console.directionFilter"
+            ) { key in
+                setDirectionFilter(key)
             }
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-            .frame(height: DesignTokens.Metrics.smallButtonHeight)
-            .labelsHidden()
             .frame(width: 200)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("console.directionFilter")
 
             // type 多选：内联展开面板——菜单弹层的 Toggle AX id 不透传（本机实测）、
@@ -110,14 +120,13 @@ struct ConsoleView: View {
                 .fixedSize()
             }
 
-            TextField("文本过滤（payload/注释）", text: textBinding)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .frame(height: DesignTokens.Metrics.smallButtonHeight)
-                .frame(maxWidth: 220)
-                .font(DesignTokens.FontToken.caption)
-                .accessibilityIdentifier("console.filterField")
-                .accessibilityLabel("过滤")
+            DSToolTextField(
+                placeholder: "文本过滤（payload/注释）",
+                text: textBinding,
+                accessibilityLabel: "过滤",
+                accessibilityID: "console.filterField"
+            )
+            .frame(maxWidth: 220)
 
             DSButton(title: "清除", style: .secondary, size: .small, accessibilityID: "console.clearButton") {
                 viewModel.clear()
@@ -127,11 +136,22 @@ struct ConsoleView: View {
         }
     }
 
-    private var directionBinding: Binding<FrameLogBuffer.Direction?> {
-        Binding(
-            get: { viewModel.directionFilter },
-            set: { viewModel.setDirectionFilter($0) }
-        )
+    private var directionKey: String {
+        switch viewModel.directionFilter {
+        case .none: return "all"
+        case .some(.tx): return "tx"
+        case .some(.rx): return "rx"
+        }
+    }
+
+    private func setDirectionFilter(_ key: String) {
+        let value: FrameLogBuffer.Direction?
+        switch key {
+        case "tx": value = .tx
+        case "rx": value = .rx
+        default: value = nil
+        }
+        viewModel.setDirectionFilter(value)
     }
 
     /// type 多选内联面板（17 项 Toggle 两列网格，勾选状态即 AX value）
@@ -191,17 +211,15 @@ struct ConsoleView: View {
                     .foregroundStyle(DesignTokens.ColorToken.stateDanger)
             }
             HStack(spacing: DesignTokens.Space.s2) {
-                TextField("自定义 hex 整帧，如：beec 01 10 21 00 00 0001 0002 0000 c8f2",
-                          text: $hexInput)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .frame(height: DesignTokens.Metrics.smallButtonHeight)
-                    .font(DesignTokens.FontToken.toolRowMono)
-                    .disabled(viewModel.sendGate != nil)
-                    .focused($hexFieldFocused)
-                    .onSubmit(sendHex)
-                    .accessibilityIdentifier("console.hexField")
-                    .accessibilityLabel("自定义命令")
+                DSToolTextField(
+                    placeholder: "自定义 hex 整帧，如：beec 01 10 21 00 00 0001 0002 0000 c8f2",
+                    text: $hexInput,
+                    monospaced: true,
+                    accessibilityLabel: "自定义命令",
+                    accessibilityID: "console.hexField",
+                    onSubmit: sendHex
+                )
+                .disabled(viewModel.sendGate != nil)
                 DSButton(title: "发送", style: .primary, size: .small,
                          isEnabled: viewModel.sendGate == nil && !hexInput.trimmingCharacters(in: .whitespaces).isEmpty,
                          accessibilityID: "console.sendButton") {
@@ -217,7 +235,6 @@ struct ConsoleView: View {
         hexError = result
         if result == nil {
             hexInput = ""
-            hexFieldFocused = false
         }
     }
 
@@ -294,7 +311,7 @@ struct ConsoleView: View {
                         .foregroundStyle(Color(red: 0.898, green: 0.753, blue: 0.482))
                     + Text(" 0x" + String(entry.frame.type, radix: 16, uppercase: true))
                         .foregroundStyle(Color(red: 0.388, green: 0.388, blue: 0.4))
-                    Text(payloadSummary(entry.frame.payload))
+                    Text(viewModel.payloadSummary(for: entry))
                         .foregroundStyle(Color(red: 0.616, green: 0.616, blue: 0.651))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -396,12 +413,6 @@ struct ConsoleView: View {
 
 
 
-    /// payload hex 摘要（截断与原型一致 ≤96 字符）
-    private func payloadSummary(_ payload: Data) -> String {
-        guard !payload.isEmpty else { return "（空）" }
-        let hex = payload.map { String(format: "%02x", $0) }.joined(separator: " ")
-        return String(hex.prefix(96))
-    }
 }
 
 #Preview("控制台") {

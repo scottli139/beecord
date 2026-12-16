@@ -6,6 +6,7 @@ struct MainWindow: View {
     let settingsModel: SettingsModel
     let deviceViewModel: DeviceViewModel
     let libraryViewModel: LibraryViewModel
+    let medicationViewModel: MedicationViewModel
     let consoleViewModel: ConsoleViewModel
 
     var body: some View {
@@ -21,6 +22,8 @@ struct MainWindow: View {
                     DeviceView(viewModel: deviceViewModel, appModel: appModel)
                 case .library:
                     LibraryView(viewModel: libraryViewModel, appModel: appModel)
+                case .medication:
+                    MedicationView(viewModel: medicationViewModel, appModel: appModel)
                 case .console:
                     ConsoleView(viewModel: consoleViewModel, appModel: appModel)
                 }
@@ -129,6 +132,7 @@ private func previewMainWindow() -> some View {
             settings: settingsModel,
             transcriptionController: transcriptionController
         ),
+        medicationViewModel: MedicationViewModel(appModel: appModel, deviceViewModel: deviceViewModel),
         consoleViewModel: ConsoleViewModel(appModel: appModel, deviceViewModel: deviceViewModel)
     )
 }

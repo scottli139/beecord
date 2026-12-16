@@ -180,6 +180,7 @@ struct DeviceView: View {
                 .accessibilityIdentifier("device.autoSyncToggle")
                 .disabled(!viewModel.canEditSelection)
                 DSIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "刷新文件列表",
+                             size: .small,
                              accessibilityID: "device.refreshButton") {
                     viewModel.refreshTapped()
                 }

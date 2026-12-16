@@ -43,16 +43,18 @@ struct RecordingTimeCard: View {
             if isEditing {
                 Divider()
                 HStack(spacing: DesignTokens.Space.s2) {
-                    DatePicker("录制日期", selection: $draft, displayedComponents: .date)
-                        .labelsHidden()
-                        .frame(height: DesignTokens.Metrics.formHeight)
-                        .accessibilityLabel("录制日期")
-                        .accessibilityIdentifier("library.recordedAt.dateField")
-                    DatePicker("录制时间", selection: $draft, displayedComponents: .hourAndMinute)
-                        .labelsHidden()
-                        .frame(height: DesignTokens.Metrics.formHeight)
-                        .accessibilityLabel("录制时间")
-                        .accessibilityIdentifier("library.recordedAt.timeField")
+                    DSDateField(
+                        date: $draft,
+                        components: .date,
+                        accessibilityLabel: "录制日期",
+                        accessibilityID: "library.recordedAt.dateField"
+                    )
+                    DSDateField(
+                        date: $draft,
+                        components: .hourAndMinute,
+                        accessibilityLabel: "录制时间",
+                        accessibilityID: "library.recordedAt.timeField"
+                    )
                     DSButton(title: "保存", style: .primary, size: .form, accessibilityID: "library.recordedAt.saveButton", action: onSave)
                         .fixedSize()
                     DSButton(title: "取消", style: .secondary, size: .form, accessibilityID: "library.recordedAt.cancelButton", action: onCancel)

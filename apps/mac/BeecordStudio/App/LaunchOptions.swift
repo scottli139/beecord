@@ -29,6 +29,9 @@ enum LaunchOptions {
     static let appUpdateDemo = value(for: "-appUpdateDemo")
 
     static let libraryRoot: String? = value(for: "-libraryRoot")
+    /// -medicationStorePath <path>：覆盖用药提醒本地存储文件路径（默认
+    /// Application Support/Beecord/Medication/state.json；UITest 隔离用）。
+    static let medicationStorePath: String? = value(for: "-medicationStorePath")
     static let modelRoot: String? = value(for: "-modelRoot")
     static let transcriptionProviderOverride: String? = value(for: "-transcriptionProvider")
 

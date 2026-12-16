@@ -30,6 +30,7 @@ public actor SyncEngine {
 
     private let client: BuzzLinkClient
     private let store: any LibraryStore
+    private let medicationSync: MedicationSync?
     private let config: SyncConfig
     private let logger = Logger(subsystem: "com.beeuc.beecord.buzzlink", category: "sync")
 
@@ -63,9 +64,15 @@ public actor SyncEngine {
     /// 当前快照
     public var snapshot: SyncSnapshot { snapshotValue }
 
-    public init(client: BuzzLinkClient, store: any LibraryStore, config: SyncConfig = .default) {
+    public init(
+        client: BuzzLinkClient,
+        store: any LibraryStore,
+        config: SyncConfig = .default,
+        medicationSync: MedicationSync? = nil
+    ) {
         self.client = client
         self.store = store
+        self.medicationSync = medicationSync
         self.config = config
         self.autoSyncEnabled = config.autoSyncEnabled
         let snapshotStream = AsyncStream<SyncSnapshot>.makeStream()
@@ -321,6 +328,28 @@ public actor SyncEngine {
             // 自动对时（v0.2 §6.1 step 3）：INFO 成功后、LIST 前；失败不阻断
             await performAutoTimeSet(flowEpoch: flowEpoch)
             try epochGuard(flowEpoch)
+            // 用药提醒对账（W1 T4.2）：TIME_SET 之后、不受自动同步开关影响；
+            // 控制通道由本会话流程串行调用；失败不阻断文件同步。
+            if let medicationSync {
+                do {
+                    let outcome = try await medicationSync.sync(deviceInfo: info)
+                    try epochGuard(flowEpoch)
+                    snapshotValue.medicationOutcome = outcome
+                    emitSnapshot()
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error as BuzzLinkError where error == .disconnected {
+                    throw error
+                } catch {
+                    guard flowEpoch == epoch else { return }
+                    logger.warning("用药对账失败：\(error.localizedDescription)")
+                    snapshotValue.medicationOutcome = MedicationSyncOutcome(
+                        supported: info.supportsMedication, synced: false,
+                        errorMessage: error.localizedDescription
+                    )
+                    emitSnapshot()
+                }
+            }
             let entries = try await fetchAllFiles()
             try epochGuard(flowEpoch)
             let existing = try await store.existingSourceKeys()

@@ -203,6 +203,8 @@ public struct SyncSnapshot: Sendable, Equatable {
     public var deviceInfo: BuzzLinkDeviceInfo?
     /// 设备存储占用 >90%（同步前警告条，ux §4）
     public var isStorageNearlyFull: Bool
+    /// 最近一轮用药对账结果（W1 T4.2；nil = 尚未对账）
+    public var medicationOutcome: MedicationSyncOutcome?
 
     public init(
         state: SyncState,
@@ -211,7 +213,8 @@ public struct SyncSnapshot: Sendable, Equatable {
         deviceInfo: BuzzLinkDeviceInfo?,
         isStorageNearlyFull: Bool,
         deleteProgress: DeviceDeleteProgress? = nil,
-        deleteResult: DeviceDeleteResult? = nil
+        deleteResult: DeviceDeleteResult? = nil,
+        medicationOutcome: MedicationSyncOutcome? = nil
     ) {
         self.state = state
         self.rows = rows
@@ -220,6 +223,7 @@ public struct SyncSnapshot: Sendable, Equatable {
         self.deleteResult = deleteResult
         self.deviceInfo = deviceInfo
         self.isStorageNearlyFull = isStorageNearlyFull
+        self.medicationOutcome = medicationOutcome
     }
 }
 
