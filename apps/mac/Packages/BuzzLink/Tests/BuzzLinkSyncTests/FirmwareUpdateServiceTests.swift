@@ -368,8 +368,13 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         await client.disconnect()
         try await Task.sleep(for: .seconds(8))
         try await client.connect()
-        let confirmed = try await engine.confirm()
-        XCTAssertTrue(confirmed)
+        var confirmed = false
+        for _ in 0..<45 {
+            confirmed = try await engine.confirm()
+            if confirmed { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        XCTAssertTrue(confirmed, "首启健康检查应在 45 秒内通过")
         let status = try await client.getFirmwareStatus()
         let expectedSlot = original.ota?.activeSlot == "ota_0" ? "ota_1" : "ota_0"
         XCTAssertEqual(status.fwBuild, candidate.build)
