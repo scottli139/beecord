@@ -94,7 +94,9 @@
    - appcast 的 bundle id、build 13、arm64、macOS 15+、自有固定 URL 和文件长度；
    - 使用生产公钥验证 feed 和 DMG 的 EdDSA 签名，以及 DMG 的 Apple Developer ID。
 3. 全新安装生产 App，检查版本与 build，复核录音库、设备列表、设置、Keychain 和下载目录书签。
-4. 将同一批资产上传到 ModelScope `v0.5.0/`。上传不使用 `--sync`，避免删除历史文件。
+4. 将同一批资产上传到 ModelScope `v0.5.0/`。默认运行 `gh workflow run modelscope-mirror.yml -f tag=v0.5.0`，
+   由受保护的 GitHub runner 完整下载、核对 Release 摘要与校验文件后直传固定版本目录；不使用 `--sync`，避免删除历史文件。
+   本机随后通过 `beecord.beeuc.com/dl/` 完整下载，本机 CLI 镜像方式仅作为恢复路径。
 5. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302 目标、SHA-256、同字节、appcast 签名和镜像一致性。
 6. 校验双板固件清单的三地址顺序、大小和摘要；自有主源故障时必须实测 ModelScope／GitHub 回退，
    双板分别完成 0.4.1 → 0.5.0 的真实 Studio 辅助更新和首启健康确认。

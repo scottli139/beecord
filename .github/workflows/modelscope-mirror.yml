@@ -1,0 +1,88 @@
+name: modelscope-mirror
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing GitHub Release tag (for example v0.5.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modelscope-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: studio-app-update-production
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+      ASSET_DIR: ${{ runner.temp }}/release-assets
+      RELEASE_ASSETS: ${{ runner.temp }}/release-assets.json
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download and verify release assets
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p "$ASSET_DIR"
+          gh release view "$TAG" --json tagName,isDraft,assets > "$RELEASE_ASSETS"
+          gh release download "$TAG" --dir "$ASSET_DIR"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          release = json.loads(Path(os.environ['RELEASE_ASSETS']).read_text())
+          assert release['tagName'] == os.environ['TAG']
+          version = release['tagName'].removeprefix('v')
+          expected = {
+              'appcast.xml',
+              f'Beecord-Studio-{version}-macos-arm64.dmg',
+              f'Beecord-Studio-{version}-macos-arm64.md',
+              'firmware-manifest.json',
+              'firmware-manifest.json.sig',
+              'SHA256SUMS.txt',
+              *{
+                  f'beecord-{version}-esp32-s3-touch-amoled-{board}{suffix}.bin'
+                  for board in ('2.06', '2.16') for suffix in ('', '-merged')
+              },
+          }
+          assert len(expected) == 10
+          assets = {asset['name']: asset for asset in release['assets']}
+          assert set(assets) == expected, (set(assets), expected)
+          root = Path(os.environ['ASSET_DIR'])
+          for name, asset in assets.items():
+              data = (root / name).read_bytes()
+              assert len(data) == asset['size'], name
+              assert asset['digest'] == 'sha256:' + hashlib.sha256(data).hexdigest(), name
+          print('All 10 downloaded assets match the GitHub Release metadata')
+          PY
+          (cd "$ASSET_DIR" && shasum -a 256 -c SHA256SUMS.txt)
+          BUILD="$(python3 -c 'import json, sys; manifest = json.load(open(sys.argv[1])); builds = {image["build"] for image in manifest["images"]}; assert len(builds) == 1; print(builds.pop())' "$ASSET_DIR/firmware-manifest.json")"
+          python3 tools/validate_firmware_manifest.py "$ASSET_DIR/firmware-manifest.json" \
+            --version "${TAG#v}" --build "$BUILD" --assets-dir "$ASSET_DIR"
+
+      - name: Prepare ModelScope CLI
+        run: python3 -m pip install --disable-pip-version-check modelscope-hub
+
+      - name: Log in to ModelScope
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          test -n "$MODELSCOPE_TOKEN"
+          printf '%s\n' "$MODELSCOPE_TOKEN" | ms-hub login
+          ms-hub whoami
+
+      - name: Upload fixed-version mirror
+        run: |
+          test -f "$ASSET_DIR/SHA256SUMS.txt"
+          ms-hub upload zhongmou/beecord-releases "$ASSET_DIR" "$TAG" \
+            --commit-message "Mirror $TAG release assets"
