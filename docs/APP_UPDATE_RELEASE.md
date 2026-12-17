@@ -18,7 +18,7 @@
 - 0.5.0 起生产 feed 为 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
   `channels/appcast.xml`。0.4.7 继续使用原 ModelScope feed，两个入口必须读取同一份签名 XML。
 - 生产密钥轮换宽限期使用 Sparkle 默认值（20 天）；staging 的 60 秒仅用于演练。
-- App、DMG 的 Apple 签名身份为 `Developer ID Application: Linlin Li (6GQ38A2KSP)`。
+- App、DMG 必须使用受保护的生产 Apple Developer ID 身份签名，具体身份由发布环境配置提供。
   DMG 本体必须在公证前完成签名，才能支持密钥轮换时的 Developer ID 回退验证。
 - 签名私钥只经 `studio-app-update-production` Environment 的 Secret 和标准输入使用。
   明文私钥、备份口令和恢复明文不得进入仓库、日志、Release、镜像或命令行参数。

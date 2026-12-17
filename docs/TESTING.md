@@ -111,7 +111,7 @@ DMG `stapler validate` 通过，App 经 `spctl` 接受为 `Notarized Developer I
 2026-12-15 appcast 发布工具本机验收：`test_validate_appcast.py` **11 项全部通过**，含临时密钥的
 真实 feed／DMG 验签及篡改拒绝；实际生成 appcast 经结构、签名与 SHA-256 复核通过。
 `sign_studio_app.sh` 已对临时副本完成 Sparkle helper 与主 App 分层签名，并核对展开后的 Sandbox mach-lookup 权限。
-独立 Release 副本另已使用正式 `Developer ID Application: Linlin Li (6GQ38A2KSP)` 完成分层签名，
+独立 Release 副本另已使用正式生产 Developer ID 身份完成分层签名，
 主 App、Sparkle framework、Installer／Downloader、Autoupdate、Updater 均确认该身份、Team ID 和 runtime；
 `codesign --verify --deep --strict` 通过，最终 entitlements 包含正确的 `com.beeuc.beecord.studio-spks/-spki`。
 正式公证与 protected Secret 的工作流结果单独记录，不用开发签名代替。
