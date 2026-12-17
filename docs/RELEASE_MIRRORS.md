@@ -1,9 +1,9 @@
 # Beecord 发布镜像
 
-> 当前状态：**v0.5.0 / Studio build 13 与双板固件 0.5.0 / build 612 已发布**。
-> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.0。10 项资产由受保护的
-> `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 完整下载、摘要和签名验收。
-> 0.4.7 → 0.5.0 的真实生产升级已完成；长期硬件稳定性限制单列。方案见
+> 当前状态：**v0.5.1 / Studio build 14 与双板固件 0.5.1 / build 613 已发布**。
+> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.1。10 项资产由受保护的
+> `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 与 ModelScope 的完整下载和逐字节复核。
+> 双板 0.5.0 → 0.5.1 的真实 OTA 已完成；生产 App 的 Sparkle 界面升级仍待桌面复核，长期硬件稳定性限制单列。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -16,7 +16,7 @@
 - 文件按不可复用的版本目录保存，例如 `v0.3.0/`；不要发布或消费内容可变的 `latest.bin`。
 - 自动更新清单应固定到经过验收的文件版本和仓库 revision，并同时记录大小、SHA-256 与签名。
   镜像故障不能阻断本地录音；发布者签名才是安装内容的信任根，镜像账号不是信任根。
-- **0.5.0 固件检查入口**：Studio 并发请求自有 `/dl/firmware/stable.json` 与 GitHub 最新正式 Release 的
+- **固件检查入口（0.5.0 起）**：Studio 并发请求自有 `/dl/firmware/stable.json` 与 GitHub 最新正式 Release 的
   `firmware-manifest.json`，采用第一份通过验签的清单并取消另一源；自有入口实际指向 ModelScope `channels/stable.json`。
   同名 `.sig` 是清单原始字节的 Ed25519 签名。清单只指向固定版本文件，不能以 master 提交时间或
   `latest.bin` 代替版本判断。
@@ -29,6 +29,10 @@
 
 ## 当前发布清单
 
+- v0.5.1（App 构建 14、双板固件构建 613）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。
+  镜像工作流 run `50104316921` 在 GitHub runner 完成全量下载和逐项摘要校验后直传 ModelScope；本机通过 `/dl/` 与 ModelScope 完整下载全部 10 项并逐字节核对一致。
+  生产 `channels/appcast.xml` 和 `channels/stable.json` 已更新且原始字节一致；GitHub 最新 Release 包含同一份清单及签名。
+  双板真实 OTA 与首启健康通过。匿名 GitHub 下载在本机持续超时，不记为通过；生产 App 的 Sparkle 界面升级仍待可操作桌面复核。
 - v0.5.0（App 构建 13、双板固件构建 612）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。
   镜像工作流 run `50070730020` 在 GitHub runner 完成全量下载和逐项摘要校验后直传 ModelScope；本机通过自有 `/dl/` 完整下载全部 10 项并核对一致。
   生产 `channels/appcast.xml` 和 `channels/stable.json` 已更新；GitHub 最新 Release 的清单及签名与固定版本一致。
