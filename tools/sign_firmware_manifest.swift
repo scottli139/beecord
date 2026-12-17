@@ -21,11 +21,11 @@ func requiredURL(_ value: String, child: String) throws -> String {
 
 do {
     let arguments = CommandLine.arguments
-    guard arguments.count >= 9 else {
+    guard arguments.count >= 10 else {
         throw ManifestToolError.usage(
             "用法：swift tools/sign_firmware_manifest.swift <Ed25519私钥.raw> <输出目录> <版本> <build> " +
-            "<最低AppBuild> <主下载目录URL> <镜像下载目录URL> <boardId=镜像路径>…\n" +
-            "镜像目录 URL 使用 - 可省略；环境变量 BEECORD_RELEASE_NOTES 可设置发布说明。"
+            "<最低AppBuild> <自有下载目录URL> <ModelScope下载目录URL> <GitHub下载目录URL> <boardId=镜像路径>…\n" +
+            "下载目录 URL 使用 - 可省略；环境变量 BEECORD_RELEASE_NOTES 可设置发布说明。"
         )
     }
     let keyData = try Data(contentsOf: URL(fileURLWithPath: arguments[1]))
@@ -44,7 +44,7 @@ do {
     var images: [[String: Any]] = []
     var copiedImages: [String] = []
 
-    for pair in arguments[8...] {
+    for pair in arguments[9...] {
         let fields = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
         guard fields.count == 2, !fields[0].isEmpty, !fields[1].isEmpty else {
             throw ManifestToolError.invalidInput("镜像参数必须为 boardId=路径：\(pair)")
@@ -57,9 +57,9 @@ do {
         }
         let filename = source.lastPathComponent
         var urls = [try requiredURL(arguments[6], child: filename)]
-        if arguments[7] != "-" {
-            let mirror = try requiredURL(arguments[7], child: filename)
-            if mirror != urls[0] { urls.append(mirror) }
+        for index in 7...8 where arguments[index] != "-" {
+            let mirror = try requiredURL(arguments[index], child: filename)
+            if !urls.contains(mirror) { urls.append(mirror) }
         }
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         var image: [String: Any] = [
@@ -93,7 +93,7 @@ do {
         to: output.appendingPathComponent("manifest-public-key.txt"), atomically: true, encoding: .utf8
     )
     if copiedImages.count == 1 {
-        let source = URL(fileURLWithPath: String(arguments[8].split(separator: "=", maxSplits: 1)[1]))
+        let source = URL(fileURLWithPath: String(arguments[9].split(separator: "=", maxSplits: 1)[1]))
         try Data(contentsOf: source).write(to: output.appendingPathComponent("firmware.bin"), options: .atomic)
     }
     for image in copiedImages { print(image) }

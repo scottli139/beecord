@@ -12,7 +12,7 @@ import subprocess
 
 from validate_appcast import AppcastValidationError, validate_appcast
 
-PRODUCTION_PREFIX = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/"
+PRODUCTION_PREFIX = "https://beecord.beeuc.com/dl/s/sparkle/ms/"
 
 
 def main() -> int:
@@ -84,6 +84,7 @@ def main() -> int:
             app_bundle=arguments.app,
             previous_build=arguments.previous_build,
             download_url_prefix=prefix,
+            staging=arguments.staging,
             private_key=private_key,
             sign_update=arguments.sign_update,
             apple_signing_identity=arguments.apple_signing_identity,

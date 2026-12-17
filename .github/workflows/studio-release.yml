@@ -160,7 +160,7 @@ jobs:
             --archives-dir "$APPCAST_DIR" \
             --app "$APP_PATH" \
             --previous-build "$PREVIOUS_BUILD" \
-            --download-url-prefix "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/${GITHUB_REF_NAME}/" \
+            --download-url-prefix "https://beecord.beeuc.com/dl/s/sparkle/ms/${GITHUB_REF_NAME}/" \
             --apple-signing-identity "$EXPECTED_SIGNING_IDENTITY"
           echo "APPCAST_DIR=$APPCAST_DIR" >> "$GITHUB_ENV"
 

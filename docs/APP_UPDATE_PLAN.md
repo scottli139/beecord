@@ -2,8 +2,9 @@
 
 > 状态：**PR1～PR4 已完成；v0.4.6 / build 11 与 v0.4.7 / build 12 已发布，公开生产升级验收完成，Issue #25 已完成**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
-> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前生产版本为 Studio 0.4.7 / build 12，
+> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前公开生产版本为 Studio 0.4.7 / build 12，
 > 生产 appcast 已指向该版本。Sparkle 2.11.0 与签名公钥已接入；首个 Sparkle-capable 版本 0.4.6 已手动安装并实际升级到 0.4.7。
+> **0.5.0 源码与发布工具已迁移到 `beecord.beeuc.com/dl/`，尚待正式发布与生产升级验收；旧版 feed 继续保留。**
 
 ## 1. 范围与基本原则
 
@@ -50,7 +51,7 @@
 
 | 配置 | 值／约定 |
 |---|---|
-| `SUFeedURL` | `https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/appcast.xml` |
+| `SUFeedURL` | 0.5.0 起：`https://beecord.beeuc.com/dl/appcast.xml`；旧版继续使用原 ModelScope feed |
 | `SUPublicEDKey` | 独立 Sparkle EdDSA 公钥，实施时生成 |
 | `SUEnableAutomaticChecks` | `YES`（默认启用，用户可关闭） |
 | `SUAllowsAutomaticUpdates` | `NO` |
@@ -86,12 +87,16 @@ Sandbox 沿用现有 `network.client`，只启用 Installer Launcher XPC，并�
 
 ### 4.1 主入口
 
-- Studio 的唯一 stable feed 是 ModelScope `channels/appcast.xml`；首版不在 Sparkle 内实现双源故障转移。
-- appcast 的 `enclosure.url` 指向 ModelScope **固定版本目录**中的 DMG，不使用 `latest` 或内容可变的下载文件。
+- 0.5.0 起，Studio 的唯一 stable feed 是 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
+  `channels/appcast.xml`；首版不在 Sparkle 内实现双源故障转移。
+- appcast 的 `enclosure.url` 指向 `https://beecord.beeuc.com/dl/s/sparkle/ms/v<版本>/` 下的最终 DMG，
+  再固定跳转到 ModelScope 对应版本目录，不使用 `latest` 或内容可变的下载文件。
 - GitHub Release 保存同字节 appcast、DMG、发布说明及原有固件资产，用于发布审计和手动下载。
-- 自动检查或下载失败时提供对应版本的 GitHub Release 手动入口。镜像域名不是信任根，签名才是。
+- 自动检查或下载失败时提供对应版本的 GitHub Release 手动入口。跳转域名和镜像域名都不是信任根，签名才是。
 
-选择 ModelScope 主入口的依据是 0.4.5 发布时本机访问 GitHub 资产 CDN 持续连接重置，而 ModelScope 全部 8 项资产匿名下载与 SHA-256 复核通过。后续网络变化只通过评审后的 feed 契约调整处理，不在 App 内再建一套并发更新状态机。
+旧 Studio 不会因服务端修改 appcast 而更改自己的 `SUFeedURL`。0.4.7 继续从原 ModelScope feed 发现 0.5.0；
+安装 0.5.0 后，后续检查才走自有域名。新旧 feed 读取同一份 ModelScope channel 文件，不能维护两份可能漂移的
+stable 内容，原 feed 必须长期保留。自有入口可用性、证书与错误率监控是生产迁移门禁，统计故障不得影响 302。
 
 ### 4.2 appcast
 
@@ -176,8 +181,10 @@ staging 使用测试专用短宽限期完成“旧 EdDSA 密钥 → 新 EdDSA �
 3. 在受保护任务内用 `sign_update --verify` 验证 DMG 和 appcast；校验版本递增、bundle id、固定 URL、长度、系统／架构要求和无 delta。
 4. 校验脚本确认当前 build 大于上一 tag build；所有文件修改后重新生成签名和 `SHA256SUMS.txt`。
 5. 先上传固定版本目录中的 DMG 与说明，再上传版本化 appcast。GitHub Release 保持 draft，直到 staging 验收完成。
-6. 公开正式 Release 后，最后把同一 appcast 写到 ModelScope `channels/appcast.xml`；这一步是 stable 上线开关。
-7. 匿名完整下载两侧正式资产，复核 SHA-256、appcast 同字节和独立验签。
+6. 公开正式 Release 后，最后把同一 appcast 写到 ModelScope `channels/appcast.xml`；这一步是 stable 上线开关，
+   原 ModelScope feed 与 `beecord.beeuc.com/dl/appcast.xml` 必须取得同一份签名 XML。
+7. 匿名完整下载 GitHub、ModelScope 与自有入口三侧正式资产，复核 302 目标、SHA-256、appcast 同字节和独立验签；
+   生产 0.4.7 必须从原 feed 完成到 0.5.0 的升级，新版再次检查必须走自有 feed。
 
 需要停止推送时，用上一版已验签 appcast 替换 `channels/appcast.xml`，保留固定版本 DMG，避免已读 feed 的用户下载 404。停止推送不等于降级已经安装的新版，手动恢复包另行验收。
 

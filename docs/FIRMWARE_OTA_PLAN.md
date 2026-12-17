@@ -77,16 +77,17 @@
 
 ### 清单与包
 
-**版本检查入口（已确认，尚未上线）**：
+**版本检查入口（0.5.0 发布迁移）**：
 
-- 主入口：`https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json`
-- 国内备用：`https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json`
-- 同名 `.sig` 保存清单原始字节的 Ed25519 签名。备用清单与主清单内容一致，发布时指向相同版本；
-  `latest` 只用于发现清单，不能作为 BIN 下载地址，也不能以 master 最后提交时间判断版本。
+- 主入口（0.5.0 起）：`https://beecord.beeuc.com/dl/firmware/stable.json`
+- GitHub 回退：`https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json`
+- 自有主入口固定 302 到 ModelScope `channels/stable.json`；同名 `.sig` 保存清单原始字节的 Ed25519 签名。
+  两路并发加载，第一份通过完整验签的清单胜出；`latest` 只用于 GitHub 回退发现清单，不能作为 BIN 下载地址，
+  也不能以 master 最后提交时间判断版本。
 
 Studio 先通过 BLE 读取 `boardId`／`fwBuild`／`partitionSchema`，再获取清单、验签并选择兼容版本。
-主入口失败时可读备用清单；两边都必须验签。版本化文件和校验结果固定后不可替换，过期清单不得
-诱导降级。当前这些地址尚未发布，v0.3.0 历史镜像不进入 OTA 清单。
+两路清单一源失败时可采用另一源，两边都必须验签。版本化文件和校验结果固定后不可替换，过期清单不得
+诱导降级。公开生产渠道仍以当前 Release 为准，0.5.0 的自有入口迁移在正式发布验收后生效。
 
 每块板独立记录：`boardId`、`version`、`build`、`partitionSchema`、大小、SHA-256、固件签名、
 最低 App／协议版本、下载地址数组和发布说明。App 与固件版本各自演进，用兼容性字段约束，不强行同号。

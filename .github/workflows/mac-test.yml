@@ -41,10 +41,12 @@ jobs:
             (cd "$RUNNER_TEMP/sparkle-download" && shasum -a 256 -c -)
           tar -xJf "$RUNNER_TEMP/sparkle-download/Sparkle-2.11.0.tar.xz" -C "$RUNNER_TEMP/sparkle-dist"
 
-      - name: Run appcast validation tests
+      - name: Run release tool validation tests
         env:
           SPARKLE_SIGN_UPDATE: ${{ runner.temp }}/sparkle-dist/bin/sign_update
-        run: python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v
+        run: |
+          python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v
+          python3 -m unittest discover -s tools -p 'test_validate_firmware_manifest.py' -v
 
       - name: Run BeecordStudio unit tests
         run: |

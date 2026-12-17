@@ -163,6 +163,7 @@ public struct FirmwarePackageDownloader: Sendable {
         }
         var lastError: any Error = FirmwareUpdateError.downloadFailed("没有可用镜像地址")
         for address in image.urls {
+            try Task.checkCancellation()
             guard let url = URL(string: address) else { continue }
             do {
                 let data = try await fetcher.data(from: url, maxBytes: maximumImageSize)
@@ -184,6 +185,8 @@ public struct FirmwarePackageDownloader: Sendable {
                 }
                 try FileManager.default.moveItem(at: temporary, to: fileURL)
                 return FirmwarePackage(image: image, data: data, fileURL: fileURL)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 lastError = error
             }

@@ -1,28 +1,30 @@
 # Beecord 发布镜像
 
-> 当前状态：v0.4.0～v0.4.7 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-15，v0.4.5 的 GitHub 下载限制见下文）。v0.4.1 的
-> `channels/stable.json` 及签名已上线。Mac App 自动更新的 PR4 staging 与公开生产升级验收已完成，v0.4.6、v0.4.7 已发布，
-> `channels/appcast.xml` 指向 v0.4.7。方案见
+> 当前状态：v0.4.0～v0.4.7 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-15，v0.4.5 的 GitHub 下载限制见下文）。公开生产
+> `channels/appcast.xml` 指向 v0.4.7，`channels/stable.json` 仍为 v0.4.1。**v0.5.0 源码、发布工具和双板三地址清单规则已切换到
+> `beecord.beeuc.com/dl/`，尚未发布或改写生产 channel。**方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)；
-> Studio 0.4.5 的完整 mac-test（run `49228340353`）与签名／公证构建（run `49231317397`）均通过；
-> 2.06 与 2.16 均已完成正式 OTA 实机验收，长期硬件稳定性另列。
+> 双板既有正式 OTA 验收已完成，0.5.0 仍须重新验收，长期硬件稳定性另列。
 
 ## 渠道分工
 
 - **正式源码与 Release**：<https://github.com/scottli139/beecord/releases>
-- **国内公开镜像**：<https://www.modelscope.cn/models/zhongmou/beecord-releases>
+- **统一下载入口（0.5.0 起）**：<https://beecord.beeuc.com/dl/>；固定路径返回 302 到 ModelScope 同字节资产，
+  公开跳转统计见 <https://beecord.beeuc.com/dl/stat.html>。
+- **实际文件镜像**：<https://www.modelscope.cn/models/zhongmou/beecord-releases>
 - 镜像用于分发同一份 DMG、双板 BIN 与 SHA-256 文件，不替代签名、发布审核或版本兼容判断。
 - 文件按不可复用的版本目录保存，例如 `v0.3.0/`；不要发布或消费内容可变的 `latest.bin`。
 - 自动更新清单应固定到经过验收的文件版本和仓库 revision，并同时记录大小、SHA-256 与签名。
   镜像故障不能阻断本地录音；发布者签名才是安装内容的信任根，镜像账号不是信任根。
-- **已确认并上线的检查入口**：Studio 并发请求 GitHub 最新正式 Release 的
-  `firmware-manifest.json` 和本仓库 `channels/stable.json`，采用第一份通过验签的清单并取消另一源；
+- **0.5.0 固件检查入口**：Studio 并发请求自有 `/dl/firmware/stable.json` 与 GitHub 最新正式 Release 的
+  `firmware-manifest.json`，采用第一份通过验签的清单并取消另一源；自有入口实际指向 ModelScope `channels/stable.json`。
   同名 `.sig` 是清单原始字节的 Ed25519 签名。清单只指向固定版本文件，不能以 master 提交时间或
   `latest.bin` 代替版本判断。
 - **验签职责**：Studio 验证清单签名与固件大小／SHA-256；设备验证 ESP32-S3 RSA-PSS / RSA-3072
   应用签名。首个 USB 过渡应用必须签名，才能建立后续更新的信任链；摘要不等于固件验签。
-- **App 更新入口（已上线）**：Sparkle stable feed 为 `channels/appcast.xml`，当前指向 v0.4.7，与固件
-  `channels/stable.json` 完全分离；App 使用独立 EdDSA 密钥签署 appcast 和最终 DMG，版本目录中的
+- **App 更新入口（0.5.0 迁移）**：Sparkle stable feed 为 `/dl/appcast.xml`，固定跳转到 ModelScope
+  `channels/appcast.xml`，与固件 `channels/stable.json` 完全分离；App 使用独立 EdDSA 密钥签署 appcast 和最终 DMG。
+  新 appcast 的 enclosure 使用 `/dl/s/sparkle/ms/v<版本>/`，旧版继续从原 ModelScope feed 发现新版。
   DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
@@ -136,10 +138,12 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
 发布顺序：
 
 1. 上传固定版本目录中的 DMG 和 Markdown，再上传同版本 appcast；GitHub 先保持 draft。
-2. 合并既有固件资产后，重新生成覆盖其余全部资产的 `SHA256SUMS.txt`，包括 appcast 与 Markdown。
-3. staging 验收后公开正式 Release，最后将同一 appcast 写入 ModelScope `channels/appcast.xml`。
-4. 匿名完整下载两侧资产，复核摘要、appcast 同字节及签名。停止推送时恢复上一份已验签 appcast，
-   保留各固定版本 DMG，保证已读取 feed 的用户仍能下载。
+2. 合并双板新固件资产，运行 `validate_firmware_manifest.py`，重新生成覆盖其余全部资产的
+   `SHA256SUMS.txt`，包括 appcast 与 Markdown。
+3. staging 验收后公开正式 Release，最后将同一 appcast 写入 ModelScope `channels/appcast.xml`，
+   并将签名固件清单及 `.sig` 同字节写入 `channels/stable.json*`。
+4. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302、摘要、appcast／清单同字节及签名。
+   停止推送时恢复上一份已验签 appcast，保留各固定版本 DMG，保证已读取 feed 的用户仍能下载。
 
 生产私钥的加密备份位于本机 Git 忽略目录 `build/ota-release-keys/sparkle-ed25519.key.enc`，
 口令单独保存在 macOS 钥匙串，已完成恢复、公钥比对与独立验签。加密文件和口令由用户分别保管到离线介质；
@@ -202,13 +206,18 @@ BUILD=<递增构建号>
 OUT="build/release-$TAG"
 BEECORD_RELEASE_NOTES='在此填写已经验收的发布说明' swift tools/sign_firmware_manifest.swift \
   /受保护路径/manifest-ed25519.raw "$OUT" "${TAG#v}" "$BUILD" 5 \
-  "https://github.com/scottli139/beecord/releases/download/$TAG" \
+  "https://beecord.beeuc.com/dl/s/studio/ms/$TAG" \
   "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/$TAG" \
+  "https://github.com/scottli139/beecord/releases/download/$TAG" \
   esp32_s3_touch_amoled_2_06="$OUT/beecord-${TAG#v}-esp32-s3-touch-amoled-2.06.bin" \
   esp32_s3_touch_amoled_2_16="$OUT/beecord-${TAG#v}-esp32-s3-touch-amoled-2.16.bin"
+python3 tools/validate_firmware_manifest.py "$OUT/firmware-manifest.json" \
+  --version "${TAG#v}" --build "$BUILD" --assets-dir "$OUT"
 ```
 
 - 双板共用一份 `firmware-manifest.json`，Studio 按 `boardId` 和 `partitionSchema` 选择对应 BIN。
+- 每个镜像的 `urls` 必须依次为自有 `/dl/s/studio/ms/`、ModelScope 固定版本目录、GitHub 固定版本资产；
+  下载器串行尝试，只有前一地址失败或摘要不符才回退。`validate_firmware_manifest.py` 锁定顺序、文件名与摘要。
 - GitHub 最新正式 Release 附加 `firmware-manifest.json` 与 `.sig`；ModelScope 的
   `channels/stable.json` 与 `.sig` 必须是同一份字节，不能重新序列化或重新签名出不同副本。
 - 清单只指向不可变的版本目录，不指向 `latest.bin`。`manifest-public-key.txt` 只用于核对公钥，

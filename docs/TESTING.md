@@ -32,7 +32,7 @@ L1-L3 全部不依赖硬件，任何贡献者本机可跑；L4 由维护者在�
 | Studio / BuzzLinkSim App、SwiftUI、Xcode UI 测试代码 | `swift test` + 完整 `xcodebuild test` |
 | 协议向量、测试数据或测试工具 | 对应的协议回放与受影响测试套件；即使未改产品代码也不得跳过 |
 | 原生 ASR 桥、CArchive、模型目录或模型存储 | `tools/asr-bridge/validate-release.sh` 及受影响测试 |
-| App 更新发布工具或 appcast 校验 | `python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v`；验签用例需 `SPARKLE_SIGN_UPDATE` 指向 Sparkle 2.11.0 工具 |
+| App 更新发布工具、appcast 或固件清单校验 | `python3 -m unittest discover -s tools -p 'test_validate_appcast.py' -v` + `python3 -m unittest discover -s tools -p 'test_validate_firmware_manifest.py' -v`；appcast 验签用例需 `SPARKLE_SIGN_UPDATE` 指向 Sparkle 2.11.0 工具 |
 | 多种类型同时变化 | 取上述门禁并集；不能只按文档或图片变更处理 |
 
 标准自动化命令：
@@ -47,6 +47,20 @@ cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macO
 # 固件硬件无关宿主单测（L1）
 cd firmware/test_host && make test
 ```
+
+### 2.1 0.5.0 下载入口迁移本地验收（2026-12-17）
+
+- Appcast 工具共 **17 项：14 项通过、3 项**真实签名用例因本机未完整取得 `SPARKLE_SIGN_UPDATE` 跳过；
+  覆盖生产固定地址、staging 地址、错误 host／source／版本目录、HTTP、查询参数与 fragment 拒绝。
+- 固件清单工具 **7 项**全部通过，覆盖签名工具三地址输出、双板固定文件名、地址顺序、merged BIN 拒绝、
+  资产大小／摘要与签名长度。
+- SwiftPM **404 项、12 项按环境跳过、0 失败**；新增自有首源成功、超时后第三地址回退与取消不继续回退用例。
+- `ReleaseConfigurationTests` 已在 Xcode 单独执行 **1/1 通过**，直接断言生产 `SUFeedURL` 与四个固件清单／签名常量。
+- 完整 Xcode 本轮运行 20 分钟后在固件更新 UI 场景处因本轮时限中断；已执行部分出现 **7 项**本机无障碍审计超时与
+  **1 项**系统权限弹窗干扰，和既有本机环境记录一致，不记为全量通过。d83bf00 的 mac-test CI 则在任何步骤执行前
+  被取消，没有测试断言失败日志；本次变更仍须取得提交后的完整绿色 CI。
+- 通过公网 HEAD 复核微雪 0.5.0 DMG、`/dl/appcast.xml` 与 `/dl/firmware/stable.json` 均返回预期 302
+  和固定 ModelScope `Location`。本轮只验路由，0.5.0 资产尚未上传，不记为完整下载通过。
 
 本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令。
 上述命令按表选择，不再作为所有提交的统一前置条件；**CI 的完整工作流不变**，`mac-test` 执行前两条，

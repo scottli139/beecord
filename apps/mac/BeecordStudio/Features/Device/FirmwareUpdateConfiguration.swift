@@ -4,10 +4,10 @@ import BuzzLinkSync
 import Foundation
 
 struct FirmwareUpdateConfiguration {
-    static let primaryManifest = URL(string: "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json")!
-    static let primarySignature = URL(string: "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json.sig")!
-    static let mirrorManifest = URL(string: "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json")!
-    static let mirrorSignature = URL(string: "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json.sig")!
+    static let primaryManifest = URL(string: "https://beecord.beeuc.com/dl/firmware/stable.json")!
+    static let primarySignature = URL(string: "https://beecord.beeuc.com/dl/firmware/stable.json.sig")!
+    static let mirrorManifest = URL(string: "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json")!
+    static let mirrorSignature = URL(string: "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json.sig")!
 
     static var isConfigured: Bool {
         #if DEBUG

@@ -8,7 +8,8 @@ import unittest
 
 from validate_appcast import AppcastValidationError, derive_public_key, validate_appcast
 
-PREFIX = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/staging/"
+PREFIX = "https://beecord.beeuc.com/dl/s/sparkle/ms/v0.4.5/"
+STAGING_PREFIX = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/staging/pr4/0.4.5/"
 BUNDLE_ID = "com.beeuc.beecord.studio"
 SIGN_UPDATE = os.environ.get("SPARKLE_SIGN_UPDATE")
 PUBLIC_KEY = base64.b64encode(bytes([7] * 32)).decode()
@@ -40,7 +41,7 @@ class AppcastFixture:
                 info_file,
             )
 
-    def write(self, signature: str = ARCHIVE_SIGNATURE, signed_feed: bool = True) -> None:
+    def write(self, signature: str = ARCHIVE_SIGNATURE, signed_feed: bool = True, prefix: str = PREFIX) -> None:
         prefix = f'''<?xml version="1.0" encoding="utf-8"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
@@ -54,7 +55,7 @@ class AppcastFixture:
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
       <description sparkle:format="markdown"><![CDATA[# Staging\n\n测试发布说明。]]></description>
-      <enclosure url="{PREFIX}{self.archive.name}" length="{self.archive.stat().st_size}" type="application/octet-stream" sparkle:edSignature="{signature}" />
+      <enclosure url="{prefix}{self.archive.name}" length="{self.archive.stat().st_size}" type="application/octet-stream" sparkle:edSignature="{signature}" />
     </item>
   </channel>
 </rss>'''
@@ -84,13 +85,16 @@ class AppcastFixture:
         private_key: str | None = None,
         apple_signing_identity: str | None = None,
         codesign: str = "codesign",
+        prefix: str = PREFIX,
+        staging: bool = False,
     ) -> None:
         validate_appcast(
             appcast_path=self.appcast,
             archive_path=self.archive,
             app_bundle=self.app,
             previous_build=previous_build,
-            download_url_prefix=PREFIX,
+            download_url_prefix=prefix,
+            staging=staging,
             private_key=private_key,
             sign_update=SIGN_UPDATE or "sign_update",
             apple_signing_identity=apple_signing_identity,
@@ -128,6 +132,30 @@ class ValidateAppcastTests(unittest.TestCase):
 
     def test_valid_fixture(self):
         self.fixture.validate()
+
+    def test_valid_staging_prefix(self):
+        self.fixture.write(prefix=STAGING_PREFIX)
+        self.fixture.validate(prefix=STAGING_PREFIX, staging=True)
+
+    def test_rejects_invalid_download_prefixes(self):
+        prefixes = [
+            "http://beecord.beeuc.com/dl/s/sparkle/ms/v0.4.5/",
+            "https://example.com/dl/s/sparkle/ms/v0.4.5/",
+            "https://beecord.beeuc.com/dl/ms/v0.4.5/",
+            "https://beecord.beeuc.com/dl/s/docs/ms/v0.4.5/",
+            "https://beecord.beeuc.com/dl/s/sparkle/ms/v0.4.6/",
+            "https://beecord.beeuc.com/dl/s/sparkle/ms/v0.4.5/?x=1",
+            "https://beecord.beeuc.com/dl/s/sparkle/ms/v0.4.5/#fragment",
+        ]
+        for prefix in prefixes:
+            with self.subTest(prefix=prefix):
+                self.fixture.write(prefix=prefix)
+                with self.assertRaisesRegex(AppcastValidationError, "下载前缀必须为"):
+                    self.fixture.validate(prefix=prefix)
+
+    def test_staging_rejects_production_prefix(self):
+        with self.assertRaisesRegex(AppcastValidationError, "下载前缀必须为"):
+            self.fixture.validate(staging=True)
 
     def test_valid_apple_signing_identity(self):
         identity = "Developer ID Application: Test (TEAM)"

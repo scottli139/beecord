@@ -10,7 +10,6 @@ import plistlib
 import re
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -106,6 +105,7 @@ def validate_appcast(
     app_bundle: Path,
     previous_build: int,
     download_url_prefix: str,
+    staging: bool = False,
     private_key: str | None = None,
     sign_update: str = "sign_update",
     swift: str = "swift",
@@ -174,17 +174,16 @@ def validate_appcast(
         archive_path.name == f"Beecord-Studio-{version}-macos-arm64.dmg",
         "DMG 文件名必须符合 Beecord-Studio-版本-macos-arm64.dmg",
     )
-    parsed_prefix = urlsplit(download_url_prefix)
-    _require(
-        parsed_prefix.scheme == "https"
-        and parsed_prefix.hostname == "www.modelscope.cn"
-        and not parsed_prefix.query
-        and not parsed_prefix.fragment,
-        "下载前缀必须是 ModelScope 的 HTTPS 固定目录",
+    download_url_prefix = download_url_prefix.rstrip("/") + "/"
+    expected_prefix = (
+        f"https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/staging/pr4/{version}/"
+        if staging
+        else f"https://beecord.beeuc.com/dl/s/sparkle/ms/v{version}/"
     )
+    _require(download_url_prefix == expected_prefix, f"下载前缀必须为 {expected_prefix}")
     enclosure = _single(item, "enclosure", "enclosure")
     _require(
-        enclosure.get("url") == download_url_prefix.rstrip("/") + "/" + archive_path.name,
+        enclosure.get("url") == download_url_prefix + archive_path.name,
         "DMG 下载地址不是固定版本目录中的最终文件",
     )
     _require(enclosure.get("length") == str(archive_path.stat().st_size), "DMG length 与实际字节数不一致")
@@ -215,6 +214,7 @@ def main() -> int:
     parser.add_argument("--app", type=Path, required=True, dest="app_bundle")
     parser.add_argument("--previous-build", type=int, required=True)
     parser.add_argument("--download-url-prefix", required=True)
+    parser.add_argument("--staging", action="store_true")
     parser.add_argument("--verify-signatures", action="store_true")
     parser.add_argument(
         "--sign-update",
@@ -241,6 +241,7 @@ def main() -> int:
             app_bundle=arguments.app_bundle,
             previous_build=arguments.previous_build,
             download_url_prefix=arguments.download_url_prefix,
+            staging=arguments.staging,
             private_key=private_key,
             sign_update=arguments.sign_update,
             swift=arguments.swift,

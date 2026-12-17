@@ -50,6 +50,7 @@ final class FirmwareUpdateServiceTests: XCTestCase {
     private let signatureURL = URL(string: "https://github.test/firmware-manifest.json.sig")!
     private let mirrorURL = URL(string: "https://modelscope.test/stable.json")!
     private let mirrorSignatureURL = URL(string: "https://modelscope.test/stable.json.sig")!
+    private let redirectBinaryURL = URL(string: "https://download.test/image.bin")!
     private let binaryURL = URL(string: "https://github.test/image.bin")!
     private let mirrorBinaryURL = URL(string: "https://modelscope.test/image.bin")!
 
@@ -60,7 +61,7 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         let image = FirmwareImageManifest(
             boardId: "esp32_s3_touch_amoled_2_06", version: "0.6.0-m6", build: 601,
             partitionSchema: "ab-v1", size: UInt32(size), sha256: digest,
-            urls: [binaryURL.absoluteString, mirrorBinaryURL.absoluteString], minimumAppBuild: 5
+            urls: [redirectBinaryURL.absoluteString, binaryURL.absoluteString, mirrorBinaryURL.absoluteString], minimumAppBuild: 5
         )
         let manifest = try! JSONEncoder().encode(FirmwareManifest(images: [image]))
         let key = Curve25519.Signing.PrivateKey()
@@ -75,8 +76,8 @@ final class FirmwareUpdateServiceTests: XCTestCase {
     }
 
     private func productionLoader(publicKey: Data, fetcher: any FirmwareArtifactFetching) -> FirmwareManifestLoader {
-        let base = "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json"
-        let mirror = "https://www.modelscope.cn/models/zhongmou/beecord-releases/resolve/master/channels/stable.json"
+        let base = "https://beecord.beeuc.com/dl/firmware/stable.json"
+        let mirror = "https://github.com/scottli139/beecord/releases/latest/download/firmware-manifest.json"
         return FirmwareManifestLoader(
             primaryManifest: URL(string: base)!, primarySignature: URL(string: base + ".sig")!,
             mirrorManifest: URL(string: mirror)!, mirrorSignature: URL(string: mirror + ".sig")!,
@@ -185,6 +186,47 @@ final class FirmwareUpdateServiceTests: XCTestCase {
             XCTFail("错误公钥应拒绝")
         } catch {
             XCTAssertEqual(error as? FirmwareUpdateError, .signatureInvalid)
+        }
+    }
+
+    func testPackageUsesRedirectAddress() async throws {
+        let fixture = fixture()
+        let fetcher = StubFetcher(responses: [redirectBinaryURL.absoluteString: .success(fixture.bytes)])
+        let directory = temporaryDirectory()
+        defer { cleanup(directory) }
+        let package = try await FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: directory)
+            .download(fixture.image)
+        XCTAssertEqual(package.data, fixture.bytes)
+    }
+
+    func testPackageFallsBackToThirdAddressAfterTimeout() async throws {
+        let fixture = fixture()
+        let fetcher = StubFetcher(responses: [
+            redirectBinaryURL.absoluteString: .failure(URLError(.timedOut)),
+            binaryURL.absoluteString: .failure(StubError(message: "offline")),
+            mirrorBinaryURL.absoluteString: .success(fixture.bytes)
+        ])
+        let directory = temporaryDirectory()
+        defer { cleanup(directory) }
+        let package = try await FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: directory)
+            .download(fixture.image)
+        XCTAssertEqual(package.data, fixture.bytes)
+    }
+
+    func testPackageCancellationDoesNotFallBack() async throws {
+        let fixture = fixture()
+        let fetcher = StubFetcher(responses: [
+            redirectBinaryURL.absoluteString: .failure(CancellationError()),
+            binaryURL.absoluteString: .success(fixture.bytes),
+            mirrorBinaryURL.absoluteString: .success(fixture.bytes)
+        ])
+        let directory = temporaryDirectory()
+        defer { cleanup(directory) }
+        do {
+            _ = try await FirmwarePackageDownloader(fetcher: fetcher, cacheDirectory: directory)
+                .download(fixture.image)
+            XCTFail("取消后不应继续尝试其他下载地址")
+        } catch is CancellationError {
         }
     }
 
