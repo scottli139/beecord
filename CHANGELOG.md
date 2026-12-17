@@ -15,6 +15,7 @@
 - Lower the firmware `sync_marks` cap from 256 to 96 with load-time migration of older blobs after NVS capacity testing.
 - Commit the 1 Hz RTC snapshot cache on `rtc_pcf_write` with write-generation protection, so TIME_SET is reflected immediately and the medication time guard cannot re-flag a stale clock read as a suspicious jump.
 - Keep separate board images: 2.16 gains the five-item navigation and medication feature, while 2.06 contains no medication business code or entry point.
+- Mark the next release as device firmware 0.5.0 / build 612 and Beecord Studio 0.5.0 / build 13. Both boards are rebuilt from the same commit at that version; 2.06 stays free of medication code and entry points.
 
 ### Fixed
 
@@ -23,10 +24,35 @@
 
 ### Limitations
 
-- Medication reminder has not been released yet; public Studio remains 0.4.7 (build 12) and public device firmware remains 0.4.1 (build 611).
+- Medication reminder has not been released yet. Source is marked as device firmware 0.5.0 / build 612 and Beecord Studio 0.5.0 / build 13, while public Studio remains 0.4.7 (build 12) and public device firmware remains 0.4.1 (build 611).
 - The 2.16 shared I²C/PMIC/RTC intermittent errors and long-term reliability limitations remain open; reminders pause when time is invalid or suspicious.
 - Medication data stays local to the Mac and the device and is never sent to cloud transcription, AI summaries or network services. AI summary generation is still not implemented.
 - The two-tone medication prompt sound still awaits listening confirmation; long-term NVS rewrite wear and fragmentation are not yet measured.
+
+## [0.4.7] - 2026-12-15
+
+### Changed
+
+- Increment the Studio build to 12 for validating the production automatic-upgrade chain; it carries the v0.4.6 signed auto-update, critical-activity protection, and pending-install quit protection.
+- Device firmware remains at 0.4.1 / build 611; the signed firmware manifest and BuzzLink frame format are unchanged.
+- Completed the public production N→N+1 acceptance from 0.4.6 to 0.4.7 (release notes, download, EdDSA verification, install and restart) with recordings, settings and Keychain entries preserved.
+
+[0.4.7]: https://github.com/scottli139/beecord/releases/tag/v0.4.7
+
+## [0.4.6] - 2026-12-15
+
+### Added
+
+- Add signed Sparkle app updates: signed appcast, embedded release notes, download, verification, install and restart.
+- Check for updates daily by default; download, install and restart always require explicit confirmation, and automatic checks can be turned off.
+- Defer installation while device sync, firmware update, transcription, model management, export or transcoding is running; a pending update is not installed on ordinary quit.
+
+### Changed
+
+- Sign the DMG with Developer ID before notarization so future Sparkle key rotation keeps passing Gatekeeper.
+- Increment the Studio build to 11. Device firmware remains at 0.4.1 / build 611; the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.4.6]: https://github.com/scottli139/beecord/releases/tag/v0.4.6
 
 ## [0.4.5] - 2026-12-14
 

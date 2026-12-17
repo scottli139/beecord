@@ -8,7 +8,7 @@
 
 | BOARD | 板型 | 页面 | 分辨率 | 输出目录 |
 |---|---|---|---|---|
-| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（30 个已确认场景） | 480×480 | `build/sim-2.16/` |
+| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（62 个场景，含 30 个已确认核心场景与 27 个用药场景） | 480×480 | `build/sim-2.16/` |
 | `watch` | 2.06 手表 | `main/ui/`（scr_*/ui_task，录音页等） | 410×502 | `build/sim-2.06/` |
 
 ## 构建与运行
@@ -16,7 +16,7 @@
 ```bash
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
-make scenes          # 无头渲染全部 30 个已确认场景 → ../../build/sim-2.16/shots/*.bmp/.png
+make scenes          # 无头渲染全部 62 个场景（含 27 个用药场景）→ ../../build/sim-2.16/shots/*.bmp/.png
 make flows           # 2.16 列表刷新与格式化操作流回归（真实事件路径 + 断言）
 make run             # 交互模式（480×480 SDL 窗口）
 

@@ -53,6 +53,11 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 首轮实机已打通显示、触控、TF、短录音与 RTC；独立 CLI 的 BLE 同步主链路、NimBLE host PSRAM 内存修复、KEY3 与 PWR 短按、30 秒熄屏唤醒已复验。PWR 双击／长按、完整 Studio 界面矩阵和稳定性验收仍未完成，
 不能写成已支持，也不要把此镜像烧入 2.06。实测记录见 `docs/HARDWARE_PORT_AMOLED_2_16.md` 附录 A。
 
+2.16 镜像包含用药提醒 W1（BuzzLink v0.6，编译宏 `BEECORD_HAS_MED`）；2.06 镜像不含用药业务代码与入口。
+2.16 REPL 调试命令：`med status`、`med taken|skipped <slot> [item]`、`med snooze <slot>`，
+以及 `ui page home|list|widgets|med|sync|settings|about|rec` 跳页与 `ui snap`／`ui snapusb` 抓帧。
+用药功能说明见 [docs/FIRMWARE.md](../docs/FIRMWARE.md) 与 [docs/MEDICATION_PLAN.md](../docs/MEDICATION_PLAN.md)。
+
 每块板使用独立 `-B` 目录，sdkconfig 默认落在该目录内。已配置的目录会绑定板型，
 直接换板会报错，须另建目录，避免沿用旧 Flash 与分区配置。
 `managed_components/` 是 IDF 固定的项目级缓存，本地换板时可能自动移除未用组件并重新解析；

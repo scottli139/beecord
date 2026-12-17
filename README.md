@@ -22,6 +22,8 @@ ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio�
 当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
 倍速、多格式音频与 Markdown 转写导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
+2.16 首发用药提醒（W1）：设备端今日计划、提醒卡片、录音中静音提醒与时间护栏，Studio 侧计划编辑、
+历史、补登回改与冲突处理；2.06 不含该功能与入口。用药提醒尚未随正式版本发布。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
 显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
@@ -50,6 +52,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
 | Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting and OTA checked on device; shared-I²C/PMIC and long-run reliability remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
+| Medication reminders (2.16 only) | Implemented, not yet released | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
 | Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
@@ -73,6 +76,12 @@ Browse synchronized recordings, inspect and edit recording time metadata, play a
 
 *Screenshots use locally synthesized speech and a matching example transcript. No personal recordings are included; the content is illustrative, not a model-accuracy benchmark.*
 
+![Beecord Studio medication reminders: plan, records and reconciliation](docs/images/studio-medication-plan.png)
+
+Medication reminders (2.16 only) add a per-device plan editor, a three-level history with backfill and amend, and explicit conflict handling; the device shows the daily plan and reminder cards. These screenshots use example medication names, and the device name is redacted.
+
+![2.16 medication reminder daily plan on the device](docs/images/2.16/med-today-live.png)
+
 ## How it works
 
 ![Beecord workflow: record on the watch, synchronize with BuzzLink, play and transcribe in Studio, then export locally](docs/images/flow.png)
@@ -85,7 +94,7 @@ The same BuzzLink implementation is shared across development and testing: the f
 
 Download the latest signed and notarized **Beecord Studio** DMG for Apple silicon Macs from [GitHub Releases](https://github.com/scottli139/beecord/releases/latest). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
 
-For a China-friendly mirror of verified DMG and separate firmware binaries, see [release mirrors](docs/RELEASE_MIRRORS.md). Studio can verify a signed manifest and transfer firmware over BLE for A/B updates; devices do not check or download updates themselves. Automatic updates of the Mac app are not included.
+For a China-friendly mirror of verified DMG and separate firmware binaries, see [release mirrors](docs/RELEASE_MIRRORS.md). Studio can verify a signed manifest and transfer firmware over BLE for A/B updates; devices do not check or download updates themselves. Beecord Studio also updates itself through a signed Sparkle appcast: it checks daily by default, and download, install and restart always require your confirmation. See [app update release notes](docs/APP_UPDATE_RELEASE.md).
 
 Local transcription models are downloaded separately on demand. The source-build steps below target 2.06; 2.16 has its own image and build instructions.
 
@@ -108,7 +117,7 @@ In Xcode:
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
 
-For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 29 approved scenes to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
+For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 62 scenes (including the 30 approved core scenes and the 27 medication scenes) to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
 
 Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification and resume are supported. For slow or failed downloads, verified China-friendly mirrors, offline package URLs, SHA-256 values, and the current import scope, see [模型下载慢、失败与离线导入](docs/MODEL_DOWNLOADS.md). The current import button accepts the FireRed archive and then downloads Silero VAD and punctuation models online; it is not yet a full offline installation path for all three models.
 
@@ -134,7 +143,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Seven widget scenes are undecided drafts, and the widget entry stays hidden in this development cycle. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio but are not yet released; the 2.06 image contains no medication code or entry point. The widget page currently hosts only the W1 medication card, while the other widget prototypes remain undecided drafts and are not shown. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -150,7 +159,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
-- After the core desktop recorder is accepted, medication check-ins remain the preferred first widget direction, followed by power diagnostics and a level tool. Widgets are not part of this development cycle: their entry stays hidden and every widget prototype is undecided until its own review. Recording remains the core product, and no watch widget work is scheduled. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
+- Medication reminders (W1) are implemented on the 2.16 desktop terminal and are not yet released; the 2.06 watch has no medication entry point and none is scheduled. The remaining widget directions (power diagnostics, level tool) stay undecided drafts. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
@@ -192,6 +201,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 ## Documentation
 
 - [Firmware build, architecture, and status](docs/FIRMWARE.md)
+- [Medication reminder plan and acceptance records](docs/MEDICATION_PLAN.md)
 - [Studio-assisted signed A/B firmware updates](docs/FIRMWARE_OTA_PLAN.md) · [Release mirrors](docs/RELEASE_MIRRORS.md)
 - [2.16 host UI simulator](firmware/sim/README.md)
 - [ESP32-S3-Touch-AMOLED-2.16 desktop port plan](docs/HARDWARE_PORT_AMOLED_2_16.md) · [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md)

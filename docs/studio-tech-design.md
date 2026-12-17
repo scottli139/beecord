@@ -352,6 +352,28 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
   原始录制 UTC 偏移与模型版本。详情顶栏导出菜单按持久化转写状态及当前任务状态启用；UITest 可用
   `-transcriptExportPath` 跳过系统保存面板直写目标路径，另有真实保存面板取消路径覆盖。
 
+### 5.7 用药提醒（MedicationSync / MedicationStore / 页面）
+
+> 状态：2.16 首发，BuzzLink v0.6；**尚未随正式版本发布**。2.06 无该功能与入口。
+
+- 能力门禁：`INFO.med.supported` 为真才发送 `MED_*`；字段缺失或为假时不发任何用药命令。
+- `MedicationSync`（actor）：连接后 `MED_STATE` → 逐页 `MED_EVENTS_REQ` 拉取并持久化 → 显式 `MED_EVENTS_ACK`
+  （拉空后也要 ACK；ACK 响应丢失时按已持久化游标补确认）→ 计划版本对账（冲突不自动覆盖）→
+  `MED_EVENT_PUT` 写入本机待同步事件 → 再次拉空并 ACK。`storeEpoch` 变化视为设备记录重置，只提示、不覆盖本机历史。
+- `MedicationStore`（actor）：按 `deviceID` 分桶保存计划、计划历史、事件、待推送与仅本机条目；
+  `Application Support/Beecord/Medication/state.json` 原子替换写入。
+- 页面：`Features/Medication/`（`MedicationView`／`MedicationEditorView`／`MedicationHistoryView`／
+  `MedicationDialogs`／`MedicationComponents`／`MedicationViewModel`），侧栏入口 AX id `sidebar.navItem.medication`。
+  状态横幅覆盖：设备不支持、未连接／离线待同步、同步中、版本冲突、同步失败、时间未确认、时间可疑、
+  设备记录重置、存储不足丢记录、待同步。
+- 隐私与合规：计划与事件只保存在本机与设备本地，不进入云端转写或 AI 纪要；协议控制台对 `MED_*` 帧脱敏，
+  导出排除用药内容；页面固定显示医疗免责声明（不构成医疗建议）。
+- 测试：`MedicationSyncTests`（含 busy／storage／时间不可信／ACK 丢失／合并唯一胜者等故障注入）、
+  `SimMedicationTests`、`MedicationLiveTests`（真实 BLE，默认跳过）与 `MedicationUITests`。
+- 数据流图：`docs/images/src/medication-flow.dot` → `docs/images/medication-flow.png`。
+
+![Studio 用药提醒数据流](images/medication-flow.png)
+
 ## 6. AX 与可测试性（落地 DESIGN_SYSTEM §4）
 
 - 每个视图提交前自检：可交互控件都有 `accessibilityIdentifier`？动态行用稳定业务 id？

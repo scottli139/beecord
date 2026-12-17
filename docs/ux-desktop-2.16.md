@@ -128,6 +128,11 @@
   重推当前本地日（已过宽限补写 missed，不补播历史提示音）。跨午夜宽限、稍后 10 分钟与 4 次提示上限、多时段排队、
   停用／移除补充行由宿主测试与 27 个 med 仿真场景（§8.2）覆盖；实机记录见 MEDICATION_PLAN §12.6–§12.8。
 - 此实现不改变核心录音／同步／设置验收；2.06 不增加入口。
+- 实机抓帧（2026-12-17）：[今日计划](images/2.16/med-today-live.png) · [稍后状态](images/2.16/med-snoozed-live.png) ·
+  [时间可疑](images/2.16/med-time-suspect-live.png)；Studio 侧实拍见 ux-design §3.7。
+- 宿主仿真补充（**仿真输出，非实机**，仅用于状态对照）：[空态](images/2.16/med-empty-sim.png) ·
+  [逐项补登](images/2.16/med-backfill-sim.png) · [逐项回改](images/2.16/med-amend-sim.png) ·
+  [录音中静音提醒](images/2.16/med-reminder-recording-sim.png)。这些状态尚未取得实机帧，不得据此写成实机已验收。
 
 ## 5. 格式化、异常与电源
 

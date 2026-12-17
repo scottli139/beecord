@@ -1,0 +1,18 @@
+digraph medication_flow {
+  rankdir=LR;
+  graph [fontname="PingFang SC", bgcolor="white", pad="0.3", nodesep="0.5", ranksep="0.9"];
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F7", fontname="PingFang SC", fontsize=12];
+  edge [fontname="PingFang SC", fontsize=10, color="#6E6E73"];
+
+  studio [label="Beecord Studio\n用药提醒页面"];
+  store [label="MedicationStore\n本机 state.json"];
+  sync [label="MedicationSync\n（actor）"];
+  device [label="2.16 设备\nmed 服务 + NVS", fillcolor="#FFF4D6"];
+
+  studio -> store [label="计划编辑 / 历史\n补登与回改"];
+  studio -> sync [label="连接后触发"];
+  sync -> device [label="MED_STATE\nMED_EVENTS_REQ / ACK\nMED_PLAN_SET / PLAN_GET\nMED_EVENT_PUT"];
+  device -> sync [label="事件页 / 版本冲突\nstoreEpoch 重置"];
+  sync -> store [label="持久化事件与 ACK 水位"];
+  store -> studio [label="派生状态与横幅"];
+}

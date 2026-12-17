@@ -534,3 +534,15 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
 复核 `0.4.1 / 611 / ota_0 / idle`，12 条录音及全部列表元数据保持一致，26,157 字节样本三方 CRC=41665。
 首启的控制台创建失败与触控读错误另列为硬件诊断，正常重启后的 INFO、清单和 CRC 通过不代表这些长期
 稳定性问题已关闭。
+
+### 2026-12-17 本机 UI 测试阻塞与抓帧纪律
+
+- 本机完整 `xcodebuild test` 的 UI 目标可能被**系统弹窗**阻塞，表现为 `Failed to timed out while waiting for menu open
+  notification`、`Audit failed to complete in time` 或 `Can't do regex matching on object 1`：测试版 App 启动时会读取钥匙串
+  （`com.beeuc.beecord.studio.ai`）并申请蓝牙权限，弹窗未处理时 XCTest 无法驱动界面。处理方式：先在弹窗中完成授权
+  （钥匙串选 Always Allow），再重跑；SwiftPM、固件宿主测试与 `BeecordStudioTests` 单元目标不受影响。
+  2026-12-17 四次本机跑批的结论：单元目标全绿；UI 目标在隐藏其他前台应用并完成钥匙串授权后仍有 9 项失败
+  （7 个 Accessibility Audit 超时、菜单遍历与开发者模式等超时），与 2026-12-14 记录的本机失败集合一致，
+  未随环境清理消除，判定为本机运行器环境限制。CI 环境没有这类弹窗，本机未全绿时不得记为全量通过，仍以 CI 为门禁。
+- 设备端抓帧：录音期间 `ui snapusb` 的 Base64 输出会与日志交错而丢字节（解码长度与 `size=` 不符）；
+  改为录音中 `ui snap` 写 SD、停止录音后再 `get snap.bmp` 取回，并按 `size=` 校验长度。
