@@ -240,6 +240,7 @@ final class SimMedicationTests: XCTestCase {
         XCTAssertEqual(winners1?.first?["seq"] as? Int, 1)
         XCTAssertEqual(winners1?.first?["auto"] as? Bool, false)
         XCTAssertEqual(winners1?.first?["origin"] as? String, "studio")
+        XCTAssertEqual(engine.medication.ackedSeq, 0, "PUT 不得隐式推进确认水位")
 
         // 2) 完全相同：幂等，不消耗 seq
         let put2 = try call(&engine, .medEventPutReq, json: putJSON([first]))
@@ -274,6 +275,7 @@ final class SimMedicationTests: XCTestCase {
         XCTAssertEqual(events1?.first?["eventId"] as? String, eid2)
         XCTAssertEqual(events1?.first?["revision"] as? Int, 2)
         XCTAssertEqual(events1?.first?["seq"] as? Int, 2)
+        XCTAssertEqual(engine.medication.ackedSeq, 0, "拉取不隐式推进确认水位，须显式 ACK")
 
         // 6) ACK 纪律：只在显式 ACK 前进，不平移不回退
         let ack2 = try call(&engine, .medEventsAckReq, json: "{\"throughSeq\":2}")
@@ -477,5 +479,31 @@ final class SimMedicationTests: XCTestCase {
         let put = try call(&engine, .medEventPutReq, json: putJSON([makeEvent()]))
         XCTAssertEqual((put["events"] as? [[String: Any]])?.first?["seq"] as? Int, 1)
         XCTAssertEqual(put["storeEpoch"] as? Int, 2)
+    }
+
+    func testReadCommandsStayAvailableWhileBusyOrStorageError() throws {
+        var engine = makeEngine()
+        _ = try call(&engine, .medPlanSetReq, json: planJSON(makePlan(version: 1)))
+        _ = try call(&engine, .medEventPutReq, json: putJSON([makeEvent()]))
+
+        for (busy, storage) in [(true, false), (false, true)] {
+            engine.faults.medicationBusy = busy
+            engine.faults.medicationStorageError = storage
+            let state = try call(&engine, .medStateReq)
+            XCTAssertEqual(state["status"] as? String, "ok")
+            XCTAssertEqual(state["planVersion"] as? Int, 1)
+            XCTAssertEqual(state["maxSeq"] as? Int, 1)
+            let page = try call(&engine, .medEventsReq, json: "{\"sinceSeq\":0,\"limit\":12}")
+            XCTAssertEqual(page["status"] as? String, "ok")
+            XCTAssertEqual((page["events"] as? [Any])?.count, 1)
+            let plan = try call(&engine, .medPlanGetReq)
+            XCTAssertEqual(plan["status"] as? String, "ok")
+            XCTAssertEqual(plan["planVersion"] as? Int, 1)
+            // 写命令仍被拒绝且状态不变
+            try expectError(&engine, .medEventsAckReq, json: "{\"throughSeq\":1}",
+                            code: busy ? 4009 : 4500, message: busy ? "busy" : "storage_error")
+        }
+        XCTAssertEqual(engine.medication.ackedSeq, 0)
+        XCTAssertEqual(engine.medication.events.count, 1)
     }
 }

@@ -217,6 +217,9 @@ extension SimEngine {
         if faults.medicationStorageError {
             return medError(.medEventsAckResp, frame.session, 4500, "storage_error")
         }
+        if faults.medicationDropAckOnce {
+            return [] // 模拟响应丢失：设备侧是否已执行由测试场景决定，此处不回帧
+        }
         guard let request = try? JSONDecoder().decode(MedAckReqWire.self, from: frame.payload),
               let through = request.throughSeq else {
             return medError(.medEventsAckResp, frame.session, 4000, "bad_request")

@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Add BuzzLink v0.6 medication reminder protocol for the 2.16 desktop terminal: optional `INFO.med` capability, control commands `0x60`–`0x6B` for plan push/read, paged event pull with explicit ACK, event PUT merge, plan-version conflict handling, `storeEpoch` reset detection, and a dedicated 4096-byte reassembly buffer.
+- Add the 2.16 medication reminder device UI: five-item navigation with Widgets and Medication pages, the W1 medication card, reminder overlay kept below system/OTA overlays, silent reminders while recording, deferred persistence during recording with a single post-stop notice, dedicated two-tone prompt sound, and trusted-time/suspicious-time guards.
+- Add the Beecord Studio medication page: per-device local plan editing with UTF-8 byte limits and version history, three-level history with single-day/7-day/30-day views, backfill/amend with confirmation, explicit conflict actions ("adopt device plan" / "overwrite with local"), device-record-reset warnings, medical disclaimer, local-only data clearing, and MED frame redaction/export exclusion in the protocol console.
+- Add REPL `med status|taken|skipped|snooze` commands and `tools/buzzlink_cli.py med state|plan-get|plan-set|events|ack|put` tooling.
+- Add host, simulator and Studio tests for the medication feature, including the fault-injection matrix and opt-in real-BLE `MedicationLiveTests`.
+
+### Changed
+
+- Lower the firmware `sync_marks` cap from 256 to 96 with load-time migration of older blobs after NVS capacity testing.
+- Commit the 1 Hz RTC snapshot cache on `rtc_pcf_write` with write-generation protection, so TIME_SET is reflected immediately and the medication time guard cannot re-flag a stale clock read as a suspicious jump.
+- Keep separate board images: 2.16 gains the five-item navigation and medication feature, while 2.06 contains no medication business code or entry point.
+
+### Fixed
+
+- Prevent the medication time guard from re-marking time as suspicious after TIME_SET when the 1 Hz RTC cache is refreshed slightly later (reproduced on 2.16, verified with repeated boot-rollback/TIME_SET recovery runs).
+- Re-acknowledge a persisted medication pull cursor after an ACK response loss even when a retry returns no new events, so the device ACK watermark cannot stay behind.
+
+### Limitations
+
+- Medication reminder has not been released yet; public Studio remains 0.4.7 (build 12) and public device firmware remains 0.4.1 (build 611).
+- The 2.16 shared I²C/PMIC/RTC intermittent errors and long-term reliability limitations remain open; reminders pause when time is invalid or suspicious.
+- Medication data stays local to the Mac and the device and is never sent to cloud transcription, AI summaries or network services. AI summary generation is still not implemented.
+- The two-tone medication prompt sound still awaits listening confirmation; long-term NVS rewrite wear and fragmentation are not yet measured.
+
 ## [0.4.5] - 2026-12-14
 
 ### Changed

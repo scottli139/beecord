@@ -60,6 +60,11 @@ Xcode scheme 共 **62 个场景**：10 个 App 层单元测试（9 个关键活�
 13 个骨架/设置（含连接方式默认值与持久化 4 项）、20 个设备/录音库、4 个控制台、7 个 Accessibility Audit、
 4 个 Studio 辅助固件更新场景，以及 4 个 App 自动更新场景。计数用于说明覆盖面，不代替每次提交的最新 CI 结果。
 
+**2026-12-17 用药提醒落地后的规模补充**：SwiftPM 六个 test target 共 **401 项**，默认运行 **12 项按环境跳过**
+（原 8 项 + 4 项 2.16 实机用药活体 `MedicationLiveTests`），完整跑批 401 项 0 失败；新增用药 UI 用例
+`MedicationUITests` 9 项已并入 Xcode scheme，由 mac-test CI 与既有 UI/AX/审计场景一起执行（P4/P5 验收记录见
+[MEDICATION_PLAN](MEDICATION_PLAN.md) §12.7/§12.8）。Xcode 场景总数以当次 CI 输出为准，不在本文静态累加。
+
 App 更新测试使用 `BeecordStudioTests` 覆盖活动组合、全部活动类型、终止提交、等待期间新增活动、安装选择、
 待安装“稍后”不永久跳过版本、普通退出先取消待安装再退出与真实菜单 action；`AppUpdateUITests` 覆盖默认自动检查、偏好重启持久化、
 关键任务等待和取消。UI 启动参数统一带 `-uiTestWindow`，隔离真实 Sparkle 更新器，使用无网络演示后端；
@@ -331,6 +336,22 @@ UI 的自动化验收以 **AX 树驱动** 为准，自动化回归中禁止坐�
 
 每条注入场景至少有一个 L2/L3 自动化用例或 AI 手工测试脚本。
 
+2026-12-17 用药提醒故障注入矩阵已落地并全跑（`swift test` 401 项、12 项按环境跳过、0 失败）：
+
+| 注入 | 自动化/实机证据 |
+|---|---|
+| 旧固件不支持用药（INFO 缺 `med` / 忽略 `MED_*`） | `MedicationSyncTests.testUnsupportedDeviceSendsNoMedFramesAndCreatesNoEntries`（不发送任何 `MED_*`、不建设备条目）；`ClientMedicationTests.testOldFirmwareSilentTimeout`、`testInfoMedCapabilityOptionalDecode`；`MedicationUITests.testUnsupportedDeviceAllowsLocalEditing` |
+| 用药写忙 4009 / 存储失败 4500 | `SimMedicationTests.testPlanSetRulesAndGet`、`testEventPutMergeAndAckDiscipline`、`testEventPutValidationErrors`、`testReadCommandsStayAvailableWhileBusyOrStorageError`（写拒绝、读可用、状态不变）；`ClientMedicationTests.testMedStateInPayloadError`、`testSetMedPlanInPayloadErrorsMapToBuzzLinkError`、`testPutMedEventsInPayloadError`；`MedicationSyncTests.testBusyAndStorageErrorsKeepDirtyStateForRetry`（本机计划/事件脏状态保留，故障清除后自动重试成功） |
+| 计划版本冲突 | `SimMedicationTests.testPlanSetRulesAndGet`（同版本幂等、旧版本 4601）；`MedicationSyncTests.testConflictAdoptAndOverwrite`；`MedicationUITests.testConflictShowsActionsAndAdoptFlow`；实机 `MedicationLiveTests` conflict-adopt / conflict-overwrite |
+| `storeEpoch` 变化 / `oldestSeq` 缺口 / `dropped` | `SimMedicationTests.testStoreResetBumpsEpochAndClearsEventsKeepsPlan`、`testRetentionEvictionPrefersAckedAndProtectsToday`；`MedicationSyncTests.testStoreEpochResetAndDroppedGapWarning`；实机 `MedicationLiveTests.testLiveEpochReset`（NVS `bee_med:meta` 损坏注入） |
+| 设备时间无效 / 可疑 | `SimMedicationTests.testEventPutValidationErrors`（4603 `time_untrusted`）；`MedicationSyncTests.testTimeUntrustedSkipsPutAndKeepsPending`（拉取与计划对账继续、PUT 保留待同步、对时后自动重试）；`test_med_service.c` `test_time_guard_and_time_set`；实机 RTC 跳变与启动回退（§12.8） |
+| 入向超 4096 B 缓冲 / 超 24 片位图 | `firmware/test_host/test_server.c` 5 用例（16 片 3600 B、18 片 4104 B 超缓冲、25 片超位图、与普通分片/PING 交错、单帧与错误路由）→ ERROR 4130 |
+| PUT 后未拉空即 ACK | `SimMedicationTests.testEventPutMergeAndAckDiscipline`（PUT/拉取不隐式推进 `ackedSeq`）；`MedicationSyncTests.testPullPagingAndAckDiscipline`、`testPutLocalEditOnlyCurrentDayAndPastStaysLocal`、`testPutAfterPendingDeviceEventsPullsAndAcksWithoutLoss`（断连期间设备事件 + 本机回改先拉空再 ACK，无丢记录）、`testAckLossRecoveryAcksPersistedCursorWithoutNewEvents`（`medicationDropAckOnce` 的 ACK 响应丢失后，下一轮即使无新事件也补确认已持久化游标） |
+| 分片/meta 损坏 | `firmware/test_host/test_med_store.c` `test_shard_corrupt_diagnostic`、`test_meta_corrupt_increments_epoch`；`test_med_store_esp.c` 假 NVS 失败注入；实机 meta 损坏（§12.8） |
+
+`MedicationLiveTests` 默认全部跳过（未设置 `BLE_LIVE_MEDICATION=1`）；实机跑法、阶段前置条件与证据见
+[MEDICATION_PLAN](MEDICATION_PLAN.md) §12.8，不得把运行过本机 Sim 当成实机通过。
+
 2026-12-07 设备文件批量删除故障注入已落地：`deleteUnsupported`（旧固件 4003）、
 `deleteStorageErrorIDs`（指定 ID 4500）、`deleteSilentAt`（第 N 条执行后丢响应）和
 `disconnectAfterDelete`（第 N 条执行后由壳层真断连）。自动化覆盖串行停止、LIST 对账、
@@ -418,6 +439,24 @@ BuzzLink v0.3 录音身份与起录元数据验收补充：
   在系统 `audit()` 内统一报 `Code=-56 Audit failed to complete in time`，导航与前置断言已通过，
   按既有环境限制留 CI 复核，不删场景、不放宽豁免。最终源码的新增用例随后单独重跑再次通过。
 - 物理换卡与格式化会擦除当前卡，需另行授权测试；本轮以跨卡同名合成回归代替，未声称已做物理擦卡。
+
+用药提醒（W1，2.16）L4 验收补充：
+
+- 自动化 L1–L3 见 §5 用药故障矩阵与 MEDICATION_PLAN §7.1；实机全链路记录见 MEDICATION_PLAN §12.8。
+- 新增真实 BLE 用药活体测试 `MedicationLiveTests`（默认全部 skip），四个阶段共用同一 store 文件，
+  阶段之间由 USB REPL / 独立 CLI 修改设备计划或注入 NVS `bee_med:meta` 损坏：
+
+```bash
+BLE_LIVE_MEDICATION=1 \
+BLE_LIVE_MEDICATION_PHASE=primary|conflict-adopt|conflict-overwrite|epoch-reset \
+BLE_LIVE_MEDICATION_STORE=/tmp/beecord-med-live/state.json \
+BLE_LIVE_MEDICATION_DEVICE=BCD-XXXX \
+  swift test --filter MedicationLiveTests
+```
+
+- `primary` 会让设备计划版本 +1 并写入今日 Studio 事件，只应对可丢弃测试数据或已备份 NVS 的设备运行；
+  其余阶段的前置条件与逐项证据见 MEDICATION_PLAN §12.8。串口操作须保持同一会话（或使用持久辅助脚本），
+  不要为逐条 REPL 命令反复打开端口，避免 USB Serial/JTAG 复位中断提醒/录音现场。
 
 ## 8. 测试数据纪律
 

@@ -3,6 +3,8 @@
 录音设备固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
 当前 2.06 为手表形态；2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
 当前版本：**0.4.1 / build 611**（2026-12-14；BuzzLink v0.5，支持 Studio 辅助的签名 A/B 更新）。2.16 保留硬件预览标识；设备不自行联网更新。
+2026-12-17：2.16 用药提醒（W1，BuzzLink v0.6）已落地开发构建（后端、设备 UI、Studio 页面与实机验收），**尚未随正式版本发布**；
+2.06 不编入 med 业务代码、无入口。详见下文“用药提醒（W1）”与 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §12.6–§12.8。
 M0（骨架/协议层/宿主单测）、M1（到货自检：Flash 实测 32MB、自定义分区表、USB 控制台、
 SDMMC 双卡实测）、M2（音频采集：ES7210 → 混单声道 → WAV 写 TF 卡 + 串口 REPL 录控）、
 M3（编码封装：Opus 定点编码 → Ogg 写卡，8MB PSRAM 启用）、M4（BuzzLink BLE 服务：
@@ -121,13 +123,15 @@ firmware/
 │   ├── proto/                    # BuzzLink 协议层：硬件无关纯 C，宿主可测
 │   │   ├── buzz_proto.h/.c       #   帧格式常量 + 编解码 + 字节流解析
 │   │   ├── buzz_reasm.h/.c       #   FRAG 分片重组
+│   │   ├── med_json.h/.c         #   零 malloc 嵌套 JSON 扫描器（med 长 payload）
 │   │   └── crc16.h/.c            #   CRC-16/CCITT-FALSE（帧 CRC 与文件 CRC 共用）
+│   ├── med/                      # 用药提醒（仅 2.16 构建，BEECORD_HAS_MED）：模型/存储/协议/服务/NVS 适配
 │   ├── audio/                    # ES7210 采集、Opus/Ogg/WAV、录音控制、电平与断电 journal
 │   ├── storage/                  # 公共 SDMMC 挂载 + file_index 枚举/分页/元数据/流式 CRC
 │   ├── sys/                      # 按键/提示音、settings+sync_marks（NVS）、AXP2101、PCF85063
 │   ├── ble/                      # NimBLE 可重复启停、按需策略、GATT、协议服务、TIME_SET、下载推流
 │   └── ui/                       # LVGL 页面/浮层、主题字体、熄屏与快照测试
-│       ├── desktop/              # 2.16 桌面页面（固定四项导航；BEECORD_BOARD 构建期二选一）
+│       ├── desktop/              # 2.16 桌面页面（五页导航，含 W1 吃药打卡与提醒层；BEECORD_BOARD 构建期二选一）
 │       └── fonts/                # 思源黑体/Montserrat 子集（含桌面 18b 标题与品牌字）
 ├── sim/                          # 2.16 桌面宿主 LVGL 仿真器（SDL 窗口 + 无头场景截图，见 sim/README.md）
 └── test_host/                    # 宿主单测（详见下节）
@@ -212,6 +216,46 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 - 验证：宿主全量（27 个测试程序 0 失败）与两板目标构建（2.06 IDF 5.4.4／2.16 IDF 5.5.6）通过；
   2.16 实机复测通过——新固件 `sync marks loaded: 0/96`、旧 256 项（8,450 B）blob 装载迁移为 `96/96`、
   满容量整表重写成功且 NVS 无 Invalid 条目；内部 RAM 空闲较旧固件增加约 5.6 KB。
+
+## 用药提醒（W1，BuzzLink v0.6，仅 2.16 开发构建）
+
+> 状态（2026-12-17）：P1–P4 已落地，P5 端到端验收见 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §12.6–§12.8；
+> **未随正式版本发布**；2.06 不编入 med 业务代码、不增加入口；`BEEP_EVT_MEDICATION` 实机听辨仍待用户确认。
+> 设计与验收口径以 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) 与 [BUZZLINK.md](BUZZLINK.md) §8.8 为准。
+
+- **协议与能力**：`INFO.med = {"supported":true}`；控制通道新增 `0x60..0x6B`（`MED_STATE/PLAN_SET/PLAN_GET/EVENTS/ACK/EVENT_PUT` 及响应），
+  `MED_PLAN_SET` 允许 10 s 超时（含持久化）；计划摘要为 32 位 FNV-1a 规范序列化。med 使用独立第二入向重组器
+  （4096 B 缓冲 + 24 位分片位图，仍放内部 RAM），超限/超片回 ERROR 4130；in-payload 错误 4601（版本冲突）、
+  4603（`time_untrusted` 等）、4009（OTA 忙）、4500（存储失败）、4000（畸形/超限）。旧固件无 `INFO.med` 时客户端
+  不发送任何 `MED_*`；极端兜底为静默超时而非 ERROR。
+- **存储与代际**：NVS 命名空间 `bee_med`，键 `plan`/`meta`/`rem`/`d<YYYYMMDD>`（≤15 字符）；事件按本地日期分片，
+  今日分片永不淘汰，保留 3 个历史日分片；独立 `meta` 保存 `storeEpoch/nextSeq/ackedSeq/dropped/oldestSeq`。
+  分片损坏视为该日无记录并计诊断；`meta` 损坏计数归零且 `storeEpoch` 递增（实机以 NVS `bee_med:meta` 损坏注入验证）。
+  共享 `sync_marks` 上限已下调为 96（装载迁移见上节）。`med_store_t`、服务状态与 med 快照全部位于 PSRAM，
+  `med` 任务栈 6 KB；2.16 静态 DIRAM 174,963 B（51.19%），`.bss` 52,752 B；2.06 无 med 业务符号。
+- **服务与时间护栏**：1 Hz tick 负责提醒/稍后/错过（到点首次 + T+10/20/30 最多 4 次；稍后 10 分钟不增计数、
+  不顺延 `due+60min`；到 `due+60` 自动写 `missed`，`updatedAt` 固定为边界时刻、`auto=true`）。`settings_time_context_t`
+  扩展 `last_trusted_epoch_ms` 并兼容旧 4 B blob；启动回退与运行中 `ΔRTC/Δuptime` 偏差 >10 分钟标记时间可疑，
+  暂停提醒并让 PUT 返回 4603；`TIME_SET` 清除可疑并重推当前本地日。**RTC 1Hz 快照缓存同步（2026-12-17）**：
+  `rtc_pcf_write` 成功后立即在临界区提交新时间并带写入代号，丢弃在途旧读回，避免 `TIME_SET` 后缓存滞后
+  触发时间护栏误判（实机复现）及表盘时钟短暂滞后；该修复为共享 RTC 驱动，2.06 DIRAM 增加 16 B。
+- **录音协同**：录音/暂停期间提醒可亮屏显示但不播提示音，打卡只写内存并显示“未落盘”（`unsavedCount`）；
+  停止录音后补写并只提示一次静默“有待处理的用药提醒”，不自动打卡、不重放历史提醒。
+  `BEEP_EVT_MEDICATION` 为两声 60 ms/880 Hz 轻提示，遵守提示音总开关；`beep_medication_playable()` 判定静音。
+- **设备 UI 与调试**：2.16 固定五项导航（桌面／录音／小组件／同步／设置）；小组件页只显示 W1 吃药卡与
+  三种空态＋下一次推算；吃药打卡页含主/逐项/回改三视图、今日列表（含停用/已移除补充行）、补登/回改确认、
+  未落盘/时间可疑/时间变化状态与医疗声明。提醒层挂 `layer_top` 且 z 序低于系统/OTA 浮层，遇停止确认、
+  格式化、低电、OTA 明确阻塞不覆盖；动态文案用 13 px 2 bpp `ui_font_med13`，导航与提示图标为
+  24×24/2 px 线框并缓存于 PSRAM。REPL 提供只读 `med status`（不打印药品名）与测试动作
+  `med taken|skipped <slot> [item]`／`med snooze <slot>`（回改需显式 item；整时段只作用于未终态项）；
+  `ui page widgets|med` 可切页；独立 CLI `tools/buzzlink_cli.py med state|plan-get|plan-set|events|ack|put`。
+  仿真 62 个场景（其中 27 个 med）与 9 条 med 操作流通过。
+- **验证与限制**：宿主 `make -C firmware/test_host test`（32 个程序，含 `test_med_model/proto/store/store_esp/service`）全绿；
+  2.16（IDF 5.5.6）与 2.06（IDF 5.4.4）目标构建通过；2.06 实机冒烟（刷机/启动/录音/BLE 开关/下载三方 CRC，
+  `INFO` 无 `med` 字段）通过；P5 实机完成计划/冲突/ACK 纪律/`storeEpoch` 重置（`MedicationLiveTests` 四阶段）、
+  提醒/稍后/打卡/回改、RTC 跳变与启动回退可疑、长时间录音打卡、掉电未落盘与隐私审计，记录见 MEDICATION_PLAN §12.8。**限制保留**：2.16 共享 I²C／PMIC／RTC 的间歇异常
+  与长期可靠性尚未关闭（验收中曾观察到一次 RTC 写入失败与一次电源 STATUS2 读取错误，重试/后续采样恢复）；
+  设备不自行联网检查或下载固件；AI 纪要未实现；提示音听辨待用户确认；未覆盖长期反复重写 NVS 磨损。
 
 ## 里程碑补充（M5.4，2026-10-30）
 

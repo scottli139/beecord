@@ -9,6 +9,8 @@
 
 #include "board.h"
 #include "driver/i2c_master.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_check.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
@@ -28,12 +30,26 @@ static bool s_inited;
 static uint32_t s_bus_reset_count;
 #endif
 
-// 表盘时钟服务状态（M5.4 收尾）：低频任务写、UI 定时器读——瞬态字宽快照，
-// 无需加锁（秒级时间显示对单次撕裂读不敏感）
+// 表盘时钟服务状态（M5.4 收尾）：低频任务写、UI/用药服务读。快照需锁保护，
+// 否则 TIME_SET 后读回的新时间可能被在途旧读回写，触发用药时间护栏误判跳变。
 static rtc_datetime_t s_clock_last;
 static volatile bool s_clock_valid;
 static uint8_t s_clock_fail_cnt;
 static uint32_t s_clock_read_errs;
+static portMUX_TYPE s_clock_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t s_clock_write_gen;
+
+static void clock_cache_commit(const rtc_datetime_t *dt, bool count_write)
+{
+    taskENTER_CRITICAL(&s_clock_mux);
+    if (count_write) {
+        s_clock_write_gen++;
+    }
+    s_clock_last = *dt;
+    s_clock_valid = true;
+    s_clock_fail_cnt = 0;
+    taskEXIT_CRITICAL(&s_clock_mux);
+}
 
 #define CLOCK_FAIL_INVALIDATE 10u // 连续失败该数 → 显示回"未对时"
 #define CLOCK_FAIL_LOG_EVERY 32u
@@ -202,6 +218,7 @@ esp_err_t rtc_pcf_write(const rtc_datetime_t *local)
     ESP_LOGI(TAG, "rtc set %04u-%02u-%02u %02u:%02u:%02u（读回校验通过）",
              (unsigned)local->year, (unsigned)local->month, (unsigned)local->day,
              (unsigned)local->hour, (unsigned)local->minute, (unsigned)local->second);
+    clock_cache_commit(&back, true);
     return ESP_OK;
 }
 
@@ -215,21 +232,29 @@ static void clock_task(void *arg)
         // （实测 301s），周期债会在解除阻塞后驱动无间隔补读，冲击带病总线并把
         // 连续失败计数瞬时推过失效阈值（表盘误显示"未对时"）；1Hz 巡检无需补拍
         vTaskDelay(pdMS_TO_TICKS(1000));
+        const uint32_t gen = s_clock_write_gen;
         rtc_datetime_t dt;
         bool os = false;
         if (rtc_pcf_read(&dt, &os) == ESP_OK) {
-            s_clock_last = dt;
-            s_clock_valid = true;
-            s_clock_fail_cnt = 0;
+            taskENTER_CRITICAL(&s_clock_mux);
+            // 读取期间发生过 rtc_pcf_write → 本次读回可能是写入前的旧值，丢弃
+            if (s_clock_write_gen == gen) {
+                s_clock_last = dt;
+                s_clock_valid = true;
+                s_clock_fail_cnt = 0;
+            }
+            taskEXIT_CRITICAL(&s_clock_mux);
         } else {
+            taskENTER_CRITICAL(&s_clock_mux);
             s_clock_fail_cnt++;
             s_clock_read_errs++;
+            if (s_clock_fail_cnt >= CLOCK_FAIL_INVALIDATE) {
+                s_clock_valid = false; // 连续失败 → 失效显示"未对时"
+            }
+            taskEXIT_CRITICAL(&s_clock_mux);
             if (s_clock_read_errs % CLOCK_FAIL_LOG_EVERY == 1u) {
                 ESP_LOGW(TAG, "clock read failed %" PRIu32 " times（OS=%d）",
                          s_clock_read_errs, (int)os);
-            }
-            if (s_clock_fail_cnt >= CLOCK_FAIL_INVALIDATE) {
-                s_clock_valid = false; // 连续失败 → 失效显示"未对时"
             }
         }
     }
@@ -246,10 +271,12 @@ esp_err_t rtc_pcf_clock_service_start(void)
 
 void rtc_pcf_clock_snapshot(rtc_datetime_t *out, bool *valid)
 {
+    taskENTER_CRITICAL(&s_clock_mux);
     if (out != NULL) {
-        *out = s_clock_last; // 瞬态副本
+        *out = s_clock_last;
     }
     if (valid != NULL) {
         *valid = s_clock_valid;
     }
+    taskEXIT_CRITICAL(&s_clock_mux);
 }
