@@ -19,6 +19,8 @@
 > 2026-12-14：App 自身 Sparkle 2 更新交互见 §3.6 与
 > [独立评审原型](prototype/app-update.html)，**已评审通过**；技术契约见
 > [App 自动更新计划](APP_UPDATE_PLAN.md)，后续产品实现以该版本为准。
+> 2026-12-17：公开下载统计 Web 页面见 §3.7 与 [独立原型](prototype/download-stats.html)，已评审确认并完成实现；
+> 原型数字为合成示例，线上页面使用 SQLite 聚合数据。
 
 ## 1. 设计原则
 
@@ -251,6 +253,37 @@
 ![发现新版与发布说明](images/prototype-app-update-available.png)
 ![关键任务等待](images/prototype-app-update-waiting.png)
 ![任务完成后确认安装](images/prototype-app-update-ready.png)
+
+### 3.7 公开下载统计（Web，已评审并实现）
+
+> 自有入口已提供 `https://beecord.beeuc.com/dl/stat.html`。本节定义公开聚合报表，不改变 Studio
+> 的 macOS 交互；真实数据接入、nginx 路由和浏览器验收已于 2026-12-17 完成。
+
+- **更新方式**：统计任务每 5 分钟从 SQLite 生成静态 HTML，nginx 直接提供文件；不新增常驻 Web 后端，
+  不公开数据库、原始日志或任意统计查询接口。生成失败时保留最近一次成功页面。
+- **时间范围**：默认最近 30 天，可切换最近 7 天；所有卡片、请求构成、来源和版本表使用同一时间范围。
+  线上以 `#range=7`／`#range=30` fragment 保留选择，不使用会被服务端拒绝的查询参数。
+- **核心指标**：文件下载、Appcast、固件清单和清单签名分别展示 GET 数；请求构成表另列 HEAD 与合计。
+  版本与板型、下载来源只统计文件 GET，避免把元数据探测混入主下载指标。
+- **状态**：正常状态显示数据更新时间；空数据保留指标和表头并给出明确空态；生成时间超过 15 分钟时
+  显示琥珀色延迟横幅，页面继续展示最近一次成功数据，不暗示下载服务同时故障。
+- **口径与隐私**：页面显著说明 302 跳转不等于完整下载、独立用户、安装或更新成功；直接镜像和厂商附件
+  流量不在本入口内。仅展示聚合数据，不包含 IP、User-Agent、Referer、查询字符串、请求正文或原始日志。
+- **响应式**：桌面四张指标卡、双列分析卡；窄屏指标卡两列、分析卡单列，表格允许局部横向滚动。
+  项目页链接在窄屏隐藏，保留核心报表。
+- **原型边界**：右上角状态与外观选择器仅用于评审；7／30 天切换属于拟实现交互。所有数字为合成示例。
+- **线上实现**：模板与内嵌聚合 JSON 由生成器原子替换；浏览器不发起统计数据 API 请求。nginx 对报表
+  独立限流并设置 CSP、nosniff、no-referrer 和 no-store；`map $uri + access_log if=` 排除报表与根路径，
+  包括 server rewrite 阶段产生的 400/405。验收数据已归档，公开首页从空数据状态开始。
+
+评审入口：
+
+1. `prototype/download-stats.html?range=30&state=normal&theme=light`：最近 30 天正常状态。
+2. `state=empty`：所选范围无事件；`state=stale`：统计延迟与最近一次成功数据。
+3. `range=7`：最近 7 天；`theme=dark`：深色外观。
+
+![公开统计桌面原型](images/prototype-download-stats-desktop.png)
+![公开统计移动端原型](images/prototype-download-stats-mobile.png)
 
 ## 4. 状态与异常
 

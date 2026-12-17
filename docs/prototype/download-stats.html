@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beecord 下载与更新统计 · 公开报表原型</title>
+<style>
+:root{color-scheme:light;--bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--text2:#6e6e73;--text3:#8e8e93;--line:#dedee3;--accent:#007aff;--accent-soft:#eaf3ff;--green:#248a3d;--green-soft:#eaf7ee;--amber:#9c6500;--amber-soft:#fff5dd;--shadow:0 8px 30px rgba(0,0,0,.05)}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#161619;--card:#232328;--text:#f5f5f7;--text2:#aaaab2;--text3:#86868f;--line:#3a3a42;--accent:#0a84ff;--accent-soft:#172d47;--green:#30d158;--green-soft:#173523;--amber:#ffd60a;--amber-soft:#3c3217;--shadow:0 8px 30px rgba(0,0,0,.18)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Noto Sans CJK SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 35%,transparent);outline-offset:3px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.review{max-width:1180px;margin:0 auto;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line)}
+.review strong{font-size:13px}.review span{margin-left:8px;color:var(--amber);font-size:11px}.review-controls{display:flex;gap:10px}.review-controls label{display:flex;align-items:center;gap:6px;color:var(--text2);font-size:12px}.review-controls select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text)}
+.page{max-width:1180px;margin:0 auto;padding:38px 24px 30px}
+.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:26px}.brand{display:flex;align-items:center;gap:12px}.logo{width:38px;height:42px;flex:none;background:linear-gradient(145deg,#ffd66e,#ed9800);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+h1{font-size:28px;line-height:1.25;letter-spacing:-.4px}.subtitle{margin-top:7px;color:var(--text2);font-size:13px}.badges{display:flex;gap:7px;margin-top:12px}.badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:5px;background:var(--green-soft);color:var(--green);font-size:11px;font-weight:600}.badge.neutral{background:var(--accent-soft);color:var(--accent)}
+.project-link{flex:none;padding-top:4px;font-size:13px;font-weight:500}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.segmented{display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--card)}.segmented button{min-width:96px;padding:6px 14px;border:0;border-radius:6px;background:transparent;color:var(--text2);cursor:pointer}.segmented button[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:600}.updated{color:var(--text2);font-size:12px;font-variant-numeric:tabular-nums}
+.stale{display:flex;gap:10px;margin-bottom:18px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--amber) 30%,var(--line));border-radius:10px;background:var(--amber-soft);color:var(--amber);font-size:12px}.stale b{flex:none}.stale[hidden]{display:none}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.metric{padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}.metric-label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--text2);font-size:12px}.metric-label span:last-child{color:var(--text3);font-size:10px}.metric-value{margin-top:9px;font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.metric-note{margin-top:7px;color:var(--text3);font-size:11px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}.card{min-width:0;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}.card.full{margin-bottom:18px}.card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}.card h2{font-size:15px;font-weight:600}.card-heading p{margin-top:3px;color:var(--text2);font-size:11px}.card-heading>span{color:var(--text3);font-size:10px}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}th{padding:0 0 9px;border-bottom:1px solid var(--line);color:var(--text3);font-size:10px;font-weight:500;text-align:left;white-space:nowrap}td{padding:11px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent);vertical-align:middle}tbody tr:last-child td{border-bottom:0}th:not(:first-child),td:not(:first-child){text-align:right}td:first-child{font-weight:500}td.num{font-variant-numeric:tabular-nums}.type{color:var(--text2);font-weight:400}.empty{padding:28px 10px;color:var(--text2);text-align:center}
+.source-row{display:grid;grid-template-columns:72px minmax(80px,1fr) 50px;align-items:center;gap:10px;padding:8px 0}.source-name{text-transform:capitalize}.track{height:7px;overflow:hidden;border-radius:5px;background:var(--bg)}.track i{display:block;height:100%;min-width:2px;border-radius:5px;background:var(--accent)}.source-count{text-align:right;font-variant-numeric:tabular-nums}.sources-empty{padding:36px 0;color:var(--text2);text-align:center}
+.definition{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text2);font-size:12px;line-height:1.75}.definition strong{color:var(--text)}.footer{display:flex;justify-content:space-between;gap:16px;margin-top:18px;color:var(--text3);font-size:11px}.review-boundary{max-width:1180px;margin:0 auto 24px;padding:0 24px;color:var(--text2);font-size:11px}
+@media(max-width:900px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.hero{gap:16px}.project-link{display:none}.page{padding-top:28px}}
+@media(max-width:560px){.review{padding:12px 16px;align-items:flex-start}.review>div:first-child span{display:block;margin:2px 0 0}.review-controls{flex-direction:column;gap:4px}.review-controls label{justify-content:space-between}.page{padding:24px 14px}.hero{margin-bottom:20px}h1{font-size:24px}.logo{width:31px;height:35px}.toolbar{align-items:flex-start;flex-direction:column;gap:10px}.segmented{width:100%}.segmented button{min-width:0;flex:1}.summary{gap:10px}.metric{padding:15px}.metric-value{font-size:25px}.metric-label span:last-child{display:none}.card{padding:16px}.footer{flex-direction:column;gap:4px}.source-row{grid-template-columns:64px minmax(70px,1fr) 44px}.badges{flex-wrap:wrap}.review-boundary{padding:0 16px}}
+</style>
+</head>
+<body>
+<header class="review">
+<div><strong>公开统计页原型 v0.1</strong><span>已确认 · 合成数据</span></div>
+<div class="review-controls">
+<label>页面状态<select id="state-select" aria-label="选择页面状态"><option value="normal">正常</option><option value="empty">空数据</option><option value="stale">统计延迟</option></select></label>
+<label>外观<select id="theme-select" aria-label="选择外观"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+</div>
+</header>
+<main class="page">
+<section class="hero">
+<div>
+<div class="brand"><div class="logo" aria-hidden="true"></div><h1>Beecord 下载与更新统计</h1></div>
+<p class="subtitle">自有下载入口的公开聚合报表</p>
+<div class="badges"><span class="badge">公开聚合数据</span><span class="badge neutral">每 5 分钟更新</span></div>
+</div>
+<a class="project-link" href="https://hub.waveshare.net/projects/WS-YV59FHSD">前往 Beecord 项目页 ↗</a>
+</section>
+<div class="toolbar">
+<div class="segmented" role="group" aria-label="统计时间范围"><button type="button" id="range-7" aria-pressed="false">最近 7 天</button><button type="button" id="range-30" aria-pressed="true">最近 30 天</button></div>
+<span class="updated" id="updated"></span>
+</div>
+<div class="stale" id="stale" role="status" hidden><b>数据可能延迟</b><span>统计任务暂时没有完成最新汇总。当前展示最近一次成功生成的报表，下载与更新服务不受影响。</span></div>
+<section class="summary" aria-label="核心指标">
+<article class="metric"><div class="metric-label"><span>文件下载跳转</span><span>GET</span></div><div class="metric-value" id="metric-download">0</div><div class="metric-note">DMG 与固件 BIN</div></article>
+<article class="metric"><div class="metric-label"><span>Appcast 请求</span><span>GET</span></div><div class="metric-value" id="metric-appcast">0</div><div class="metric-note">检查更新入口</div></article>
+<article class="metric"><div class="metric-label"><span>固件清单请求</span><span>GET</span></div><div class="metric-value" id="metric-manifest">0</div><div class="metric-note">stable.json</div></article>
+<article class="metric"><div class="metric-label"><span>清单签名请求</span><span>GET</span></div><div class="metric-value" id="metric-signature">0</div><div class="metric-note">stable.json.sig</div></article>
+</section>
+<div class="grid">
+<section class="card"><div class="card-heading"><div><h2>请求构成</h2><p>GET 与 HEAD 分开统计</p></div><span>跳转请求数</span></div><div class="table-wrap"><table><thead><tr><th>事件</th><th>GET</th><th>HEAD</th><th>合计</th></tr></thead><tbody id="events-body"></tbody></table></div></section>
+<section class="card"><div class="card-heading"><div><h2>下载来源</h2><p>来源由调用路径标记，可被调用方伪造</p></div><span>仅文件 GET</span></div><div id="sources"></div></section>
+</div>
+<section class="card full"><div class="card-heading"><div><h2>版本与板型</h2><p>按版本、资产类别和设备板型汇总</p></div><span>仅文件 GET</span></div><div class="table-wrap"><table><thead><tr><th>版本</th><th>资产类别</th><th>板型</th><th>下载跳转请求</th></tr></thead><tbody id="releases-body"></tbody></table></div></section>
+<aside class="definition"><strong>指标口径：</strong>每次 302 跳转计为一次请求。下载重试、断点续传和自动检查可能产生重复请求；直接访问 GitHub、ModelScope 或微雪附件的请求不经过本入口。本页数据不能解释为完整下载数、独立用户数、安装数或更新成功数。</aside>
+<footer class="footer"><span>仅展示聚合结果，不公开 IP、User-Agent、Referer、查询字符串或原始日志。</span><span>Beecord · 公开统计</span></footer>
+</main>
+<div class="review-boundary">评审范围：信息层级、指标口径、正常／空数据／延迟状态、7／30 天切换和移动端布局。页面所有数字均为合成示例，不访问真实统计数据。</div>
+<script>
+"use strict";
+const mock={
+  "7":{updated:"2026-12-17 11:20:00 +08:00",summary:[186,512,143,141],events:[["文件下载",186,12],["Appcast",512,34],["固件清单",143,7],["清单签名",141,7]],sources:[["sparkle",92],["studio",48],["waveshare",25],["docs",13],["direct",8]],releases:[["v0.4.7","App","—",76],["v0.4.1","固件","2.06",51],["v0.4.1","固件","2.16",39],["v0.4.6","App","—",20]]},
+  "30":{updated:"2026-12-17 11:20:00 +08:00",summary:[1284,3902,1108,1097],events:[["文件下载",1284,81],["Appcast",3902,224],["固件清单",1108,53],["清单签名",1097,52]],sources:[["sparkle",672],["studio",286],["waveshare",174],["docs",94],["direct",58]],releases:[["v0.4.7","App","—",631],["v0.4.1","固件","2.06",224],["v0.4.1","固件","2.16",172],["v0.4.6","App","—",157],["v0.4.5","App","—",100]]}
+};
+const params=new URLSearchParams(location.search);
+let range=params.get("range")==="7"?"7":"30";
+let state=["normal","empty","stale"].includes(params.get("state"))?params.get("state"):"normal";
+let theme=params.get("theme")==="dark"?"dark":"light";
+const $=id=>document.getElementById(id);
+$("state-select").value=state;$("theme-select").value=theme;
+function updateURL(){const q=new URLSearchParams({range,state,theme});history.replaceState(null,"",`?${q}`)}
+function number(value){return new Intl.NumberFormat("zh-CN").format(value)}
+function emptyRow(columns){return `<tr><td class="empty" colspan="${columns}">所选时间范围内还没有跳转请求</td></tr>`}
+function render(){
+  document.documentElement.dataset.theme=theme;
+  $("state-select").value=state;$("theme-select").value=theme;
+  $("range-7").setAttribute("aria-pressed",String(range==="7"));$("range-30").setAttribute("aria-pressed",String(range==="30"));
+  const data=mock[range];
+  const empty=state==="empty";
+  const values=empty?[0,0,0,0]:data.summary;
+  ["download","appcast","manifest","signature"].forEach((name,index)=>{$("metric-"+name).textContent=number(values[index])});
+  const events=empty?[]:data.events;
+  $("events-body").innerHTML=events.length?events.map(row=>`<tr><td>${row[0]}</td><td class="num">${number(row[1])}</td><td class="num">${number(row[2])}</td><td class="num">${number(row[1]+row[2])}</td></tr>`).join(""):emptyRow(4);
+  const sources=empty?[]:data.sources;
+  const maximum=sources.length?sources[0][1]:0;
+  $("sources").innerHTML=sources.length?sources.map(row=>`<div class="source-row"><span class="source-name">${row[0]}</span><div class="track" aria-hidden="true"><i style="width:${Math.max(2,row[1]/maximum*100)}%"></i></div><span class="source-count">${number(row[1])}</span></div>`).join(""):`<div class="sources-empty">暂无来源数据</div>`;
+  const releases=empty?[]:data.releases;
+  $("releases-body").innerHTML=releases.length?releases.map(row=>`<tr><td>${row[0]}</td><td class="type">${row[1]}</td><td class="type">${row[2]}</td><td class="num">${number(row[3])}</td></tr>`).join(""):emptyRow(4);
+  $("updated").textContent=(empty?"暂无数据 · ":"数据更新于 ")+data.updated;
+  $("stale").hidden=state!=="stale";
+  updateURL();
+}
+$("range-7").onclick=()=>{range="7";render()};$("range-30").onclick=()=>{range="30";render()};
+$("state-select").onchange=event=>{state=event.target.value;render()};$("theme-select").onchange=event=>{theme=event.target.value;render()};
+render();
+</script>
+</body>
+</html>
