@@ -6,6 +6,12 @@ enum DSButtonStyle {
     case secondary
     case ghost
     case destructive
+    /// 品牌琥珀填充（仅品牌点，文字用墨黑）。
+    case amber
+    /// 危险填充（仅确认弹窗内的破坏性确认）。
+    case dangerFill
+    /// 红字次按钮（页面级危险动作）。
+    case dangerSecondary
 }
 
 struct DSButton: View {
@@ -28,10 +34,12 @@ struct DSButton: View {
     var size: Size = .regular
     var isEnabled: Bool = true
     var accessibilityID: String? = nil
+    var help: String? = nil
+    var showsFocusRing: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Text(title)
                 .font(DesignTokens.FontToken.control)
                 .foregroundStyle(foreground)
@@ -41,15 +49,28 @@ struct DSButton: View {
         }
         .buttonStyle(buttonStyle)
         .disabled(!isEnabled)
+        .overlay {
+            if showsFocusRing {
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(DesignTokens.ColorToken.focusRing, lineWidth: 3)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityIdentifier(accessibilityID ?? "")
+        if let help {
+            button.help(help)
+        } else {
+            button
+        }
     }
 
     private var foreground: Color {
         switch style {
-        case .primary: .white
+        case .primary, .dangerFill: .white
         case .secondary: DesignTokens.ColorToken.textPrimary
         case .ghost: DesignTokens.ColorToken.accentText
-        case .destructive: DesignTokens.ColorToken.stateDanger
+        case .destructive, .dangerSecondary: DesignTokens.ColorToken.stateDanger
+        case .amber: DesignTokens.ColorToken.brandInk
         }
     }
 
@@ -80,8 +101,14 @@ private struct DSVisualButtonStyle: ButtonStyle {
         switch style {
         case .primary:
             return DesignTokens.ColorToken.accent.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
+        case .amber:
+            return DesignTokens.ColorToken.brandPrimary.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
+        case .dangerFill:
+            return DesignTokens.ColorToken.stateDanger.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
         case .secondary:
             return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.controlBackground
+        case .dangerSecondary:
+            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : DesignTokens.ColorToken.controlBackground
         case .ghost:
             return isHovered ? DesignTokens.ColorToken.fillHover : .clear
         case .destructive:
@@ -91,9 +118,8 @@ private struct DSVisualButtonStyle: ButtonStyle {
 
     private var border: Color {
         switch style {
-        case .primary, .ghost: .clear
-        case .secondary: DesignTokens.ColorToken.controlBorder
-        case .destructive: .clear
+        case .primary, .ghost, .destructive, .amber, .dangerFill: .clear
+        case .secondary, .dangerSecondary: DesignTokens.ColorToken.controlBorder
         }
     }
 }
@@ -142,10 +168,11 @@ struct DSMenuButton: View {
 
     private var foreground: Color {
         switch style {
-        case .primary: .white
+        case .primary, .dangerFill: .white
         case .secondary: DesignTokens.ColorToken.textPrimary
         case .ghost: DesignTokens.ColorToken.accentText
-        case .destructive: DesignTokens.ColorToken.stateDanger
+        case .destructive, .dangerSecondary: DesignTokens.ColorToken.stateDanger
+        case .amber: DesignTokens.ColorToken.brandInk
         }
     }
 
@@ -439,6 +466,43 @@ struct DSToolTextField: View {
             .onSubmit { onSubmit?() }
             .accessibilityLabel(accessibilityLabel ?? placeholder)
             .accessibilityIdentifier(accessibilityID ?? "")
+    }
+}
+
+/// 表单输入框（h32，12px 字；错误态红框；与 DSButton form 高度一致）。
+struct DSFormTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    var hasError: Bool = false
+    var accessibilityLabel: String? = nil
+    var accessibilityID: String? = nil
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(DesignTokens.FontToken.control)
+            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+            .padding(.horizontal, DesignTokens.Space.s2)
+            .frame(height: DesignTokens.Metrics.formHeight)
+            .background(
+                DesignTokens.ColorToken.controlBackground,
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(borderColor, lineWidth: isFocused ? 2 : 1)
+            )
+            .focused($isFocused)
+            .accessibilityLabel(accessibilityLabel ?? placeholder)
+            .accessibilityIdentifier(accessibilityID ?? "")
+    }
+
+    private var borderColor: Color {
+        if hasError { return DesignTokens.ColorToken.stateDanger }
+        if isFocused { return DesignTokens.ColorToken.focusRing }
+        return DesignTokens.ColorToken.controlBorder
     }
 }
 

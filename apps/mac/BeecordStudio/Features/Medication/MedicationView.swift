@@ -10,26 +10,28 @@ struct MedicationView: View {
     let appModel: AppModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                pageHeader
-                bannersSection
-                if let binding = viewModel.bindingInfoWithSecondHint,
-                   viewModel.editor == nil, !viewModel.showsConflictView {
-                    Text(binding)
-                        .font(.system(size: 11))
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("medication.binding.info")
+        VStack(spacing: DesignTokens.Space.s1) {
+            pageHeader
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                    bannersSection
+                    if let binding = viewModel.bindingInfoWithSecondHint,
+                       viewModel.editor == nil, !viewModel.showsConflictView {
+                        Text(binding)
+                            .font(DesignTokens.FontToken.caption)
+                            .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                            .padding(.top, DesignTokens.Space.s3)
+                            .accessibilityIdentifier("medication.binding.info")
+                    }
+                    content
+                    footer
                 }
-                content
-                footer
+                .padding(.horizontal, DesignTokens.Space.s5)
+                .padding(.vertical, DesignTokens.Space.s4)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("medication.page")
             }
-            .padding(.horizontal, DesignTokens.Layout.mainPaddingHorizontal)
-            .padding(.vertical, DesignTokens.Layout.mainPaddingVertical)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("medication.page")
         }
         .background(DesignTokens.ColorToken.surfaceWindow)
         .overlay {
@@ -43,32 +45,36 @@ struct MedicationView: View {
         }
     }
 
-    // MARK: - 页头
+    // MARK: - 页头（h52 标题栏 + 52pt 贯通横线下方的副标题块；固定在滚动区之外）
 
     private var pageHeader: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: DesignTokens.Space.s1) {
+            HStack(spacing: DesignTokens.Space.s3) {
                 Text("用药提醒")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(DesignTokens.FontToken.detailTitle)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                     .accessibilityIdentifier("medication.pageTitle")
-                Text(viewModel.pageSubtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .accessibilityIdentifier("medication.pageSubtitle")
+                Spacer()
+                HStack(spacing: DesignTokens.Space.s2) {
+                    Circle()
+                        .fill(connectionDotColor)
+                        .frame(width: DesignTokens.Metrics.statusDotSize, height: DesignTokens.Metrics.statusDotSize)
+                    Text(viewModel.deviceStatusText)
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("medication.connectionStatus")
+                }
             }
-            Spacer(minLength: 8)
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(connectionDotColor)
-                    .frame(width: 8, height: 8)
-                Text(viewModel.deviceStatusText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("medication.connectionStatus")
-            }
-            .padding(.top, 4)
+            .padding(.horizontal, DesignTokens.Space.s5)
+            .frame(height: DesignTokens.Layout.libraryTitleBarHeight)
+            Text(viewModel.pageSubtitle)
+                .font(DesignTokens.FontToken.control)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, DesignTokens.Space.s5)
+                .padding(.vertical, DesignTokens.Space.s3)
+                .accessibilityIdentifier("medication.pageSubtitle")
         }
     }
 
@@ -88,7 +94,7 @@ struct MedicationView: View {
     private var bannersSection: some View {
         let banners = viewModel.banners
         if !banners.isEmpty || viewModel.editorValidationBanner != nil {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s2) {
                 ForEach(banners) { banner in
                     MedicationBannerView(banner: banner) { action in
                         handleBannerAction(action)
@@ -100,7 +106,7 @@ struct MedicationView: View {
                     ))
                 }
             }
-            .padding(.top, 14)
+            .padding(.top, DesignTokens.Space.s4)
         }
     }
 
@@ -136,49 +142,51 @@ struct MedicationView: View {
     private var planCard: some View {
         let status = viewModel.planStatusDisplay
         let slots = viewModel.currentPlan?.slots ?? []
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text("用药计划")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                        MedicationBadge(
-                            text: status.badgeText,
-                            kind: status.badgeKind,
-                            accessibilityID: "medication.plan.versionBadge"
-                        )
+        return DSPanel {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                HStack(alignment: .top, spacing: DesignTokens.Space.s4) {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                        HStack(spacing: DesignTokens.Space.s2) {
+                            Text("用药计划")
+                                .font(DesignTokens.FontToken.sectionTitle)
+                                .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+                            DSBadge(
+                                text: status.badgeText,
+                                kind: DSBadgeKind(status.badgeKind),
+                                accessibilityID: "medication.plan.versionBadge"
+                            )
+                            .fixedSize()
+                        }
+                        Text(status.subtitle)
+                            .font(DesignTokens.FontToken.caption)
+                            .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                            .accessibilityIdentifier("medication.plan.subtitle")
                     }
-                    Text(status.subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                        .accessibilityIdentifier("medication.plan.subtitle")
-                }
-                Spacer(minLength: 8)
-                MedicationButton(
-                    title: "＋ 新增时段",
-                    kind: .secondary,
-                    size: .small,
-                    isEnabled: !viewModel.editorSlotLimitReached,
-                    accessibilityID: "medication.plan.addSlot",
-                    help: viewModel.editorSlotLimitReached ? "最多 6 个时段" : "新增一个提醒时段"
-                ) {
-                    viewModel.startAddingSlot()
-                }
-            }
-            if slots.isEmpty {
-                emptyPlanView
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(slots.enumerated()), id: \.element.slotId) { index, slot in
-                        slotRow(index: index, slot: slot, isLast: index == slots.count - 1)
+                    Spacer(minLength: DesignTokens.Space.s2)
+                    DSButton(
+                        title: "＋ 新增时段",
+                        style: .secondary,
+                        size: .small,
+                        isEnabled: !viewModel.editorSlotLimitReached,
+                        accessibilityID: "medication.plan.addSlot",
+                        help: viewModel.editorSlotLimitReached ? "最多 6 个时段" : "新增一个提醒时段"
+                    ) {
+                        viewModel.startAddingSlot()
                     }
+                    .fixedSize()
                 }
-                .padding(.top, 4)
+                if slots.isEmpty {
+                    emptyPlanView
+                } else {
+                    VStack(spacing: DesignTokens.Space.s1) {
+                        ForEach(Array(slots.enumerated()), id: \.element.slotId) { index, slot in
+                            slotRow(index: index, slot: slot, isLast: index == slots.count - 1)
+                        }
+                    }
+                    .padding(.top, DesignTokens.Space.s1)
+                }
             }
         }
-        .cardStyle()
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("medication.plan.card")
     }
@@ -191,36 +199,38 @@ struct MedicationView: View {
             if !slot.enabled { parts.append("已停用") }
             return parts
         }()
-        return HStack(alignment: .center, spacing: 14) {
+        return HStack(alignment: .center, spacing: DesignTokens.Space.s4) {
             Text(slot.localTime)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DesignTokens.FontToken.groupTitle)
                 .monospacedDigit()
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                .frame(width: 48, alignment: .leading)
-            VStack(alignment: .leading, spacing: 3) {
+                .frame(width: DesignTokens.Layout.transcriptTimeWidth, alignment: .leading)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text(slot.label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(DesignTokens.FontToken.body)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 Text(metaParts.joined(separator: " · "))
-                    .font(.system(size: 11))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            MedicationBadge(
+            Spacer(minLength: DesignTokens.Space.s2)
+            DSBadge(
                 text: slot.enabled ? "已启用" : "已停用",
-                kind: slot.enabled ? .success : .neutral
+                kind: DSBadgeKind(slot.enabled ? .success : .neutral)
             )
-            MedicationButton(
+            .fixedSize()
+            DSButton(
                 title: "编辑",
-                kind: .secondary,
+                style: .secondary,
                 size: .small,
                 accessibilityID: "medication.plan.editSlot"
             ) {
                 viewModel.startEditingSlot(at: index)
             }
+            .fixedSize()
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, DesignTokens.Space.s3)
         .overlay(alignment: .bottom) {
             if !isLast {
                 Divider()
@@ -231,70 +241,57 @@ struct MedicationView: View {
     }
 
     private var emptyPlanView: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(DesignTokens.ColorToken.controlBorder, lineWidth: 1)
-                    .frame(width: 40, height: 40)
-                Text("＋")
-                    .font(.system(size: 19))
-                    .foregroundStyle(DesignTokens.ColorToken.stateWarning)
-            }
-            .padding(.bottom, 12)
-            Text("还没有用药计划")
-                .font(DesignTokens.FontToken.emptyStateTitle)
-                .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-            Text("创建时段与药品清单后，2.16 会按时亮屏提醒。最多 6 个时段，每个时段最多 4 种药。")
-                .font(.system(size: 13))
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .frame(maxWidth: 380)
-                .padding(.top, 8)
-            MedicationButton(
+        VStack(spacing: DesignTokens.Space.s3) {
+            EmptyStateView(
+                systemImage: "pills",
+                title: "还没有用药计划",
+                message: "创建时段与药品清单后，2.16 会按时亮屏提醒。最多 6 个时段，每个时段最多 4 种药。",
+                accessibilityID: "medication.plan.emptyState",
+                contentPadding: 0
+            )
+            DSButton(
                 title: "新建用药计划",
-                kind: .primary,
+                style: .primary,
                 size: .regular,
                 accessibilityID: "medication.plan.newPlan"
             ) {
                 viewModel.startAddingSlot()
             }
-            .padding(.top, 14)
+            .fixedSize()
         }
-        .frame(maxWidth: .infinity, minHeight: 240)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("medication.plan.emptyState")
+        .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.emptyCardMinHeight)
     }
 
     // MARK: - 底部：清除入口 + 隐私与医疗声明
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
             Divider()
-                .padding(.top, 16)
-            MedicationButton(
+                .padding(.top, DesignTokens.Space.s4)
+            DSButton(
                 title: "清除本机用药数据…",
-                kind: .dangerText,
+                style: .dangerSecondary,
                 size: .small,
                 isEnabled: viewModel.hasAnyDeviceData || viewModel.currentPlan != nil,
                 accessibilityID: "medication.clear.open"
             ) {
                 viewModel.openClearDialog()
             }
+            .fixedSize()
             Text("仅用于记录与提醒，不替代医嘱或专业医疗判断 · 计划与打卡记录仅保存在本机和设备，不进入云端转写或 AI 纪要。")
-                .font(.system(size: 11))
+                .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .lineSpacing(3)
+                .lineSpacing(DesignTokens.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("medication.footer.medical")
             Text("不调用任何网络服务传输用药数据；开发者模式协议控制台中的用药帧默认脱敏，导出时自动排除。")
-                .font(.system(size: 11))
+                .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .lineSpacing(3)
+                .lineSpacing(DesignTokens.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("medication.footer.privacy")
         }
-        .padding(.top, 14)
+        .padding(.top, DesignTokens.Space.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -7,54 +7,55 @@ struct MedicationHistoryView: View {
     @Bindable var viewModel: MedicationViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            toolbar
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(viewModel.historyDays()) { day in
-                    MedicationHistoryDayView(viewModel: viewModel, day: day)
+        DSPanel {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
+                header
+                toolbar
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s4) {
+                    ForEach(viewModel.historyDays()) { day in
+                        MedicationHistoryDayView(viewModel: viewModel, day: day)
+                    }
                 }
-            }
-            if let truncation = viewModel.historyTruncationNote {
-                Text(truncation)
-                    .font(.system(size: 11))
+                if let truncation = viewModel.historyTruncationNote {
+                    Text(truncation)
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                        .accessibilityIdentifier("medication.history.truncationNote")
+                }
+                Text(viewModel.historyFooterNote)
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .accessibilityIdentifier("medication.history.truncationNote")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("medication.history.note")
             }
-            Text(viewModel.historyFooterNote)
-                .font(.system(size: 11))
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("medication.history.note")
         }
-        .cardStyle()
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("medication.history.card")
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: DesignTokens.Space.s4) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text("记录与历史")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DesignTokens.FontToken.groupTitle)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 Text("按天查看每种药的记录；可补登或修改过去的记录")
-                    .font(.system(size: 11))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             }
             Spacer(minLength: 8)
-            MedicationBadge(
+            DSBadge(
                 text: viewModel.historyBadgeText,
-                kind: .neutral,
+                kind: DSBadgeKind(.neutral),
                 accessibilityID: "medication.history.badge"
             )
+            .fixedSize()
         }
     }
 
     private var toolbar: some View {
         let isRange = viewModel.historyMode != .day
-        return HStack(spacing: 10) {
+        return HStack(spacing: DesignTokens.Space.s3) {
             DSTabs(
                 items: [
                     DSTabItem(id: MedicationHistoryMode.day.rawValue, title: "单日"),
@@ -73,16 +74,17 @@ struct MedicationHistoryView: View {
             )
             .accessibilityLabel("历史视图")
             Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                MedicationButton(
+            HStack(spacing: DesignTokens.Space.s2) {
+                DSButton(
                     title: "‹ 前一天",
-                    kind: .secondary,
-                    size: .tall,
+                    style: .secondary,
+                    size: .form,
                     isEnabled: viewModel.canGoPrevDay,
                     accessibilityID: "medication.history.prev"
                 ) {
                     viewModel.goPrevDay()
                 }
+                .fixedSize()
                 DSDateField(
                     date: dateBinding,
                     components: .date,
@@ -92,24 +94,26 @@ struct MedicationHistoryView: View {
                 )
                 .frame(width: 122)
                 .disabled(isRange)
-                MedicationButton(
+                DSButton(
                     title: "后一天 ›",
-                    kind: .secondary,
-                    size: .tall,
+                    style: .secondary,
+                    size: .form,
                     isEnabled: viewModel.canGoNextDay,
                     accessibilityID: "medication.history.next"
                 ) {
                     viewModel.goNextDay()
                 }
-                MedicationButton(
+                .fixedSize()
+                DSButton(
                     title: "今天",
-                    kind: .secondary,
-                    size: .tall,
+                    style: .secondary,
+                    size: .form,
                     isEnabled: viewModel.canTapToday,
                     accessibilityID: "medication.history.today"
                 ) {
                     viewModel.goToday()
                 }
+                .fixedSize()
             }
         }
     }
@@ -132,11 +136,11 @@ struct MedicationHistoryDayView: View {
     let day: HistoryDayModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
             dayHeader
             if let planNote = day.planNote {
                 Text(planNote)
-                    .font(.system(size: 11))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("medication.history.planNote")
@@ -173,68 +177,69 @@ struct MedicationHistoryDayView: View {
     }
 
     private var dayHeaderContent: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DesignTokens.Space.s2) {
             Text(day.title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(DesignTokens.FontToken.control.weight(.semibold))
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
             Spacer(minLength: 8)
             Text(day.summaryText)
-                .font(.system(size: 10))
+                .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, DesignTokens.Space.s2)
+        .padding(.vertical, DesignTokens.Space.s2)
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
         .contentShape(Rectangle())
     }
 
     private var emptyBlock: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: DesignTokens.Space.s1) {
             Text(day.emptyTitle)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DesignTokens.FontToken.emptyStateTitle)
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 .accessibilityIdentifier("medication.history.emptyTitle")
             Text(day.emptyMessage)
-                .font(.system(size: 12))
+                .font(DesignTokens.FontToken.body)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineSpacing(3)
+                .lineSpacing(DesignTokens.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 120)
-        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 160)
+        .padding(.horizontal, DesignTokens.Space.s3)
         .accessibilityElement(children: .contain)
     }
 
     private func slotGroup(_ group: HistorySlotGroup) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
+        VStack(spacing: DesignTokens.Space.s1) {
+            HStack(spacing: DesignTokens.Space.s3) {
                 Text(group.time)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(DesignTokens.FontToken.control.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 Text(group.label)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                     .lineLimit(1)
                 if let note = group.note {
                     Text(note)
-                        .font(.system(size: 10))
+                        .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Text("\(group.items.count) 项")
-                    .font(.system(size: 10))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                MedicationBadge(
+                DSBadge(
                     text: group.aggregateText,
-                    kind: group.aggregateKind,
+                    kind: DSBadgeKind(group.aggregateKind),
                     accessibilityID: "medication.history.aggregate.\(group.slotId)"
                 )
+                .fixedSize()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, DesignTokens.Space.s3)
+            .padding(.vertical, DesignTokens.Space.s2)
             .background(DesignTokens.ColorToken.surfaceCard2)
 
             ForEach(Array(group.items.enumerated()), id: \.element.id) { index, row in
@@ -242,9 +247,9 @@ struct MedicationHistoryDayView: View {
             }
         }
         .background(DesignTokens.ColorToken.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
                 .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
@@ -252,44 +257,47 @@ struct MedicationHistoryDayView: View {
     }
 
     private func itemRow(_ row: HistoryItemRow, group: HistorySlotGroup, isFirst: Bool) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: DesignTokens.Space.s3) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text(row.dose.isEmpty ? row.name : "\(row.name) · \(row.dose)")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(DesignTokens.FontToken.control.weight(.medium))
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 Text(row.metaText)
-                    .font(.system(size: 10))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            MedicationBadge(
+            DSBadge(
                 text: row.statusText,
-                kind: row.badgeKind,
+                kind: DSBadgeKind(row.badgeKind),
                 accessibilityID: "medication.history.status.\(row.itemId)"
             )
+            .fixedSize()
             if let title = row.actionTitle {
-                MedicationButton(
+                DSButton(
                     title: title,
-                    kind: .secondary,
+                    style: .secondary,
                     size: .small,
                     isEnabled: row.actionEnabled && day.date <= viewModel.maxDate,
                     accessibilityID: "medication.history.itemAction"
                 ) {
                     viewModel.openAction(date: day.date, group: group, row: row)
                 }
+                .fixedSize()
             } else {
-                MedicationButton(
+                DSButton(
                     title: day.date > viewModel.maxDate ? "不可补登" : "未到时",
-                    kind: .secondary,
+                    style: .secondary,
                     size: .small,
                     isEnabled: false,
                     accessibilityID: "medication.history.itemActionDisabled"
                 ) {}
+                .fixedSize()
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, DesignTokens.Space.s3)
+        .padding(.vertical, DesignTokens.Space.s2)
         .overlay(alignment: .top) {
             if !isFirst {
                 Divider()

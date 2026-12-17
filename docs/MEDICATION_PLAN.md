@@ -1,7 +1,8 @@
 # 2.16 吃药打卡／用药提醒专项设计与实施计划
 
 > 状态：**设计 v0.2（2026-12-16 修订）已评审通过并实施；W1 P1–P4 已完成；P5 端到端验收与文档已完成（T5.1–T5.4，2026-12-17）；
-> 功能为 2.16 开发构建，尚未随正式版本发布**。
+> 功能为 2.16 开发构建，尚未随正式版本发布**。源码已标记固件 **0.5.0 / build 612** 与 Studio **0.5.0 / build 13**（2026-12-17），
+> 公开渠道仍为固件 0.4.1 / build 611 与 Studio 0.4.7 / build 12。
 > v0.2 修订：修正 v0.1 中会导致丢数据／无法实现的协议与存储设计（ACK 水位、序号回退、缺计划读取、
 > 自动 missed 时间戳、旧固件探测、入向缓冲与 2.06 隔离），补齐稍后/重提计数、多项粒度、时段聚合、
 > 历史版本选择、范围视图返回、设备绑定与控制台脱敏等规则；新增默认值集中列在 §9.2（后经用户确认）。
@@ -746,11 +747,13 @@ v0.2 场景清单：
   卡片三选统一 48，删除把三选降为 44 的覆盖）；同排按钮等高等宽（mini 改 grid 两等分）；
   说明性文字用 caption 11（不再用 tiny 10 承载正文/副标题），按钮文字 12，卡内标题 13/600、页级 15/600；
   补 `:active` 按压反馈（缩放 .96）；badge 保留 tiny 10（状态小件标签，允许）。
-- **Studio（§2/§1/§4）**：小按钮 12px、状态徽标 12px、分组标题 13/600、页头 22/700 + 副标题 13、
-  空态说明 13、卡片 padding/间距 16、侧栏项 h32 + hover `fill.hover`、主按钮 hover 92%；
+- **Studio（§2/§1/§4，2026-12-17 统一后）**：页头与设备／控制台一致（标题 `detailTitle` 17/600 置于 h52 标题栏、
+  副标题 `control` 12 在 52pt 贯通横线下方、页头固定在滚动区之外、内容 padding `s5` / `s4`）；
+  按钮与徽标改用 DS 组件（按钮 12px regular、徽标 10px）；分组标题 `sectionTitle` 14/600；卡片 `DSPanel` r12；
+  空态用 `EmptyStateView` + `Layout.emptyCardMinHeight`；弹窗遮罩用 `ColorToken.scrim`、`DSPanel` r12；
   **页面级危险动作改红字次按钮**（红填充仅留在确认弹窗内）；确认框 w420、标题 14/600、
-  遮罩 light .16 / dark .45、**取消默认聚焦 + accent 3px 聚焦环**；信息性辅助文字（字节计数/项数/汇总）
-  用 secondary 而非 tertiary（R10②）；关键控件预置 `data-ax`（`medication.*` / `sidebar.navItem.medication`）。
+  **取消默认聚焦 + accent 3px 聚焦环**；信息性辅助文字（字节计数/项数/汇总）用 secondary 而非 tertiary（R10②）；
+  关键控件预置 `data-ax`（`medication.*` / `sidebar.navItem.medication`）。
 - **文案分层（§2.6）**：两原型用户可见文案已去除字节/序列化/协议/内部结构术语（计数仅 `n / 上限`、
   "过长请缩短"、"待保存/暂存"、"时间异常"、"跨天/属于"、"按天查看每种药的记录"）；门控/脱敏/字节 enforcement/
   协议纪律移入 Studio 原型"评审备注（不会出现在产品界面）"区。
@@ -1233,3 +1236,16 @@ SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确�
 - 本机临时产物：`/tmp/beecord-med-live/`、`/tmp/t52-*.log` 等仅作现场记录，不入库。
 - 2.06 NVS 已写回测试前备份（SHA-256 `1baaeded…`），启动后 `heap`／`settings`／`rtc` 正常；2.06 开发固件镜像保留（factory-v1，原 `ab-v1` OTA 链已替换）。
 - SD 卡新增测试录音：2.16 `REC_20261217_093601_E787.OGG`（9,951,697 B）、`REC_20261217_100704_A912.OGG`（28,648 B）、`REC_20261217_100755_85C3.OGG`（53,786 B）及其 `.json` 伴随文件；2.06 新增 `REC_20261217_102229_02CA.OGG`（23,245 B）及 `.json`（测试残留，用户可自行删除；2.06 既有 2 条录音未改动）。
+
+### 12.9 用药页视觉一致性统一（2026-12-17）
+
+> 触发：用户反馈用药提醒页「标题文字大小」「文字与分割线间距」与设备页不一致，并要求审计同类问题。
+> 范围（用户拍板）：全量令牌化 + 尽量全部换成 DS 组件（缺失能力先给 DS 扩参数）；改完重拍发布素材并重渲染。
+
+- **根因**：窗口壳在顶部 52pt 画 0.5pt 贯通横线（`App/MainWindow.swift`），标准页头（设备／控制台／录音库）把 `detailTitle` 17/600 放在 h52 行内、副标题块在横线下方、页头固定在滚动区之外；用药页整页在 `ScrollView` 内，标题 22/700、副标题 13、`VStack(spacing: 4)`，未预留 52pt 标题栏，横线切在标题与副标题之间。审计另发现用药页 5 个文件约 150 处硬编码样式（仅 1 处 `FontToken`、0 处 `Space`），自定义按钮／徽标／输入框／遮罩／空态与 DS 组件度量不一致。
+- **规范与原型先行**：`DESIGN_SYSTEM.md` 升 v1.37（§1.2/§2.1 页头统一为 h52 标题栏 + `detailTitle` 17/600、副标题在横线下方、页头固定在滚动区外；`pageTitle` 22/700 标注 Mac 页头不再使用；§6 新增规则 15 禁止自绘页头、规则 16 优先复用 DS 组件）；`ux-design.md` §3.7 补页头规范；本文件 Studio 基线改为新标准；`prototype/medication.html` 页头改 52pt 标题栏 + 17/600 + 横线下方副标题 + 标题栏右侧连接点。
+- **DS 组件扩展（只增参数，不改既有默认）**：`DSButton` 新增 `amber`／`dangerFill`／`dangerSecondary` 样式、`help`、`showsFocusRing`（默认关闭）；新增 `DSFormTextField`（h32、错误态红框、焦点环）；`DSMenuButton` switch 补全新 case。`.help` 仅在传入 `help` 时挂载，避免给设备／录音库／控制台既有按钮加空提示；既有分支的字号、内边距、高度、圆角、按下态均未改动。
+- **用药页改造**：`MedicationView` 页头移出 `ScrollView`（标题 `detailTitle` + h52、连接状态点 `Metrics.statusDotSize` + `caption` 在标题栏右侧、副标题 `control` + 垂直 `s3`），内容内边距改 `s5`/`s4`；`MedicationComponents` 删除自定义按钮／徽标／文本框，横幅、区块标签、弹窗遮罩（`ColorToken.scrim` + `DSPanel`）保留并令牌化；`MedicationEditorView`／`MedicationHistoryView`／`MedicationDialogs` 约 150 处字号／间距／圆角／透明度归一令牌，`.cardStyle()` 改 `DSPanel`，按钮／徽标／输入框改 DS 组件，10pt 说明文字提到 11pt `caption`。AX 标识 `medication.*` 全部不变。
+- **历史空态保留自定义块**（`emptyStateTitle` + `body`）：`MedicationUITests` 以 `waitForElementTextEqual("medication.history.emptyTitle", …)` 断言 id 挂在标题 Text 上，改 `EmptyStateView` 会破坏断言。
+- **验证**：`swift test`（BuzzLink）401 项、12 项按环境跳过、0 失败；`xcodebuild build -scheme BeecordStudio` 成功（含 `.help` 按需挂载微调后的复编）；本机 `BeecordStudioUITests/MedicationUITests` 9 项全部通过（在微调前执行；微调只影响未传 `help` 的按钮在悬停时的空提示，静态判断无视觉差异）；浅色／深色截图逐张读图核对（标题 17/600 位于 52pt 标题栏、副标题在横线下方、贯通横线唯一、卡片 r12、按钮 28/24 高与 12pt、徽标 10pt、弹窗遮罩与圆角）。设备／录音库／控制台页默认外观以 DS diff 静态复核为准，其截图回归与完整 UI/AX 套件待推送后由 mac-test CI 复核，不记为本机全绿。
+- **素材重拍**：11 张 `docs/images/studio-medication-*.png` 改用 UI 测试模拟设备（BCD-DEMO、示例药品名）窗口截图重拍（2280×1360，无需脱敏）；`docs/images/med-gallery.png` 与 `docs/images/desktop-2.16-gallery.png` 重渲染，与 `docs/beecord/waveshare-upload-05/gallery-06-medication.png`、`gallery-05-desktop-ui.png` 逐字节一致。

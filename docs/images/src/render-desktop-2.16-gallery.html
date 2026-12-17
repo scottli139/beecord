@@ -23,11 +23,13 @@
   .step strong{display:block;font-size:23px;font-weight:600;color:#ececf0}
   .step small{display:block;margin-top:2px;font-size:18px;color:#8e939f}
   .foot{position:absolute;left:78px;bottom:62px;width:720px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:17px;line-height:1.75;color:#858b97}
-  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:430px 430px;grid-template-rows:482px 482px;gap:28px}
-  .card{padding:12px;border-radius:24px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 18px 46px rgba(0,0,0,.36)}
-  .card img{display:block;width:406px;height:406px;border-radius:14px;background:#000}
-  .caption{height:52px;display:flex;align-items:center;padding:0 8px;font-size:19px;font-weight:600;color:#dfe2e9;letter-spacing:.2px}
-  .caption span{margin-left:auto;font-size:14px;color:#8e95a2;font-weight:500;letter-spacing:0}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:repeat(3,280px);grid-template-rows:repeat(2,344px);gap:24px;align-content:center}
+  .card{padding:10px;border-radius:20px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 40px rgba(0,0,0,.36)}
+  .card img{display:block;width:260px;height:260px;border-radius:12px;background:#000}
+  .caption{height:44px;display:flex;align-items:center;padding:0 6px;font-size:16px;font-weight:600;color:#dfe2e9;letter-spacing:.2px}
+  .caption span{margin-left:auto;font-size:12px;color:#8e95a2;font-weight:500;letter-spacing:0}
+  .tag{display:block;padding:0 6px;font-size:12px;color:#8e95a2}
+  .tag b{color:#f5a623;font-weight:600}
 </style>
 </head>
 <body>
@@ -39,14 +41,16 @@
     <div class="step"><span class="num">01</span><div><strong>按一下，立即开始</strong><small>桌面独立采集，不必先打开电脑</small></div></div>
     <div class="step"><span class="num">02</span><div><strong>Ogg Opus / WAV 保存到 TF 卡</strong><small>暂停、标记与安全停止，录音列表随时可查</small></div></div>
     <div class="step"><span class="num">03</span><div><strong>回到 Mac，自动对时并同步</strong><small>校验完整的音频文件，播放、导出与管理</small></div></div>
-    <div class="step"><span class="num">04</span><div><strong>语音转写，为纪要整理提供素材</strong><small>本地或可选云端转写，数据由你掌握</small></div></div>
+    <div class="step"><span class="num">04</span><div><strong>用药提醒与语音转写</strong><small>到点提醒一次打卡；本地或可选云端转写</small></div></div>
   </div>
-  <div class="foot">真实固件 C 页面、字体与 LVGL 渲染 · 宿主仿真画面，非实机拍照<br>2.16 长期稳定性仍在验收；AI 纪要功能尚未开放</div>
+  <div class="foot">前四页为真实固件 C 页面、字体与 LVGL 渲染的宿主仿真画面，非实机拍照；<br>用药两页为 2.16 实机抓帧 · 2.16 长期稳定性仍在验收；AI 纪要功能尚未开放</div>
   <div class="grid">
-    <div class="card"><img src="../2.16/home-charging.png" alt="2.16 主页与充电状态"><div class="caption">主页 · 一键开始录音<span>HOME</span></div></div>
-    <div class="card"><img src="../2.16/library.png" alt="2.16 录音库与同步标记"><div class="caption">录音库 · 文件与同步标记<span>LIBRARY</span></div></div>
-    <div class="card"><img src="../2.16/sync-connected.png" alt="2.16 BLE 已连接与自动对时"><div class="caption">BLE 同步 · 自动对时<span>SYNC</span></div></div>
-    <div class="card"><img src="../2.16/settings.png" alt="2.16 录音、蓝牙和存储设置"><div class="caption">设置 · 录音与存储<span>SETTINGS</span></div></div>
+    <div class="card"><img src="../2.16/home-charging.png" alt="2.16 主页与充电状态"><div class="caption">主页 · 一键开始录音<span>HOME</span></div><div class="tag">宿主仿真</div></div>
+    <div class="card"><img src="../2.16/library.png" alt="2.16 录音库与同步标记"><div class="caption">录音库 · 文件与同步标记<span>LIBRARY</span></div><div class="tag">宿主仿真</div></div>
+    <div class="card"><img src="../2.16/sync-connected.png" alt="2.16 BLE 已连接与自动对时"><div class="caption">BLE 同步 · 自动对时<span>SYNC</span></div><div class="tag">宿主仿真</div></div>
+    <div class="card"><img src="../2.16/settings.png" alt="2.16 录音、蓝牙和存储设置"><div class="caption">设置 · 录音与存储<span>SETTINGS</span></div><div class="tag">宿主仿真</div></div>
+    <div class="card"><img src="../2.16/med-today-live.png" alt="2.16 用药提醒今日计划"><div class="caption">用药提醒 · 今日计划<span>MED</span></div><div class="tag"><b>实机抓帧</b></div></div>
+    <div class="card"><img src="../2.16/med-snoozed-live.png" alt="2.16 用药提醒稍后状态"><div class="caption">用药提醒 · 稍后 10 分钟<span>MED</span></div><div class="tag"><b>实机抓帧</b></div></div>
   </div>
 </body>
 </html>

@@ -41,70 +41,73 @@ struct MedicationConflictCard: View {
             return bullets
         }()
 
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("选择处理方式")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                Text("仅在你确认后才会改动计划；不影响已有打卡记录。")
-                    .font(.system(size: 11))
+        DSPanel {
+            return VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+                    Text("选择处理方式")
+                        .font(DesignTokens.FontToken.groupTitle)
+                        .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+                    Text("仅在你确认后才会改动计划；不影响已有打卡记录。")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                }
+                HStack(alignment: .top, spacing: DesignTokens.Space.s3) {
+                    conflictColumn(
+                        title: "本机计划",
+                        versionText: "v\(localVersion)",
+                        bullets: localBullets,
+                        accessibilityID: "medication.conflict.localSummary"
+                    )
+                    conflictColumn(
+                        title: "设备计划",
+                        versionText: "v\(deviceVersion)",
+                        bullets: deviceBullets,
+                        accessibilityID: "medication.conflict.deviceSummary"
+                    )
+                }
+                .padding(.top, DesignTokens.Space.s4)
+                Divider()
+                    .padding(.top, DesignTokens.Space.s4)
+                HStack(spacing: DesignTokens.Space.s3) {
+                    DSButton(
+                        title: "稍后处理",
+                        style: .secondary,
+                        size: .regular,
+                        accessibilityID: "medication.conflict.later"
+                    ) {
+                        viewModel.dismissConflict()
+                    }
+                    .fixedSize()
+                    Spacer(minLength: 8)
+                    DSButton(
+                        title: "采用设备计划（v\(deviceVersion)）",
+                        style: .secondary,
+                        size: .regular,
+                        isEnabled: !viewModel.isBusy,
+                        accessibilityID: "medication.conflict.adopt"
+                    ) {
+                        viewModel.requestConflictAction(.adopt)
+                    }
+                    .fixedSize()
+                    DSButton(
+                        title: "以本机计划覆盖设备（v\(overwriteVersion)）",
+                        style: .dangerSecondary,
+                        size: .regular,
+                        isEnabled: !viewModel.isBusy,
+                        accessibilityID: "medication.conflict.overwrite"
+                    ) {
+                        viewModel.requestConflictAction(.overwrite)
+                    }
+                    .fixedSize()
+                }
+                .padding(.top, DesignTokens.Space.s4)
+                Text("采用设备计划：用设备上的计划替换本机计划；以本机覆盖：用本机计划替换设备计划。两者都会先请你确认，且不影响已有打卡记录。")
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, DesignTokens.Space.s3)
             }
-            HStack(alignment: .top, spacing: 12) {
-                conflictColumn(
-                    title: "本机计划",
-                    versionText: "v\(localVersion)",
-                    bullets: localBullets,
-                    accessibilityID: "medication.conflict.localSummary"
-                )
-                conflictColumn(
-                    title: "设备计划",
-                    versionText: "v\(deviceVersion)",
-                    bullets: deviceBullets,
-                    accessibilityID: "medication.conflict.deviceSummary"
-                )
-            }
-            .padding(.top, 14)
-            Divider()
-                .padding(.top, 14)
-            HStack(spacing: 12) {
-                MedicationButton(
-                    title: "稍后处理",
-                    kind: .secondary,
-                    size: .regular,
-                    accessibilityID: "medication.conflict.later"
-                ) {
-                    viewModel.dismissConflict()
-                }
-                Spacer(minLength: 8)
-                MedicationButton(
-                    title: "采用设备计划（v\(deviceVersion)）",
-                    kind: .secondary,
-                    size: .regular,
-                    isEnabled: !viewModel.isBusy,
-                    accessibilityID: "medication.conflict.adopt"
-                ) {
-                    viewModel.requestConflictAction(.adopt)
-                }
-                MedicationButton(
-                    title: "以本机计划覆盖设备（v\(overwriteVersion)）",
-                    kind: .dangerText,
-                    size: .regular,
-                    isEnabled: !viewModel.isBusy,
-                    accessibilityID: "medication.conflict.overwrite"
-                ) {
-                    viewModel.requestConflictAction(.overwrite)
-                }
-            }
-            .padding(.top, 14)
-            Text("采用设备计划：用设备上的计划替换本机计划；以本机覆盖：用本机计划替换设备计划。两者都会先请你确认，且不影响已有打卡记录。")
-                .font(.system(size: 11))
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 12)
         }
-        .cardStyle()
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("medication.conflict.card")
     }
@@ -115,28 +118,28 @@ struct MedicationConflictCard: View {
         bullets: [String],
         accessibilityID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
             Text(title)
-                .font(.system(size: 12))
+                .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             Text(versionText)
-                .font(.system(size: 17, weight: .semibold))
+                .font(DesignTokens.FontToken.detailTitle)
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                .padding(.top, 5)
+                .padding(.top, DesignTokens.Space.s1)
                 .accessibilityIdentifier("\(accessibilityID).version")
             ForEach(bullets, id: \.self) { bullet in
                 Text("• \(bullet)")
-                    .font(.system(size: 11))
+                    .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
+                    .padding(.top, DesignTokens.Space.s1)
             }
         }
-        .padding(13)
+        .padding(DesignTokens.Space.s3)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 9))
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
                 .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
@@ -159,55 +162,57 @@ struct MedicationActionDialog: View {
 
     var body: some View {
         MedicationModalScrim {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text(action.isBackfill ? "补登打卡记录？" : "回改打卡记录？")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(DesignTokens.FontToken.sectionTitle)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                     .accessibilityIdentifier("medication.confirm.title")
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 11)
+                    .padding(.top, DesignTokens.Space.s3)
                     .accessibilityIdentifier("medication.confirm.subtitle")
                 diffBox
-                    .padding(.top, 13)
-                HStack(spacing: 8) {
+                    .padding(.top, DesignTokens.Space.s3)
+                HStack(spacing: DesignTokens.Space.s2) {
                     targetButton(.taken, title: "已服用", accessibilityID: "medication.confirm.target.taken")
                     targetButton(.skipped, title: "已跳过", accessibilityID: "medication.confirm.target.skipped")
                 }
-                .padding(.top, 12)
+                .padding(.top, DesignTokens.Space.s3)
                 Text(bodyCopy)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineSpacing(3)
+                    .lineSpacing(DesignTokens.Space.s1)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 11)
+                    .padding(.top, DesignTokens.Space.s3)
                     .accessibilityIdentifier("medication.confirm.copy")
-                HStack(spacing: 10) {
+                HStack(spacing: DesignTokens.Space.s3) {
                     Spacer()
-                    MedicationButton(
+                    DSButton(
                         title: "取消",
-                        kind: .secondary,
+                        style: .secondary,
                         size: .regular,
                         accessibilityID: "medication.confirm.cancel",
                         showsFocusRing: focus == .cancel
                     ) {
                         viewModel.cancelAction()
                     }
+                    .fixedSize()
                     .focused($focus, equals: .cancel)
-                    MedicationButton(
+                    DSButton(
                         title: action.isBackfill ? "确认补登" : "确认修改",
-                        kind: action.isBackfill ? .amber : .primary,
+                        style: action.isBackfill ? .amber : .primary,
                         size: .regular,
                         isEnabled: !viewModel.isBusy,
                         accessibilityID: "medication.confirm.confirm"
                     ) {
                         Task { await viewModel.confirmAction() }
                     }
+                    .fixedSize()
                     .focused($focus, equals: .confirm)
                 }
-                .padding(.top, 18)
+                .padding(.top, DesignTokens.Space.s4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onAppear {
@@ -226,27 +231,29 @@ struct MedicationActionDialog: View {
     }
 
     private var diffBox: some View {
-        HStack(spacing: 10) {
-            MedicationBadge(
+        HStack(spacing: DesignTokens.Space.s3) {
+            DSBadge(
                 text: action.originalText,
-                kind: originalKind,
+                kind: DSBadgeKind(originalKind),
                 accessibilityID: "medication.confirm.original"
             )
+            .fixedSize()
             Text("→")
-                .font(.system(size: 12))
+                .font(DesignTokens.FontToken.control)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            MedicationBadge(
+            DSBadge(
                 text: viewModel.actionTarget == .taken ? "已服用" : "已跳过",
-                kind: viewModel.actionTarget == .taken ? .success : .neutral,
+                kind: DSBadgeKind(viewModel.actionTarget == .taken ? .success : .neutral),
                 accessibilityID: "medication.confirm.targetDisplay"
             )
+            .fixedSize()
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
+        .padding(.horizontal, DesignTokens.Space.s3)
+        .padding(.vertical, DesignTokens.Space.s3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 9))
+        .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
                 .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
@@ -278,9 +285,9 @@ struct MedicationActionDialog: View {
             viewModel.setActionTarget(status)
         } label: {
             Text(title)
-                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                .font(DesignTokens.FontToken.control.weight(active ? .semibold : .medium))
                 .foregroundStyle(active ? DesignTokens.ColorToken.accentText : DesignTokens.ColorToken.textPrimary)
-                .padding(.horizontal, 11)
+                .padding(.horizontal, DesignTokens.Space.s3)
                 .frame(height: DesignTokens.Metrics.buttonHeight)
                 .background(
                     active ? DesignTokens.ColorToken.accentSoft : DesignTokens.ColorToken.controlBackground,
@@ -337,52 +344,54 @@ struct MedicationConflictDialog: View {
         }()
 
         return MedicationModalScrim {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(DesignTokens.FontToken.sectionTitle)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                     .accessibilityIdentifier("medication.conflict.dialogTitle")
                 Text(bodyText)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineSpacing(3)
+                    .lineSpacing(DesignTokens.Space.s1)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 11)
+                    .padding(.top, DesignTokens.Space.s3)
                     .accessibilityIdentifier("medication.conflict.dialogCopy")
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     Text("• 两种动作都不影响已有打卡历史")
                     Text("• 未确认前不会发送任何计划写命令")
                 }
-                .font(.system(size: 11))
+                .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                .padding(13)
+                .padding(DesignTokens.Space.s3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 9))
-                .padding(.top, 13)
-                HStack(spacing: 10) {
+                .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
+                .padding(.top, DesignTokens.Space.s3)
+                HStack(spacing: DesignTokens.Space.s3) {
                     Spacer()
-                    MedicationButton(
+                    DSButton(
                         title: "取消",
-                        kind: .secondary,
+                        style: .secondary,
                         size: .regular,
                         accessibilityID: "medication.conflict.cancel",
                         showsFocusRing: focus == .cancel
                     ) {
                         viewModel.cancelConflictAction()
                     }
+                    .fixedSize()
                     .focused($focus, equals: .cancel)
-                    MedicationButton(
+                    DSButton(
                         title: adopt ? "确认采用" : "确认覆盖",
-                        kind: adopt ? .primary : .dangerFill,
+                        style: adopt ? .primary : .dangerFill,
                         size: .regular,
                         isEnabled: !viewModel.isBusy,
                         accessibilityID: "medication.conflict.confirm"
                     ) {
                         Task { await viewModel.confirmConflictAction() }
                     }
+                    .fixedSize()
                     .focused($focus, equals: .confirm)
                 }
-                .padding(.top, 18)
+                .padding(.top, DesignTokens.Space.s4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onAppear {
@@ -410,63 +419,66 @@ struct MedicationClearDialog: View {
     var body: some View {
         let model = viewModel.clearDialogModel
         MedicationModalScrim {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text(model.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(DesignTokens.FontToken.sectionTitle)
                     .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                     .accessibilityIdentifier("medication.clear.dialogTitle")
                 Text(model.message)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineSpacing(3)
+                    .lineSpacing(DesignTokens.Space.s1)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 11)
-                VStack(alignment: .leading, spacing: 5) {
+                    .padding(.top, DesignTokens.Space.s3)
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     ForEach(model.bullets, id: \.self) { bullet in
                         Text("• \(bullet)")
-                            .font(.system(size: 11))
+                            .font(DesignTokens.FontToken.caption)
                             .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(13)
+                .padding(DesignTokens.Space.s3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: 9))
-                .padding(.top, 13)
-                HStack(spacing: 10) {
+                .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
+                .padding(.top, DesignTokens.Space.s3)
+                HStack(spacing: DesignTokens.Space.s3) {
                     Spacer()
-                    MedicationButton(
+                    DSButton(
                         title: "取消",
-                        kind: .secondary,
+                        style: .secondary,
                         size: .regular,
                         accessibilityID: "medication.clear.cancel",
                         showsFocusRing: focus == .cancel
                     ) {
                         viewModel.cancelClearDialog()
                     }
+                    .fixedSize()
                     .focused($focus, equals: .cancel)
-                    MedicationButton(
+                    DSButton(
                         title: "清除全部设备数据",
-                        kind: .secondary,
+                        style: .secondary,
                         size: .regular,
                         isEnabled: model.canClearAll && !viewModel.isBusy,
                         accessibilityID: "medication.clear.clearAll"
                     ) {
                         Task { await viewModel.confirmClear(allDevices: true) }
                     }
+                    .fixedSize()
                     .focused($focus, equals: .clearAll)
-                    MedicationButton(
+                    DSButton(
                         title: model.clearOneTitle,
-                        kind: .dangerFill,
+                        style: .dangerFill,
                         size: .regular,
                         isEnabled: model.canClearOne && !viewModel.isBusy,
                         accessibilityID: "medication.clear.clearOne"
                     ) {
                         Task { await viewModel.confirmClear(allDevices: false) }
                     }
+                    .fixedSize()
                     .focused($focus, equals: .clearOne)
                 }
-                .padding(.top, 18)
+                .padding(.top, DesignTokens.Space.s4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onAppear {

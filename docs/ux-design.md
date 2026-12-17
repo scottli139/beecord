@@ -259,6 +259,9 @@
 
 ### 3.7 用药提醒（2026-12-17 已实现，未发布）
 
+- **页头规范（2026-12-17 统一）**：与设备／控制台／录音库一致——标题 `detailTitle` 17/600 置于 h52 标题栏
+  （`.padding(.horizontal, Space.s5)`），连接状态点（`Metrics.statusDotSize` + `caption`）在标题栏右侧；
+  窗口 52pt 贯通横线下方为副标题块（`control` 12 + 垂直 `s3`）；页头固定在滚动区之外，内容区 padding 取 `s5` / `s4`。
 - **入口与设备绑定**：侧栏“用药提醒”位于“录音库”之后，不受开发者模式门控；未连接时允许先编辑本机计划草稿，
   首次连接 2.16 时按 `INFO.deviceID` 绑定并同步；第二台 2.16 使用独立计划与历史。连接 2.06 或旧固件
   （`INFO.med` 缺失/`false`）时明确显示不支持并禁用同步，不发送任何 `MED_*`，也不创建设备条目。
@@ -289,6 +292,12 @@
   h32 例外，`DSDateField` 自绘框，分段用 `DSTabs`/`DSSegmentedControl`）。AX 标识稳定（`medication.*`），
   9 项 `MedicationUITests` 覆盖导航/同步/编辑校验/补登回改/冲突采用/不支持本地编辑/控制台脱敏与导出排除；
   实现细节与实机证据见 MEDICATION_PLAN §12.7–§12.8。
+- **配图（2026-12-17 实拍）**：[计划与记录](images/studio-medication-plan.png) · [计划与记录深色](images/studio-medication-plan-dark.png) ·
+  [近 7 天历史](images/studio-medication-history.png) · [计划编辑](images/studio-medication-editor.png) ·
+  [计划编辑深色](images/studio-medication-editor-dark.png) · [编辑校验失败](images/studio-medication-editor-validation.png) · [版本冲突](images/studio-medication-conflict.png) ·
+  [冲突确认](images/studio-medication-conflict-confirm.png) · [回改确认](images/studio-medication-amend.png) ·
+  [回改确认深色](images/studio-medication-amend-dark.png) · [离线待同步深色](images/studio-medication-offline-dark.png)；
+  设备实机帧见 ux-desktop §4.6。截图使用示例药品名与 UI 测试模拟设备（BCD-DEMO）。
 
 ### 3.8 公开下载统计（Web，已评审并实现）
 

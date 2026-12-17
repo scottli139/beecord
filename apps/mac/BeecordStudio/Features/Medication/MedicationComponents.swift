@@ -1,163 +1,16 @@
 import SwiftUI
 
-// MARK: - 用药页通用控件（基于 DesignTokens 的 Studio 视觉）
+// MARK: - 用药页专用控件（度量与 Common/DSComponents.swift 对齐）
 
-enum MedicationButtonKind {
-    case primary
-    case secondary
-    case amber
-    case dangerFill
-    case dangerText
-    case ghost
-}
-
-struct MedicationButton: View {
-    enum Size {
-        case small
-        case regular
-        case tall
-
-        var height: CGFloat {
-            switch self {
-            case .small: DesignTokens.Metrics.smallButtonHeight
-            case .regular: DesignTokens.Metrics.buttonHeight
-            case .tall: DesignTokens.Metrics.formHeight
-            }
-        }
-
-        var fontSize: CGFloat {
-            switch self {
-            case .small: 12
-            case .regular: 13
-            case .tall: 12
-            }
-        }
-
-        var horizontalPadding: CGFloat {
-            switch self {
-            case .small: 9
-            case .regular: 11
-            case .tall: 10
-            }
-        }
-    }
-
-    let title: String
-    var kind: MedicationButtonKind = .secondary
-    var size: Size = .regular
-    var isEnabled: Bool = true
-    var accessibilityID: String? = nil
-    var help: String? = nil
-    var showsFocusRing: Bool = false
-    let action: () -> Void
-
-    @State private var isHovered = false
-    @Environment(\.isEnabled) private var envEnabled
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: size.fontSize, weight: fontWeight))
-                .foregroundStyle(foreground)
-                .padding(.horizontal, size.horizontalPadding)
-                .frame(height: size.height)
-                .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(border, lineWidth: 1)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(
-                            showsFocusRing ? DesignTokens.ColorToken.focusRing : .clear,
-                            lineWidth: showsFocusRing ? 3 : 0
-                        )
-                )
-                .contentShape(Rectangle())
-                .opacity((isEnabled && envEnabled) ? 1 : DesignTokens.Metrics.disabledAlpha)
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .onHover { isHovered = $0 }
-        .help(help ?? "")
-        .accessibilityIdentifier(accessibilityID ?? "")
-    }
-
-    private var fontWeight: Font.Weight {
+extension DSBadgeKind {
+    /// 用药视图模型的徽标语义映射到 DS 徽标。
+    init(_ kind: MedicationBadgeKind) {
         switch kind {
-        case .primary, .amber, .dangerFill, .dangerText: .semibold
-        case .secondary, .ghost: .medium
-        }
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary, .dangerFill: .white
-        case .secondary: DesignTokens.ColorToken.textPrimary
-        case .amber: DesignTokens.ColorToken.brandInk
-        case .dangerText: DesignTokens.ColorToken.stateDanger
-        case .ghost: DesignTokens.ColorToken.accentText
-        }
-    }
-
-    private var background: Color {
-        switch kind {
-        case .primary:
-            return DesignTokens.ColorToken.accent.opacity(isHovered ? 0.92 : 1)
-        case .secondary:
-            return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.controlBackground
-        case .amber:
-            return DesignTokens.ColorToken.brandPrimary.opacity(isHovered ? 0.92 : 1)
-        case .dangerFill:
-            return DesignTokens.ColorToken.stateDanger.opacity(isHovered ? 0.92 : 1)
-        case .dangerText:
-            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : DesignTokens.ColorToken.controlBackground
-        case .ghost:
-            return isHovered ? DesignTokens.ColorToken.fillHover : .clear
-        }
-    }
-
-    private var border: Color {
-        switch kind {
-        case .secondary, .dangerText: DesignTokens.ColorToken.controlBorder
-        case .primary, .amber, .dangerFill, .ghost: .clear
-        }
-    }
-}
-
-struct MedicationBadge: View {
-    let text: String
-    var kind: MedicationBadgeKind = .neutral
-    var accessibilityID: String? = nil
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Metrics.badgeRadius))
-            .fixedSize()
-            .accessibilityIdentifier(accessibilityID ?? "")
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .neutral: DesignTokens.ColorToken.textSecondary
-        case .accent: DesignTokens.ColorToken.accentText
-        case .success: DesignTokens.ColorToken.stateSuccess
-        case .warning: DesignTokens.ColorToken.stateWarning
-        case .danger: DesignTokens.ColorToken.stateDanger
-        }
-    }
-
-    private var background: Color {
-        switch kind {
-        case .neutral: DesignTokens.ColorToken.neutralSoft
-        case .accent: DesignTokens.ColorToken.accentSoft
-        case .success: DesignTokens.ColorToken.successSoft
-        case .warning: DesignTokens.ColorToken.warningSoft
-        case .danger: DesignTokens.ColorToken.dangerSoft
+        case .neutral: self = .neutral
+        case .accent: self = .accent
+        case .success: self = .success
+        case .warning: self = .warning
+        case .danger: self = .danger
         }
     }
 }
@@ -167,12 +20,12 @@ struct MedicationBannerView: View {
     var onAction: ((MedicationBanner.Action) -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: DesignTokens.Space.s3) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s2) {
                 Text(banner.text)
-                    .font(.system(size: 12))
+                    .font(DesignTokens.FontToken.control)
                     .foregroundStyle(foreground)
-                    .lineSpacing(3)
+                    .lineSpacing(DesignTokens.Space.s1)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("medication.banner.\(banner.id)")
                 if banner.id == "syncing" {
@@ -183,23 +36,24 @@ struct MedicationBannerView: View {
                 }
             }
             if let action = banner.action, let onAction {
-                Spacer(minLength: 8)
-                MedicationButton(
+                Spacer(minLength: DesignTokens.Space.s2)
+                DSButton(
                     title: action == .syncNow ? "立即同步" : "处理冲突",
-                    kind: .secondary,
+                    style: .secondary,
                     size: .small,
                     accessibilityID: action == .syncNow ? "medication.syncNow" : "medication.conflict.reopen"
                 ) {
                     onAction(action)
                 }
+                .fixedSize()
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, DesignTokens.Space.s3)
+        .padding(.vertical, DesignTokens.Space.s2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background, in: RoundedRectangle(cornerRadius: 9))
+        .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
                 .strokeBorder(borderColor, lineWidth: 1)
         )
     }
@@ -223,43 +77,7 @@ struct MedicationBannerView: View {
     }
 
     private var borderColor: Color {
-        foreground.opacity(0.35)
-    }
-}
-
-struct MedicationTextField: View {
-    let placeholder: String
-    @Binding var text: String
-    var hasError: Bool = false
-    var accessibilityID: String? = nil
-    var accessibilityLabel: String? = nil
-
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(placeholder, text: $text)
-            .textFieldStyle(.plain)
-            .font(.system(size: 12))
-            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-            .padding(.horizontal, 9)
-            .frame(height: DesignTokens.Metrics.formHeight)
-            .background(
-                DesignTokens.ColorToken.controlBackground,
-                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(borderColor, lineWidth: isFocused ? 2 : 1)
-            )
-            .focused($isFocused)
-            .accessibilityLabel(accessibilityLabel ?? placeholder)
-            .accessibilityIdentifier(accessibilityID ?? "")
-    }
-
-    private var borderColor: Color {
-        if hasError { return DesignTokens.ColorToken.stateDanger }
-        if isFocused { return DesignTokens.ColorToken.focusRing }
-        return DesignTokens.ColorToken.controlBorder
+        foreground.opacity(DesignTokens.Opacity.borderMuted)
     }
 }
 
@@ -268,36 +86,26 @@ struct MedicationSectionLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            .padding(.top, 16)
-            .padding(.bottom, 8)
+            .font(DesignTokens.FontToken.sectionTitle)
+            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+            .padding(.top, DesignTokens.Space.s4)
+            .padding(.bottom, DesignTokens.Space.s2)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// 确认弹窗容器：遮罩（浅色 .16 / 深色 .45）+ 420 宽卡片。
+/// 确认弹窗容器：令牌遮罩 + 420 宽 DSPanel（与设备页弹窗一致，不叠加阴影）。
 struct MedicationModalScrim<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder let content: Content
 
     var body: some View {
         ZStack {
-            Color.black
-                .opacity(colorScheme == .dark ? 0.45 : 0.16)
+            DesignTokens.ColorToken.scrim
                 .ignoresSafeArea()
-            content
-                .frame(width: 420)
-                .padding(22)
-                .background(
-                    DesignTokens.ColorToken.surfaceCard,
-                    in: RoundedRectangle(cornerRadius: 13)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.18), radius: 30, y: 12)
+            DSPanel(padding: DesignTokens.Space.s5) {
+                content
+            }
+            .frame(width: 420)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)

@@ -1,6 +1,10 @@
-# Beecord UX 设计系统（Design System）v1.34
+# Beecord UX 设计系统（Design System）v1.37
 
-> 状态：**v1.34（2026-12-14：Studio App 自动更新）**：设置／菜单入口、14 个更新场景、关键任务等待与失败恢复原型已评审通过；自动检查默认启用，下载、安装和重启显式确认，技术术语不进入普通用户提示。详见 ux-design §3.6 与 APP_UPDATE_PLAN.md。
+> 状态：**v1.37（2026-12-17：页头与组件一致性统一）**：§1.2 与 §2.1 明确所有 Mac 页面页头统一为 h52 标题栏 + `detailTitle` 17/600、
+> 副标题块在 52pt 贯通横线下方、页头固定在滚动区之外；`pageTitle` 22/700 不再用于 Mac 页头；§6 新增规则 15（禁止自绘页头）与
+> 规则 16（优先复用 DS 组件、自定义组件度量必须对齐）。用药提醒页按此统一（见 ux-design §3.7）。
+> v1.36（2026-12-17：2.16 用药提醒 W1）：五项导航与小组件页 W1 用药卡已实现；用药卡片、提醒浮层与状态横幅规范见 §3A，交互与验收见 ux-desktop §4.6 与 MEDICATION_PLAN §12.6–§12.8。
+> v1.34（2026-12-14：Studio App 自动更新）：设置／菜单入口、14 个更新场景、关键任务等待与失败恢复原型已评审通过；自动检查默认启用，下载、安装和重启显式确认，技术术语不进入普通用户提示。详见 ux-design §3.6 与 APP_UPDATE_PLAN.md。
 > v1.33（2026-12-11：2.16 充电状态）：桌面主页在充电时显示 14×14 尖头闪电，非充电隐藏；核心场景由 29 增至 30，详见 ux-desktop §4.1。
 > v1.32（2026-12-10：手表录音页对齐已评审原型）：§3「标记点刻度」修订为原型
 > 「◆ mm:ss」文字标记行（watch.html 录音页为唯一视觉基准，旧计时条 2×8 刻度轨道废止）；
@@ -117,8 +121,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 | 级别 | SwiftUI | 参考值 | 用途 |
 |---|---|---|---|
-| 页面标题 | `.title2`（bold） | 22/700 | 独立内容页 H1 |
-| 分栏标题 | `.system(size: 17, weight: .semibold)` | 17/600 | “录音库”与录音详情顶栏，共用 h52 |
+| 页面标题（页头） | `.system(size: 17, weight: .semibold)`（`FontToken.detailTitle`） | 17/600 | **所有 Mac 页面页头**，置于 h52 标题栏内（设备／录音库／控制台／用药） |
+| 独立内容页 H1 | `.title2`（bold，`FontToken.pageTitle`） | 22/700 | 仅独立内容页 H1；Mac 端页面页头不使用 |
 | 分组标题 | `.headline` | 13/600 | 卡片标题、表单分组 |
 | 正文 | `.body` | 13/400 | 列表、说明 |
 | 辅助 | `.callout` | 12/400 | 次级信息、表单注释 |
@@ -223,7 +227,10 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 **页面骨架**（主区所有页面统一，自上而下）：
 
-1. 页头：标题（`pageTitle`）+ 副标题（`body` / `textSecondary`），**左对齐**，padding 取 `Layout.mainPadding*`；
+1. 页头（**固定在滚动区之外**）：h52 标题栏（`Layout.libraryTitleBarHeight`，标题用 `detailTitle` 17/600，
+   `.padding(.horizontal, Space.s5)`，右侧可放状态点）＋ 窗口 52pt 贯通横线下方的副标题块
+   （`control` 12 / `caption` 11，`.padding(.horizontal, Space.s5)` + `.padding(.vertical, Space.s3)`）；
+   内容区 padding 取 `Space.s5` / `Space.s4`；
 2. 内容区：**顶对齐**卡片流（`cardStyle()`，卡间距 16）；
 3. 底部条：可选（如设备页整体进度条）。
 
@@ -375,7 +382,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ## 3A. 2.16 桌面组件规范（核心已确认，小组件草案未确认）
 
-> 本节核心规范已经用户评审，可作为 2.16 核心 LVGL 实现基线；小组件部分仅为未确认草案，本期隐藏入口。
+> 本节核心规范已经用户评审，可作为 2.16 核心 LVGL 实现基线；W1 用药提醒已实现（见本节末与 ux-desktop §4.6），其余小组件草案未确认、不显示。
 > 完整流程、实体键验证门槛与场景入口见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) 和
 > [`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。2.16 是桌面录音终端，不继承手表的表盘、隐藏横滑、抬腕或佩戴语义。
 
@@ -386,8 +393,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 |---|---|---|
 | 状态栏 | h28，12px；BLE 点 7px，电池 21×11 | 未对时、无卡和低电必须有文字，不只换颜色 |
 | 桌面大时间 | Montserrat 56/200，HH:MM:SS，等宽数字 | 未对时显示 `--:--:--`，不伪造时间 |
-| 固定底部导航 | h64，本期四项等宽；20px 图标＋11px 中文；当前项琥珀 | 桌面／录音／同步／设置；不依赖横滑；小组件启动前不增加第五项 |
-| 小组件卡片（草案） | 两列网格，圆角 14，状态优先于装饰；W1 允许通栏卡 | **未确认、本期隐藏**；仅存档，不作为实现依据 |
+| 固定底部导航 | h64，五项等宽；20px 图标＋11px 中文；当前项琥珀 | 桌面／录音／小组件／同步／设置；不依赖横滑；小组件页当前只承载 W1 用药卡 |
+| 小组件卡片 | W1 用药通栏卡已实现；两列网格与其余卡片仍为草案 | 两列网格、电源诊断与水平仪卡片**未确认、不显示**；仅存档，不作为实现依据 |
 | 页面标题 | 15/600，标题区 h48 | 列表／同步／设置；返回目标同样至少 48px 高 |
 | 主页录音主按钮 | h68，r16，琥珀底墨黑字 | 录音中改为红边状态卡，显示计时并提供返回录音页入口 |
 | 录音计时 | Montserrat 56/200；REC 红点；格式摘要 11px | 暂停时停计时、电平归零并取消闪烁 |
@@ -488,6 +495,11 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
     并校验 `0–9` advance 一致且字形在固定位宽内居中；缺字或比例数字回潮均报错
     （M5.3 实机"继续"豆腐块事故设立的防再发机制，M5.4 未对时 `--:--` 缺连字符、
     后续时间数字左右跳动后补门禁）。
+15. Mac 页面页头必须复用 §2.1 的 h52 标题栏模式（标题 `detailTitle` 17/600、副标题块在 52pt 贯通横线下方、页头固定在滚动区之外）；
+    禁止页面自绘页头、禁止把页头放进 `ScrollView`、禁止用 `pageTitle` 22/700 作页头
+    （2026-12-17 用药页页头被窗口 52pt 横线切开的事故）。
+16. 页面内控件优先复用 `Common/DSComponents.swift` 的 DS 组件；确需自定义时，度量（字号／高度／内边距／圆角／按下态）
+    必须与对应 DS 组件一致，差异能力（help、焦点环、错误态、琥珀与危险样式）通过给 DS 组件扩参数解决，不在页面里另起一套。
 
 ## 7. 图版（实现对照用）
 
@@ -497,4 +509,9 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | [`design-system/ds-mac-components.png`](design-system/ds-mac-components.png) | Mac 组件库（含状态与关键测量） |
 | [`design-system/ds-watch-components.png`](design-system/ds-watch-components.png) | 手表组件库（410×502 1:1 解剖 + 组件） |
 | 2.16 桌面核心原型（已确认）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；30 个核心场景已确认 |
-| 2.16 小组件草案（**全部未确认**）：[入口](images/prototype-desktop-widgets.png) · [吃药打卡](images/prototype-desktop-medication.png) · [录音中提醒](images/prototype-desktop-medication-recording.png) · [电源](images/prototype-desktop-power.png) · [水平仪](images/prototype-desktop-level.png) | 本期不开发、入口隐藏；专项启动后重新评审，不纳入 2.06 |
+| 2.16 小组件草案：W1 吃药打卡已实现（[原型](images/prototype-desktop-medication.png)）；[入口](images/prototype-desktop-widgets.png) · [录音中提醒](images/prototype-desktop-medication-recording.png) · [电源](images/prototype-desktop-power.png) · [水平仪](images/prototype-desktop-level.png) 仍为未确认草案、不显示 | 生产界面显示第五项“小组件”导航，页面只承载 W1 用药卡；不纳入 2.06 |
+| 用药提醒截图（2026-12-17，UI 测试模拟设备 BCD-DEMO，示例药品名）：[计划与记录](images/studio-medication-plan.png) · [计划与记录深色](images/studio-medication-plan-dark.png) · [近 7 天历史](images/studio-medication-history.png) · [计划编辑](images/studio-medication-editor.png) · [计划编辑深色](images/studio-medication-editor-dark.png) · [编辑校验失败](images/studio-medication-editor-validation.png) · [版本冲突](images/studio-medication-conflict.png) · [冲突确认](images/studio-medication-conflict-confirm.png) · [回改确认](images/studio-medication-amend.png) · [回改确认深色](images/studio-medication-amend-dark.png) · [离线待同步深色](images/studio-medication-offline-dark.png) | 浅色 + 深色；布局与状态对照用 |
+| 用药提醒 2.16 实机抓帧：[今日计划](images/2.16/med-today-live.png) · [稍后状态](images/2.16/med-snoozed-live.png) · [时间可疑](images/2.16/med-time-suspect-live.png) | 480×480 实机帧；与 ux-desktop §4.6 对照 |
+| 用药提醒设备与 Studio 拼图：[med-gallery.png](images/med-gallery.png) | 排版源 `images/src/render-med-gallery.html`；微雪 gallery-06 素材 |
+| 2.16 桌面六宫格（微雪 gallery-05 素材）：仿真四页 [主页](images/2.16/home-charging.png) · [录音库](images/2.16/library.png) · [同步](images/2.16/sync-connected.png) · [设置](images/2.16/settings.png) ＋ 用药实机两页 [今日计划](images/2.16/med-today-live.png) · [稍后状态](images/2.16/med-snoozed-live.png) | 排版源 `images/src/render-desktop-2.16-gallery.html`，输出 `images/desktop-2.16-gallery.png`；图注区分宿主仿真与实机抓帧 |
+| 用药提醒宿主仿真补充（**非实机**）：[空态](images/2.16/med-empty-sim.png) · [逐项补登](images/2.16/med-backfill-sim.png) · [逐项回改](images/2.16/med-amend-sim.png) · [录音中静音提醒](images/2.16/med-reminder-recording-sim.png) | 仅状态对照；实机帧见 ux-desktop §4.6 |

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 2.16 用药提醒 · 设备与 Studio 拼图</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;color:#f4f4f6;
+    background:radial-gradient(900px 650px at 0% 100%,rgba(245,166,35,.10),transparent 65%),
+      radial-gradient(900px 650px at 100% 0%,rgba(46,110,246,.12),transparent 70%),#0e1014;
+    font:24px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .brand{position:absolute;left:76px;top:64px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:700;letter-spacing:.2px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#ffd06b,#eda014);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:7px}
+  .brand-mark i{display:block;width:4px;border-radius:2px;background:#171717}
+  .brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:16px}.brand-mark i:nth-child(3){height:21px}.brand-mark i:nth-child(4){height:16px}.brand-mark i:nth-child(5){height:9px}
+  .eyebrow{position:absolute;left:78px;top:148px;color:#f5a623;font-size:18px;font-weight:600;letter-spacing:3px}
+  h1{position:absolute;left:72px;top:186px;width:760px;font-size:66px;line-height:1.17;letter-spacing:-2px;font-weight:700}
+  .lead{position:absolute;left:78px;top:366px;width:740px;color:#b8bbc5;font-size:24px;line-height:1.75}
+  .flow{position:absolute;left:78px;top:486px;width:740px}
+  .step{display:flex;align-items:center;margin-bottom:24px}
+  .num{flex:none;width:46px;height:46px;border:1px solid rgba(245,166,35,.48);border-radius:14px;color:#f5a623;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-right:20px}
+  .step strong{display:block;font-size:22px;font-weight:600;color:#ececf0}
+  .step small{display:block;margin-top:2px;font-size:17px;color:#8e939f}
+  .foot{position:absolute;left:78px;bottom:56px;width:740px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:16px;line-height:1.75;color:#858b97}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:430px 430px;grid-template-rows:482px 462px;gap:28px}
+  .card{padding:12px;border-radius:24px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 18px 46px rgba(0,0,0,.36)}
+  .card img{display:block;width:406px;height:406px;border-radius:14px;background:#000}
+  .card.wide{grid-column:1 / span 2}
+  .card.wide img{width:864px;height:386px;object-fit:cover;object-position:top center;border-radius:14px;background:#000}
+  .caption{height:52px;display:flex;align-items:center;padding:0 8px;font-size:19px;font-weight:600;color:#dfe2e9;letter-spacing:.2px}
+  .caption span{margin-left:auto;font-size:14px;color:#8e95a2;font-weight:500;letter-spacing:0}
+</style>
+</head>
+<body>
+  <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i><i></i></span>Beecord</div>
+  <div class="eyebrow">2.16 · MEDICATION REMINDER</div>
+  <h1>到点提醒，<br>一次打卡。</h1>
+  <div class="lead">2.16 桌面终端按本地计划提醒，Studio 负责计划、历史与对账；<br>录音中静音提醒，时间异常时自动暂停。</div>
+  <div class="flow">
+    <div class="step"><span class="num">01</span><div><strong>设备到点亮屏提醒</strong><small>已服用／跳过／稍后 10 分钟，可逐项处理</small></div></div>
+    <div class="step"><span class="num">02</span><div><strong>录音优先，不打断采集</strong><small>录音中不播提示音，打卡先写内存、停录后补写</small></div></div>
+    <div class="step"><span class="num">03</span><div><strong>Studio 管理计划与历史</strong><small>计划编辑、三级历史、补登回改与版本冲突处理</small></div></div>
+    <div class="step"><span class="num">04</span><div><strong>数据只留在本机与设备</strong><small>不进入云端转写或 AI 纪要</small></div></div>
+  </div>
+  <div class="foot">设备端为 2.16 实机抓帧；Studio 截图使用 UI 测试模拟设备（BCD-DEMO）· 药品与计划为示例数据<br>用药提醒仅 2.16 提供；本功能不构成医疗建议；AI 纪要功能尚未开放</div>
+  <div class="grid">
+    <div class="card"><img src="../2.16/med-today-live.png" alt="2.16 用药提醒今日计划"><div class="caption">今日计划 · 逐项记录<span>DEVICE</span></div></div>
+    <div class="card"><img src="../2.16/med-snoozed-live.png" alt="2.16 用药提醒稍后状态"><div class="caption">提醒卡片 · 稍后 10 分钟<span>DEVICE</span></div></div>
+    <div class="card wide"><img src="../studio-medication-plan.png" alt="Beecord Studio 用药提醒页面"><div class="caption">Beecord Studio · 计划、历史与对账<span>STUDIO</span></div></div>
+  </div>
+</body>
+</html>
