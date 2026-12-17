@@ -8,8 +8,9 @@ on:
         required: true
         type: string
 
+# GitHub Actions 的只读 token 无法读取 draft Release；镜像任务不修改 Release。
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: modelscope-release-${{ inputs.tag }}
