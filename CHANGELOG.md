@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.0] - 2026-12-17
 
 ### Added
 
@@ -15,7 +15,8 @@
 - Lower the firmware `sync_marks` cap from 256 to 96 with load-time migration of older blobs after NVS capacity testing.
 - Commit the 1 Hz RTC snapshot cache on `rtc_pcf_write` with write-generation protection, so TIME_SET is reflected immediately and the medication time guard cannot re-flag a stale clock read as a suspicious jump.
 - Keep separate board images: 2.16 gains the five-item navigation and medication feature, while 2.06 contains no medication business code or entry point.
-- Mark the next release as device firmware 0.5.0 / build 612 and Beecord Studio 0.5.0 / build 13. Both boards are rebuilt from the same commit at that version; 2.06 stays free of medication code and entry points.
+- Mark this release as device firmware 0.5.0 / build 612 and Beecord Studio 0.5.0 / build 13. Both boards are rebuilt from the same commit at that version; 2.06 stays free of medication code and entry points.
+- Route Studio automatic updates, firmware manifests and public downloads through `beecord.beeuc.com/dl/`, retaining fixed-version ModelScope and GitHub firmware fallbacks.
 
 ### Fixed
 
@@ -24,10 +25,12 @@
 
 ### Limitations
 
-- Medication reminder has not been released yet. Source is marked as device firmware 0.5.0 / build 612 and Beecord Studio 0.5.0 / build 13, while public Studio remains 0.4.7 (build 12) and public device firmware remains 0.4.1 (build 611).
+- Medication reminders are available on 2.16 only; 2.06 has no medication business code or entry point.
 - The 2.16 shared I²C/PMIC/RTC intermittent errors and long-term reliability limitations remain open; reminders pause when time is invalid or suspicious.
 - Medication data stays local to the Mac and the device and is never sent to cloud transcription, AI summaries or network services. AI summary generation is still not implemented.
 - The two-tone medication prompt sound still awaits listening confirmation; long-term NVS rewrite wear and fragmentation are not yet measured.
+
+[0.5.0]: https://github.com/scottli139/beecord/releases/tag/v0.5.0
 
 ## [0.4.7] - 2026-12-15
 

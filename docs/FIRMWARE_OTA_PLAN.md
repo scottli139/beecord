@@ -236,3 +236,4 @@ signature、low_battery、state、not_ready 和 storage 错误，不把全部失
   证据见 `build/firmware-keepalive-live-2.06.log` 和系统固件诊断日志。
 - 同日两源并发加载优化实测：真实 2.06 从建立 BLE 连接到完成检查共 2.615 秒，ModelScope 清单 0.43 秒、
   签名 0.35 秒，首份有效清单验签后即返回；证据见 `build/firmware-race-live-2.06-final.log`。
+- 2026-12-17 的 0.5.0 / build 612 发布候选已完成双板独立签名构建、镜像头与合并包校验。2.16 和 2.06 均从正式 0.4.1 / build 611 经真实 BLE 写入 `ota_0`，设备验签、首启健康与最终 INFO 为 612 / idle；既有录音和设置保留。2.16 用药计划、事件与断连重连链路通过；2.06 不含 `med` 能力，新增短录通过 BLE 下载、独立 CRC、Ogg 页与完整解码校验。生产公钥清单使用自有下载入口、ModelScope 和 GitHub 三地址，公开发布结果见 [RELEASE_MIRRORS.md](RELEASE_MIRRORS.md)。

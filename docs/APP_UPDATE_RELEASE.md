@@ -1,7 +1,7 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.4.6 / build 11 与 v0.4.7 / build 12 已发布，生产 appcast 指向 v0.4.7；公开 N→N+1 验收完成，Issue #25 已完成**。
-> **v0.5.0 / build 13 正在准备：源码与发布工具已切换到自有下载入口，尚未创建 tag、Release 或切换生产 channel。**
+> 状态：**v0.5.0 / build 13 发布流程已启动，双板固件 0.5.0 / build 612 已完成实机验收**。
+> 生产预检 run `50032639417` 通过；Studio 与固件下载入口统一为 `beecord.beeuc.com/dl/`，生产渠道切换及 0.4.7 → 0.5.0 验收结果记录在下方。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
 
 本次执行记录：
@@ -13,7 +13,7 @@
 
 ## 1. 发布边界
 
-- 本次首个生产 N 为 `v0.4.6 / build 11`，N+1 为 `v0.4.7 / build 12`，均由受保护的正式构建生成。
+- 本次生产 N 为 `v0.4.7 / build 12`，N+1 为 `v0.5.0 / build 13`，均由受保护的正式构建生成。
 - 生产 App 使用 `com.beeuc.beecord.studio`，生产 Sparkle 公钥与受保护的 `SPARKLE_ED25519_PRIVATE_KEY` 配对。
 - 0.5.0 起生产 feed 为 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
   `channels/appcast.xml`。0.4.7 继续使用原 ModelScope feed，两个入口必须读取同一份签名 XML。
