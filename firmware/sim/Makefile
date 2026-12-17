@@ -155,6 +155,17 @@ flows: $(BIN)
 else
 flows: $(BIN)
 	@mkdir -p $(SHOTS)/flows
+	# 五导航必须经 s_nav_defs 映射到页面枚举，覆盖插入用药页后的同步/设置错位。
+	$(BIN) --scene home --ptr tap@200:64,436 --frames-ms 800 \
+		--expect-med-page home --shot $(SHOTS)/flows/nav-home.bmp
+	$(BIN) --scene home --ptr tap@200:152,436 --frames-ms 800 \
+		--expect-med-page list --shot $(SHOTS)/flows/nav-list.bmp
+	$(BIN) --scene home --ptr tap@200:240,436 --frames-ms 800 \
+		--expect-med-page widgets --shot $(SHOTS)/flows/nav-widgets.bmp
+	$(BIN) --scene home --ptr tap@200:328,436 --frames-ms 800 \
+		--expect-med-page sync --shot $(SHOTS)/flows/nav-sync.bmp
+	$(BIN) --scene home --ptr tap@200:416,436 --frames-ms 800 \
+		--expect-med-page settings --shot $(SHOTS)/flows/nav-settings.bmp
 	$(BIN) --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
 		--expect-files 25 --shot $(SHOTS)/flows/list-refresh-during-scroll.bmp
 	$(BIN) --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \

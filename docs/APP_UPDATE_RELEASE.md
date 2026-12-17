@@ -18,7 +18,7 @@
 
 ## 1. 发布边界
 
-- 本次生产 N 为 `v0.4.7 / build 12`，N+1 为 `v0.5.0 / build 13`，均由受保护的正式构建生成。
+- 本次生产 N 为 `v0.5.0 / build 13`，N+1 为 `v0.5.1 / build 14`，均由受保护的正式构建生成。
 - 生产 App 使用 `com.beeuc.beecord.studio`，生产 Sparkle 公钥与受保护的 `SPARKLE_ED25519_PRIVATE_KEY` 配对。
 - 0.5.0 起生产 feed 为 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
   `channels/appcast.xml`。0.4.7 继续使用原 ModelScope feed，两个入口必须读取同一份签名 XML。
@@ -33,8 +33,8 @@
 ## 2. 准备版本与生产预检
 
 1. 更新 `apps/mac/BeecordStudio.xcodeproj/project.pbxproj` 中的
-   `MARKETING_VERSION=0.5.0` 和 `CURRENT_PROJECT_VERSION=13`。
-2. 新增 `docs/releases/v0.5.0.md`，说明更新内容、macOS 15+ / arm64 要求、固件版本、
+   `MARKETING_VERSION=0.5.1` 和 `CURRENT_PROJECT_VERSION=14`。
+2. 新增 `docs/releases/v0.5.1.md`，说明更新内容、macOS 15+ / arm64 要求、固件版本、
    数据兼容性和已知限制。提交并 push 版本、发布说明和本流程文档。
 3. 执行生产预检：
 
@@ -54,8 +54,8 @@
 1. 确认版本和预检通过后，创建并推送 tag：
 
    ```bash
-   git tag -a v0.5.0 -m 'Beecord Studio v0.5.0'
-   git push origin v0.5.0
+   git tag -a v0.5.1 -m 'Beecord Studio v0.5.1'
+   git push origin v0.5.1
    ```
 
 2. `studio-release.yml` 校验 tag 版本、递增 build 和发布说明，构建生产 App，完成：
@@ -68,17 +68,17 @@
 
 ## 4. 合并完整资产
 
-本版 App 与双板固件一起更新为 **0.5.0 / build 13** 和 **0.5.0 / build 612**，需要以下 **10 项资产**：
+本版 App 与双板固件一起更新为 **0.5.1 / build 14** 和 **0.5.1 / build 613**，需要以下 **10 项资产**：
 
 | 数量 | 资产 | 用途 |
 |---|---|---|
-| 1 | `Beecord-Studio-0.5.0-macos-arm64.dmg` | Apple silicon、macOS 15+ 的 Studio 安装包 |
+| 1 | `Beecord-Studio-0.5.1-macos-arm64.dmg` | Apple silicon、macOS 15+ 的 Studio 安装包 |
 | 1 | `appcast.xml` | Sparkle 的版本、下载地址、系统要求和 EdDSA 签名 |
-| 1 | `Beecord-Studio-0.5.0-macos-arm64.md` | 内嵌到 appcast 的同 basename 发布说明 |
-| 1 | `beecord-0.5.0-esp32-s3-touch-amoled-2.06.bin` | 2.06 OTA 应用程序镜像 |
-| 1 | `beecord-0.5.0-esp32-s3-touch-amoled-2.16.bin` | 2.16 OTA 应用程序镜像 |
-| 1 | `beecord-0.5.0-esp32-s3-touch-amoled-2.06-merged.bin` | 2.06 USB 合并烧录镜像 |
-| 1 | `beecord-0.5.0-esp32-s3-touch-amoled-2.16-merged.bin` | 2.16 USB 合并烧录镜像 |
+| 1 | `Beecord-Studio-0.5.1-macos-arm64.md` | 内嵌到 appcast 的同 basename 发布说明 |
+| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.06.bin` | 2.06 OTA 应用程序镜像 |
+| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.16.bin` | 2.16 OTA 应用程序镜像 |
+| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.06-merged.bin` | 2.06 USB 合并烧录镜像 |
+| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.16-merged.bin` | 2.16 USB 合并烧录镜像 |
 | 1 | `firmware-manifest.json` | 双板三地址固件清单 |
 | 1 | `firmware-manifest.json.sig` | 固件清单的 Ed25519 签名 |
 | 1 | `SHA256SUMS.txt` | 其余 9 项资产的 SHA-256 |
@@ -99,20 +99,20 @@
    - appcast 的 bundle id、build 13、arm64、macOS 15+、自有固定 URL 和文件长度；
    - 使用生产公钥验证 feed 和 DMG 的 EdDSA 签名，以及 DMG 的 Apple Developer ID。
 3. 全新安装生产 App，检查版本与 build，复核录音库、设备列表、设置、Keychain 和下载目录书签。
-4. 将同一批资产上传到 ModelScope `v0.5.0/`。默认运行 `gh workflow run modelscope-mirror.yml -f tag=v0.5.0`，
+4. 将同一批资产上传到 ModelScope `v0.5.1/`。默认运行 `gh workflow run modelscope-mirror.yml -f tag=v0.5.1`，
    由受保护的 GitHub runner 完整下载、核对 Release 摘要与校验文件后直传固定版本目录；不使用 `--sync`，避免删除历史文件。
    本机随后通过 `beecord.beeuc.com/dl/` 完整下载，本机 CLI 镜像方式仅作为恢复路径。
 5. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302 目标、SHA-256、同字节、appcast 签名和镜像一致性。
 6. 校验双板固件清单的三地址顺序、大小和摘要；自有主源故障时必须实测 ModelScope／GitHub 回退，
-   双板分别完成 0.4.1 → 0.5.0 的真实 Studio 辅助更新和首启健康确认。
+   双板分别完成 0.5.0 → 0.5.1 的真实 Studio 辅助更新和首启健康确认。
 
 ## 6. 正式发布与开启 feed
 
-1. draft 和镜像均验收通过后，将 `v0.5.0` 发布为 Latest Release。
+1. draft 和镜像均验收通过后，将 `v0.5.1` 发布为 Latest Release。
 2. 最后把同一份 appcast 写入 ModelScope `channels/appcast.xml`，这一步才开启生产自动更新；
    原 ModelScope feed 与自有 `/dl/appcast.xml` 必须返回同字节 XML。
-3. 从生产 0.4.7 通过原 feed 实际发现、下载、验签、安装并重启为 0.5.0，确认 enclosure 经过
-   `/dl/s/sparkle/ms/v0.5.0/`。新版再次检查必须走 `/dl/appcast.xml` 并显示“已是最新版本”。
+3. 从生产 0.5.0 通过原 feed 实际发现、下载、验签、安装并重启为 0.5.1，确认 enclosure 经过
+   `/dl/s/sparkle/ms/v0.5.1/`。新版再次检查必须走 `/dl/appcast.xml` 并显示“已是最新版本”。
 4. 复核录音库、设置、Keychain 项、下载目录书签和设备列表；任何一项失败都先停止推送并保留固定版本资产。
 
 ## 7. 公开 N→N+1 验收

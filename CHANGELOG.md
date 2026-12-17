@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1] - 2026-12-17
+
+### Fixed
+
+- Map 2.16 bottom-navigation indices through their page definitions instead of treating them as page enum values. This fixes Settings opening Sync and Sync opening Medication after the medication page was added, and restores access to the sync toggle.
+- Add real LVGL pointer regression coverage for all five navigation destinations, and verify Settings, Sync and BLE enablement on physical 2.16 hardware.
+
+[0.5.1]: https://github.com/scottli139/beecord/releases/tag/v0.5.1
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

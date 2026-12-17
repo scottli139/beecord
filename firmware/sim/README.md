@@ -17,7 +17,7 @@
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
 make scenes          # 无头渲染全部 62 个场景（含 27 个用药场景）→ ../../build/sim-2.16/shots/*.bmp/.png
-make flows           # 2.16 列表刷新与格式化操作流回归（真实事件路径 + 断言）
+make flows           # 2.16 五导航、列表、格式化与用药操作流回归（真实事件路径 + 断言）
 make run             # 交互模式（480×480 SDL 窗口）
 
 make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
@@ -55,6 +55,11 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 
 ## 操作流回归（真实操作驱动，非静态装配）
 
+`--ptr tap@ms:x,y` 通过真实 LVGL pointer indev 驱动命中测试和点击事件。
+`make flows` 对桌面、录音、小组件、同步、设置五个导航中心逐一断言目标页面，
+防止新增页面后把按钮下标误当页面枚举；2026-12-17 的反例是“设置→同步、同步→用药”，
+修复后同步页与“开启蓝牙”按钮均按真实指针路径验收。
+
 经 `--act ms:code:value` 在虚拟时刻投递 `UI_MSG_SRC_DEBUG`（与 REPL/调试同一
 消息泵路径：code 2=列表滚动、3=设置行点击、4=格式化确认/取消），驱动真实页面事件链；
 `--add-file-at ms` 在指定虚拟时刻新增录音并发布模型，用于列表滚动中的重建回归。
@@ -87,7 +92,7 @@ $B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 -
 
 2026-12-10 实机发现的列表重建缺陷可由第 1 条复现：修复前退出码 139（段错误），
 修复后模型断言通过；同时必须读图确认列表仍显示内容，防止以空滚动容器规避崩溃。
-`make flows`（BOARD=desk）会连续执行上述 5 条桌面操作流并生成 PNG。
+`make flows`（BOARD=desk）会连续执行五导航、上述列表/格式化操作流及用药操作流并生成 PNG。
 
 ## 2.06 手表操作流回归（BOARD=watch make flows）
 

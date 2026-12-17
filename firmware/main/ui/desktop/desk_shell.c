@@ -42,8 +42,10 @@ static const nav_def_t s_nav_defs[DESK_NAV_COUNT] = {
 
 static void nav_clicked(lv_event_t *e)
 {
-    const desk_page_t page = (desk_page_t)(intptr_t)lv_event_get_user_data(e);
-    desk_shell_navigate(page);
+    const uint8_t index = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    if (index < DESK_NAV_COUNT) {
+        desk_shell_navigate(s_nav_defs[index].page);
+    }
 }
 
 static void nav_update(void)

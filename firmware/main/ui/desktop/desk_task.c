@@ -1,7 +1,7 @@
 // Beecord 2.16 桌面 UI 任务与页面框架（desk_task.c）。
 // 与手表 ui_task 同构：消息队列/按键 → 板级显示与 LVGL 任务 → 触控（失败降级）
 // → 桌面外壳/会话屏/模型泵 → REPL 命令注册。2.16 为桌面录音终端：
-// 无 tileview/佩戴交互，固定四项底部导航（ux-desktop-2.16.md §3）。
+// 无 tileview/佩戴交互，固定五项底部导航（ux-desktop-2.16.md §3）。
 #include "ui_task.h"
 
 #include <inttypes.h>
