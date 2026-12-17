@@ -96,7 +96,7 @@
 1. 下载 draft 的全部资产，执行 `shasum -a 256 -c SHA256SUMS.txt`，不能只检查部分文件。
 2. 验证：
    - App 与 DMG 的 Developer ID、Apple `Accepted`、staple 和 Gatekeeper；
-   - appcast 的 bundle id、build 13、arm64、macOS 15+、自有固定 URL 和文件长度；
+   - appcast 的 bundle id、build 14、arm64、macOS 15+、自有固定 URL 和文件长度；
    - 使用生产公钥验证 feed 和 DMG 的 EdDSA 签名，以及 DMG 的 Apple Developer ID。
 3. 全新安装生产 App，检查版本与 build，复核录音库、设备列表、设置、Keychain 和下载目录书签。
 4. 将同一批资产上传到 ModelScope `v0.5.1/`。默认运行 `gh workflow run modelscope-mirror.yml -f tag=v0.5.1`，
