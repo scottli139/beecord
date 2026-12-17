@@ -54,6 +54,8 @@ public struct SimFaults: Equatable, Sendable {
     public var medicationCurrentTime: String
     /// MED_STATE_RESP.unsavedCount（录音期未落盘条数）
     public var medicationUnsavedCount: Int
+    /// MED_EVENTS_ACK_REQ 不回响应（模拟 ACK 响应丢失；测试清除后重试）
+    public var medicationDropAckOnce: Bool
 
     public init(
         dropChunkProbability: Double = 0,
@@ -78,7 +80,8 @@ public struct SimFaults: Equatable, Sendable {
         medicationTimeSuspect: Bool = false,
         medicationCurrentDate: String = "2026-12-16",
         medicationCurrentTime: String = "08:05",
-        medicationUnsavedCount: Int = 0
+        medicationUnsavedCount: Int = 0,
+        medicationDropAckOnce: Bool = false
     ) {
         self.dropChunkProbability = dropChunkProbability
         self.throttleBytesPerSecond = throttleBytesPerSecond
@@ -103,6 +106,7 @@ public struct SimFaults: Equatable, Sendable {
         self.medicationCurrentDate = medicationCurrentDate
         self.medicationCurrentTime = medicationCurrentTime
         self.medicationUnsavedCount = medicationUnsavedCount
+        self.medicationDropAckOnce = medicationDropAckOnce
     }
 }
 

@@ -1,21 +1,20 @@
 # 2.16 吃药打卡／用药提醒专项设计与实施计划
 
-> 状态：**设计草案 v0.2（2026-12-16 修订），产品交互规则与设计默认值（§9.2）已经用户确认；竞品候选首版不纳入（§9.3）；
-> 设备与 Studio 评审原型已通过评审（2026-12-16）；尚未实现**。
+> 状态：**设计 v0.2（2026-12-16 修订）已评审通过并实施；W1 P1–P4 已完成；P5 端到端验收与文档已完成（T5.1–T5.4，2026-12-17）；
+> 功能为 2.16 开发构建，尚未随正式版本发布**。
 > v0.2 修订：修正 v0.1 中会导致丢数据／无法实现的协议与存储设计（ACK 水位、序号回退、缺计划读取、
 > 自动 missed 时间戳、旧固件探测、入向缓冲与 2.06 隔离），补齐稍后/重提计数、多项粒度、时段聚合、
-> 历史版本选择、范围视图返回、设备绑定与控制台脱敏等规则；新增默认值集中列在 §9.2，**未经用户确认**。
+> 历史版本选择、范围视图返回、设备绑定与控制台脱敏等规则；新增默认值集中列在 §9.2（后经用户确认）。
 > 需求基线：[Issue #30](https://github.com/scottli139/beecord/issues/30)、
 > [`WIDGETS_AMOLED_2_16.md`](WIDGETS_AMOLED_2_16.md) §3、
 > [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.6/§6.2/§8。
 > 任务分解、关键实现决策（代码级）、PR 门禁与实现前需拍板项见 §11（2026-12-16 补充）；
-> **W1 P1 协议与共享模型（T1.1–T1.6）与 T1.7/T1.8 容量门禁均已完成（2026-12-16）；
-> W1 P2 固件后端（T2.1–T2.8，仅 2.16 构建）已完成（2026-12-16）；
-> P3 设备 UI、P4 Studio、P5 端到端验收未开始**——2.16 已具备 med NVS 适配、med 服务/tick/时间护栏、
-> BLE `MED_*` 分发（含 `MED_PLAN_GET`）、独立快照子通道、REPL `med` 命令与仿真后端，
-> 但尚无设备 UI 与 Studio 用药页，不得写成已支持；2.06 无 med 代码、无行为变化。
-> 本文件只提出细化设计与实施顺序，不代替专项 UX、Studio、协议与隐私评审；
-> 评审通过前不修改生产代码、不把任何草案场景写成已确认或已支持。
+> **P1 协议与共享模型（T1.1–T1.8，含 T1.7 容量门禁）与 P2 固件后端（T2.1–T2.8，仅 2.16）已完成（2026-12-16）；
+> P3 设备 UI（T3.1–T3.6）与 P4 Studio（T4.1–T4.5）已完成（2026-12-16/17）；P5 见 §12.8（2026-12-17）**。
+> 2.16 具备 med NVS 适配、med 服务/tick/时间护栏、BLE `MED_*`（含 `MED_PLAN_GET`）、独立快照子通道、
+> 五项导航与吃药打卡页/提醒层、REPL/CLI 工具和 Studio 用药页；2.06 无 med 业务代码、无入口与行为变化。
+> 功能尚未随正式版本发布；AI 纪要仍未实现。
+> 本文件记录专项设计、实施顺序与验收证据；专项评审已通过并落地，未发布/待办项在各状态栏与 §12.8 明示，不得写成已支持。
 
 ## 1. 目标、边界与不变量
 
@@ -810,7 +809,7 @@ v0.2 场景清单：
 | P5 端到端验收 | Sim 故障矩阵、Studio↔2.16 实机全链路、双板回归、文档/发布说明更新 | 本文件 §7 验收项全部有记录；未完成项明确列为待办 |
 
 参考 PR 拆分（每步可独立评审、不把半成品伪装成已交付）：P1 协议/模型与客户端 → P2 固件后端与测试 →
-P3 设备 UI/仿真 → P4 Studio store/同步 → P5 Studio UI → P6 实机验收与文档。每个 PR 保持 2.06 构建与测试通过。
+P3 设备 UI/仿真 → P4 Studio（store/同步/页面与测试）→ P5 端到端验收与文档。每个 PR 保持 2.06 构建与测试通过。
 
 **细化任务、关键实现决策（代码级）、PR 门禁与实现前需拍板项见 §11（2026-12-16 补充）。**
 
@@ -1011,10 +1010,10 @@ NVS 容量门禁实测已完成（§12）并据此确认第 8 项；仍未决的
 
 | 任务 | 内容 | 主要落点 | 前置 | 验收 |
 |---|---|---|---|---|
-| T5.1 | Sim 故障矩阵：`TESTING.md` §5 增补 med 故障并全跑 | `docs/TESTING.md`、Sim | P1–P4 | 矩阵全项有记录 |
-| T5.2 | 实机全链路：计划下发／读取、提醒、打卡、回改、ACK 纪律、`storeEpoch` 重置、冲突两动作、断连重连、长录打卡、掉电未落盘、时间异常与跳变 | 2.16 + Studio | P3、P4 | §7 验收项逐条有证据 |
-| T5.3 | 双板回归：2.06 构建／冒烟／产物 diff | 2.06 | P1–P3 | 2.06 行为与产物无预期外变化 |
-| T5.4 | 文档与发布说明：`FIRMWARE.md`、`ux-design.md` 用药章节、`CHANGELOG.md`、发布说明与限制（RTC／共享 I²C 风险保留） | `docs/` | T5.2 | 文档与实现一致；未完成项明确列为待办 |
+| T5.1 | Sim 故障矩阵：`TESTING.md` §5 增补 med 故障并全跑 | `docs/TESTING.md`、Sim | P1–P4 | **已完成（2026-12-17）**：`TESTING.md` §5 增故障矩阵逐行映射；补齐 `MedicationSyncTests` 写忙/存储失败保留脏状态、时间可疑拉取/计划继续、设备事件+本机回改合并、ACK 响应丢失补确认用例与 `SimMedicationTests` 读命令可用/不隐式 ACK 断言；`SimFaults` 增 `medicationDropAckOnce`；完整 `swift test` 401 项（12 项按环境跳过）0 失败 |
+| T5.2 | 实机全链路：计划下发／读取、提醒、打卡、回改、ACK 纪律、`storeEpoch` 重置、冲突两动作、断连重连、长录打卡、掉电未落盘、时间异常与跳变 | 2.16 + Studio | P3、P4 | **已完成（2026-12-17，§12.8.2）**：2.16 实机 `MedicationLiveTests` 四阶段（primary/conflict-adopt/conflict-overwrite/epoch-reset，含 NVS `bee_med:meta` 损坏注入）全部通过；REPL/CLI 完成提醒、稍后、打卡、逐项回改与显式 ACK；运行中 RTC +1h 与启动回退触发可疑、PUT 4603、TIME_SET 恢复（修复并压测 RTC 快照缓存竞态）；§7.2 逐项证据索引已写入 §12.8.2 |
+| T5.3 | 双板回归：2.06 构建／冒烟／产物 diff | 2.06 | P1–P3 | **已完成（2026-12-17，§12.8.3）**：2.06 目标构建通过（BIN 1,741,232 B、DIRAM 146,743 B／42.94%，较 §12.6 仅 +16 B 来自共享 `rtc_pcf.c` 快照缓存修复；无 med 业务符号/字符串），宿主 32 程序 clang/gcc-16 全绿；2.06 实机刷机冒烟通过（启动/设置与既有录音保留/新录 23,245 B/`INFO` 无 `med`/`LIST`/下载三方 CRC 46809/`ogg_check` 9 页/BLE 60s 自动关闭），记录见 §12.8.3 |
+| T5.4 | 文档与发布说明：`FIRMWARE.md`、`ux-design.md` 用药章节、`CHANGELOG.md`、发布说明与限制（RTC／共享 I²C 风险保留） | `docs/` | T5.2 | **已完成（2026-12-17，§12.8.4）**：更新 `FIRMWARE.md`（用药提醒与限制）、`ux-design.md`（§2 侧栏与 §3.7 用药章节）、`ux-desktop-2.16.md`（五导航与 W1 实现状态）、`TESTING.md`（规模/故障矩阵/活体与串口纪律）、`CHANGELOG.md` `[Unreleased]`（Added/Changed/Fixed/Limitations）；未发布状态与 RTC／共享 I²C 风险明确保留 |
 
 ### 11.4 PR 拆分与门禁
 
@@ -1159,3 +1158,78 @@ SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确�
   - 新增共享组件：`DSSegmentedControl`（工具行分段 h24，选项 h20 + 2px 内边距）、`DSToolTextField`（工具行输入 h24）、`DSDateField`（`NSDatePicker` 无边框 + 自绘 h32 外框）、`DSIconButton.Size.small`（h24）；
   - 用药历史工具栏改用 `DSTabs`（h32／选项 h28）+ `DSDateField`（h32）+ `tall` 按钮（h32）；用药编辑页时间字段用 `DSDateField`、条目删除钮与输入同为 h32、复选行高 24；控制台方向过滤/文本过滤/自定义 hex 改用 `DSSegmentedControl`／`DSToolTextField`（h24），“显示用药帧原文”复选行高 24；设备页刷新图标钮改 `DSIconButton(size: .small)` 匹配 h24 工具行；录音时间编辑行日期/时间字段改 `DSDateField` 与 form 按钮同为 h32；
   - Web 原型 `prototype/medication.html` 同步 `.item-edit-row .btn` 为 32px；应用浅色／深色截图读图确认用药页、编辑页、控制台行内控件高度已对齐。
+
+### 12.8 P5 端到端验收与文档（2026-12-17）
+
+> 环境：2.16 实机（`esp32_s3_touch_amoled_2_16`，`factory-v1`，NVS 24 KB @0x9000）。
+> 开发固件由 `firmware/build/p2-2.16`（IDF 5.5.6）构建并刷写（含 RTC 快照缓存修复；BIN 0x205850 字节）；
+> 该镜像为 factory 单槽（`ota.supported=false`），OTA busy 4009 由宿主/Sim 覆盖。
+> 测试前 2.16 NVS 备份到 `~/beecord-artifacts/nvs-2.16-pre-p5-20261217.bin`
+> （SHA-256 `295a9e94c3d7b38f36f810293eae5a67a5bf07fc354be0128be954400bad7d3b`）；
+> 2.06 刷机前备份到 `~/beecord-artifacts/nvs-2.06-pre-p5-20261217.bin`
+> （SHA-256 `1baaededdef5de697566250633bc987c6c352acfd21970124c370e3c73565d29`）。
+
+#### 12.8.1 T5.1 Sim 故障矩阵
+
+- 新增/补齐同步层用例：`MedicationSyncTests.testBusyAndStorageErrorsKeepDirtyStateForRetry`（4009／4500 保留本机计划与事件待同步，故障清除后重试成功）、`testTimeUntrustedSkipsPutAndKeepsPending`（时间无效/可疑期间拉取与计划对账继续、仅跳过 PUT，恢复后自动重发）、`testPutAfterPendingDeviceEventsPullsAndAcksWithoutLoss`（断连期间设备打卡 + 本机回改合并为唯一胜者）、`testAckLossRecoveryAcksPersistedCursorWithoutNewEvents`（ACK 响应丢失后，下一轮无新事件也补确认已持久化游标）；`SimMedicationTests` 新增 `testReadCommandsStayAvailableWhileBusyOrStorageError` 并显式断言 PUT/拉取不隐式推进 `ackedSeq`；`SimFaults` 新增 `medicationDropAckOnce`。
+- 完整 `swift test`：**401 项、12 项按环境跳过、0 失败**；故障矩阵逐行映射见 `TESTING.md` §5。
+
+#### 12.8.2 T5.2 实机全链路（2.16 + Studio）
+
+- 新增长默认跳过活体测试 `MedicationLiveTests`（默认全部 skip；命令与环境变量见 TESTING §7），四阶段共用同一 store 文件，阶段之间用 CLI/REPL 或 NVS 注入改变设备状态。实机执行结果：
+
+| 阶段 | 设备前置 | 结果 |
+|---|---|---|
+| `primary` | 设备为原 plan v3（2 时段 6 项）、6 条历史事件（maxSeq 8、ackedSeq 3、oldestSeq 3） | 新建 store 拉取 6 条事件并显式 ACK 到 8、采用设备 plan v3（本机无计划）；保存新计划 v4 并经 `MED_STATE`／`MED_PLAN_GET` 校验一致；今日补登 + 回改产出唯一胜者（seq 9→10、ackedSeq=10）；断连重连再次对账幂等（0 push、事件数不变）。5.23 s PASS |
+| `conflict-adopt` | CLI 先将设备计划设为 v5（本机 v4） | 检测 `device_newer` 冲突，不自动覆盖本机 v4；`adoptDevicePlan` 后本机与设备 v5 一致，再次对账 synced。8.30 s PASS |
+| `conflict-overwrite` | CLI 将设备计划设为 v6（本机 v5） | 冲突不自动覆盖；`overwriteDevicePlan` 提升为 v7（保留本机内容，digest `db2fe81e`）并下发；再次对账 synced。1.72 s PASS |
+| `epoch-reset` | 备份后破坏 NVS `bee_med:meta` blob 并写回重启：storeEpoch 1→2、计划 v7 保留、事件清空；09:20 重启时 08:00 时段已过宽限，自动补写 1 条 `missed`（边界时间、auto=true），maxSeq=1 | 对账 `storeEpochChanged`、游标归零全量拉取并 ACK 到 1；本机 7 条历史全部保留（含较新的本机回改，未被 auto missed 覆盖）；重置后本机新补登 PUT 得 seq 2、ackedSeq=2。1.21 s PASS |
+
+- **提醒／稍后／打卡／回改／ACK 纪律**（CLI + REPL 同一串口会话）：
+  - plan v8 新增“验收时段”设于下一分钟到点：空闲到点 `promptCount=1`；`med snooze 0` 后 `snoozed=1` 且 `promptCount` 仍为 1；`med taken 0` 后 `buffered/today=2`、`maxSeq=3`、`ackedSeq` 仍为 2，显式 `med ack 3` 后 `ackedSeq=3`。
+  - 回改 `med skipped 0 0` → 同键 revision 2、seq=4、`origin=device`、`auto=false`；`ackedSeq` 仍停 3，显式 `med ack 4` 后才到 4。整时段 `med skipped 0` 对已全部终态的时段为 no-op，回改须带 item 下标。
+  - 同版本幂等与旧版本拒绝：设备 v10 上重发同版本/同摘要返回 ok；重发 v9 返回 in-payload 4601。
+- **时间护栏**：
+  - 运行中 `rtc set` +1 小时：tick 置 `timeValid=1 timeSuspect=1`（`MED_STATE` 的 `localDate/localTime` 置空）；`med put` 返回 4603 `time_untrusted`；`time`（TIME_SET）后 `timeSuspect=0`，随后 PUT 成功（seq 5）并 ACK 5。
+  - 启动回退：`rtc set` −1 天 + 硬复位 → 启动首拍 `timeSuspect=1`；TIME_SET 恢复。**验收中复现并修复一个竞态**：`TIME_SET` 后 1 s 左右若 1 Hz RTC 快照缓存尚未刷新，时间护栏可能再次读到旧日期并误判为时间跳变（曾观察到 TIME_SET 1.5 s 后仍为可疑）。修复 `rtc_pcf_write` 成功后同步提交快照缓存（临界区 + 写入代号丢弃在途旧读回）并重刷 2.16 后：连续 3 轮“启动回退→可疑→TIME_SET”压测均在恢复后 3 s 内保持 `timeSuspect=0`（无回弹），运行中 +1 小时跳变仍能触发可疑。
+  - 实机共享 I²C 偶发：压测期间观察到 1 次 `rtc write failed (ESP_ERR_INVALID_STATE)`（重试成功）与 1 次 `power: sample_once ... read STATUS2` 错误；长期风险保留。
+  - 时间无效（RTC 无效/未对时）未做实机注入，依据宿主 `test_time_guard_and_time_set` 与仿真 `med-unset`／`med-time-suspect` 场景。
+- **长录打卡（30 分钟）**：plan v9 在“长录测试”时段（测试前设置、到点在录音中）下 `rec start` 后到点：`promptCount=1`，整段日志无 `beep done`（录音静音）；`med taken 0` 后 `buffered=6/today=6 unsaved=1 maxSeq=9`（停录前保持）。约 30 分钟后 `rec stop`：`unsaved=0`，文件 `REC_20261217_093601_E787.OGG` 大小 **9,951,697 B**、88,227 帧、设备计时 **1,764,540 ms**（29 分 24 秒）、`read_errs=0 encode_errs=0`、`crc16=17129`；BLE 下载 9,951,697 字节、214.01 s（45.4 KB/s）、三方 CRC=17129，`tools/ogg_check.py` **2,597 页全部校验通过**。资源：t+604 s `internal free=41,484 B / min=4,972 B`，`med` 栈余量 2,660 B、`buzz_rec` 4,264 B；停录后 `internal free=45,164 B / min=4,972 B`、`psram free=8,074,092 B`。
+- **掉电未落盘**：plan v11 新时段 `bbbb…`（due=当前分钟）；`rec start` 后 `med taken 0`：`buffered=6/today=6 unsaved=1 maxSeq=9`（仅内存，日志有 `beep done (tones=2)` 是开录前提示音，见下）。不回停录直接 esptool 硬复位（模拟掉电）重启：`unsaved=0`、`buffered=5/today=5 maxSeq=8 ackedSeq=5`，`MED_STATE`/`MED_EVENTS` 中无 `bbbb…` 事件（`planVersion=11`、`rem promptCount=1` 保留）——未落盘记录如实丢失、不谎报；中断录音经 journal 恢复为 `REC_20261217_100755_85C3.OGG`（53,786 B）。同次重启另有共享 I²C 偶发：`rtc: read time failed` 与 `power: sample_once read PERCENT` 各 1 次，随后恢复。
+- **停录一次性提示（双项短录）**：plan v10 时段 `cccc…`（2 项，due=当前分钟前 1 分钟）到点 `promptCount=1`；录音中 `med taken 0 0` → `unsaved=1 / maxSeq=7`；`rec stop` 后 `unsaved=0`，日志依次各出现一次 `ui_toast: show: '已保存'` 与 `ui_toast: show: '已保存录音 · 有待处理的用药提醒'`（计数 1），补 `med taken 0` 处理剩余项后 `maxSeq=8 / buffered=today=5`；录得 `REC_20261217_100704_A912.OGG`（28,648 B／5,040 ms）。
+- **隐私验收**：
+  - 静态检查：引用用药模型的 Swift 模块限于 BuzzLinkCore/BuzzLink/SimCore/Sync、Studio 用药页与控制台脱敏；`Medication*.swift` 与用药页面无 `URLSession`、云转写或第三方 API 引用。
+  - 控制台/导出：`FrameLogBufferTests.testMedicationRedactionFilterAndExportExclusion`、`MedicationUITests.testConsoleRedactionAndExportExcludeMedicationFrames` 覆盖 MED 帧默认脱敏、文本过滤不扫 payload、导出默认排除与仅内存显示原文；P4 CI run 49873542267 的 61 项 UI 测试全绿。
+  - 医疗声明：设备 `desk_med.c` 页面页脚与提醒层、Studio `MedicationView.swift:284` 页脚；UI 测试断言空态页脚文案。
+  - 本机 UI 定向复跑：本次 SwiftPM 同步改动后，本机以 ABC 输入源跑 `BeecordStudioUITests/MedicationUITests`，5/9 通过、4 项在 app 侧找不到侧栏入口（与 P4 记录的本机运行器环境限制一致；改动未触及 Sidebar/UI 代码）；完整 UI/AX 套件待推送后由 mac-test CI 复核，不记为本机全绿。
+- **§7.2 逐项证据索引**（L1＝宿主/SwiftPM，L2＝Sim，L3＝UI 测试，L4＝2.16 实机）：
+
+| §7.2 验收项 | 证据 |
+|---|---|
+| 重复下发同版本幂等、旧版本 4601、中断重发、写失败保留旧计划、无计划/损坏时 `MED_PLAN_GET` 空计划 | L1 `test_med_proto`／`test_med_store`；L2 `SimMedicationTests.testPlanSetRulesAndGet`；L4 同版本 ok／v9→4601；L2 `testBusyAndStorageErrorsKeepDirtyStateForRetry`（保留重试） |
+| 重复拉取/PUT、同键冲突、ACK 丢失、分页中新增、断连重连、PUT 后未拉空即 ACK 不丢、`oldestSeq`/`dropped`、`storeEpoch` 重拉 | L1 合并向量与 `MedicationSyncTests`（`testPullPagingAndAckDiscipline`、`testPutAfterPendingDeviceEventsPullsAndAcksWithoutLoss`、`testAckLossRecoveryAcksPersistedCursorWithoutNewEvents`、`testStoreEpochResetAndDroppedGapWarning`）；L2 `testEventPutMergeAndAckDiscipline`、`testRetentionEvictionPrefersAckedAndProtectsToday`、`testStoreResetBumpsEpochAndClearsEventsKeepsPlan`；L4 `MedicationLiveTests` 四阶段 |
+| 断连期间设备打卡与 Studio 回改收敛唯一胜者；设备丢失后 auto missed 不覆盖更早真实打卡 | L1 合并向量、`testPutAfterPendingDeviceEventsPullsAndAcksWithoutLoss`；L4 epoch-reset（auto missed 被本机较新记录覆盖） |
+| 历史三层／范围切换／空日遍历／旧版本还原／未记录≠错过／过去补登仅本机／未来日期禁用 | L3 `MedicationUITests`（CI run 49873542267 全绿）；L1 `MedicationStoreTests` |
+| 时间无效→对时恢复；可疑→暂停→重新对时；跨窗口；DST 前后；跨时区；跨午夜宽限 | L1 `test_med_model`／`test_med_service`/`MedicationSyncTests.testTimeUntrustedSkipsPutAndKeepsPending`；L2 med 场景与 `testEventPutValidationErrors`（4603）；L4 运行中 +1h 与启动回退恢复 |
+| 录音中/暂停中静音、未落盘、停录补写一次提示；系统/OTA/低电/格式化浮层优先 | L1 `test_med_service`；L2 med 场景与 9 条操作流（`reminder-recording`/`paused`/`blocked`/`blocked-power`）；L4 30 分钟长录与掉电测试 |
+| 隐私（无外传、云转写/AI 纪要无药物数据、控制台/导出脱敏、医疗声明） | 静态审计；L1 `FrameLogBufferTests`；L3 控制台用例与空态文案；设备/Studio 固定文案 |
+
+- **已知边界（记录，不改写为通过项）**：本轮一次在设备刚启动后下发“已过点”计划并约 0.5 s 内立即 `rec start`，日志显示 `beep done` 晚于 `recording started` 约 6.7 s（`I2S_IF: Pending out channel for in channel running`）；开录前触发但播放延迟的提示音与开录重叠的原因未继续定位，列为后续评估项（可在开录路径等待/取消用药提示音）。正常到点发生在录音中的长录场景整段无 `beep done`。
+
+#### 12.8.3 T5.3 双板回归
+
+- 2.06（IDF 5.4.4，`firmware/build/p2-2.06`）构建成功：`beecord-amoled-2.06.bin` **1,741,232 B**（0x1a91b0），DIRAM **146,743 B（42.94%）**、`.bss` 31,520 B；相对 §12.6 基线 DIRAM +16 B，来自共享 `rtc_pcf.c` 快照缓存同步（`s_clock_mux`+`s_clock_write_gen`）；`nm` 无 `med_service/med_store/med_model/med_proto/desk_med` 业务符号，`strings` 无 `MED_STATE`/`bee_med`/`用药`；共享 `beep.c` 的 `BEEP_EVT_MEDICATION` 枚举与音序表条目随 beep 模块编入（2.06 无调用入口，行为不变）。宿主 32 个程序 clang 与 gcc-16 均 0 失败。
+- 2.16（IDF 5.5.6，`firmware/build/p2-2.16`）：`beecord-amoled-2.16.bin` **2,119,760 B**（0x205850），DIRAM **174,963 B（51.19%）**、`.bss` 52,752 B；Sim 62 场景/9 条 med 操作流 PASS；实机见 §12.8.2。
+- **2.06 实机冒烟（2026-12-17 补做，通过）**：2.06 板原为 `0.4.1/611`、`ab-v1` 分区；USB 刷入本轮 2.06 factory 构建（bootloader + partition table + app，factory-v1；原 `ab-v1` OTA 链按开发板惯例替换，NVS 未擦除并已备份）。启动后 `heap` internal free 108,428 B／largest 47,104 B、`settings` 与 2 条既有录音（含 23,591,336 B 旧文件）保留、`rtc` 正常；`rec start/stop` 新录 `REC_20261217_102229_02CA.OGG` 23,245 B／4,080 ms／crc16 46809／`read_errs=0 encode_errs=0`；`ble on` 后 CLI `info` 确认 `boardId=esp32_s3_touch_amoled_2_06`、`partitionSchema=factory-v1`、**无 `med` 字段**，`list` 2 条（含新录音 recordingID），下载 23,245 B／104 chunks／CRC 46809 三方一致／0.40 s（56.9 KB/s），`ogg_check.py` 9 页全部通过；开启后空闲 62.5 s 查询 `ble` 为 `state: off / running: no / window: 0s`（按需自动关闭）。`med status` 在 2.06 为 `Unrecognized command`。NVS 已写回备份；启动首次 `rtc` 读取出现一次 `ESP_ERR_INVALID_STATE`，随后连续读取正常（既有共享 I²C 偶发记录）。
+
+#### 12.8.4 T5.4 文档与发布说明
+
+- 已更新：`FIRMWARE.md`（新增“用药提醒（W1）”与 RTC 快照缓存修复/限制）、`ux-design.md`（§2 侧栏 4(+1) 与 §3.7 用药章节）、`ux-desktop-2.16.md`（五导航、W1 已实现、W2/W3 仍隐藏）、`TESTING.md`（§2 规模 401、§5 故障矩阵映射、§7 活体测试与串口纪律）、`CHANGELOG.md` 新增 `[Unreleased]`（Added/Changed/Fixed/Limitations）。
+- 发布说明草稿与限制已写入 `CHANGELOG [Unreleased]` 与 §12.8.4：未发布（公开 Studio 0.4.7/build 12、设备固件 0.4.1/build 611 保持不变）；仅 2.16；2.16 共享 I²C／PMIC／RTC 间歇异常与长期可靠性风险保留；用药数据仅本机与设备本地，不进入云转写／AI 纪要（AI 纪要仍未实现）；提示音听辨待确认；长期 NVS 磨损未测。
+
+#### 12.8.5 记录与还原
+
+- NVS 已写回测试前备份（写入后 `read_flash` 复核写入数据 hash 成功）；启动后 `med status`/`rem` 与备份前一致（`storeEpoch=1 planVersion=3 buffered=6 maxSeq=8 ackedSeq=3 oldestSeq=3 dropped=0`、`rem` 归零）；`last_trusted` 因启动自动更新到当前时间（预期写入，回读 NVS 哈希 `d3c15347…` 与静态备份不同）。2.16 开发固件镜像保留（含 RTC 快照缓存修复）。
+- 本机临时产物：`/tmp/beecord-med-live/`、`/tmp/t52-*.log` 等仅作现场记录，不入库。
+- 2.06 NVS 已写回测试前备份（SHA-256 `1baaeded…`），启动后 `heap`／`settings`／`rtc` 正常；2.06 开发固件镜像保留（factory-v1，原 `ab-v1` OTA 链已替换）。
+- SD 卡新增测试录音：2.16 `REC_20261217_093601_E787.OGG`（9,951,697 B）、`REC_20261217_100704_A912.OGG`（28,648 B）、`REC_20261217_100755_85C3.OGG`（53,786 B）及其 `.json` 伴随文件；2.06 新增 `REC_20261217_102229_02CA.OGG`（23,245 B）及 `.json`（测试残留，用户可自行删除；2.06 既有 2 条录音未改动）。

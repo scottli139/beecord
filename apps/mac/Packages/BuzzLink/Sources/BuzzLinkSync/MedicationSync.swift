@@ -136,6 +136,7 @@ public actor MedicationSync {
         var droppedWarning = initialDroppedWarning
         var acked: UInt32 = 0
         var firstPage = true
+        var epochMismatch = false
         for _ in 0..<256 {
             let page = try await client.listMedEvents(
                 sinceSeq: cursor, limit: BuzzLinkConstants.medicationEventsPageLimit
@@ -143,6 +144,7 @@ public actor MedicationSync {
             dropped = page.dropped
             if page.storeEpoch != expectedEpoch {
                 // 对账期间设备存储被重置：由下一轮对账按新 storeEpoch 全量重拉，不静默接受
+                epochMismatch = true
                 break
             }
             if page.dropped > initialDropped {
@@ -177,6 +179,15 @@ public actor MedicationSync {
             let confirmed = try await client.ackMedEvents(throughSeq: cursor)
             acked = max(acked, confirmed)
             try await store.updateAckedSeq(deviceID: deviceID, ackedSeq: confirmed)
+        }
+        // ACK 响应丢失等中断后，游标可能已持久化但设备水位未前进：拉空后补确认已落库的游标
+        if !epochMismatch, cursor > 0 {
+            let stored = try await store.deviceState(deviceID)
+            if cursor > (stored?.lastAckedSeq ?? 0) {
+                let confirmed = try await client.ackMedEvents(throughSeq: cursor)
+                acked = max(acked, confirmed)
+                try await store.updateAckedSeq(deviceID: deviceID, ackedSeq: confirmed)
+            }
         }
         return PullResult(
             sinceSeq: cursor,

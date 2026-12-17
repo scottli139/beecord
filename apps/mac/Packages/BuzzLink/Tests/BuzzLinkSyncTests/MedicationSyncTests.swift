@@ -186,26 +186,219 @@ final class MedicationSyncTests: XCTestCase {
         await f.client.disconnect()
     }
 
+    func testAckLossRecoveryAcksPersistedCursorWithoutNewEvents() async throws {
+        let f = makeFixture()
+        let info = try await connectInfo(f)
+        _ = try await f.sync.sync(deviceInfo: info)
+        var events: [BuzzLinkMedicationEvent] = []
+        for i in 1...5 {
+            events.append(deviceEvent(seq: UInt32(i), item: String(format: "%032x", 0x2000 + i)))
+        }
+        f.transport.mutateEngine { engine in
+            engine.medication.events = events
+            engine.medication.nextSeq = 6
+            engine.medication.ackedSeq = 0
+            engine.faults.medicationDropAckOnce = true
+            engine.faults.medicationCurrentDate = self.today
+        }
+        do {
+            _ = try await f.sync.sync(deviceInfo: info)
+            XCTFail("ACK 响应丢失应导致命令超时")
+        } catch let error as BuzzLinkError {
+            guard case .commandTimeout = error else {
+                XCTFail("期望 commandTimeout，实际 \(error)")
+                return
+            }
+        }
+        let afterTimeout = await f.store.deviceState(deviceID)
+        XCTAssertEqual(afterTimeout?.events.count, 5, "事件须在发 ACK 前已持久化")
+        XCTAssertEqual(afterTimeout?.sinceSeq, 5)
+        XCTAssertEqual(afterTimeout?.lastAckedSeq, 0)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.ackedSeq }, 0)
+
+        // 清除丢帧后重试：没有新事件也要补确认已持久化的游标
+        f.transport.mutateEngine { $0.faults.medicationDropAckOnce = false }
+        let outcome = try await f.sync.sync(deviceInfo: info)
+        XCTAssertEqual(outcome.pulledEvents, 0)
+        XCTAssertEqual(outcome.lastAckedSeq, 5)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.ackedSeq }, 5)
+        let stored = await f.store.deviceState(deviceID)
+        XCTAssertEqual(stored?.events.count, 5)
+        XCTAssertEqual(stored?.lastAckedSeq, 5)
+        await f.client.disconnect()
+    }
+
     func testTimeUntrustedSkipsPutAndKeepsPending() async throws {
         let f = makeFixture()
         let info = try await connectInfo(f)
         _ = try await f.sync.sync(deviceInfo: info)
+        // 拉取到的设备记录与计划对账在时间不可信期间仍继续
         f.transport.mutateEngine { engine in
             engine.faults.medicationTimeValid = false
             engine.faults.medicationCurrentDate = ""
+            engine.medication.events = [self.deviceEvent(seq: 1, status: .skipped, updatedAt: self.nowMs - 60_000)]
+            engine.medication.nextSeq = 2
+            engine.medication.ackedSeq = 0
         }
+        _ = try await f.store.savePlan(
+            deviceID: deviceID, slots: [slot(label: "早餐后")], nowMs: 2000, offsetMin: 480
+        )
         _ = try await f.store.recordLocalEdit(
             deviceID: deviceID, localDate: today, slotId: slotID, itemId: itemID,
             status: .taken, nowMs: nowMs, offsetMin: 480, deviceToday: nil
         )
         let outcome = try await f.sync.sync(deviceInfo: info)
         XCTAssertFalse(outcome.timeValid)
+        XCTAssertEqual(outcome.pulledEvents, 1)
+        XCTAssertEqual(outcome.lastAckedSeq, 1)
         XCTAssertEqual(outcome.pushedEvents, 0)
         XCTAssertEqual(outcome.pendingPushCount, 1)
-        let stored = await f.store.events(deviceID: deviceID, localDate: today).first
-        XCTAssertEqual(stored?.pendingPush, true)
+        XCTAssertEqual(outcome.conflict, nil)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.plan?.planVersion }, 1)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.ackedSeq }, 1)
         let deviceEvents = f.transport.withEngine { $0.medication.events }
-        XCTAssertTrue(deviceEvents.isEmpty)
+        XCTAssertEqual(deviceEvents.count, 1)
+        XCTAssertEqual(deviceEvents.first?.origin, .device)
+        let storedAfterPull = await f.store.events(deviceID: deviceID, localDate: today).first
+        XCTAssertEqual(storedAfterPull?.pendingPush, true)
+        XCTAssertEqual(storedAfterPull?.event.status, .taken)
+
+        // 时间可疑：同样跳过 PUT，待同步状态保留
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationTimeValid = true
+            engine.faults.medicationTimeSuspect = true
+            engine.faults.medicationCurrentDate = self.today
+        }
+        let suspectOutcome = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(suspectOutcome.timeSuspect)
+        XCTAssertEqual(suspectOutcome.pushedEvents, 0)
+        XCTAssertEqual(suspectOutcome.pendingPushCount, 1)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.events.count }, 1)
+
+        // 对时恢复后自动重试下发
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationTimeSuspect = false
+        }
+        let recovered = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(recovered.timeValid)
+        XCTAssertFalse(recovered.timeSuspect)
+        XCTAssertEqual(recovered.pushedEvents, 1)
+        XCTAssertEqual(recovered.pendingPushCount, 0)
+        XCTAssertEqual(recovered.lastAckedSeq, 2)
+        let recoveredDeviceEvents = f.transport.withEngine { $0.medication.events }
+        XCTAssertEqual(recoveredDeviceEvents.count, 1)
+        XCTAssertEqual(recoveredDeviceEvents.first?.seq, 2)
+        XCTAssertEqual(recoveredDeviceEvents.first?.status, .taken)
+        XCTAssertEqual(recoveredDeviceEvents.first?.origin, .studio)
+        await f.client.disconnect()
+    }
+
+    func testBusyAndStorageErrorsKeepDirtyStateForRetry() async throws {
+        let f = makeFixture()
+        _ = try await f.store.savePlan(
+            deviceID: nil, slots: [slot(label: "本机草稿")], nowMs: 1000, offsetMin: 480
+        )
+        let info = try await connectInfo(f)
+        let failures: [(busy: Bool, storage: Bool, expected: BuzzLinkError)] = [
+            (true, false, .busy),
+            (false, true, .storage),
+        ]
+        for failure in failures {
+            f.transport.mutateEngine { engine in
+                engine.faults.medicationBusy = failure.busy
+                engine.faults.medicationStorageError = failure.storage
+            }
+            do {
+                _ = try await f.sync.sync(deviceInfo: info)
+                XCTFail("计划下发应返回 \(failure.expected)")
+            } catch let error as BuzzLinkError {
+                XCTAssertEqual(error, failure.expected)
+            }
+            let state = await f.store.deviceState(deviceID)
+            XCTAssertEqual(state?.plan?.slots.first?.label, "本机草稿")
+            XCTAssertEqual(state?.planPendingPush, true)
+            XCTAssertEqual(state?.planHistory.isEmpty, false)
+            XCTAssertNil(f.transport.withEngine { $0.medication.plan })
+        }
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationBusy = false
+            engine.faults.medicationStorageError = false
+        }
+        let planOutcome = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(planOutcome.synced)
+        let afterPlan = await f.store.deviceState(deviceID)
+        XCTAssertEqual(afterPlan?.planPendingPush, false)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.plan?.planVersion }, 1)
+
+        _ = try await f.store.recordLocalEdit(
+            deviceID: deviceID, localDate: today, slotId: slotID, itemId: itemID,
+            status: .taken, nowMs: nowMs, offsetMin: 480, deviceToday: today
+        )
+        for failure in failures {
+            f.transport.mutateEngine { engine in
+                engine.faults.medicationBusy = failure.busy
+                engine.faults.medicationStorageError = failure.storage
+            }
+            do {
+                _ = try await f.sync.sync(deviceInfo: info)
+                XCTFail("事件 PUT 应返回 \(failure.expected)")
+            } catch let error as BuzzLinkError {
+                XCTAssertEqual(error, failure.expected)
+            }
+            let pending = await f.store.events(deviceID: deviceID, localDate: today).first
+            XCTAssertEqual(pending?.pendingPush, true)
+            XCTAssertTrue(f.transport.withEngine { $0.medication.events.isEmpty })
+        }
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationBusy = false
+            engine.faults.medicationStorageError = false
+        }
+        let eventOutcome = try await f.sync.sync(deviceInfo: info)
+        XCTAssertEqual(eventOutcome.pushedEvents, 1)
+        XCTAssertEqual(eventOutcome.pendingPushCount, 0)
+        let stored = await f.store.events(deviceID: deviceID, localDate: today).first
+        XCTAssertEqual(stored?.pendingPush, false)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.events.count }, 1)
+        await f.client.disconnect()
+    }
+
+    func testPutAfterPendingDeviceEventsPullsAndAcksWithoutLoss() async throws {
+        let f = makeFixture()
+        let info = try await connectInfo(f)
+        _ = try await f.sync.sync(deviceInfo: info)
+        let localEdit = try await f.store.recordLocalEdit(
+            deviceID: deviceID, localDate: today, slotId: slotID, itemId: itemID,
+            status: .taken, nowMs: nowMs, offsetMin: 480, deviceToday: today
+        )
+        // 断连期间设备先写入同一 occurrence 的较旧记录（seq1），本机回改较新
+        f.transport.mutateEngine { engine in
+            engine.medication.events = [self.deviceEvent(
+                seq: 1, status: .skipped, revision: 1, updatedAt: self.nowMs - 60_000
+            )]
+            engine.medication.nextSeq = 2
+            engine.medication.ackedSeq = 0
+            engine.faults.medicationTimeValid = true
+            engine.faults.medicationTimeSuspect = false
+            engine.faults.medicationCurrentDate = self.today
+        }
+        let outcome = try await f.sync.sync(deviceInfo: info)
+        XCTAssertEqual(outcome.pulledEvents, 2, "应先拉取 seq1，再拉取 PUT 产生的 seq2")
+        XCTAssertEqual(outcome.pushedEvents, 1)
+        XCTAssertEqual(outcome.lastAckedSeq, 2)
+        XCTAssertEqual(outcome.pendingPushCount, 0)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.ackedSeq }, 2)
+        let deviceEvents = f.transport.withEngine { $0.medication.events }
+        XCTAssertEqual(deviceEvents.count, 1, "同一逻辑键只保留唯一胜者")
+        XCTAssertEqual(deviceEvents.first?.seq, 2)
+        XCTAssertEqual(deviceEvents.first?.status, .taken)
+        XCTAssertEqual(deviceEvents.first?.origin, .studio)
+        XCTAssertEqual(deviceEvents.first?.revision, 1)
+        XCTAssertEqual(deviceEvents.first?.updatedAtEpochMs, nowMs)
+        let stored = await f.store.events(deviceID: deviceID, localDate: today)
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(stored.first?.event.eventId, localEdit.event.eventId)
+        XCTAssertEqual(stored.first?.event.seq, 2)
+        XCTAssertEqual(stored.first?.pendingPush, false)
         await f.client.disconnect()
     }
 
