@@ -23,8 +23,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ inputs.tag }}
-      ASSET_DIR: ${{ runner.temp }}/release-assets
-      RELEASE_ASSETS: ${{ runner.temp }}/release-assets.json
+      ASSET_DIR: /tmp/beecord-release-assets
+      RELEASE_ASSETS: /tmp/beecord-release-assets.json
     steps:
       - uses: actions/checkout@v6
 
