@@ -48,7 +48,7 @@ cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macO
 cd firmware/test_host && make test
 ```
 
-### 2.1 0.5.0 下载入口迁移本地验收（2026-12-17）
+### 2.1 0.5.0 下载入口迁移早期本地验收（2026-12-17）
 
 - Appcast 工具共 **17 项：14 项通过、3 项**真实签名用例因本机未完整取得 `SPARKLE_SIGN_UPDATE` 跳过；
   覆盖生产固定地址、staging 地址、错误 host／source／版本目录、HTTP、查询参数与 fragment 拒绝。
@@ -61,6 +61,14 @@ cd firmware/test_host && make test
   被取消，没有测试断言失败日志；本次变更仍须取得提交后的完整绿色 CI。
 - 通过公网 HEAD 复核微雪 0.5.0 DMG、`/dl/appcast.xml` 与 `/dl/firmware/stable.json` 均返回预期 302
   和固定 ModelScope `Location`。本轮只验路由，0.5.0 资产尚未上传，不记为完整下载通过。
+
+### 2.2 0.5.0 正式发布与生产升级验收（2026-12-17）
+
+- 发布标签 `v0.5.0` 对应提交 `93ff23e`。mac-test run `50052868710` 全部通过：SwiftPM **404 项、12 项环境跳过、0 失败**，完整 Xcode 为 `TEST SUCCEEDED`；固件宿主 run `50048450062`、双板构建 run `50027598362` 通过。
+- 生产预检 run `50032639417` 和正式构建 run `50057980223` 均完成签名、Apple 公证、staple、Gatekeeper 与 appcast 校验。本机对实际下载的 App 和 DMG 再验通过，appcast 与 DMG 的 Ed25519、固件清单的 Ed25519 均独立验签通过。
+- 镜像 run `50070730020` 已将 10 项资产直传 ModelScope；本机通过 `/dl/` 完整下载全部 10 项，大小和 SHA-256 与 GitHub Release 一致，`SHA256SUMS.txt` 的 9 项校验全部通过。固定版本元数据路由部署后，XML、Markdown、JSON、签名和校验文件均不再进入项目页 fallback。
+- 真实生产 0.4.7 已完成到 0.5.0 的发布说明、下载、EdDSA 验签、安装与重启；新版 build 13 再次检查显示已是最新。升级前后 **167 个录音库文件**的大小与 SHA-256 全部一致，**4 项设置**不变，两个 Keychain 条目均存在。新版 `SUFeedURL` 为 `https://beecord.beeuc.com/dl/appcast.xml`，公开统计记录到一次 `sparkle` 来源文件 GET。
+- 双板均从正式 0.4.1 经真实 BLE 升到 0.5.0 的 `ota_0`，设备验签和首启健康通过。2.16 用药计划与事件链、2.06 无 `med` 能力及双板短录下载校验结果见 [v0.5.0 发布说明](releases/v0.5.0.md)。
 
 本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令。
 上述命令按表选择，不再作为所有提交的统一前置条件；**CI 的完整工作流不变**，`mac-test` 执行前两条，

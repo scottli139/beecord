@@ -1,10 +1,10 @@
 # Beecord 发布镜像
 
-> 当前状态：v0.4.0～v0.4.7 的 ModelScope 镜像已完成上传与匿名下载校验（2026-12-15，v0.4.5 的 GitHub 下载限制见下文）。公开生产
-> `channels/appcast.xml` 指向 v0.4.7，`channels/stable.json` 仍为 v0.4.1。**v0.5.0 源码、发布工具和双板三地址清单规则已切换到
-> `beecord.beeuc.com/dl/`，尚未发布或改写生产 channel。**方案见
-> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)；
-> 双板既有正式 OTA 验收已完成，0.5.0 仍须重新验收，长期硬件稳定性另列。
+> 当前状态：**v0.5.0 / Studio build 13 与双板固件 0.5.0 / build 612 已发布**。
+> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.0。10 项资产由受保护的
+> `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 完整下载、摘要和签名验收。
+> 0.4.7 → 0.5.0 的真实生产升级已完成；长期硬件稳定性限制单列。方案见
+> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
 
@@ -29,6 +29,10 @@
 
 ## 当前发布清单
 
+- v0.5.0（App 构建 13、双板固件构建 612）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。
+  镜像工作流 run `50070730020` 在 GitHub runner 完成全量下载和逐项摘要校验后直传 ModelScope；本机通过自有 `/dl/` 完整下载全部 10 项并核对一致。
+  生产 `channels/appcast.xml` 和 `channels/stable.json` 已更新；GitHub 最新 Release 的清单及签名与固定版本一致。
+  生产 0.4.7 已实际升级为 0.5.0，167 个库文件、4 项设置和两个 Keychain 条目完整保留。
 - v0.4.0（App 构建 5、固件构建 610）与 v0.4.1（App 构建 6、固件构建 611）均包含 DMG、双板 OTA 应用 BIN、双板 USB 合并 BIN、清单、签名和 `SHA256SUMS.txt`，共 8 项资产。
 - ModelScope 的 `v0.4.0/`、`v0.4.1/` 均已匿名完整下载全部 8 项并重新执行 `shasum -a 256 -c`，结果全部通过。
 - `channels/stable.json` 与 v0.4.1 清单原始字节一致，`.sig` 通过 App 内生产公钥的 Ed25519 验证。清单只引用固定版本的签名应用 BIN，不引用 USB 合并镜像。
