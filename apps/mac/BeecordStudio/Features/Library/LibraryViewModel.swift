@@ -16,7 +16,7 @@ import os
 final class LibraryViewModel {
 
     /// 转码态（行内徽标；详情播放器占位联动）
-    enum TranscodeState: Equatable {
+    enum TranscodeState: Equatable, Sendable {
         case pending
         case running
         case failed(String)
@@ -39,9 +39,46 @@ final class LibraryViewModel {
         var id: String { meta.id }
     }
 
+    struct BatchDeleteProgress: Equatable, Sendable {
+        let index: Int
+        let total: Int
+        let title: String
+        let fraction: Double
+    }
+
+    struct BatchDeleteFailure: Equatable, Sendable {
+        let id: String
+        let title: String
+        let message: String
+    }
+
+    struct BatchDeleteResult: Equatable, Sendable {
+        let deletedIDs: [String]
+        let failures: [BatchDeleteFailure]
+    }
+
+    private enum DeleteMode {
+        case single
+        case batch
+    }
+
+    private struct DeleteTarget: Sendable {
+        let id: String
+        let title: String
+        let transcode: TranscodeState
+    }
+
     private(set) var items: [Item] = []
     private(set) var selectedID: String?
     private(set) var isScanning = false
+
+    // MARK: - 本地多选与批量删除
+
+    private(set) var isSelectionMode = false
+    private(set) var checkedIDs: Set<String> = []
+    private(set) var isDeleting = false
+    private(set) var deleteProgress: BatchDeleteProgress?
+    private(set) var deleteResult: BatchDeleteResult?
 
     // MARK: - 播放器（Phase C：仅 m4a 已就绪条目）
     private(set) var playerState: PlayerEngine.State = .idle
@@ -80,6 +117,8 @@ final class LibraryViewModel {
     private var cancelledIDs: Set<String> = []
     /// 每次重新入库都换代，阻止同 ID 的旧转码回写新录音。
     private var transcodeGenerations: [String: UUID] = [:]
+    /// UITest 删除失败注入（每个 ID 仅首次失败一次；生产为空）
+    private var injectedDeleteFaultIDs: Set<String> = LaunchOptions.libraryDeleteFaultIDs
 
     init(
         appModel: AppModel,
@@ -142,6 +181,39 @@ final class LibraryViewModel {
 
     var isEmpty: Bool { items.isEmpty }
 
+    var checkedCount: Int { checkedIDs.count }
+
+    var isAllSelected: Bool {
+        let allIDs = Set(items.map(\.id))
+        return !allIDs.isEmpty && allIDs.isSubset(of: checkedIDs)
+    }
+
+    var canDeleteSelected: Bool {
+        isSelectionMode && !isDeleting && !checkedIDs.isEmpty
+            && items.contains { checkedIDs.contains($0.id) }
+    }
+
+    var checkedItems: [Item] {
+        sortedItems.filter { checkedIDs.contains($0.id) }
+    }
+
+    var failedDeleteIDs: [String] {
+        guard let deleteResult else { return [] }
+        let failedIDs = Set(deleteResult.failures.map(\.id))
+        return sortedItems.map(\.id).filter { failedIDs.contains($0) }
+    }
+
+    var deleteResultTitle: String? {
+        guard let deleteResult, !deleteResult.failures.isEmpty else { return nil }
+        return "已删除 \(deleteResult.deletedIDs.count) 条，\(deleteResult.failures.count) 条未删除"
+    }
+
+    var deleteResultDetail: String? {
+        guard let deleteResult, !deleteResult.failures.isEmpty else { return nil }
+        let titles = deleteResult.failures.map(\.title).joined(separator: "、")
+        return "未删除：\(titles)。文件仍保留在录音库，可重试。"
+    }
+
     func canExportTranscript(for id: String) -> Bool {
         guard let meta = items.first(where: { $0.id == id })?.meta,
               meta.transcribe.status == "done", meta.transcription != nil else { return false }
@@ -157,6 +229,7 @@ final class LibraryViewModel {
     // MARK: - 意图方法
 
     func select(_ id: String) {
+        guard !isDeleting else { return }
         if selectedID != id {
             if let previousID = selectedID {
                 transcriptionGenerations.removeValue(forKey: previousID)
@@ -166,6 +239,69 @@ final class LibraryViewModel {
         selectedID = id
         preparePlayer()
         Task { await loadTranscription(id: id) }
+    }
+
+    // MARK: - 本地多选意图
+
+    func handleRowTap(_ id: String) {
+        if isSelectionMode {
+            toggleSelection(id: id)
+        } else {
+            select(id)
+        }
+    }
+
+    func enterSelectionMode() {
+        guard !isDeleting, !isEmpty else { return }
+        isSelectionMode = true
+        checkedIDs.removeAll()
+        deleteResult = nil
+        deleteProgress = nil
+    }
+
+    func exitSelectionMode() {
+        guard !isDeleting else { return }
+        isSelectionMode = false
+        checkedIDs.removeAll()
+        deleteResult = nil
+        deleteProgress = nil
+    }
+
+    /// 离开库页：清空选择与结果；删除进行中保持状态，返回时继续展示进度/结果。
+    func leaveLibraryPage() {
+        guard !isDeleting else { return }
+        isSelectionMode = false
+        checkedIDs.removeAll()
+        deleteResult = nil
+        deleteProgress = nil
+    }
+
+    func toggleSelection(id: String) {
+        guard isSelectionMode, !isDeleting, items.contains(where: { $0.id == id }) else { return }
+        if checkedIDs.contains(id) {
+            checkedIDs.remove(id)
+        } else {
+            checkedIDs.insert(id)
+        }
+        deleteResult = nil
+    }
+
+    func toggleSelectAll() {
+        guard isSelectionMode, !isDeleting else { return }
+        let allIDs = Set(items.map(\.id))
+        guard !allIDs.isEmpty else { return }
+        if allIDs.isSubset(of: checkedIDs) {
+            checkedIDs.removeAll()
+        } else {
+            checkedIDs.formUnion(allIDs)
+        }
+        deleteResult = nil
+    }
+
+    func clearSelection() {
+        guard isSelectionMode, !isDeleting else { return }
+        checkedIDs.removeAll()
+        deleteResult = nil
     }
 
     // MARK: - 播放器意图
@@ -354,19 +490,174 @@ final class LibraryViewModel {
         }
     }
 
-    /// 删除整目录 + catalog 即时移除 + 取消在飞转码。
+    /// 单条删除（详情入口）：与批量共用同一删除管线，失败不假成功。
     func deleteRecording(id: String) {
-        // 标记取消：在飞/排队转码结果不再回写（转码自身会自然收敛）
-        cancelledIDs.insert(id)
-        transcodeGenerations.removeValue(forKey: id)
-        transcriptionGenerations.removeValue(forKey: id)
-        if selectedID == id { Task { await cancelTranscription() } }
-        transcodeQueue.removeAll { $0 == id }
-        Task {
-            try? store.deleteRecording(id: id)
-            await catalog.applyLocalRemoval(id: id)
-            if selectedID == id { selectedID = nil }
-            appModel.showToast(ToastMessage(kind: .info, text: "已删除"))
+        guard !isDeleting, let item = items.first(where: { $0.id == id }) else { return }
+        beginDeletion(targets: [item], mode: .single)
+    }
+
+    /// 删除当前勾选的录音（批量多选）。
+    func deleteSelectedRecordings() {
+        guard !isDeleting, isSelectionMode else { return }
+        let targets = checkedItems
+        guard !targets.isEmpty else { return }
+        beginDeletion(targets: targets, mode: .batch)
+    }
+
+    /// 仅重试部分失败中仍未删除的录音（再次确认后调用）。
+    func deleteFailedRecordings() {
+        guard !isDeleting, isSelectionMode, let deleteResult else { return }
+        let failedIDs = Set(deleteResult.failures.map(\.id))
+        let targets = sortedItems.filter { failedIDs.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        beginDeletion(targets: targets, mode: .batch)
+    }
+
+    private func beginDeletion(targets: [Item], mode: DeleteMode) {
+        guard !isDeleting, !targets.isEmpty else { return }
+        isDeleting = true
+        deleteProgress = nil
+        deleteResult = nil
+
+        let snapshots = targets.map {
+            DeleteTarget(
+                id: $0.id,
+                title: $0.meta.title,
+                transcode: $0.transcode
+            )
+        }
+        let targetIDs = Set(snapshots.map(\.id))
+        for id in targetIDs {
+            cancelledIDs.insert(id)
+            transcodeGenerations.removeValue(forKey: id)
+            transcriptionGenerations.removeValue(forKey: id)
+            transcodeQueue.removeAll { $0 == id }
+        }
+        if let activeTranscriptionID = transcriptionRecordingID,
+           targetIDs.contains(activeTranscriptionID) {
+            Task { [weak self] in
+                await self?.cancelTranscription(recordingID: activeTranscriptionID)
+            }
+        }
+        Task { [weak self] in
+            await self?.performDeletion(targets: snapshots, mode: mode)
+        }
+    }
+
+    private func performDeletion(targets: [DeleteTarget], mode: DeleteMode) async {
+        let total = targets.count
+        var deletedIDs: [String] = []
+        var failures: [BatchDeleteFailure] = []
+
+        for (offset, target) in targets.enumerated() {
+            if mode == .batch {
+                deleteProgress = BatchDeleteProgress(
+                    index: offset + 1,
+                    total: total,
+                    title: target.title,
+                    fraction: Double(offset) / Double(max(total, 1))
+                )
+            }
+            let errorMessage = await deleteDirectoryOnDisk(id: target.id)
+            if let errorMessage {
+                failures.append(BatchDeleteFailure(id: target.id, title: target.title, message: errorMessage))
+                restoreAfterDeleteFailure(
+                    id: target.id,
+                    originalTranscode: target.transcode
+                )
+            } else {
+                deletedIDs.append(target.id)
+                checkedIDs.remove(target.id)
+                items.removeAll { $0.id == target.id }
+                if selectedID == target.id {
+                    selectedID = nil
+                    stopPlayer()
+                }
+            }
+        }
+
+        if !deletedIDs.isEmpty {
+            await catalog.applyLocalRemovals(ids: deletedIDs)
+        }
+        deleteProgress = nil
+        isDeleting = false
+
+        switch mode {
+        case .single:
+            if let failure = failures.first {
+                appModel.showToast(ToastMessage(kind: .error, text: "删除失败：\(failure.message)"))
+            } else {
+                appModel.showToast(ToastMessage(kind: .info, text: "已删除"))
+            }
+            pruneSelectionState()
+        case .batch:
+            if failures.isEmpty {
+                checkedIDs.removeAll()
+                deleteResult = nil
+                isSelectionMode = false
+                appModel.showToast(ToastMessage(kind: .info, text: "已删除 \(deletedIDs.count) 条录音"))
+            } else {
+                let itemIDs = Set(items.map(\.id))
+                checkedIDs = Set(failures.map(\.id)).intersection(itemIDs)
+                deleteResult = BatchDeleteResult(deletedIDs: deletedIDs, failures: failures)
+                if checkedIDs.isEmpty {
+                    isSelectionMode = false
+                    deleteResult = nil
+                }
+            }
+        }
+    }
+
+    private func deleteDirectoryOnDisk(id: String) async -> String? {
+        if injectedDeleteFaultIDs.remove(id) != nil {
+            return "无法移除录音文件，请稍后重试"
+        }
+        let store = self.store
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                try store.deleteRecording(id: id)
+                return nil
+            } catch {
+                return error.localizedDescription
+            }
+        }.value
+    }
+
+    private func restoreAfterDeleteFailure(
+        id: String,
+        originalTranscode: TranscodeState
+    ) {
+        cancelledIDs.remove(id)
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        if items[index].meta.audio.m4a != nil {
+            items[index].transcode = .ready
+        } else if case .failed = originalTranscode {
+            items[index].transcode = originalTranscode
+        } else {
+            items[index].transcode = .pending
+            transcodeGenerations[id] = UUID()
+            enqueueTranscode(id: id)
+        }
+    }
+
+    private func pruneSelectionState() {
+        let validIDs = Set(items.map(\.id))
+        checkedIDs.formIntersection(validIDs)
+        if let deleteResult {
+            let remainingFailures = deleteResult.failures.filter { validIDs.contains($0.id) }
+            if remainingFailures.isEmpty {
+                self.deleteResult = nil
+            } else if remainingFailures.count != deleteResult.failures.count {
+                self.deleteResult = BatchDeleteResult(
+                    deletedIDs: deleteResult.deletedIDs,
+                    failures: remainingFailures
+                )
+            }
+        }
+        if isSelectionMode && items.isEmpty && !isDeleting {
+            isSelectionMode = false
+            checkedIDs.removeAll()
+            deleteResult = nil
         }
     }
 
@@ -547,6 +838,8 @@ final class LibraryViewModel {
             items.removeAll { $0.id == meta.id }
             await upsert(meta: meta)
         case .updated(let meta):
+            // 删除中/已标记取消的 ID 收到迟到更新时忽略，避免旧转码/转写把录音复活。
+            if cancelledIDs.contains(meta.id) { return }
             if transcodeGenerations[meta.id] == nil {
                 transcodeGenerations[meta.id] = UUID()
             }
@@ -554,10 +847,12 @@ final class LibraryViewModel {
         case .removed(let id):
             transcodeGenerations.removeValue(forKey: id)
             items.removeAll { $0.id == id }
+            checkedIDs.remove(id)
             if selectedID == id {
                 selectedID = nil
                 stopPlayer()
             }
+            pruneSelectionState()
         }
     }
 

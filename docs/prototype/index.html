@@ -470,6 +470,44 @@
   .window.nav-collapsed .dev-gear{margin-left:0}
   .window.compact-detail-review .compact-content:has(.compact-metadata[open]) .compact-transcript .empty{min-height:140px;padding:12px 0;gap:8px}
   .window.compact-detail-review .compact-content:has(.compact-metadata[open]) .compact-transcript .empty:before{display:none}
+
+  /* 录音库多选与本地批量删除（v1.33 已评审确认） */
+  .library-select-entry{order:2;height:24px;min-height:24px;padding:0 8px;font-size:11px;line-height:1;flex:none;border-radius:6px;background:#fff}
+  .library-select-toolbar{display:none;flex-direction:column;gap:6px;padding:6px 12px 8px;border-bottom:1px solid var(--border);background:#fff}
+  .library-select-toolbar.show{display:flex}
+  .lst-row{display:flex;align-items:center;gap:6px;min-height:24px}
+  .lst-row .spacer{flex:1}
+  .lst-summary{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lst-hint{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .library-select-toolbar button{height:24px;min-height:24px;padding:0 8px;font-size:11px;line-height:1;white-space:nowrap;border-radius:6px;background:#fff}
+  .library-select-toolbar button.danger{color:var(--danger)}
+  .library-select-toolbar button.danger:disabled{color:var(--text3)}
+  .library-select-toolbar button.lst-done{border:0;background:transparent;color:var(--accent);font-weight:500;padding:0 4px}
+  .library-select-toolbar button.lst-done:hover:not(:disabled){background:rgba(10,132,255,.08)}
+  .lib-batch-progress{display:none;flex-direction:column;gap:4px;padding-top:2px}
+  .lib-batch-progress.show{display:flex}
+  .lib-batch-progress .txt{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .lib-batch-progress .bar{height:4px;border-radius:2px;background:rgba(0,0,0,.08);overflow:hidden}
+  .lib-batch-progress .bar>i{display:block;height:100%;background:var(--accent);width:0%}
+  .lib-batch-result{display:none;flex-direction:column;gap:4px;padding:8px 12px;border-bottom:1px solid var(--border);background:rgba(255,159,10,.08)}
+  .lib-batch-result.show{display:flex}
+  .lib-batch-result .res-title{font-size:12px;font-weight:600;color:var(--text)}
+  .lib-batch-result .res-copy{font-size:11px;line-height:1.5;color:var(--text2);overflow-wrap:anywhere}
+  .lib-batch-result .res-actions{display:flex;justify-content:flex-end;margin-top:2px}
+  .lib-batch-result button{height:24px;min-height:24px;padding:0 8px;font-size:11px;line-height:1}
+  .window.compact-detail-review .lib-item.selecting{display:flex;align-items:flex-start;gap:8px;padding-left:10px}
+  .window.compact-detail-review .lib-item.selecting .lib-check{margin-top:2px;flex:none;display:flex;align-items:center}
+  .window.compact-detail-review .lib-item.selecting .lib-check input{width:14px;height:14px;margin:0;accent-color:var(--accent)}
+  .window.compact-detail-review .lib-item.selecting .lib-item-main{flex:1;min-width:0}
+  .window.compact-detail-review .lib-item.selecting .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .window.compact-detail-review .lib-item.checked{background:rgba(10,132,255,.08)}
+  .window.compact-detail-review .lib-item.checked:hover{background:rgba(10,132,255,.12)}
+  .window.compact-detail-review .lib-item.active.checked{background:var(--accent)}
+  .window.compact-detail-review .lib-item.active .lib-check input{accent-color:var(--accent)}
+  .window.compact-detail-review .lib-item.active.checked .lib-check input{-webkit-appearance:none;appearance:none;position:relative;width:14px;height:14px;border:0;border-radius:3px;background:#fff}
+  .window.compact-detail-review .lib-item.active.checked .lib-check input:after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--accent);border-width:0 2px 2px 0;box-sizing:border-box;transform:rotate(45deg)}
+  .window.compact-detail-review .lib-item.batch-disabled{opacity:.55}
+  .window.compact-detail-review .lib-item.batch-disabled .lib-check input{opacity:.7}
 </style>
 </head>
 <body>
@@ -483,7 +521,7 @@
       <span class="library-window-title">录音库</span>
     </div>
     <span id="window-page-title">Beecord Studio</span>
-    <span class="proto">交互原型 v1.32 · 转写 Markdown 导出（已定案） · mock</span>
+    <span class="proto">交互原型 v1.33 · 录音库多选与批量删除（已定案） · mock</span>
     <label class="proto-picker">评审场景
       <select id="prototype-scenario">
         <option value="normal">主流程</option>
@@ -498,6 +536,13 @@
         <option value="library-detail-compact">录音库 · macOS 原生布局（已定案）</option>
         <option value="library-export-transcript-ready">录音库 · 转写 Markdown 可导出（已定案）</option>
         <option value="library-export-transcript-unavailable">录音库 · 转写 Markdown 禁用（已定案）</option>
+        <option value="library-select-entry">录音库 · 多选入口（常态·已定案）</option>
+        <option value="library-select-mode">录音库 · 多选模式（部分勾选·已定案）</option>
+        <option value="library-select-all">录音库 · 全选 / 取消全选（已定案）</option>
+        <option value="library-batch-delete-confirm">录音库 · 批量删除确认（已定案）</option>
+        <option value="library-batch-delete-progress">录音库 · 删除中（已定案）</option>
+        <option value="library-batch-delete-partial">录音库 · 部分失败 / 重试（已定案）</option>
+        <option value="library-batch-delete-cleared">录音库 · 删除当前详情后未选择态（已定案）</option>
         <option value="bluetooth-off">蓝牙不可用</option>
         <option value="console">协议控制台 · 已连接（含评审控件）</option>
         <option value="console-disconnected">控制台 · 未连接（发送区禁用）</option>
@@ -648,9 +693,33 @@
         </div>
         <div class="lib-wrap" id="library-content">
           <div class="lib-list">
-            <div class="library-page-header" data-ax="library.pageHeader">
+            <div class="library-page-header" id="library-normal-header" data-ax="library.pageHeader">
               <div class="library-page-heading"><h1>录音库</h1><span class="library-page-count"><span id="lib-count">0</span> 条录音</span></div>
               <span class="library-page-sort">按录制时间 新→旧</span>
+              <button class="sm library-select-entry" id="btn-lib-select" data-ax="library.selectModeButton">选择</button>
+            </div>
+            <div class="library-select-toolbar" id="library-select-toolbar" data-ax="library.selectionToolbar">
+              <div class="lst-row">
+                <span class="lst-summary" id="lib-selection-summary" data-ax="library.selectionSummary">已选 0 条</span>
+                <span class="spacer"></span>
+                <button class="sm" id="btn-lib-select-all" data-ax="library.selectAllButton">全选</button>
+                <button class="sm" id="btn-lib-clear" data-ax="library.clearSelectionButton">清除</button>
+                <button class="sm lst-done" id="btn-lib-select-done" data-ax="library.selectDoneButton">完成</button>
+              </div>
+              <div class="lst-row">
+                <span class="lst-hint" id="lib-selection-hint">删除后无法恢复</span>
+                <span class="spacer"></span>
+                <button class="sm danger" id="btn-lib-delete-selected" data-ax="library.deleteSelectedButton">删除（0）</button>
+              </div>
+              <div class="lib-batch-progress" id="lib-batch-progress" role="status" data-ax="library.deleteProgress">
+                <div class="txt" id="lib-batch-progress-text">正在删除 0/0</div>
+                <div class="bar"><i id="lib-batch-progress-bar"></i></div>
+              </div>
+            </div>
+            <div class="lib-batch-result" id="lib-batch-result" role="status" data-ax="library.deleteResult">
+              <div class="res-title" id="lib-batch-result-title"></div>
+              <div class="res-copy" id="lib-batch-result-copy"></div>
+              <div class="res-actions"><button class="sm" id="btn-lib-delete-retry" data-ax="library.deleteRetryButton">重试失败项</button></div>
             </div>
             <div id="lib-items" style="display:flex;flex-direction:column;gap:6px"></div>
           </div>
@@ -902,6 +971,17 @@
         </div>
       </div>
     </div>
+    <!-- v1.33 已评审确认：录音库本地批量删除确认（与单条删除、设备删除独立的 AX id） -->
+    <div class="alert-mask" id="lib-batch-delete-mask" style="display:none" role="dialog" aria-modal="true" aria-labelledby="lib-batch-delete-title">
+      <div class="alert-box" data-ax="library.batchDeleteDialog">
+        <div class="at" id="lib-batch-delete-title">从录音库删除 0 条录音？</div>
+        <div class="am" id="lib-batch-delete-copy">选中的录音将从本机录音库移除，未导出的原件将无法恢复。仅影响本机录音库，不会删除设备上的文件。</div>
+        <div class="alert-btns">
+          <button class="danger" id="btn-lib-batch-delete-confirm" data-ax="library.batchDeleteConfirmButton">删除</button>
+          <button class="focused" id="btn-lib-batch-delete-cancel" data-ax="library.batchDeleteCancelButton">取消</button>
+        </div>
+      </div>
+    </div>
     <div class="alert-mask" id="device-delete-mask" style="display:none" role="dialog" aria-modal="true" aria-labelledby="device-delete-title">
       <div class="alert-box" style="width:420px">
         <div class="at" id="device-delete-title">从手表删除 0 个录音？</div>
@@ -961,6 +1041,16 @@ const NPR_LIB=[
   {t:"NPR 新闻 2m", m:"10-16 16:00 · 2:00", dur:120, tc:"ready", tr:"none"},
   {t:"NPR 新闻 30s", m:"10-15 15:00 · 0:30", dur:30, tc:"ready", tr:"none"},
 ];
+const COMPACT_LIB=[
+  {t:"2026-12-01 18:30 录音",m:"12-01 18:30 · 0:46",dur:46,tc:"ready",tr:"done"},
+  {t:"2026-12-01 17:24 录音",m:"12-01 17:24 · 0:02",dur:2,tc:"ready",tr:"none"},
+  {t:"2026-11-25 21:29 录音",m:"11-25 21:29 · 0:02",dur:2,tc:"ready",tr:"none"},
+  {t:"2026-11-25 20:03 录音",m:"11-25 20:03 · 1:35",dur:95,tc:"ready",tr:"done"},
+  {t:"2026-11-25 17:26 录音",m:"11-25 17:26 · 0:13",dur:13,tc:"ready",tr:"none"},
+  {t:"2026-11-22 23:39 录音",m:"11-22 23:39 · 0:13",dur:13,tc:"ready",tr:"done"},
+  {t:"2026-11-22 22:52 录音",m:"11-22 22:52 · 0:04",dur:4,tc:"ready",tr:"none"},
+  {t:"2026-11-22 22:42 录音",m:"11-22 22:42 · 0:02",dur:2,tc:"ready",tr:"none"}
+];
 const DEFAULT_FILES=[
   {name:"2026-10-13 16_50_55.ogg",dur:"34s",bytes:188*1024,status:"notDownloaded"},
   {name:"2026-10-13 13_48_28.ogg",dur:"15s",bytes:83*1024,status:"notDownloaded"},
@@ -985,6 +1075,7 @@ const S = {
   lib:DEFAULT_LIB.map(r=>({...r})),
   curLib:null, playing:false, playT:0, speed:1, timer:null, dlCancel:false, scanTimer:null,
   syncBusy:false, deleting:false, deleteResult:null,
+  selectMode:false, checked:new Set(), batchDeleting:false, batchDeleteProgress:null, batchDeleteResult:null, pendingBatchDelete:null,
 };
 const $ = id => document.getElementById(id);
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
@@ -994,12 +1085,13 @@ const fmtT = s => {
   const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
   return h?`${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`:`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
 };
-const SCENARIOS=new Set(["normal","no-device","device-empty","device-delete-selection","device-delete-confirm","device-delete-partial","library-empty","library-no-selection","library-time-unknown","library-detail-compact","library-export-transcript-ready","library-export-transcript-unavailable","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
+const SCENARIOS=new Set(["normal","no-device","device-empty","device-delete-selection","device-delete-confirm","device-delete-partial","library-empty","library-no-selection","library-time-unknown","library-detail-compact","library-export-transcript-ready","library-export-transcript-unavailable","library-select-entry","library-select-mode","library-select-all","library-batch-delete-confirm","library-batch-delete-progress","library-batch-delete-partial","library-batch-delete-cleared","bluetooth-off","console","console-disconnected","console-syncing","transcript-model-missing","transcript-downloading","transcript-ready","transcript-running","transcript-failed","transcript-cloud-consent","settings-transcription"]);
 const requestedScenario=new URLSearchParams(location.search).get("state")||"normal";
 const SCENARIO=SCENARIOS.has(requestedScenario)?requestedScenario:"normal";
 const FLOW_SCENARIO=false;
 const CURRENT_LIBRARY_LAYOUT=true;
 const COMPACT_DETAIL_SCENARIO=SCENARIO==="library-detail-compact"||SCENARIO.startsWith("library-export-transcript-");
+const NO_AUTO_SELECT_SCENARIOS=new Set(["library-no-selection","library-batch-delete-cleared"]);
 $("prototype-scenario").value=SCENARIO;
 $("prototype-scenario").onchange=e=>{
   const url=new URL(location.href);
@@ -1031,7 +1123,7 @@ function showView(name){
   $("window-page-title").textContent={device:"设备",library:"录音库",console:"协议控制台",settings:"设置"}[name]||"Beecord Studio";
   document.querySelector(".window").classList.toggle("compact-detail-review",name==="library"&&CURRENT_LIBRARY_LAYOUT);
   if(name==="library"){
-    if(S.curLib===null&&S.lib.length&&SCENARIO!=="library-no-selection") selectLib(0);
+    if(S.curLib===null&&S.lib.length&&!NO_AUTO_SELECT_SCENARIOS.has(SCENARIO)) selectLib(0);
     else renderLibraryState();
   }
 }
@@ -1278,18 +1370,94 @@ function tcBadge(i){
   const r=S.lib[i], [txt,cls]=TC_BADGE[r.tc];
   return `<span class="badge ${cls}" id="lib-tc-${i}">${r.tc==="running"?`转码中 ${r.pct??0}%`:txt}</span>`;
 }
+function renderLibraryToolbar(){
+  const selecting=S.selectMode;
+  $("library-normal-header").style.display=selecting?"none":"";
+  $("library-select-toolbar").classList.toggle("show",selecting);
+  if(!selecting) return;
+  const count=S.checked.size;
+  const all=S.lib.length>0&&count===S.lib.length;
+  $("lib-selection-summary").textContent=`已选 ${count} 条`;
+  const allBtn=$("btn-lib-select-all");
+  allBtn.textContent=all?"取消全选":"全选";
+  allBtn.disabled=S.batchDeleting||!S.lib.length;
+  $("btn-lib-clear").disabled=S.batchDeleting||!count;
+  $("btn-lib-select-done").disabled=S.batchDeleting;
+  $("btn-lib-delete-selected").textContent=`删除（${count}）`;
+  $("btn-lib-delete-selected").disabled=S.batchDeleting||!count;
+  $("lib-selection-hint").textContent=S.batchDeleting?"删除进行中…":"删除后无法恢复";
+  const progress=S.batchDeleteProgress;
+  $("lib-batch-progress").classList.toggle("show",!!progress);
+  if(progress){
+    $("lib-batch-progress-text").textContent=`正在删除 ${progress.index}/${progress.total} · ${progress.title}`;
+    const fraction=progress.fraction??(progress.index/progress.total);
+    $("lib-batch-progress-bar").style.width=Math.round(fraction*100)+"%";
+  }
+  const result=S.batchDeleteResult;
+  $("lib-batch-result").classList.toggle("show",!!result);
+  if(result){
+    $("lib-batch-result-title").textContent=result.title;
+    $("lib-batch-result-copy").textContent=result.copy;
+    $("btn-lib-delete-retry").style.display=result.failedTitles?.length?"":"none";
+  }
+}
+function toggleLibCheck(record){
+  if(S.batchDeleting) return;
+  if(S.checked.has(record)) S.checked.delete(record); else S.checked.add(record);
+  S.batchDeleteResult=null;
+  renderLib();
+}
+function enterLibSelectMode(){
+  if(S.batchDeleting) return;
+  S.selectMode=true; S.checked.clear(); S.batchDeleteResult=null;
+  renderLib();
+}
+function exitLibSelectMode(){
+  if(S.batchDeleting) return;
+  S.selectMode=false; S.checked.clear(); S.batchDeleteResult=null; S.batchDeleteProgress=null;
+  renderLib();
+}
+function libToggleSelectAll(){
+  if(S.batchDeleting) return;
+  const all=S.lib.length>0&&S.checked.size===S.lib.length;
+  if(all) S.checked.clear(); else S.lib.forEach(r=>S.checked.add(r));
+  S.batchDeleteResult=null;
+  renderLib();
+}
+function libClearSelection(){
+  if(S.batchDeleting) return;
+  S.checked.clear(); S.batchDeleteResult=null;
+  renderLib();
+}
 function renderLib(){
   const el=$("lib-items"); el.innerHTML="";
   $("lib-count").textContent=S.lib.length;
   S.lib.forEach((r,i)=>{
+    const checked=S.checked.has(r);
     const d=document.createElement("div");
-    d.className="lib-item"+(S.curLib===i?" active":"");
-    d.innerHTML=`<div class="t">${r.t}</div>
+    d.className="lib-item"+(S.curLib===i?" active":"")+(S.selectMode?" selecting":"")+(checked?" checked":"")+(S.batchDeleting?" batch-disabled":"");
+    const checkHtml=S.selectMode
+      ?`<label class="lib-check"><input type="checkbox" data-i="${i}" aria-label="选择 ${r.t}" ${checked?"checked":""} ${S.batchDeleting?"disabled":""}></label>`
+      :"";
+    d.innerHTML=`${checkHtml}<div class="lib-item-main"><div class="t">${r.t}</div>
       <div class="m"><span>${r.m}</span>
-      <span class="badges">${tcBadge(i)}<span class="badge ${TR_BADGE[r.tr][1]}">${TR_BADGE[r.tr][0]}</span></span></div>`;
-    d.onclick=()=>selectLib(i);
+      <span class="badges">${tcBadge(i)}<span class="badge ${TR_BADGE[r.tr][1]}">${TR_BADGE[r.tr][0]}</span></span></div></div>`;
+    d.onclick=e=>{
+      if(e.target.closest(".lib-check")) return;
+      if(S.selectMode){ if(!S.batchDeleting) toggleLibCheck(r); return; }
+      selectLib(i);
+    };
     el.appendChild(d);
   });
+  el.querySelectorAll(".lib-check input").forEach(ck=>{
+    ck.onclick=e=>e.stopPropagation();
+    ck.onchange=()=>{
+      if(S.batchDeleting){ ck.checked=!ck.checked; return; }
+      const record=S.lib[+ck.dataset.i];
+      if(record) toggleLibCheck(record);
+    };
+  });
+  renderLibraryToolbar();
   renderLibraryState();
 }
 function renderTranscriptState(r){
@@ -1922,15 +2090,82 @@ function openDeleteDialog(){
 }
 $("btn-del-cancel").onclick=()=>{ $("del-mask").style.display="none"; };
 $("btn-del-confirm").onclick=()=>{
-  const name=S.lib[S.curLib].t;
+  const record=S.lib[S.curLib];
+  if(!record) return;
   S.lib.splice(S.curLib,1);
-  S.curLib=S.lib.length?null:null;
+  S.checked.delete(record);
+  if(!S.lib.length){ S.selectMode=false; S.checked.clear(); S.batchDeleteResult=null; }
+  S.curLib=null;
   $("del-mask").style.display="none";
   renderLib();
-  toast(`已删除「${name}」`);
+  toast(`已删除「${record.t}」`);
 };
 $("del-mask").onclick=e=>{ if(e.target.id==="del-mask") $("del-mask").style.display="none"; };
 $("lib-title").onchange=e=>{ S.lib[S.curLib].t=e.target.value; renderLib(); };
+
+/* ================= 录音库多选与本地批量删除（v1.33 已评审确认） ================= */
+function openLibBatchDeleteDialog(items){
+  const list=(items||Array.from(S.checked)).filter(r=>S.lib.includes(r));
+  if(!list.length||S.batchDeleting) return;
+  S.pendingBatchDelete=list.slice();
+  $("lib-batch-delete-title").textContent=`从录音库删除 ${list.length} 条录音？`;
+  $("lib-batch-delete-copy").textContent=`选中的 ${list.length} 条录音将从本机录音库移除，未导出的原件将无法恢复。仅影响本机录音库，不会删除设备上的文件。`;
+  $("lib-batch-delete-mask").style.display="flex";
+  $("btn-lib-batch-delete-cancel").focus();
+}
+function closeLibBatchDeleteDialog(){
+  $("lib-batch-delete-mask").style.display="none";
+  S.pendingBatchDelete=null;
+}
+$("btn-lib-select").onclick=enterLibSelectMode;
+$("btn-lib-select-all").onclick=libToggleSelectAll;
+$("btn-lib-clear").onclick=libClearSelection;
+$("btn-lib-select-done").onclick=exitLibSelectMode;
+$("btn-lib-delete-selected").onclick=()=>openLibBatchDeleteDialog();
+$("btn-lib-batch-delete-cancel").onclick=closeLibBatchDeleteDialog;
+$("lib-batch-delete-mask").onclick=e=>{ if(e.target.id==="lib-batch-delete-mask") closeLibBatchDeleteDialog(); };
+$("btn-lib-delete-retry").onclick=()=>{
+  const titles=S.batchDeleteResult?.failedTitles||[];
+  const items=S.lib.filter(r=>titles.includes(r.t));
+  if(!items.length){
+    S.batchDeleteResult=null;
+    renderLib();
+    toast("失败项已不在录音库中");
+    return;
+  }
+  openLibBatchDeleteDialog(items);
+};
+$("btn-lib-batch-delete-confirm").onclick=async()=>{
+  const list=(S.pendingBatchDelete||[]).slice();
+  if(!list.length||S.batchDeleting) return;
+  $("lib-batch-delete-mask").style.display="none";
+  S.pendingBatchDelete=null;
+  S.batchDeleting=true;
+  S.batchDeleteResult=null;
+  const current=S.curLib!==null?S.lib[S.curLib]:null;
+  let deleted=0;
+  renderLib();
+  for(let k=0;k<list.length;k++){
+    const record=list[k];
+    if(!S.lib.includes(record)) continue;
+    S.batchDeleteProgress={index:k+1,total:list.length,title:record.t,fraction:k/list.length};
+    renderLib();
+    await new Promise(resolve=>setTimeout(resolve,320));
+    if(!S.lib.includes(record)) continue;
+    S.lib=S.lib.filter(x=>x!==record);
+    S.checked.delete(record);
+    if(current) S.curLib=S.lib.includes(current)?S.lib.indexOf(current):null;
+    deleted++;
+  }
+  S.batchDeleting=false;
+  S.batchDeleteProgress=null;
+  S.batchDeleteResult=null;
+  S.checked.clear();
+  S.selectMode=false;
+  S.curLib=current&&S.lib.includes(current)?S.lib.indexOf(current):null;
+  renderLib();
+  toast(`已删除 ${deleted} 条录音`);
+};
 
 // P0-2 转码推进模拟：running 条目自动前进，完成即解锁播放器
 setInterval(()=>{
@@ -2262,6 +2497,11 @@ function applyScenario(){
   document.querySelector(".window").classList.toggle("flow-review",FLOW_SCENARIO);
   document.querySelector(".window").classList.toggle("device-delete-review",SCENARIO.startsWith("device-delete-"));
   S.lib=DEFAULT_LIB.map(r=>({...r})); S.curLib=null;
+  S.selectMode=false; S.checked=new Set(); S.batchDeleting=false;
+  S.batchDeleteProgress=null; S.batchDeleteResult=null; S.pendingBatchDelete=null;
+  $("del-mask").style.display="none";
+  $("lib-batch-delete-mask").style.display="none";
+  $("device-delete-mask").style.display="none";
   $("width-switch").style.display="none";
   $("lib-time-card").style.display="none";
   document.querySelector(".lib-detail").style.width="";
@@ -2298,17 +2538,54 @@ function applyScenario(){
       S.lib[0].m="11-22 19:12 · 0:03";
       selectLib(0);
     }
+  }else if(SCENARIO==="library-select-entry"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    renderLib(); showView("library"); selectLib(0);
+  }else if(SCENARIO==="library-select-mode"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    S.selectMode=true;
+    S.checked=new Set([S.lib[1],S.lib[3]]);
+    renderLib(); showView("library"); selectLib(0);
+  }else if(SCENARIO==="library-select-all"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    S.selectMode=true;
+    S.checked=new Set(S.lib);
+    renderLib(); showView("library"); selectLib(0);
+  }else if(SCENARIO==="library-batch-delete-confirm"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    S.selectMode=true;
+    S.checked=new Set([S.lib[1],S.lib[3]]);
+    renderLib(); showView("library"); selectLib(0);
+    openLibBatchDeleteDialog();
+  }else if(SCENARIO==="library-batch-delete-progress"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    const deleted=S.lib[1], deleting=S.lib[3];
+    S.lib=S.lib.filter(r=>r!==deleted);
+    S.selectMode=true;
+    S.checked=new Set([deleting]);
+    S.batchDeleting=true;
+    S.batchDeleteProgress={index:2,total:2,title:deleting.t,fraction:.5};
+    renderLib(); showView("library"); selectLib(0);
+  }else if(SCENARIO==="library-batch-delete-partial"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    const deleted=S.lib[1], failed=S.lib[3];
+    S.lib=S.lib.filter(r=>r!==deleted);
+    S.selectMode=true;
+    S.checked=new Set([failed]);
+    S.batchDeleteResult={
+      title:"已删除 1 条，1 条未删除",
+      copy:`未删除：${failed.t}。文件仍保留在录音库，可重试。`,
+      failedTitles:[failed.t]
+    };
+    renderLib(); showView("library"); selectLib(0);
+  }else if(SCENARIO==="library-batch-delete-cleared"){
+    S.lib=COMPACT_LIB.map(r=>({...r}));
+    const deletedA=S.lib[0], deletedB=S.lib[2];
+    S.lib=S.lib.filter(r=>r!==deletedA&&r!==deletedB);
+    S.selectMode=false; S.checked=new Set(); S.curLib=null;
+    renderLib(); showView("library");
   }else if(COMPACT_DETAIL_SCENARIO){
-    S.lib=[
-      {t:"2026-12-01 18:30 录音",m:"12-01 18:30 · 0:46",dur:46,tc:"ready",tr:"done"},
-      {t:"2026-12-01 17:24 录音",m:"12-01 17:24 · 0:02",dur:2,tc:"ready",tr:"none"},
-      {t:"2026-11-25 21:29 录音",m:"11-25 21:29 · 0:02",dur:2,tc:"ready",tr:"none"},
-      {t:"2026-11-25 20:03 录音",m:"11-25 20:03 · 1:35",dur:95,tc:"ready",tr:"done"},
-      {t:"2026-11-25 17:26 录音",m:"11-25 17:26 · 0:13",dur:13,tc:"ready",tr:"none"},
-      {t:"2026-11-22 23:39 录音",m:"11-22 23:39 · 0:13",dur:13,tc:"ready",tr:"done"},
-      {t:"2026-11-22 22:52 录音",m:"11-22 22:52 · 0:04",dur:4,tc:"ready",tr:"none"},
-      {t:"2026-11-22 22:42 录音",m:"11-22 22:42 · 0:02",dur:2,tc:"ready",tr:"none"}
-    ];
+    S.lib=COMPACT_LIB.map(r=>({...r}));
     renderLib(); showView("library"); selectLib(0);
     if(SCENARIO.startsWith("library-export-transcript-")){
       selectLib(SCENARIO==="library-export-transcript-unavailable"?1:0);

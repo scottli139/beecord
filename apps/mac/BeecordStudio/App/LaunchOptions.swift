@@ -29,6 +29,13 @@ enum LaunchOptions {
     static let appUpdateDemo = value(for: "-appUpdateDemo")
 
     static let libraryRoot: String? = value(for: "-libraryRoot")
+
+    /// -libraryDeleteFaultIDs <id1,id2>：UITest 注入本地删除失败（每个 ID 仅首次失败一次，
+    /// 用于验证部分失败结果与重试成功；生产不传该参数）。
+    static let libraryDeleteFaultIDs: Set<String> = {
+        guard let raw = value(for: "-libraryDeleteFaultIDs") else { return [] }
+        return Set(raw.split(separator: ",").map(String.init))
+    }()
     /// -medicationStorePath <path>：覆盖用药提醒本地存储文件路径（默认
     /// Application Support/Beecord/Medication/state.json；UITest 隔离用）。
     static let medicationStorePath: String? = value(for: "-medicationStorePath")

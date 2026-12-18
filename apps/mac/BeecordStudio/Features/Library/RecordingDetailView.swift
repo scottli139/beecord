@@ -84,7 +84,7 @@ struct RecordingDetailView: View {
                 DetailActionsView(
                     meta: item.meta,
                     canExportTranscript: viewModel.canExportTranscript(for: item.id),
-                    onDelete: { deleteTarget = item },
+                    onDelete: { if !viewModel.isDeleting { deleteTarget = item } },
                     onReveal: { viewModel.revealInFinder(id: item.id) },
                     onExportAudio: { format, destination in
                         viewModel.exportAudio(

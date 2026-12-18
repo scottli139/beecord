@@ -1,6 +1,10 @@
-# Beecord UX 设计系统（Design System）v1.37
+# Beecord UX 设计系统（Design System）v1.41
 
-> 状态：**v1.37（2026-12-17：页头与组件一致性统一）**：§1.2 与 §2.1 明确所有 Mac 页面页头统一为 h52 标题栏 + `detailTitle` 17/600、
+> 状态：**v1.41（2026-12-18：录音库多选与本地批量删除实现落地）**：`LibraryView` 已接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`，单条与批量共用删除管线；设备页等其他既有删除实现暂未迁移共享组件。
+> v1.40（2026-12-18：录音库多选与本地批量删除原型评审通过）：7 个场景、5 项交互决策、§2/§2.5 组件规格与共享组件设计均已确认；共享组件已落地，随后于 v1.41 完成功能实现。
+> v1.39（2026-12-18：共享组件落地）：`DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog` 已按 §2 与 §2.5 规格加入 `Common/DSSharedComponents.swift`，并补充 `selectionSoft`／`toolRowStrong`／`inlineProgressHeight` 令牌；现有页面暂未迁移，待录音库多选实现时接入。
+> v1.38（2026-12-18：录音库多选与本地批量删除原型）：§2 增补录音库多选工具行、多选行、批量删除结果条与确认框规格，§2.5 记录多选工具区布局；原型已于 v1.40 评审通过。
+> v1.37（2026-12-17：页头与组件一致性统一）：§1.2 与 §2.1 明确所有 Mac 页面页头统一为 h52 标题栏 + `detailTitle` 17/600、
 > 副标题块在 52pt 贯通横线下方、页头固定在滚动区之外；`pageTitle` 22/700 不再用于 Mac 页头；§6 新增规则 15（禁止自绘页头）与
 > 规则 16（优先复用 DS 组件、自定义组件度量必须对齐）。用药提醒页按此统一（见 ux-design §3.7）。
 > v1.36（2026-12-17：2.16 用药提醒 W1）：五项导航与小组件页 W1 用药卡已实现；用药卡片、提醒浮层与状态横幅规范见 §3A，交互与验收见 ux-desktop §4.6 与 MEDICATION_PLAN §12.6–§12.8。
@@ -209,7 +213,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 文件表行 | h28；选中 accent 6% 底；状态右对齐。删除方案落地后，勾选表示通用行选择，下载中行不可选，其他状态均可选 | `device.fileTable.row.{fileName}` |
 | 设备批量操作行 | 两行：选择／同步、选择摘要／动作；摘要显示已选条数与逻辑大小。下载与删除分别按可用项计数，同步中禁用删除 | `device.selectAllCheckbox` / `device.selectVerifiedButton` / `device.selectionSummary` / `device.deleteButton` |
 | 状态徽标 | 12px 文字：未下载 secondary（R10） / 下载中 accent / ✓已校验 success / 失败 danger | `device.fileTable.row.{fileName}.status` |
-| 进度条 | h6，r3，轨道 card2，填充 accent | `device.downloadProgress` / `device.deleteProgress`（AXValue 0-1） |
+| 进度条 | 页面级文字/进度条使用 h6，r3，轨道 card2，填充 accent；窄列内联进度使用 `DSInlineProgress`（h4 胶囊轨道，AXValue 0–1，文字 11 monospacedDigit） | `device.downloadProgress` / `device.deleteProgress` / `library.deleteProgress`（共享 `DSInlineProgress`） |
 | 设备删除结果 | 卡内结果条：标题 13/600 + 说明 12 secondary；部分完成为 warning 浅色底，全部成功为 success 浅色底；剩余项重试为右侧 small 次按钮 | `device.deleteResult` / `device.deleteRetryButton` |
 | 标签页 | **原生分段样式**：h32，灰底 r6，选项 104×28；active 为 controlBackground 白底 + 主文字 + 轻阴影，非 active 为 secondary；不使用整宽下划线 | `library.detailTabs` |
 | 播放器 | v1.21 起无卡片容器：单层主波形 h96 + 走带 h44 + 2pt 全程进度轨道；固定 20ms/柱，默认 6 秒居中视口；固定 **-60～0 dBFS** 映射 min/max 幅值，近静音最小高度 3%，不逐文件归一化；已播 accent、未播 88% accent；倍速 1/1.5/2；±15s SF Symbols | `library.player.playButton`、`.progressSlider` |
@@ -220,6 +224,10 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 控制台行 | Menlo 12；方向符号 →（上行）←（下行）；行点击展开 hex | `console.logTable` |
 | 权限面罩 | 全局面罩：图标 40 + 标题 15/600 + 说明 13 + 主按钮（跳系统设置）+ 次按钮（重试） | `common.permissionOverlay`（蓝牙实例 `device.bluetoothOverlay`） |
 | 库列表行 | 列表列宽 280；行 h60、r6、padding 10×12；标题 13/600 单行截断；meta 11 secondary。未选中透明底 + 发丝行分隔，无卡片描边；选中 accent 实底白字；hover `fill.hover`。就绪时只显示转写状态，已转写为绿色小图标 + secondary 文字；转码未就绪保留文字状态 | `library.recordingTable.row.{id}` / `.title` / `.meta` / `.transcodeBadge` / `.transcribeBadge` |
+| 录音库多选工具行 | 常态次工具行右侧【选择】h24 small；进入多选后替换为双行：第一行“已选 N 条”＋全选／取消全选＋清除＋完成（h24）；第二行提示“删除后无法恢复”＋危险【删除（N）】；删除中禁用并在下方显示进度条（`DSInlineProgress`，当前标题与 x/N）。仅影响中列列表工具区，不挤压右列详情 | `library.selectModeButton` / `library.selectionSummary` / `library.selectAllButton` / `library.clearSelectionButton` / `library.selectDoneButton` / `library.deleteSelectedButton` / `library.deleteProgress` |
+| 录音库多选行 | 仅多选模式显示左侧原生 checkbox（共享组件 `DSSelectableRow`）；行点击与 checkbox 均切换勾选、不改变详情；已勾选 accent 浅底（`selectionSoft`），当前详情保持 accent 实底；当前详情同时被勾选时复选框须保持可辨的蓝勾白底，删除中禁用。checkbox 标签“选择 <title>” | `library.recordingTable.row.{id}` / `.checkbox` |
+| 录音库批量删除结果条 | 仅部分失败时内联于列表列顶部：使用共享组件 `DSResultBanner` 的 compact 样式（标题 12/600 `toolRowStrong`＋失败录音标题说明 11 secondary＋small 次按钮【重试失败项】）；warning 浅底；全部成功不显示结果条，退出多选并用 toast 汇总 | `library.deleteResult` / `library.deleteRetryButton` |
+| 录音库批量删除确认框 | 复用自绘 NSAlert 语义与共享组件 `DSConfirmDialog`（w380）：标题“从录音库删除 N 条录音？”；说明数量、不可恢复且仅影响本机录音库、不删除设备文件；取消默认聚焦；与单条删除及设备删除 AX id 独立 | `library.batchDeleteDialog` / `library.batchDeleteConfirmButton` / `library.batchDeleteCancelButton` |
 | 确认对话框（自绘） | NSAlert 语义：图标? 无；标题 14/600；描述 12 secondary；按钮右对齐——破坏性动词红字（"删除"）+ **取消默认聚焦**（accent 3px 聚焦环）；遮罩 rgba(0,0,0,.16) | `common.confirmDialog`（按钮 `library.deleteConfirmButton` / `library.deleteCancelButton`） |
 | 设备删除确认框 | 复用自绘 NSAlert 语义，w420；标题明确“从手表删除 N 条录音？”，三列汇总已校验／未校验数与预计释放空间；含未校验项用 warning 文案，取消默认聚焦。与录音库删除状态、AX id 均独立 | `device.deleteDialog` / `device.deleteConfirmButton` / `device.deleteCancelButton` |
 
@@ -306,7 +314,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 **目标**：转写与 AI 纪要是详情页主体。主区使用白色平铺分栏和发丝分隔线表达结构，不再把列表行、播放器、正文与元数据重复包成描边卡片。
 
 - **标题置顶**：沿用系统窗口交通灯与侧栏，不绘制假交通灯。录音库使用隐藏标题栏的原生窗口，内容忽略顶部 container 安全区并显式保留原生窗口按钮；隐藏标题栏后仍向 AX 暴露“Beecord Studio”窗口标题。折叠按钮始终留在侧栏品牌头并与 Logo 同行，不再移到录音列表。中列 h52 顶栏以 17pt Semibold 左对齐显示“录音库”，右列同高顶栏放可编辑录音标题及操作。两栏标题各自从顶部开始，以底部分隔线衔接内容；窗口不显示重复的应用详情标题。
-- **左右独立列**：左列固定 280pt，顶栏下方 h40 次工具行显示“N 条录音”和排序规则；列表独占剩余高度。右列从顶部开始，竖向只保留一条列分隔线，主区无额外外边距和灰色标题底。
+- **左右独立列**：左列固定 280pt，顶栏下方 h40 次工具行显示“N 条录音”、排序规则与右侧【选择】入口；列表独占剩余高度。右列从顶部开始，竖向只保留一条列分隔线，主区无额外外边距和灰色标题底。
+- **多选工具区（v1.33 已实现）**：进入多选后，中列次工具行替换为双行工具区（约 h64）：第一行已选计数、全选／取消全选、清除、完成；第二行“删除后无法恢复”与危险【删除（N）】。删除中禁用工具区与行复选框，并在工具行下方显示进度条；部分失败结果条内联在列表顶部。多选只改变中列列表区域，右列详情与顶栏几何保持不变；行左侧 checkbox 仅多选模式出现，当前详情与勾选状态用实底／浅底区分。
 - **平铺列表**：行高 60，标题 13/600、meta 11 secondary；未选中行无卡片底色和描边，以发丝线分隔。选中行使用 accent 实底白字、r6；hover 使用 `fill.hover`。就绪行只显示转写状态，已转写用绿色小图标 + secondary 文字，不用大面积绿色底；转码未就绪时保留对应文字状态。
 - **详情层级**：标题与操作共用 h52 顶栏；标题下方显示一条真实录制时间、时长与来源摘要。导出为带 `square.and.arrow.up` 的 secondary 下拉，Finder 为同级 secondary，删除为红色 trash 图标按钮。三者统一 h28、`controlBackground` 与 1pt `controlBorder`。`DSMenuButton` 直接复用 `DSButton` 触发器，并通过 `NSView` 锚点弹出原生 `NSMenu`；不再给 SwiftUI Menu 外层或 borderless label 补贴背景与描边。
 - **轻量播放器**：不使用卡片背景或描边。单层主波形 h96，无底色、无外框、无刻度竖线；只保留时间文字、细播放头与真实波形。走带使用 ±15s SF Symbols、44pt 圆形主播放钮、倍速与右侧等宽时间；全程进度为 2pt 发丝轨道并保留拖动与 AXValue。播放、跳转、缩放和倍速逻辑不变。

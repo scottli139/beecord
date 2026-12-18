@@ -100,14 +100,36 @@ public actor LibraryCatalog {
 
     /// 本地操作后的即时更新（删除/重命名/转码回填，不再重扫磁盘）。
     public func applyLocalRemoval(id: String) {
-        recordings.removeAll { $0.id == id }
-        manifest.removeValue(forKey: id)
-        emit(.removed(id: id))
+        applyLocalRemovals(ids: [id])
+    }
+
+    /// 批量本地移除：一次更新快照与 manifest，仅落盘一次，逐条广播 removed。
+    public func applyLocalRemovals(ids: [String]) {
+        guard !ids.isEmpty else { return }
+        let uniqueIDs = Set(ids)
+        recordings.removeAll { uniqueIDs.contains($0.id) }
+        for id in uniqueIDs {
+            manifest.removeValue(forKey: id)
+        }
+        var emitted: Set<String> = []
+        for id in ids where emitted.insert(id).inserted {
+            emit(.removed(id: id))
+        }
         persistManifest()
     }
 
     /// 本地更新（meta 内容已变、文件已写）：直接替换快照并广播。
+    /// 若目录已在并发删除中移除，则转为移除事件，避免旧任务把已删录音复活。
     public func applyLocalUpdate(_ meta: RecordingMeta) {
+        let metaURL = store.libraryURL
+            .appendingPathComponent(meta.id, isDirectory: true)
+            .appendingPathComponent("meta.json")
+        guard FileManager.default.fileExists(atPath: metaURL.path) else {
+            if recordings.contains(where: { $0.id == meta.id }) || manifest[meta.id] != nil {
+                applyLocalRemoval(id: meta.id)
+            }
+            return
+        }
         if let index = recordings.firstIndex(where: { $0.id == meta.id }) {
             recordings[index] = meta
         } else {

@@ -1,6 +1,10 @@
 # Beecord Studio 技术设计（macOS）
 
-> 状态：**v1.19（2026-12-07，设备文件批量删除已实现）**：FILE_DELETE、SyncEngine 串行删除与
+> 状态：**v1.21（2026-12-18，录音库多选与本地批量删除已实现）**：交互按 v1.33 原型落地；
+> `LibraryCatalog.applyLocalRemovals` 批量移除并单次落盘，`applyLocalUpdate` 对已删目录防复活；
+> `LibraryViewModel` 统一单条／批量删除管线（主线程外删除、逐条结果、失败保留与重试、在飞任务取消与恢复）；
+> `LibraryView` 接入共享组件与独立 AX id。
+> v1.19（2026-12-07，设备文件批量删除已实现）：FILE_DELETE、SyncEngine 串行删除与
 > 断连对账、Studio 设备页交互及故障注入均已落地；测试规模与实机证据见 TESTING 和项目任务计划。
 > v1.17（2026-12-03，实现一致性复核）：同步当前六个 SwiftPM 测试 target、32 个 Xcode 场景、
 > 本地/云端转写实现与 AI 纪要占位状态；修正目录、波形缓存、窗口结构和测试口径。
@@ -291,6 +295,20 @@ AsyncStream 边沿事件（added/removed/updated）驱动 UI 局部更新；坏 
 失败行内红标「转码失败」+【重试】（点击即触发单任务）。**删除确认**为自绘 NSAlert 语义
 对话框（SwiftUI `.alert` 挂不了 AX id；红字"删除"/取消默认聚焦 prominence 完整复刻，
 AX `common.confirmDialog`），确认后整目录移除（含波形缓存）+ catalog 即时移除 + toast。
+
+**本地录音库多选与批量删除（v1.33 已实现，2026-12-18）**：交互与范围见
+`docs/ux-design.md` §3.3“录音库多选与本地批量删除（v1.33，已实现）”，仅影响本地录音库，不改变设备文件远程删除与 BuzzLink 协议。
+
+- `LibraryViewModel` 新增 `isSelectionMode`／`checkedIDs`／`isDeleting`／`deleteProgress`／`deleteResult`；
+  删除中同步置位防重复提交，离页清空选择（删除进行中保留状态）；单条与批量共用 `beginDeletion`／`performDeletion`。
+- 文件删除下移到 `Task.detached` 主线程外执行；开始删除即跨目标移除转码代次、排队项与转写代次，
+  并取消活动转写；失败时保留条目、恢复转码状态（必要时重新入队）；`applyCatalogChange(.updated)` 忽略已取消 ID。
+- `LibraryCatalog.applyLocalRemovals(ids:)` 一次更新快照与 manifest、仅落盘一次并逐条广播 removed；
+  `applyLocalUpdate` 在目录已被删除时转为移除事件，防止迟到转码／转写回写复活已删录音。
+- 批量全部成功退出多选并 toast 汇总；部分失败保留失败项勾选、内联 `DSResultBanner` 展示失败标题，
+  【重试失败项】再次确认后仅重试失败项。UI 接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`。
+- UITest 支持 `-libraryDeleteFaultIDs <id,...>` 注入首次删除失败（重试成功），覆盖部分失败链路；
+  新增 DeviceSyncUITests 4 个场景覆盖多选工具栏／取消／全选／清除／完成、保留未选详情、删除当前详情、部分失败与重试。
 
 ### 5.4 ConsoleStore（协议控制台）
 
