@@ -11,6 +11,7 @@ struct DSSelectableRow<Content: View>: View {
     var showsCheckbox: Bool = false
     var isEnabled: Bool = true
     var accessibilityID: String? = nil
+    var rowAccessibilityLabel: String? = nil
     var checkboxAccessibilityID: String? = nil
     var checkboxAccessibilityLabel: String? = nil
     var onToggleSelection: (() -> Void)? = nil
@@ -25,6 +26,7 @@ struct DSSelectableRow<Content: View>: View {
         showsCheckbox: Bool = false,
         isEnabled: Bool = true,
         accessibilityID: String? = nil,
+        rowAccessibilityLabel: String? = nil,
         checkboxAccessibilityID: String? = nil,
         checkboxAccessibilityLabel: String? = nil,
         onToggleSelection: (() -> Void)? = nil,
@@ -36,6 +38,7 @@ struct DSSelectableRow<Content: View>: View {
         self.showsCheckbox = showsCheckbox
         self.isEnabled = isEnabled
         self.accessibilityID = accessibilityID
+        self.rowAccessibilityLabel = rowAccessibilityLabel
         self.checkboxAccessibilityID = checkboxAccessibilityID
         self.checkboxAccessibilityLabel = checkboxAccessibilityLabel
         self.onToggleSelection = onToggleSelection
@@ -44,25 +47,44 @@ struct DSSelectableRow<Content: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: showsCheckbox ? .top : .center, spacing: DesignTokens.Space.s2) {
+        ZStack(alignment: .topLeading) {
+            labeledRowButton
+                .padding(.leading, showsCheckbox ? checkboxSlotWidth : 0)
             if showsCheckbox {
                 checkbox
+                    .padding(.top, 2)
             }
-            Button(action: action) {
-                content
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!isEnabled)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(accessibilityID ?? "")
         }
         .padding(.horizontal, DesignTokens.Space.s3)
         .padding(.vertical, DesignTokens.Space.s3 - 2)
         .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
         .opacity(isEnabled ? 1 : DesignTokens.Metrics.disabledAlpha)
         .onHover { isHovered = $0 && isEnabled }
+    }
+
+    private var checkboxSlotWidth: CGFloat {
+        DesignTokens.Metrics.iconSize + DesignTokens.Space.s2
+    }
+
+    @ViewBuilder
+    private var labeledRowButton: some View {
+        if let rowAccessibilityLabel {
+            rowButton.accessibilityLabel(rowAccessibilityLabel)
+        } else {
+            rowButton
+        }
+    }
+
+    private var rowButton: some View {
+        Button(action: action) {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(accessibilityID ?? "")
     }
 
     private var checkbox: some View {
@@ -194,9 +216,11 @@ struct DSResultBanner: View {
                     titleFont: DesignTokens.FontToken.toolRowStrong,
                     detailFont: DesignTokens.FontToken.caption
                 )
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    actionButton
+                if actionTitle != nil, onAction != nil {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        actionButton
+                    }
                 }
             }
         }

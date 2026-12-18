@@ -156,4 +156,51 @@ final class LibraryCatalogTests: XCTestCase {
         let snapshotLocal = await catalog.recordings
         XCTAssertEqual(snapshotLocal.first?.title, "本地改名")
     }
+
+    func testApplyLocalRemovalsBatchUpdatesSnapshotAndManifestOnce() async throws {
+        let catalog = LibraryCatalog(store: store)
+        let idA = try await commitOne("REC_20260101_120000")
+        let idB = try await commitOne("REC_20260102_093000")
+        let idC = try await commitOne("REC_20260103_074500")
+        await catalog.scanAll()
+        _ = await collectChanges(catalog.changes) { $0.count >= 3 }
+
+        await catalog.applyLocalRemovals(ids: [idA, idB])
+
+        let changes = await collectChanges(catalog.changes) {
+            $0.filter {
+                if case .removed = $0 { return true }
+                return false
+            }.count >= 2
+        }
+        XCTAssertTrue(changes.contains(.removed(id: idA)))
+        XCTAssertTrue(changes.contains(.removed(id: idB)))
+        XCTAssertFalse(changes.contains(.removed(id: idC)))
+
+        let snapshot = await catalog.recordings
+        XCTAssertEqual(Set(snapshot.map(\.id)), [idC])
+
+        let manifestURL = store.libraryURL.appendingPathComponent(".catalog.json")
+        let manifestData = try Data(contentsOf: manifestURL)
+        let manifest = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: manifestData) as? [String: Any]
+        )
+        XCTAssertEqual(Set(manifest.keys), [idC])
+    }
+
+    func testApplyLocalUpdateAfterRemovalDoesNotResurrect() async throws {
+        let catalog = LibraryCatalog(store: store)
+        let id = try await commitOne("REC_20260101_120000")
+        await catalog.scanAll()
+        _ = await collectChanges(catalog.changes) { $0.count >= 1 }
+
+        let meta = try XCTUnwrap(try store.recording(id: id))
+        try store.deleteRecording(id: id)
+        await catalog.applyLocalUpdate(meta)
+
+        let snapshot = await catalog.recordings
+        XCTAssertTrue(snapshot.isEmpty)
+        let changes = await collectChanges(catalog.changes) { $0.contains(.removed(id: id)) }
+        XCTAssertTrue(changes.contains(.removed(id: id)))
+    }
 }

@@ -2,12 +2,18 @@ import AppKit
 import BuzzLinkSync
 import SwiftUI
 
+private enum BatchDeleteRequest: Equatable {
+    case selected
+    case retryFailed
+}
+
 /// 录音库：Source List / 录音列表 / 详情三栏，标题与分隔线使用共享几何。
 struct LibraryView: View {
     @Bindable var viewModel: LibraryViewModel
     let appModel: AppModel
 
     @State private var deleteTarget: LibraryViewModel.Item?
+    @State private var batchDeleteRequest: BatchDeleteRequest?
     @State private var editingRecordedAtID: String?
     @State private var recordedAtDraft = Date()
 
@@ -24,9 +30,12 @@ struct LibraryView: View {
         .onAppear { viewModel.refresh() }
         .onChange(of: appModel.syncGeneration) { viewModel.refresh() }
         .onChange(of: viewModel.selectedID) { editingRecordedAtID = nil }
+        .onDisappear { viewModel.leaveLibraryPage() }
         .overlay {
             if let target = deleteTarget {
                 deleteDialog(target)
+            } else if let request = batchDeleteRequest {
+                batchDeleteDialog(request)
             }
         }
     }
@@ -48,16 +57,123 @@ struct LibraryView: View {
     private var listSubheader: some View {
         HStack(spacing: DesignTokens.Space.s2) {
             Text("\(viewModel.sortedItems.count) 条录音")
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                 .accessibilityIdentifier("library.recordingCount")
             Spacer(minLength: 0)
             Text("按录制时间 新→旧")
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                .lineLimit(1)
                 .accessibilityIdentifier("library.sortHint")
+            DSButton(title: "选择", style: .secondary, size: .small,
+                     isEnabled: !viewModel.isDeleting,
+                     accessibilityID: "library.selectModeButton") {
+                viewModel.enterSelectionMode()
+            }
+            .fixedSize()
         }
-        .font(DesignTokens.FontToken.caption)
-        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
         .padding(.horizontal, DesignTokens.Space.s4)
         .frame(height: DesignTokens.Layout.librarySubheaderHeight)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var selectionToolbar: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
+            HStack(spacing: DesignTokens.Space.s2) {
+                Text("已选 \(viewModel.checkedCount) 条")
+                    .font(DesignTokens.FontToken.toolRowStrong)
+                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+                    .accessibilityIdentifier("library.selectionSummary")
+                Spacer(minLength: 0)
+                DSButton(
+                    title: viewModel.isAllSelected ? "取消全选" : "全选",
+                    style: .secondary,
+                    size: .small,
+                    isEnabled: !viewModel.isDeleting && !viewModel.isEmpty,
+                    accessibilityID: "library.selectAllButton"
+                ) {
+                    viewModel.toggleSelectAll()
+                }
+                .fixedSize()
+                DSButton(
+                    title: "清除",
+                    style: .secondary,
+                    size: .small,
+                    isEnabled: !viewModel.isDeleting && viewModel.checkedCount > 0,
+                    accessibilityID: "library.clearSelectionButton"
+                ) {
+                    viewModel.clearSelection()
+                }
+                .fixedSize()
+                DSButton(
+                    title: "完成",
+                    style: .ghost,
+                    size: .small,
+                    isEnabled: !viewModel.isDeleting,
+                    accessibilityID: "library.selectDoneButton"
+                ) {
+                    viewModel.exitSelectionMode()
+                }
+                .fixedSize()
+            }
+            HStack(spacing: DesignTokens.Space.s2) {
+                Text(viewModel.isDeleting ? "删除进行中…" : "删除后无法恢复")
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("library.selectionHint")
+                Spacer(minLength: 0)
+                DSButton(
+                    title: "删除（\(viewModel.checkedCount)）",
+                    style: .dangerSecondary,
+                    size: .small,
+                    isEnabled: viewModel.canDeleteSelected,
+                    accessibilityID: "library.deleteSelectedButton"
+                ) {
+                    batchDeleteRequest = .selected
+                }
+                .fixedSize()
+            }
+            if let progress = viewModel.deleteProgress {
+                DSInlineProgress(
+                    text: "正在删除 \(progress.index)/\(progress.total) · \(progress.title)",
+                    value: progress.fraction,
+                    accessibilityID: "library.deleteProgress",
+                    textAccessibilityID: "library.deleteProgressText",
+                    accessibilityLabel: "删除进度"
+                )
+                .padding(.top, DesignTokens.Space.s1)
+            }
+        }
+        .padding(.horizontal, DesignTokens.Space.s3)
+        .padding(.vertical, DesignTokens.Space.s2)
+        .background(DesignTokens.ColorToken.surfaceWindow)
+        .overlay(alignment: .bottom) { Divider() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.selectionToolbar")
+    }
+
+    @ViewBuilder
+    private var batchDeleteResultBanner: some View {
+        if let title = viewModel.deleteResultTitle,
+           let detail = viewModel.deleteResultDetail {
+            DSResultBanner(
+                kind: .warning,
+                style: .compact,
+                title: title,
+                detail: detail,
+                accessibilityID: "library.deleteResult",
+                titleAccessibilityID: "library.deleteResult.title",
+                detailAccessibilityID: "library.deleteResult.copy",
+                actionTitle: viewModel.failedDeleteIDs.isEmpty ? nil : "重试失败项",
+                actionAccessibilityID: "library.deleteRetryButton",
+                isActionEnabled: !viewModel.isDeleting,
+                onAction: viewModel.failedDeleteIDs.isEmpty ? nil : { batchDeleteRequest = .retryFailed }
+            )
+            .padding(.horizontal, DesignTokens.Space.s2)
+            .padding(.top, DesignTokens.Space.s1)
+        }
     }
 
     private var emptyLibraryContent: some View {
@@ -104,15 +220,23 @@ struct LibraryView: View {
     private var recordingList: some View {
         VStack(alignment: .leading, spacing: 0) {
             pageHeader
-            listSubheader
+            if viewModel.isSelectionMode {
+                selectionToolbar
+            } else {
+                listSubheader
+            }
+            batchDeleteResultBanner
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(viewModel.sortedItems) { item in
                         LibraryRowView(
                             item: item,
-                            isSelected: viewModel.selectedID == item.id,
+                            isActive: viewModel.selectedID == item.id,
+                            isChecked: viewModel.checkedIDs.contains(item.id),
+                            isSelectionMode: viewModel.isSelectionMode,
+                            isEnabled: !viewModel.isDeleting,
                             transcriptionState: viewModel.selectedID == item.id ? viewModel.transcriptionState : nil,
-                            onSelect: { viewModel.select(item.id) }
+                            onTap: { viewModel.handleRowTap(item.id) }
                         )
                     }
                 }
@@ -159,84 +283,111 @@ struct LibraryView: View {
     }
 
     private func deleteDialog(_ item: LibraryViewModel.Item) -> some View {
-        ZStack {
-            DesignTokens.ColorToken.scrim
-                .ignoresSafeArea()
-                .onTapGesture { deleteTarget = nil }
-            DSPanel(padding: DesignTokens.Space.s5) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
-                    Text("删除该录音？")
-                        .font(DesignTokens.FontToken.sectionTitle)
-                    Text("「\(item.meta.title)」将从录音库移除，未导出的原件将无法恢复。")
-                        .font(DesignTokens.FontToken.control)
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    HStack(spacing: DesignTokens.Space.s2) {
-                        Spacer()
-                        DSButton(title: "删除", style: .destructive, accessibilityID: "library.deleteConfirmButton") {
-                            deleteTarget = nil
-                            viewModel.deleteRecording(id: item.id)
-                        }
-                        .fixedSize()
-                        DSButton(title: "取消", style: .primary, accessibilityID: "library.deleteCancelButton") {
-                            deleteTarget = nil
-                        }
-                        .fixedSize()
+        DSConfirmDialog(
+            title: "删除该录音？",
+            message: "「\(item.meta.title)」将从录音库移除，未导出的原件将无法恢复。",
+            confirmTitle: "删除",
+            confirmAccessibilityID: "library.deleteConfirmButton",
+            cancelAccessibilityID: "library.deleteCancelButton",
+            accessibilityID: "common.confirmDialog",
+            onConfirm: {
+                deleteTarget = nil
+                viewModel.deleteRecording(id: item.id)
+            },
+            onCancel: { deleteTarget = nil }
+        )
+    }
+
+    private func batchDeleteCount(_ request: BatchDeleteRequest) -> Int {
+        switch request {
+        case .selected: viewModel.checkedCount
+        case .retryFailed: viewModel.failedDeleteIDs.count
+        }
+    }
+
+    @ViewBuilder
+    private func batchDeleteDialog(_ request: BatchDeleteRequest) -> some View {
+        let count = batchDeleteCount(request)
+        if count > 0 {
+            DSConfirmDialog(
+                title: "从录音库删除 \(count) 条录音？",
+                message: "选中的 \(count) 条录音将从本机录音库移除，未导出的原件将无法恢复。仅影响本机录音库，不会删除设备上的文件。",
+                confirmTitle: "删除",
+                confirmAccessibilityID: "library.batchDeleteConfirmButton",
+                cancelAccessibilityID: "library.batchDeleteCancelButton",
+                accessibilityID: "library.batchDeleteDialog",
+                onConfirm: {
+                    batchDeleteRequest = nil
+                    switch request {
+                    case .selected: viewModel.deleteSelectedRecordings()
+                    case .retryFailed: viewModel.deleteFailedRecordings()
                     }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("common.confirmDialog")
-            }
-            .frame(width: 380)
+                },
+                onCancel: { batchDeleteRequest = nil }
+            )
         }
     }
 }
 
 private struct LibraryRowView: View {
     let item: LibraryViewModel.Item
-    let isSelected: Bool
+    let isActive: Bool
+    let isChecked: Bool
+    let isSelectionMode: Bool
+    let isEnabled: Bool
     let transcriptionState: LibraryViewModel.TranscriptionState?
-    let onSelect: () -> Void
+    let onTap: () -> Void
 
     var body: some View {
-        DSHoverRow(isSelected: isSelected, accessibilityID: "library.recordingTable.row.\(item.id)", action: onSelect) {
+        let rowID = "library.recordingTable.row.\(item.id)"
+        DSSelectableRow(
+            isActive: isActive,
+            isChecked: isChecked,
+            showsCheckbox: isSelectionMode,
+            isEnabled: isEnabled,
+            accessibilityID: rowID,
+            rowAccessibilityLabel: accessibilitySummary,
+            checkboxAccessibilityID: "\(rowID).checkbox",
+            checkboxAccessibilityLabel: "选择 \(item.meta.title)",
+            action: onTap
+        ) {
             HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.meta.title)
                         .font(DesignTokens.FontToken.groupTitle)
-                        .foregroundStyle(isSelected ? .white : DesignTokens.ColorToken.textPrimary)
+                        .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).title")
+                        .accessibilityIdentifier("\(rowID).title")
                     Text(metaLine)
                         .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(isSelected ? .white.opacity(0.82) : DesignTokens.ColorToken.textSecondary)
-                        .accessibilityIdentifier("library.recordingTable.row.\(item.id).meta")
+                        .foregroundStyle(isActive ? .white.opacity(0.82) : DesignTokens.ColorToken.textSecondary)
+                        .accessibilityIdentifier("\(rowID).meta")
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
                     if item.transcode != .ready {
                         Text(transcodeBadgeText)
-                            .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcodeBadge")
+                            .accessibilityIdentifier("\(rowID).transcodeBadge")
                     }
                     HStack(spacing: DesignTokens.Space.s1) {
                         if showsTranscribedCheck {
                             Image(systemName: "checkmark.circle")
-                                .foregroundStyle(isSelected ? .white : DesignTokens.ColorToken.stateSuccess)
+                                .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.stateSuccess)
                                 .accessibilityHidden(true)
                         }
                         Text(transcribeBadgeText)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("library.recordingTable.row.\(item.id).transcribeBadge")
+                    .accessibilityIdentifier("\(rowID).transcribeBadge")
                 }
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(statusColor)
             }
             .frame(minHeight: DesignTokens.Metrics.rowHeight - 20)
         }
-        .accessibilityLabel(accessibilitySummary)
         .overlay(alignment: .bottom) {
-            if !isSelected {
+            if !isActive {
                 Divider()
                     .padding(.horizontal, DesignTokens.Space.s3)
             }
@@ -245,7 +396,7 @@ private struct LibraryRowView: View {
     }
 
     private var statusColor: Color {
-        if isSelected { return .white }
+        if isActive { return .white }
         if isTranscodeFailure || transcribeBadgeText == "转写失败" {
             return DesignTokens.ColorToken.stateDanger
         }

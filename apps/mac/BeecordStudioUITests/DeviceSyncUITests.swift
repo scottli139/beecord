@@ -1232,6 +1232,244 @@ final class DeviceSyncUITests: XCTestCase {
         ), "重启后时间编辑按钮可见")
         XCTAssertEqual(element("library.recordedAt.editButton").label, "修改")
     }
+
+    // MARK: - 10. 本地录音库多选与批量删除
+
+    private static let batchLibraryIDs = [
+        "REC_20260203_100000", "REC_20260202_100000", "REC_20260201_100000"
+    ]
+
+    private static func makeBatchLibraryFiles() -> [SimFile] {
+        batchLibraryIDs.enumerated().map { index, id in
+            SimFile(
+                id: id,
+                durationMs: UInt32(index + 1) * 1_000,
+                data: SyntheticOgg.silence(durationSeconds: index + 1)
+            )
+        }
+    }
+
+    private func prepareBatchLibrary(additionalArguments: [String] = []) throws {
+        try startServerOrSkip(files: Self.makeBatchLibraryFiles())
+        try launchApp(additionalArguments: additionalArguments)
+        ensureSidebarVisible()
+        element("sidebar.navItem.library").click()
+        for id in Self.batchLibraryIDs {
+            XCTAssertTrue(
+                waitForExistence("library.recordingTable.row.\(id)", timeout: 60),
+                "库行 \(id) 出现"
+            )
+        }
+    }
+
+    private func waitForText(_ identifier: String, equal expected: String, timeout: TimeInterval = 10) -> Bool {
+        waitForElement(
+            identifier,
+            predicate: NSPredicate { _, _ in
+                let target = self.element(identifier)
+                return (target.value as? String) == expected || target.label == expected
+            },
+            timeout: timeout
+        )
+    }
+
+    private func waitForButtonTitle(_ identifier: String, _ title: String, timeout: TimeInterval = 10) -> Bool {
+        waitForElement(
+            identifier,
+            predicate: NSPredicate(format: "label == %@ OR title == %@ OR value == %@", title, title, title),
+            timeout: timeout
+        )
+    }
+
+    func testLibraryMultiSelectToolbarAndCancel() throws {
+        try prepareBatchLibrary()
+        let ids = Self.batchLibraryIDs
+        let first = ids[0], second = ids[1], third = ids[2]
+
+        let m4aURL = state.libraryRoot!.appendingPathComponent("Library/\(first)/audio.m4a")
+        XCTAssertTrue(pollFileExists(m4aURL, timeout: 60), "首行转码完成")
+        XCTAssertTrue(waitForExistence("library.noSelection", timeout: 10), "初始未选择")
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
+        let detailTitle = try XCTUnwrap(element("library.renameField").value as? String)
+
+        XCTAssertTrue(waitForExistence("library.selectModeButton", timeout: 5), "常态选择入口出现")
+        element("library.selectModeButton").click()
+        XCTAssertTrue(waitForExistence("library.selectionToolbar", timeout: 5), "进入多选模式")
+        XCTAssertTrue(waitForDisappearance("library.selectModeButton", timeout: 5), "常态工具行隐藏")
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 0 条"))
+        XCTAssertTrue(waitForButtonTitle("library.deleteSelectedButton", "删除（0）"))
+        XCTAssertFalse(element("library.deleteSelectedButton").isEnabled)
+
+        // 选择模式下点击行只切换勾选，不改变当前详情/播放。
+        element("library.recordingTable.row.\(second)").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 1 条"))
+        XCTAssertTrue(element("library.player.playButton").exists, "多选不改变当前详情与播放")
+        XCTAssertEqual(element("library.renameField").value as? String, detailTitle)
+
+        element("library.recordingTable.row.\(first).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+        XCTAssertTrue(waitForButtonTitle("library.deleteSelectedButton", "删除（2）"))
+
+        element("library.selectAllButton").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 3 条"))
+        XCTAssertTrue(waitForButtonTitle("library.selectAllButton", "取消全选"))
+        XCTAssertTrue(waitForButtonTitle("library.deleteSelectedButton", "删除（3）"))
+
+        element("library.selectAllButton").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 0 条"))
+        XCTAssertTrue(waitForButtonTitle("library.selectAllButton", "全选"))
+
+        element("library.recordingTable.row.\(third).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 1 条"))
+        element("library.clearSelectionButton").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 0 条"))
+        XCTAssertTrue(element("library.selectionToolbar").exists, "清除后停留在选择模式")
+
+        element("library.recordingTable.row.\(second).checkbox").click()
+        element("library.recordingTable.row.\(third).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+        XCTAssertTrue(waitForElement(
+            "library.deleteSelectedButton",
+            predicate: NSPredicate(format: "isEnabled == true"),
+            timeout: 5
+        ))
+        element("library.deleteSelectedButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10), "批量删除确认框出现")
+        XCTAssertTrue(app.staticTexts["从录音库删除 2 条录音？"].exists)
+        element("library.batchDeleteCancelButton").click()
+        XCTAssertTrue(waitForDisappearance("library.batchDeleteDialog", timeout: 10), "取消后确认框消失")
+        XCTAssertTrue(element("library.recordingTable.row.\(second)").exists)
+        XCTAssertTrue(element("library.recordingTable.row.\(third)").exists)
+        XCTAssertEqual(libraryRecordingCount(), 3)
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+
+        element("library.selectDoneButton").click()
+        XCTAssertTrue(waitForDisappearance("library.selectionToolbar", timeout: 10), "完成后退出多选")
+        XCTAssertTrue(waitForExistence("library.selectModeButton", timeout: 5), "常态工具行恢复")
+        XCTAssertEqual(libraryRecordingCount(), 3)
+    }
+
+    func testLibraryBatchDeletePreservesUnselectedDetail() throws {
+        try prepareBatchLibrary()
+        let ids = Self.batchLibraryIDs
+        let first = ids[0], second = ids[1], third = ids[2]
+
+        let m4aURL = state.libraryRoot!.appendingPathComponent("Library/\(first)/audio.m4a")
+        XCTAssertTrue(pollFileExists(m4aURL, timeout: 60), "首行转码完成")
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
+        let detailTitle = try XCTUnwrap(element("library.renameField").value as? String)
+
+        element("library.selectModeButton").click()
+        XCTAssertTrue(waitForExistence("library.selectionToolbar", timeout: 5))
+        element("library.recordingTable.row.\(second).checkbox").click()
+        element("library.recordingTable.row.\(third).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+
+        element("library.deleteSelectedButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10))
+        element("library.batchDeleteConfirmButton").click()
+        XCTAssertTrue(pollElementExists("common.toast", timeout: 15), "已删除 toast 出现")
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(second)", timeout: 15))
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(third)", timeout: 15))
+        XCTAssertTrue(waitForDisappearance("library.selectionToolbar", timeout: 15), "全部成功后退出多选")
+        XCTAssertTrue(waitForExistence("library.selectModeButton", timeout: 5))
+
+        XCTAssertTrue(element("library.recordingTable.row.\(first)").exists, "未选中行保留")
+        XCTAssertTrue(element("library.player.playButton").exists, "未删除的当前详情与播放保留")
+        XCTAssertEqual(element("library.renameField").value as? String, detailTitle)
+        XCTAssertTrue(waitForText("library.recordingCount", equal: "1 条录音"))
+        XCTAssertEqual(libraryRecordingCount(), 1)
+        XCTAssertTrue(libraryContainsRecording(first))
+        XCTAssertFalse(libraryContainsRecording(second))
+        XCTAssertFalse(libraryContainsRecording(third))
+        XCTAssertFalse(element("library.deleteResult").exists)
+    }
+
+    func testLibraryBatchDeleteRemovesCurrentDetailAndClearsSelection() throws {
+        try prepareBatchLibrary()
+        let ids = Self.batchLibraryIDs
+        let first = ids[0], second = ids[1], third = ids[2]
+
+        let m4aURL = state.libraryRoot!.appendingPathComponent("Library/\(first)/audio.m4a")
+        XCTAssertTrue(pollFileExists(m4aURL, timeout: 60), "首行转码完成")
+        element("library.selectRecentButton").click()
+        XCTAssertTrue(waitForExistence("library.player.playButton", timeout: 15), "详情播放器出现")
+
+        element("library.selectModeButton").click()
+        XCTAssertTrue(waitForExistence("library.selectionToolbar", timeout: 5))
+        element("library.recordingTable.row.\(first).checkbox").click()
+        element("library.recordingTable.row.\(second).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+
+        element("library.deleteSelectedButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10))
+        element("library.batchDeleteConfirmButton").click()
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(first)", timeout: 15))
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(second)", timeout: 15))
+        XCTAssertTrue(waitForExistence("library.noSelection", timeout: 10), "删除当前详情后回未选择态")
+        XCTAssertTrue(waitForDisappearance("library.selectionToolbar", timeout: 10), "全部成功后退出多选")
+        XCTAssertTrue(element("library.recordingTable.row.\(third)").exists, "剩余录音保留")
+        XCTAssertTrue(waitForText("library.recordingCount", equal: "1 条录音"))
+        XCTAssertEqual(libraryRecordingCount(), 1)
+        XCTAssertTrue(libraryContainsRecording(third))
+        XCTAssertFalse(libraryContainsRecording(first))
+        XCTAssertFalse(libraryContainsRecording(second))
+    }
+
+    func testLibraryBatchDeletePartialFailureAndRetry() throws {
+        let ids = Self.batchLibraryIDs
+        let successID = ids[0]
+        let failedID = ids[1]
+        let remainingID = ids[2]
+        try prepareBatchLibrary(additionalArguments: ["-libraryDeleteFaultIDs", failedID])
+
+        element("library.selectModeButton").click()
+        XCTAssertTrue(waitForExistence("library.selectionToolbar", timeout: 5))
+        element("library.recordingTable.row.\(successID).checkbox").click()
+        element("library.recordingTable.row.\(failedID).checkbox").click()
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 2 条"))
+
+        element("library.deleteSelectedButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10))
+        element("library.batchDeleteConfirmButton").click()
+
+        XCTAssertTrue(waitForExistence("library.deleteResult", timeout: 15), "部分失败结果条出现")
+        XCTAssertTrue(waitForText("library.deleteResult.title", equal: "已删除 1 条，1 条未删除"))
+        let failedTitle = (libraryMeta(failedID)?["title"] as? String) ?? failedID
+        XCTAssertTrue(text(element("library.deleteResult.copy")).contains(failedTitle), "结果条定位未删除录音")
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(successID)", timeout: 10))
+        XCTAssertTrue(element("library.recordingTable.row.\(failedID)").exists, "失败项保留在列表")
+        XCTAssertTrue(waitForText("library.selectionSummary", equal: "已选 1 条"), "失败项保持勾选")
+        XCTAssertTrue(waitForButtonTitle("library.deleteSelectedButton", "删除（1）"))
+        XCTAssertTrue(element("library.deleteRetryButton").exists, "重试失败项按钮出现")
+        XCTAssertEqual(libraryRecordingCount(), 2)
+        XCTAssertTrue(libraryContainsRecording(failedID))
+
+        // 重试仍需再次确认；取消无变更。
+        element("library.deleteRetryButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10))
+        XCTAssertTrue(app.staticTexts["从录音库删除 1 条录音？"].exists)
+        element("library.batchDeleteCancelButton").click()
+        XCTAssertTrue(waitForDisappearance("library.batchDeleteDialog", timeout: 10))
+        XCTAssertTrue(element("library.deleteResult").exists)
+        XCTAssertEqual(libraryRecordingCount(), 2)
+
+        // 再次确认重试：注入失败只生效一次，这次成功并退出多选。
+        element("library.deleteRetryButton").click()
+        XCTAssertTrue(waitForExistence("library.batchDeleteDialog", timeout: 10))
+        element("library.batchDeleteConfirmButton").click()
+        XCTAssertTrue(pollElementExists("common.toast", timeout: 15), "重试成功 toast 出现")
+        XCTAssertTrue(waitForDisappearance("library.recordingTable.row.\(failedID)", timeout: 15))
+        XCTAssertTrue(waitForDisappearance("library.deleteResult", timeout: 10))
+        XCTAssertTrue(waitForDisappearance("library.selectionToolbar", timeout: 10), "重试成功后退出多选")
+        XCTAssertTrue(element("library.recordingTable.row.\(remainingID)").exists)
+        XCTAssertTrue(waitForText("library.recordingCount", equal: "1 条录音"))
+        XCTAssertEqual(libraryRecordingCount(), 1)
+        XCTAssertTrue(libraryContainsRecording(remainingID))
+        XCTAssertFalse(libraryContainsRecording(failedID))
+    }
 }
 
 /// 进程内 Ogg/Opus 静音流生成（测试设备源；真实封装 + WebRTC 静音帧，
