@@ -19,7 +19,7 @@ Beecord 是开源、本地优先的 AI 录音设备项目，覆盖手表与桌�
 ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE
 文件同步协议，以及无需硬件的 BuzzLinkSim 虚拟设备和 2.16 LVGL 宿主仿真器。
 
-当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库管理、波形播放、
+当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库多选与本地批量删除、波形播放、
 倍速、多格式音频与 Markdown 转写导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 2.16 首发用药提醒（W1）：设备端今日计划、提醒卡片、录音中静音提醒与时间护栏，Studio 侧计划编辑、
@@ -57,7 +57,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 | Medication reminders (2.16 only) | Implemented, released in 0.5.0 | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
 | Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
-| Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
+| Recording library | Implemented | Local organization, multi-select and local batch deletion, rename/delete, recording metadata, Finder access |
 | Playback and export | Implemented | Waveform seeking, playback speed control, Ogg/M4A/WAV audio export, and timestamped Markdown transcript export |
 | Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline FireRed archive import |
 | Cloud transcription | Implemented | OpenAI-compatible audio transcription with a separate API key and per-upload confirmation |
@@ -106,7 +106,7 @@ The same BuzzLink implementation is shared across development and testing: the f
 
 ### Download Beecord Studio for macOS
 
-Download the signed and notarized **Beecord Studio 0.5.1** DMG for Apple silicon Macs from [Beecord Downloads](https://beecord.beeuc.com/dl/s/docs/ms/v0.5.1/Beecord-Studio-0.5.1-macos-arm64.dmg). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
+Download the signed and notarized **Beecord Studio 0.5.2** DMG for Apple silicon Macs from [Beecord Downloads](https://beecord.beeuc.com/dl/s/docs/ms/v0.5.2/Beecord-Studio-0.5.2-macos-arm64.dmg). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
 
 The download entry redirects to the verified ModelScope asset. [GitHub Releases](https://github.com/scottli139/beecord/releases) retains the official release history and fallback assets. Studio can verify a signed manifest and transfer firmware over BLE for A/B updates; devices do not check or download updates themselves. Beecord Studio also updates itself through the signed appcast at `https://beecord.beeuc.com/dl/appcast.xml`: it checks daily by default, and download, install and restart always require your confirmation. See [release mirrors](docs/RELEASE_MIRRORS.md) and [app update release notes](docs/APP_UPDATE_RELEASE.md).
 

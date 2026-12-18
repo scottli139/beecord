@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.2] - 2026-12-18
+
+### Added
+
+- Add multi-select and local batch deletion to the Beecord Studio recording library: explicit selection mode, row checkboxes, select all / clear / done, batch confirmation, inline progress, partial-failure details and retry failed items; device-side file deletion remains unchanged.
+- Add shared design-system components `DSSelectableRow`, `DSInlineProgress`, `DSResultBanner`, and `DSConfirmDialog`, with supporting selection, typography, and inline-progress tokens.
+
+### Fixed
+
+- Surface local library deletion failures instead of removing the affected recording as if deletion succeeded; failed records remain in the library with their transcode state restored.
+- Prevent in-flight transcoding or transcription updates from re-adding a recording deleted concurrently, and batch catalog manifest removal so a batch persists it once.
+
+### Changed
+
+- Increment the Studio build to 15. Device firmware remains at 0.5.1 / build 613, and the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.5.2]: https://github.com/scottli139/beecord/releases/tag/v0.5.2
+
 ## [0.5.1] - 2026-12-17
 
 ### Fixed

@@ -39,11 +39,20 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           release = json.loads(Path(os.environ['RELEASE_ASSETS']).read_text())
           assert release['tagName'] == os.environ['TAG']
           version = release['tagName'].removeprefix('v')
+          root = Path(os.environ['ASSET_DIR'])
+          manifest = json.loads((root / 'firmware-manifest.json').read_text())
+          images = manifest.get('images')
+          assert isinstance(images, list) and len(images) == 2
+          firmware_versions = {image.get('version') for image in images}
+          assert len(firmware_versions) == 1
+          firmware_version = firmware_versions.pop()
+          assert isinstance(firmware_version, str) and re.fullmatch(r'\d+\.\d+\.\d+', firmware_version)
           expected = {
               'appcast.xml',
               f'Beecord-Studio-{version}-macos-arm64.dmg',
@@ -52,14 +61,13 @@ jobs:
               'firmware-manifest.json.sig',
               'SHA256SUMS.txt',
               *{
-                  f'beecord-{version}-esp32-s3-touch-amoled-{board}{suffix}.bin'
+                  f'beecord-{firmware_version}-esp32-s3-touch-amoled-{board}{suffix}.bin'
                   for board in ('2.06', '2.16') for suffix in ('', '-merged')
               },
           }
           assert len(expected) == 10
           assets = {asset['name']: asset for asset in release['assets']}
           assert set(assets) == expected, (set(assets), expected)
-          root = Path(os.environ['ASSET_DIR'])
           for name, asset in assets.items():
               data = (root / name).read_bytes()
               assert len(data) == asset['size'], name
@@ -67,9 +75,10 @@ jobs:
           print('All 10 downloaded assets match the GitHub Release metadata')
           PY
           (cd "$ASSET_DIR" && shasum -a 256 -c SHA256SUMS.txt)
+          FW_VERSION="$(python3 -c 'import json, sys; manifest = json.load(open(sys.argv[1])); versions = {image["version"] for image in manifest["images"]}; assert len(versions) == 1; print(versions.pop())' "$ASSET_DIR/firmware-manifest.json")"
           BUILD="$(python3 -c 'import json, sys; manifest = json.load(open(sys.argv[1])); builds = {image["build"] for image in manifest["images"]}; assert len(builds) == 1; print(builds.pop())' "$ASSET_DIR/firmware-manifest.json")"
           python3 tools/validate_firmware_manifest.py "$ASSET_DIR/firmware-manifest.json" \
-            --version "${TAG#v}" --build "$BUILD" --assets-dir "$ASSET_DIR"
+            --version "$FW_VERSION" --build "$BUILD" --assets-dir "$ASSET_DIR"
 
       - name: Prepare ModelScope CLI
         run: python3 -m pip install --disable-pip-version-check modelscope-hub

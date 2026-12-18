@@ -1,6 +1,6 @@
 # Beecord 发布镜像
 
-> 当前状态：**v0.5.1 / Studio build 14 与双板固件 0.5.1 / build 613 已发布**。
+> 当前状态：**v0.5.1 / Studio build 14 与双板固件 0.5.1 / build 613 已发布；v0.5.2 / build 15 准备中（仅 Studio 更新，设备固件保持 0.5.1 / build 613）**。
 > 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.1。10 项资产由受保护的
 > `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 与 ModelScope 的完整下载和逐字节复核。
 > 双板 0.5.0 → 0.5.1 的真实 OTA 已完成；生产 App 的 Sparkle 界面升级仍待桌面复核，长期硬件稳定性限制单列。方案见
@@ -29,6 +29,7 @@
 
 ## 当前发布清单
 
+- v0.5.2（App 构建 15，固件保持 0.5.1 / build 613）准备中：Studio 新增录音库多选与本地批量删除；Release 仍应有 10 项资产，其中固件 BIN 与 `firmware-manifest.json` / `.sig` 沿用 v0.5.1 同字节，镜像目录为 `v0.5.2/`，不更新 `channels/stable.json*`。
 - v0.5.1（App 构建 14、双板固件构建 613）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。
   镜像工作流 run `50104316921` 在 GitHub runner 完成全量下载和逐项摘要校验后直传 ModelScope；本机通过 `/dl/` 与 ModelScope 完整下载全部 10 项并逐字节核对一致。
   生产 `channels/appcast.xml` 和 `channels/stable.json` 已更新且原始字节一致；GitHub 最新 Release 包含同一份清单及签名。
@@ -146,11 +147,10 @@ SHA-256=`34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e`。
 发布顺序：
 
 1. 上传固定版本目录中的 DMG 和 Markdown，再上传同版本 appcast；GitHub 先保持 draft。
-2. 合并双板新固件资产，运行 `validate_firmware_manifest.py`，重新生成覆盖其余全部资产的
-   `SHA256SUMS.txt`，包括 appcast 与 Markdown。
-3. staging 验收后公开正式 Release，最后将同一 appcast 写入 ModelScope `channels/appcast.xml`，
-   并将签名固件清单及 `.sig` 同字节写入 `channels/stable.json*`。
-4. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302、摘要、appcast／清单同字节及签名。
+2. 合并双板固件资产并运行 `validate_firmware_manifest.py`，重新生成覆盖其余全部资产的 `SHA256SUMS.txt`，包括 appcast 与 Markdown。
+3. 仅在 App 与固件版本都变化时才更新签名固件清单及 stable channel；仅 Studio 更新时沿用上一固件版本的 BIN、清单、签名和 stable 原始字节。
+4. 验收后公开正式 Release，最后将同一 appcast 写入 ModelScope `channels/appcast.xml`。
+5. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302、摘要、appcast／清单同字节及签名。
    停止推送时恢复上一份已验签 appcast，保留各固定版本 DMG，保证已读取 feed 的用户仍能下载。
 
 生产私钥的加密备份位于本机 Git 忽略目录 `build/ota-release-keys/sparkle-ed25519.key.enc`，
@@ -247,7 +247,9 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 已加入受保护的 `modelscope-mirror.yml` 手动工作流，后续发布默认使用此流程：在 GitHub runner 中下载指定 Release 的全部 10 项资产，
 逐项核对 Release 元数据中的大小／SHA-256、`SHA256SUMS.txt` 和双板清单，再使用受保护的 ModelScope
 凭据上传到固定版本目录，不使用 `--sync`，也不改写生产 channel。这样可将大文件下载转移到 GitHub 的网络，
-本机再通过 `beecord.beeuc.com/dl/` 做匿名完整下载和验签。工作流输入为已存在的 Release 标签：
+本机再通过 `beecord.beeuc.com/dl/` 做匿名完整下载和验签。
+仅 Studio 更新时 App 版本与固件版本不同：工作流从 `firmware-manifest.json` 读取固件版本与 build 校验资产，
+固件 BIN 文件名与清单 URL 继续使用固件版本（例如 `beecord-0.5.1-...`），上传目录使用 App Release tag（例如 `v0.5.2/`）。工作流输入为已存在的 Release 标签：
 
 ```bash
 gh workflow run modelscope-mirror.yml -f tag=v0.5.0
