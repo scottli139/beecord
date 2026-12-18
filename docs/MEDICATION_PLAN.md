@@ -1263,4 +1263,4 @@ SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确�
 - **现象**：2.16 与 Studio 已通过蓝牙连接，但设备上 2 条 12-18 23:04“睡前”已服用记录一直不同步到 Studio。
 - **根因**：设备事件存储回到旧快照（`storeEpoch=1` 未变，`maxSeq=2, oldestSeq=1, ackedSeq=0`），而 Studio 本机该设备 `sinceSeq=17, lastAckedSeq=17`。`MedicationSync` 原实现只处理 `storeEpoch` 变化，未按协议 §3.3 检测 `maxSeq < sinceSeq`，从 17 之后拉取始终为空。
 - **修复**：`MedicationSync` 检测 `maxSeq < sinceSeq` 时归零本机游标并从 `oldestSeq - 1` 重拉（保留本机历史，复用“设备上的用药记录被重置过”提示）；`oldestSeq > sinceSeq + 1` 时同样从 `oldestSeq - 1` 重拉并告警；新增 `testCursorRewindWhenDeviceSequenceRollsBackWithoutEpochChange`。
-- **验证**：`swift test` 407 项通过（12 项跳过），`xcodebuild build -scheme BeecordStudio` 成功；修复前已备份 Studio 状态并临时重置本机游标，应用重连后拉回 2 条记录（本机事件 13→15，`sinceSeq=2, lastAckedSeq=2`）。
+- **验证**：`swift test` 407 项通过（12 项跳过），`xcodebuild build -scheme BeecordStudio` 成功；修复前已备份 Studio 状态并临时重置本机游标，应用重连后拉回 2 条记录（本机事件 13→15，`sinceSeq=2, lastAckedSeq=2`）。修复已随 Studio 0.5.3 / build 16 发布并完成 Sparkle 生产升级验收。

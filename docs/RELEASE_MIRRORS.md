@@ -1,9 +1,9 @@
 # Beecord 发布镜像
 
-> 当前状态：**v0.5.2 / Studio build 15 与双板固件 0.5.2 / build 614 已发布；v0.5.3 / build 16 准备中（仅 Studio 更新，设备固件保持 0.5.2 / build 614）**。
-> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.2。10 项资产由受保护的
+> 当前状态：**v0.5.3 / Studio build 16 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收（2026-12-19）**。
+> 生产 `channels/appcast.xml` 已切换到 v0.5.3，`channels/stable.json` 保持 v0.5.2 固件字节。10 项资产由受保护的
 > `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 与 ModelScope 的完整下载和逐字节复核。
-> 双板 0.5.1 → 0.5.2 的真实 OTA 与生产 Studio Sparkle 升级均已完成；长期硬件稳定性限制单列。方案见
+> 生产 Studio Sparkle 升级已完成，双板固件保持 0.5.2 / build 614；长期硬件稳定性限制单列。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -29,7 +29,8 @@
 
 ## 当前发布清单
 
-- v0.5.3（App 构建 16，固件保持 0.5.2 / build 614）准备中：Studio 修复设备用药事件序号回退时游标不重拉；Release 仍应有 10 项资产，其中固件 BIN 与 `firmware-manifest.json` / `.sig` 沿用 v0.5.2 同字节，镜像目录为 `v0.5.3/`，不更新 `channels/stable.json*`。
+- v0.5.3（App 构建 16，固件保持 0.5.2 / build 614）已发布：Studio 修复设备用药事件序号回退时游标不重拉；Release 的 10 项资产中固件 BIN、`firmware-manifest.json` / `.sig` 与 v0.5.2 同字节。
+  镜像工作流 run `50349621999` 在 GitHub runner 完成全量下载与摘要校验后直传 ModelScope `v0.5.3/`；本机从 `/dl/` 完整下载 10 项并通过 `SHA256SUMS.txt`。生产 appcast 已切换，`channels/stable.json*` 保持 v0.5.2 原始字节，双板仍为 0.5.2 / build 614；生产 Studio 已完成 0.5.2 → 0.5.3 Sparkle 升级。
 - v0.5.2（App 构建 15、双板固件 0.5.2 / build 614）已发布：Studio 新增录音库多选与本地批量删除，2.16 修复用药提醒熄屏后按钮无响应，2.06 同步重建且不含用药业务代码；Release 共 10 项资产（含双板 0.5.2 OTA 应用与 USB 合并镜像、签名清单）。
   镜像工作流 run `50336659040` 在 GitHub runner 完成全量下载、元数据与摘要校验后直传 ModelScope `v0.5.2/`；本机按用户决定跳过缓慢的 GitHub 直链下载，从 `/dl/` 完整下载全部 10 项并通过 `SHA256SUMS.txt`。生产 `channels/appcast.xml` 与 `channels/stable.json*` 已切换为本次字节并复核；双板真实 BLE OTA（`ota_0 / build 614 / idle`）与生产 Studio 0.5.1 → 0.5.2 Sparkle 升级均完成。
 - v0.5.1（App 构建 14、双板固件构建 613）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。

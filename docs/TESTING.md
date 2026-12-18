@@ -78,6 +78,13 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.4 0.5.3 正式发布与生产升级验收（2026-12-19）
+
+- 发布标签 `v0.5.3` 对应提交 `6a95cfd`，含 PR #33 设备用药事件序号回退游标修复；Studio 为 0.5.3 / build 16，双板固件保持 0.5.2 / build 614。
+- 最终源码 mac-test run `50340846228` 通过；生产预检 run `50340868342` 首次因 runner 排队超时取消，重跑后 `verify-key` 与 `sign-notarize-check` 通过；正式签名与公证构建 run `50348461286` 通过。本地 SwiftPM 407 项通过（12 项跳过），Studio 构建成功。
+- 镜像 run `50349621999` 完成 GitHub 下载、元数据与校验文件核对后直传 ModelScope `v0.5.3/`；本机通过 `/dl/` 完整下载 10 项并通过 `SHA256SUMS.txt`。镜像 DMG 通过 `codesign --verify --deep --strict`、`spctl`（Notarized Developer ID）、DMG/App `stapler validate`；appcast 结构、版本 16 与 enclosure Ed25519 签名通过；固件 BIN / 清单 / 签名与 v0.5.2 同字节。
+- 生产 Studio 已通过 Sparkle 从 0.5.2 / build 15 实际发现 0.5.3 发布说明、下载、验签、安装并重启为 0.5.3 / build 16；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与直连 ModelScope 同字节，`channels/stable.json*` 保持 0.5.2 原始字节。
+
 本地 SwiftPM 包的测试 target 不属于 xcodeproj scheme，故 L1 与 L2/L3 分两条命令。
 上述命令按表选择，不再作为所有提交的统一前置条件；**CI 的完整工作流不变**，`mac-test` 执行前两条，
 `firmware-host-test` 与 `firmware-build` 覆盖固件宿主测试和目标构建，`asr-bridge` 按既有规则运行。
