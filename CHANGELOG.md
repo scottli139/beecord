@@ -11,10 +11,12 @@
 
 - Surface local library deletion failures instead of removing the affected recording as if deletion succeeded; failed records remain in the library with their transcode state restored.
 - Prevent in-flight transcoding or transcription updates from re-adding a recording deleted concurrently, and batch catalog manifest removal so a batch persists it once.
+- Fix 2.16 medication reminders remaining visible with unresponsive buttons after screen-off: raise the screen-off layer above top-layer overlays, wake the panel and re-enable touch on new reminder prompt events, and keep snoozed reminders out of active prompt selection.
+- Keep 2.06 firmware free of medication business code and entry points; rebuild both board images at 0.5.2 with updated signed firmware manifest.
 
 ### Changed
 
-- Increment the Studio build to 15. Device firmware remains at 0.5.1 / build 613, and the signed firmware manifest and BuzzLink frame format are unchanged.
+- Increment the Studio build to 15 and device firmware to 0.5.2 / build 614; update the signed dual-board firmware manifest and stable update channel. BuzzLink frame format is unchanged.
 
 [0.5.2]: https://github.com/scottli139/beecord/releases/tag/v0.5.2
 

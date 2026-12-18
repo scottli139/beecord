@@ -1,14 +1,14 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.5.1 / build 14 与双板固件 0.5.1 / build 613 已发布；v0.5.2 / build 15 准备中（仅 Studio 更新，设备固件保持 0.5.1 / build 613），尚未预检、打 tag 或发布**。
+> 状态：**v0.5.1 / build 14 与双板固件 0.5.1 / build 613 已发布；v0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中（Studio 录音库多选与批删 + 2.16 用药提醒熄屏修复），尚未完成最终预检、打 tag 或发布**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
 
 v0.5.2 准备记录：
-- PR #31 合入录音库多选与本地批量删除，Studio 版本号与 build 已更新为 `0.5.2 / build 15`，新增 `docs/releases/v0.5.2.md` 与 CHANGELOG。
-- 本版仅更新 Studio；设备固件与 `firmware-manifest.json` / `.sig` 保持 v0.5.1 / build 613 原始字节，不更新 stable channel。
+- PR #31 合入录音库多选与本地批量删除，PR #32 合入 2.16 用药提醒熄屏修复；Studio 版本号为 `0.5.2 / build 15`，双板固件版本号为 `0.5.2 / build 614`，新增 `docs/releases/v0.5.2.md` 并更新 CHANGELOG。
+- 双板固件一起更新：2.16 修复熄屏后提醒浮层按钮无响应，2.06 同步重建且不编入用药业务代码；需完成双板签名 OTA 应用包、USB 合并包、`firmware-manifest.json` / `.sig` 与 `channels/stable.json*` 更新。
 - `modelscope-mirror.yml` 已适配 App 与固件版本不同的情况：从固件清单读取固件版本与 build 校验资产；镜像目录仍使用 Release tag `v0.5.2/`。
-- 待执行：合并后完整 mac-test、生产预检、创建 `v0.5.2` tag、draft Release 资产合并、镜像与生产升级验收。
+- 待执行：最终提交后完整 mac-test、生产预检、创建 `v0.5.2` tag、双板固件正式资产构建与签名、双板 0.5.1 → 0.5.2 OTA 验收、draft Release 资产合并、镜像与生产升级验收。
 
 v0.5.1 执行记录：
 - 最终发布源码 mac-test run `50092676018`、生产预检 run `50097898759`、正式签名与公证构建 run `50101636292` 均通过；双板固件构建 run `50086987986` 通过。
@@ -26,8 +26,8 @@ v0.5.1 执行记录：
 
 ## 1. 发布边界
 
-- 本次生产 N 为 `v0.5.1 / build 14`，N+1 为 `v0.5.2 / build 15`，均由受保护的正式构建生成。
-- 本版仅更新 Studio，设备固件保持 `v0.5.1 / build 613`；固件镜像、`firmware-manifest.json` / `.sig` 与 stable channel 保持上一版原始字节，不得改写为 0.5.2。
+- 本次生产 N 为 `v0.5.1 / build 14` 与双板固件 0.5.1 / build 613，N+1 为 `v0.5.2 / build 15` 与双板固件 0.5.2 / build 614，均由受保护的正式构建生成。
+- 本版同时更新 Studio 与双板固件；固件镜像、`firmware-manifest.json` / `.sig` 与 stable channel 必须使用本次验收后的 0.5.2 构建与签名，不得沿用上一版原始字节。
 - 生产 App 使用 `com.beeuc.beecord.studio`，生产 Sparkle 公钥与受保护的 `SPARKLE_ED25519_PRIVATE_KEY` 配对。
 - 0.5.0 起生产 feed 为 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
   `channels/appcast.xml`。0.4.7 继续使用原 ModelScope feed，两个入口必须读取同一份签名 XML。
@@ -42,9 +42,10 @@ v0.5.1 执行记录：
 ## 2. 准备版本与生产预检
 
 1. 更新 `apps/mac/BeecordStudio.xcodeproj/project.pbxproj` 中的
-   `MARKETING_VERSION=0.5.2` 和 `CURRENT_PROJECT_VERSION=15`（已准备）。
-2. 新增 `docs/releases/v0.5.2.md`，说明更新内容、macOS 15+ / arm64 要求、固件保持 0.5.1 / build 613、
-   数据兼容性和已知限制。提交并 push 版本、发布说明和本流程文档。
+   `MARKETING_VERSION=0.5.2` 和 `CURRENT_PROJECT_VERSION=15`，并更新 `firmware/main/fw_version.h` 为
+   `0.5.2 / build 614`（已准备）。
+2. 新增 `docs/releases/v0.5.2.md`，说明 Studio 与双板固件 0.5.2 / build 614 的更新内容、macOS 15+ / arm64 要求、
+   2.16 用药提醒熄屏修复、数据兼容性和已知限制。提交并 push 版本、发布说明和本流程文档。
 3. 执行生产预检：
 
    ```bash
@@ -77,23 +78,22 @@ v0.5.1 执行记录：
 
 ## 4. 合并完整资产
 
-本版仅更新 Studio：Studio 为 **0.5.2 / build 15**，双板固件保持 **0.5.1 / build 613**，仍需以下 **10 项资产**：
+本版 Studio 与双板固件一起更新：Studio 为 **0.5.2 / build 15**，双板固件为 **0.5.2 / build 614**，需要以下 **10 项资产**：
 
 | 数量 | 资产 | 用途 |
 |---|---|---|
 | 1 | `Beecord-Studio-0.5.2-macos-arm64.dmg` | Apple silicon、macOS 15+ 的 Studio 安装包 |
 | 1 | `appcast.xml` | Sparkle 的版本、下载地址、系统要求和 EdDSA 签名 |
 | 1 | `Beecord-Studio-0.5.2-macos-arm64.md` | 内嵌到 appcast 的同 basename 发布说明 |
-| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.06.bin` | 2.06 OTA 应用程序镜像（沿用 v0.5.1） |
-| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.16.bin` | 2.16 OTA 应用程序镜像（沿用 v0.5.1） |
-| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.06-merged.bin` | 2.06 USB 合并烧录镜像（沿用 v0.5.1） |
-| 1 | `beecord-0.5.1-esp32-s3-touch-amoled-2.16-merged.bin` | 2.16 USB 合并烧录镜像（沿用 v0.5.1） |
-| 1 | `firmware-manifest.json` | 双板三地址固件清单（与 v0.5.1 同字节） |
-| 1 | `firmware-manifest.json.sig` | 固件清单的 Ed25519 签名（与 v0.5.1 同字节） |
+| 1 | `beecord-0.5.2-esp32-s3-touch-amoled-2.06.bin` | 2.06 OTA 应用程序镜像（0.5.2 / build 614） |
+| 1 | `beecord-0.5.2-esp32-s3-touch-amoled-2.16.bin` | 2.16 OTA 应用程序镜像（0.5.2 / build 614，含用药提醒熄屏修复） |
+| 1 | `beecord-0.5.2-esp32-s3-touch-amoled-2.06-merged.bin` | 2.06 USB 合并烧录镜像（0.5.2 / build 614） |
+| 1 | `beecord-0.5.2-esp32-s3-touch-amoled-2.16-merged.bin` | 2.16 USB 合并烧录镜像（0.5.2 / build 614） |
+| 1 | `firmware-manifest.json` | 双板三地址固件清单（固件 0.5.2 / build 614） |
+| 1 | `firmware-manifest.json.sig` | 固件清单的 Ed25519 签名 |
 | 1 | `SHA256SUMS.txt` | 其余 9 项资产的 SHA-256 |
 
-仅 Studio 更新时，App 版本与固件版本不同：固件 BIN 文件名、清单 URL 与 stable channel 继续使用固件版本 0.5.1，
-不得改名为 0.5.2；Release tag 与镜像目录仍为 `v0.5.2/`，其中携带同字节固件资产与清单。
+App 与固件版本独立演进：本版两者均为 0.5.2，固件 BIN 文件名、清单 URL 与 stable channel 使用固件版本 0.5.2；后续若仅更新 Studio，固件 BIN 文件名、清单 URL 与 stable channel 继续使用固件版本，不得改名为 App 版本，Release tag 与镜像目录仍使用 App 版本。
 
 **固件清单和签名必须保留**，否则现有 Studio 的 `releases/latest` 回退入口会失效。
 `channels/stable.json` 和 `.sig` 必须与本次清单原始字节一致，并经自有入口与 GitHub 回退分别复核。
@@ -101,7 +101,9 @@ v0.5.1 执行记录：
 使用 `tools/validate_firmware_manifest.py` 校验双板、固定版本路径、大小和 SHA-256。
 
 固件发生变化时，必须完成双板独立构建、签名、硬件升级验收，再更新固件清单和 stable 渠道；
-不得以 App 版本号代替固件版本号。
+不得以 App 版本号代替固件版本号。双板分别用对应 IDF 版本、`BEECORD_OTA=ON` 与生产 RSA-3072 固件签名密钥构建 OTA 应用包；
+USB 合并镜像由该版本 bootloader、分区表、签名应用和初始 `otadata` 逐段组成并校验应用段与 OTA 包逐字节一致；
+固件清单由生产 Ed25519 清单密钥签名并通过 `tools/validate_firmware_manifest.py` 校验。
 
 ## 5. 验收 draft 与镜像
 
@@ -116,21 +118,21 @@ v0.5.1 执行记录：
    读取固件版本与 build 校验固件资产，不使用 `--sync`，避免删除历史文件。本机随后通过 `beecord.beeuc.com/dl/` 完整下载，
    本机 CLI 镜像方式仅作为恢复路径。
 5. 匿名完整下载 GitHub、ModelScope 与自有入口三侧资产，复核 302 目标、SHA-256、同字节、appcast 签名和镜像一致性。
-6. 校验双板固件清单与 v0.5.1 原始字节一致、三地址顺序、大小和摘要有效；latest Release 保留清单与签名供回退。
-   本版固件未变化，不重复执行双板 OTA；须复核既有 v0.5.1 固件资产与 stable channel 未受影响。
+6. 校验双板固件清单版本 0.5.2 / build 614、三地址顺序、大小和摘要有效、签名通过；latest Release 保留清单与签名供回退。
+   双板分别完成 0.5.1 → 0.5.2 的真实 Studio 辅助 OTA 与首启健康确认，录音保留；`channels/stable.json*` 与本次清单同字节。
 
 ## 6. 正式发布与开启 feed
 
 1. draft 和镜像均验收通过后，将 `v0.5.2` 发布为 Latest Release。
-2. 最后把同一份 v0.5.2 appcast 写入 ModelScope `channels/appcast.xml`，这一步才开启生产自动更新；
-   原 ModelScope feed 与自有 `/dl/appcast.xml` 必须返回同字节 XML。固件清单未变化，`channels/stable.json*` 保持原字节，不重新写入。
+2. 最后把同一份 v0.5.2 appcast 写入 ModelScope `channels/appcast.xml`，并把本次签名固件清单与 `.sig` 写入 `channels/stable.json*`；
+   原 ModelScope feed 与自有 `/dl/appcast.xml` 必须返回同字节 XML，固件清单与签名原始字节一致。
 3. 从生产 0.5.1 / build 14 通过原 feed 实际发现、下载、验签、安装并重启为 0.5.2 / build 15，确认 enclosure 经过
    `/dl/s/sparkle/ms/v0.5.2/`。新版再次检查必须走 `/dl/appcast.xml` 并显示“已是最新版本”。
-4. 复核录音库、设置、Keychain 项、下载目录书签和设备列表；任何一项失败都先停止推送并保留固定版本资产。
+4. 复核录音库、设置、Keychain 项、下载目录书签和设备列表，并确认设备页可发现双板 0.5.2 / build 614 固件；任何一项失败都先停止推送并保留固定版本资产。
 
 ## 7. 公开 N→N+1 验收
 
-**0.5.2 / build 15 准备中，尚未发布。**
+**0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中，尚未发布。**
 
 **0.5.1 / build 14 已发布；0.5.0 → 0.5.1 生产 App 升级仍待可操作桌面复核。**
 
