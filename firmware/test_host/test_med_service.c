@@ -392,15 +392,18 @@ static void test_snooze_rules(void)
     CHECK_EQ_INT(s_snap.slots[0].snoozed, 1u);
     CHECK_EQ_INT(s_snap.slots[0].agg, 7u); // MED_AGG_SNOOZED（已到点、已稍后）
     CHECK_EQ_INT(s_beep_count, 1);
+    CHECK_EQ_INT(s_snap.prompt_active, 0u); // 稍后中隐藏提醒层
 
     // 08:09:59 不响；08:10:00 稍后到点：提示并计一次
     set_clock(2026, 12, 16, 8, 9, 59);
     med_service_tick();
     CHECK_EQ_INT(s_beep_count, 1);
+    CHECK_EQ_INT(s_snap.prompt_active, 0u);
     set_clock(2026, 12, 16, 8, 10, 0);
     med_service_tick();
     CHECK_EQ_INT(s_beep_count, 2);
     CHECK_EQ_INT(get_status().rem[0].prompt_count, 2u);
+    CHECK_EQ_INT(s_snap.prompt_active, 1u);
     CHECK_EQ_INT(s_snap.slots[0].snoozed, 0u);
 
     // 再稍后到 08:20 提示（第 3 次），再稍后到 08:30 提示（第 4 次）
