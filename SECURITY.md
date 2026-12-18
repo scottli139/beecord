@@ -2,13 +2,15 @@
 
 ## Supported versions
 
-Beecord is in early development and has no tagged releases yet. Security fixes land
-on the `main` branch only; older commits and local builds do not receive backports.
+Beecord is pre-1.0 and ships regularly tagged releases. Security fixes land on
+`main` and in the latest tagged release; older tags, commits and local builds do
+not receive backports.
 
 | Version | Supported |
 |---|---|
+| Latest tagged release (currently 0.5.x) | ✅ |
 | `main` branch | ✅ |
-| Older commits / local builds | ❌ |
+| Older releases / commits / local builds | ❌ |
 
 ## Reporting a vulnerability
 
@@ -27,8 +29,8 @@ information, or live API keys in the report.
 
 ## What to expect
 
-- We will acknowledge your report **within 7 days** (best effort — the team is
-  small and pre-launch; we ask for patience).
+- We will acknowledge your report **within 7 days** (best effort — the maintainer
+  team is small; we ask for patience).
 - We will work with you to confirm the issue, develop a fix on a private
   branch/fork, and agree on an embargo period.
 - Once a fix is merged, we will publish a
@@ -51,13 +53,17 @@ When assessing impact (and when redacting reports/logs), keep these in mind:
    and recording disclosure are therefore security-relevant; do not describe a pairing
    mechanism that the protocol does not implement.
 2. **User-configured AI API keys** — Beecord Studio stores the OpenAI-compatible
-   endpoint and API key the user configures for cloud summaries (Kimi,
-   DeepSeek, ...). The key must stay on the user's machine; it must never be
-   logged, transmitted elsewhere, or committed.
+   endpoint and API key the user configures for cloud transcription (and any future
+   cloud features such as AI summaries). The key must stay on the user's machine; it
+   must never be logged, transmitted elsewhere, or committed.
 3. **Recording contents** — Recordings are personal data. Paths to issues:
    unencrypted sync transport, over-broad file exposure in the app, cloud-AI
    features sending content without explicit opt-in, and anything that writes
    real audio into logs or the repository.
+4. **Medication plans and dose records** — Medication data is health-related personal
+   data. It must stay local to the Mac and the 2.16 device (never included in cloud
+   transcription, AI summaries, exports, or logs), and its reminder/record status and
+   conflict handling must not silently lose or fabricate dose history.
 
 Anything touching these surfaces gets priority triage.
 

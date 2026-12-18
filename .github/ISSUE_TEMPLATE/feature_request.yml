@@ -6,12 +6,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting an idea! The project is in early development
-        (pre-M0), so many things are planned but not built yet — check
-        [README.md](../../README.md) and existing issues/PRs first.
+        Thanks for suggesting an idea! The project is pre-1.0 and ships
+        regularly tagged releases, so some features are released while others
+        are still planned — check the
+        [README](https://github.com/scottli139/beecord/blob/main/README.md) and
+        existing issues/PRs first.
 
-        Note the project scope: watch firmware + BuzzLink BLE sync + Beecord
-        Studio + SDKs. Features outside that scope are unlikely to be accepted.
+        Project scope: 2.06 watch firmware, 2.16 desktop terminal (including
+        medication reminders), BuzzLink BLE sync, Beecord Studio, transcription,
+        and SDKs. Ideas outside that scope are unlikely to be accepted.
   - type: textarea
     id: problem
     attributes:

@@ -3,9 +3,11 @@
 Thanks for your interest in Beecord! Contributions of code, docs, design, and
 issue reports are all welcome.
 
-> **Project stage**: early development. Firmware M0–M5.5 and Studio sync, playback,
-> export and local/cloud transcription are implemented; firmware M5.6 acceptance and
-> AI-summary generation remain. Interfaces can still change. Check the dated status in
+> **Project stage**: pre-1.0 with regular tagged releases (current: 0.5.1). The 2.06 watch
+> firmware, the 2.16 desktop terminal (hardware preview), Beecord Studio, BLE sync, playback,
+> export, local/cloud transcription, and 2.16 medication reminders are implemented.
+> AI-summary generation, final hardware/long-run acceptance, and English Studio localization
+> remain. Interfaces can still change. Check the dated status in
 > `docs/FIRMWARE.md` and `docs/studio-tech-design.md` rather than assuming every planned
 > feature exists. Small, focused PRs are much easier to merge — when in doubt, open an issue first.
 

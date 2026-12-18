@@ -23,7 +23,8 @@ ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio�
 倍速、多格式音频与 Markdown 转写导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
 OpenAI 兼容云端转写。
 2.16 首发用药提醒（W1）：设备端今日计划、提醒卡片、录音中静音提醒与时间护栏，Studio 侧计划编辑、
-历史、补登回改与冲突处理；2.06 不含该功能与入口。用药提醒尚未随正式版本发布。
+历史、补登回改与冲突处理；2.06 不含该功能与入口。用药提醒已随 0.5.0 在 2.16 上发布，
+核心目标是帮助需要长期按时服药的人解决容易忘记吃药，以及忘记自己是否已经吃过药的困扰。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
 显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
@@ -44,6 +45,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 - **An open protocol, not a black box** — BuzzLink specifies framing, fragmentation, CRC checks, file downloads, cancellation, recovery, and time synchronization.
 - **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection. A separate SDL2-based simulator runs the actual 2.16 LVGL desktop pages and captures 480×480 frame buffers.
 - **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
+- **Stay on top of medication** — on the 2.16 desktop terminal, scheduled reminders and one-tap taken / skipped / snooze records help you remember a dose and confirm whether you have already taken it (2.16 only; not a medical device).
 
 ## What works today
 
@@ -52,7 +54,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
 | Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting and OTA checked on device; shared-I²C/PMIC and long-run reliability remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
-| Medication reminders (2.16 only) | Implemented, not yet released | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
+| Medication reminders (2.16 only) | Implemented, released in 0.5.0 | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
 | Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, rename/delete, recording metadata, Finder access |
@@ -76,11 +78,23 @@ Browse synchronized recordings, inspect and edit recording time metadata, play a
 
 *Screenshots use locally synthesized speech and a matching example transcript. No personal recordings are included; the content is illustrative, not a model-accuracy benchmark.*
 
+### Medication reminders (2.16 only)
+
 ![Beecord Studio medication reminders: plan, records and reconciliation](docs/images/studio-medication-plan.png)
 
-Medication reminders (2.16 only) add a per-device plan editor, a three-level history with backfill and amend, and explicit conflict handling; the device shows the daily plan and reminder cards. These screenshots use example medication names, and the device name is redacted.
+Medication reminders are built for a common daily frustration: **forgetting to take a scheduled dose, or forgetting whether you already took it.** Set the schedule once in Beecord Studio for each device, and the 2.16 desktop terminal shows today's plan, reminds you when a dose is due, and lets you confirm **taken**, **skip**, or **snooze** with one tap — so the current state of every dose is always visible instead of left to memory.
+
+- **Reminders that fit the day** — up to 6 time slots per day and up to 4 items per slot, with weekday selection, repeated prompts for unhandled doses, and automatic "missed" marking after the grace period.
+- **A clear answer to "did I take it?"** — the device and Studio keep one final status per item per day; Studio shows today's plan and history, and lets you backfill or amend an earlier record while keeping an explicit conflict history.
+- **Recording comes first** — if a reminder fires while recording, the device shows the card silently without interrupting the recording; late confirmation is written after recording stops.
+- **Local and honest about time** — plans and dose records stay on the Mac and device and are never sent to cloud transcription or AI summaries. Reminders pause when the device clock is invalid or suspicious, rather than guessing a time.
+- **Not a medical device** — it records and reminds only; it does not replace a doctor's advice or professional medical judgment.
+
+The 2.06 watch has no medication entry point, and reminders do not wake a powered-off device. See the [medication plan and acceptance records](docs/MEDICATION_PLAN.md).
 
 ![2.16 medication reminder daily plan on the device](docs/images/2.16/med-today-live.png)
+
+These screenshots use example medication names, and the device name is redacted.
 
 ## How it works
 
@@ -143,7 +157,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio but are not yet released; the 2.06 image contains no medication code or entry point. The widget page currently hosts only the W1 medication card, while the other widget prototypes remain undecided drafts and are not shown. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio and were released with 0.5.0 for the 2.16 desktop terminal only; the 2.06 image contains no medication code or entry point. The widget page currently hosts only the W1 medication card, while the other widget prototypes remain undecided drafts and are not shown. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -151,6 +165,7 @@ If the board still runs its factory firmware and does not enumerate over USB, po
 - **Local transcription:** audio is processed on your Mac. A local transcription failure never triggers an automatic cloud upload.
 - **Explicit cloud transfer:** cloud transcription uses your chosen OpenAI-compatible endpoint and requires confirmation before uploading the complete audio for that recording.
 - **Credentials:** user-configured API keys are stored in the macOS Keychain, not in the repository or recording metadata.
+- **Medication data:** plans and dose records stay local to the Mac and the 2.16 device; they are never included in cloud transcription, AI summaries, or network uploads.
 - **BLE limitation:** the current BuzzLink protocol does not use pairing, binding tokens, or encrypted synchronization. Use trusted surroundings and enable the device's sync window only when needed.
 
 Please report security issues privately through [GitHub Security Advisories](https://github.com/scottli139/beecord/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md).
@@ -159,7 +174,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
-- Medication reminders (W1) are implemented on the 2.16 desktop terminal and are not yet released; the 2.06 watch has no medication entry point and none is scheduled. The remaining widget directions (power diagnostics, level tool) stay undecided drafts. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
+- Medication reminders (W1) shipped in 0.5.0 for the 2.16 desktop terminal; the 2.06 watch has no medication entry point and none is scheduled. The remaining widget directions (power diagnostics, level tool) stay undecided drafts. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
@@ -221,6 +236,6 @@ Please do not submit real recordings, personal data, API keys, or proprietary ma
 
 ## License and acknowledgments
 
-Beecord is available under [Apache-2.0](LICENSE). Commercial use is welcome; certifications, privacy obligations, and patent considerations remain the deployer's responsibility. See [COMMERCIAL.md](docs/COMMERCIAL.md) and [TRADEMARK.md](TRADEMARK.md).
+Beecord is available under [Apache-2.0](LICENSE). Copyright notice: [NOTICE](NOTICE). Commercial use is welcome; certifications, privacy obligations, and patent considerations remain the deployer's responsibility. See [COMMERCIAL.md](docs/COMMERCIAL.md) and [TRADEMARK.md](TRADEMARK.md).
 
 Built with ESP-IDF, NimBLE, LVGL, SwiftUI, sherpa-onnx, and Phosphor icons. Local transcription uses FireRedASR2-AED, Silero VAD, and CT-Transformer models. Native ASR third-party notices are listed in [tools/asr-bridge/THIRD_PARTY_NOTICES.md](tools/asr-bridge/THIRD_PARTY_NOTICES.md).

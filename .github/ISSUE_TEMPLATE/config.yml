@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/scottli139/beecord/security/advisories/new
+    about: Please report vulnerabilities privately through GitHub Security Advisories instead of opening a public issue.
+  - name: Documentation and quick start
+    url: https://github.com/scottli139/beecord/blob/main/README.md
+    about: Setup, firmware builds, release downloads, and troubleshooting docs.

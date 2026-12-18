@@ -20,7 +20,7 @@
 > [独立评审原型](prototype/app-update.html)，**已评审通过**；技术契约见
 > [App 自动更新计划](APP_UPDATE_PLAN.md)，后续产品实现以该版本为准。
 > 2026-12-17：**用药提醒**页面、本机存储与设备同步已实现（§3.7），原型见 `prototype/medication.html`，
-> 规则与验收见 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §5 与 §12.7–§12.8；尚未随正式版本发布。
+> 规则与验收见 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §5 与 §12.7–§12.8；已随 0.5.0 发布。
 > 2026-12-17：公开下载统计 Web 页面见 §3.8 与 [独立原型](prototype/download-stats.html)，已评审确认并完成实现；
 > 原型数字为合成示例，线上页面使用 SQLite 聚合数据。
 

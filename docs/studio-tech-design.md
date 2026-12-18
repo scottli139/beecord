@@ -354,7 +354,7 @@ provider 中立层：`TranscriptionProvider` 统一请求、能力、可用性�
 
 ### 5.7 用药提醒（MedicationSync / MedicationStore / 页面）
 
-> 状态：2.16 首发，BuzzLink v0.6；**尚未随正式版本发布**。2.06 无该功能与入口。
+> 状态：2.16 首发，BuzzLink v0.6；**已随 0.5.0 发布（2026-12-17）**。2.06 无该功能与入口。
 
 - 能力门禁：`INFO.med.supported` 为真才发送 `MED_*`；字段缺失或为假时不发任何用药命令。
 - `MedicationSync`（actor）：连接后 `MED_STATE` → 逐页 `MED_EVENTS_REQ` 拉取并持久化 → 显式 `MED_EVENTS_ACK`

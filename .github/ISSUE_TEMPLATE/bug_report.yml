@@ -6,12 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! The project is in early
-        development (pre-M0) — please check existing issues first, and note
-        that many features are simply not implemented yet.
+        Thanks for taking the time to report a bug! The project is pre-1.0 and
+        ships regularly tagged releases — please check existing issues first,
+        and note that some planned features are not implemented yet.
 
-        **Do not paste API keys, personal information, or real recording data
-        into this report.**
+        **Do not paste API keys, personal information, medication data, or real
+        recording data into this report.**
   - type: textarea
     id: description
     attributes:
@@ -86,6 +86,7 @@ body:
         - BuzzLinkSim — loopback TCP (127.0.0.1:40404)
         - BuzzLinkSim — BLE (second Mac / iPhone / iPad)
         - Waveshare ESP32-S3-Touch-AMOLED-2.06 board
+        - Waveshare ESP32-S3-Touch-AMOLED-2.16 board (desktop terminal)
         - Other
     validations:
       required: true
