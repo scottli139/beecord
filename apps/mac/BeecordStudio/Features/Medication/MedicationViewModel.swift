@@ -528,7 +528,7 @@ final class MedicationViewModel {
                     text: "设备时间未确认，提醒已暂停。重新连接 Studio 后将自动对时；计划与打卡记录保持完整。"
                 ))
             }
-            if outcome.storeEpochChanged {
+            if outcome.storeEpochChanged || outcome.cursorRewound {
                 result.append(MedicationBanner(
                     id: "reset", kind: .warning,
                     text: "设备上的用药记录被重置过：已重新从设备导入可用记录，本机历史不受影响；设备上丢失的记录会显示为“未记录”。"

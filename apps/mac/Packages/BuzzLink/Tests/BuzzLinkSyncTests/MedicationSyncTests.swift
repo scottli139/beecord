@@ -488,6 +488,46 @@ final class MedicationSyncTests: XCTestCase {
         await f.client.disconnect()
     }
 
+    func testCursorRewindWhenDeviceSequenceRollsBackWithoutEpochChange() async throws {
+        let f = makeFixture()
+        let info = try await connectInfo(f)
+        var initial: [BuzzLinkMedicationEvent] = []
+        for i in 1...17 {
+            initial.append(deviceEvent(seq: UInt32(i), item: String(format: "%032x", 0x2000 + i)))
+        }
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationCurrentDate = self.today
+            engine.medication.events = initial
+            engine.medication.nextSeq = 18
+            engine.medication.ackedSeq = 0
+        }
+        let first = try await f.sync.sync(deviceInfo: info)
+        XCTAssertEqual(first.pulledEvents, 17)
+        let before = await f.store.deviceState(deviceID)
+        XCTAssertEqual(before?.sinceSeq, 17)
+        XCTAssertEqual(before?.lastAckedSeq, 17)
+
+        // 设备恢复到早期事件快照：storeEpoch 未变，maxSeq=2 小于本机游标 17。
+        let rolledBack = (1...2).map { i in
+            deviceEvent(seq: UInt32(i), item: String(format: "%032x", 0x3000 + i))
+        }
+        f.transport.mutateEngine { engine in
+            engine.medication.events = rolledBack
+            engine.medication.nextSeq = 3
+            engine.medication.ackedSeq = 0
+        }
+        let second = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(second.cursorRewound)
+        XCTAssertEqual(second.pulledEvents, 2)
+        XCTAssertEqual(second.lastAckedSeq, 2)
+        let after = await f.store.deviceState(deviceID)
+        XCTAssertEqual(after?.sinceSeq, 2)
+        XCTAssertEqual(after?.lastAckedSeq, 2)
+        XCTAssertEqual(after?.events.count, 19)
+        XCTAssertEqual(f.transport.withEngine { $0.medication.ackedSeq }, 2)
+        await f.client.disconnect()
+    }
+
     func testSyncEngineIntegrationPublishesMedicationOutcome() async throws {
         let profile = SimDeviceProfile(deviceID: deviceID, medicationSupported: true)
         let transport = SimEngineTransport(engine: SimEngine(profile: profile))
