@@ -87,6 +87,7 @@ enum DesignTokens {
         static let playButton: CGFloat = 44
         static let fieldLabelWidth: CGFloat = 92
         static let fieldControlWidth: CGFloat = 360
+        static let inlineProgressHeight: CGFloat = 4
         static let badgeRadius: CGFloat = 5
         static let badgePaddingHorizontal: CGFloat = 7
         static let badgePaddingVertical: CGFloat = 2
@@ -95,6 +96,7 @@ enum DesignTokens {
 
     enum Opacity {
         static let hover: Double = 0.05
+        static let selection: Double = 0.08
         static let selected: Double = 0.12
         static let navigationSelected: Double = 0.15
         static let badgeTint: Double = 0.12
@@ -144,6 +146,8 @@ enum DesignTokens {
         static let inputBorder = controlBorder
         static let focusRing = Color.accentColor
         static let accentSoft = accent.opacity(Opacity.selected)
+        /// 多选已勾选行底色（accent 8%）。
+        static let selectionSoft = accent.opacity(Opacity.selection)
         static let successSoft = stateSuccess.opacity(Opacity.badgeTint)
         static let warningSoft = stateWarning.opacity(Opacity.badgeTint)
         static let dangerSoft = stateDanger.opacity(Opacity.badgeTint)
@@ -178,6 +182,8 @@ enum DesignTokens {
         static let emptyStateTitle = Font.system(size: 15, weight: .semibold)
         /// 工具行文字 12/400（DESIGN_SYSTEM §2"工具行控件"：过滤行/操作行/发送行统一）
         static let toolRow = Font.caption
+        /// 工具行强调文字 12/600（多选摘要、紧凑结果条标题）
+        static let toolRowStrong = Font.system(size: 12, weight: .semibold)
         /// 工具行等宽输入 12/等宽（hex 输入、过滤框等）
         static let toolRowMono = Font.system(.caption, design: .monospaced)
     }
