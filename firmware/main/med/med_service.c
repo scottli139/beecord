@@ -718,6 +718,10 @@ static bool find_prompt_locked(int8_t *slot_out, uint8_t *extra_out)
         if (s_svc.now_ms < due_ms || s_svc.now_ms >= due_ms + MED_MISS_AFTER_MS) {
             continue;
         }
+        const med_rem_entry_t *rem = med_store_rem_find(&s_store, slot->id);
+        if (rem != NULL && rem->snooze_until_ms > 0) {
+            continue; // 稍后中：隐藏提醒层，待稍后到点再显示
+        }
         uint8_t idx[MED_ITEMS_PER_SLOT_MAX];
         if (collect_unfinal_locked(slot, today, idx) == 0u) {
             continue;
@@ -735,6 +739,9 @@ static bool find_prompt_locked(int8_t *slot_out, uint8_t *extra_out)
             continue;
         }
         if (s_svc.now_ms < c->due_ms || s_svc.now_ms >= c->due_ms + MED_MISS_AFTER_MS) {
+            continue;
+        }
+        if (c->rem.snooze_until_ms > 0) {
             continue;
         }
         if (count_unfinal_ids_locked(c->slot_id, c->item_id, c->item_count, c->date) == 0u) {

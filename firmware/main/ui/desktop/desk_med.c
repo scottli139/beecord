@@ -485,6 +485,9 @@ static lv_obj_t *s_ov_root;
 static lv_obj_t *s_ov_card;
 static bool s_ov_woke_from_off;
 static bool s_ov_was_visible;
+static int8_t s_ov_prompt_slot = -1;
+static uint8_t s_ov_prompt_count;
+static uint8_t s_ov_prompt_extra;
 static bool s_alert_pending_seen;
 
 // 前向声明
@@ -1729,13 +1732,27 @@ void desk_med_overlay_render(const med_snapshot_t *snap, const device_snapshot_t
     const int ps = desk_med_prompt_slot(snap);
     const bool blocked = overlay_blocked(main_snap);
     const bool visible = ps >= 0 && !blocked;
+    bool prompt_event = false;
+    if (visible) {
+        const uint8_t prompt_count = snap->slots[ps].prompt_count;
+        prompt_event = ps != (int)s_ov_prompt_slot ||
+                       prompt_count != s_ov_prompt_count ||
+                       snap->prompt_extra_count != s_ov_prompt_extra;
+        s_ov_prompt_slot = (int8_t)ps;
+        s_ov_prompt_count = prompt_count;
+        s_ov_prompt_extra = snap->prompt_extra_count;
+    } else {
+        s_ov_prompt_slot = -1;
+        s_ov_prompt_count = 0u;
+        s_ov_prompt_extra = 0u;
+    }
     const uint32_t h = fnv1a_bytes(((const uint8_t *)snap) + 4u, sizeof(*snap) - 4u);
     if (visible && h != s_ov_hash) {
         s_ov_snap = *snap;
         s_ov_hash = h;
         rebuild_overlay();
     }
-    if (visible && !s_ov_was_visible) {
+    if (visible && (!s_ov_was_visible || prompt_event)) {
         const bool was_off = screen_pwr_is_off();
         s_ov_woke_from_off = was_off;
         screen_pwr_set_on(true);

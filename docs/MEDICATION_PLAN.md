@@ -1249,3 +1249,11 @@ SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确�
 - **历史空态保留自定义块**（`emptyStateTitle` + `body`）：`MedicationUITests` 以 `waitForElementTextEqual("medication.history.emptyTitle", …)` 断言 id 挂在标题 Text 上，改 `EmptyStateView` 会破坏断言。
 - **验证**：`swift test`（BuzzLink）401 项、12 项按环境跳过、0 失败；`xcodebuild build -scheme BeecordStudio` 成功（含 `.help` 按需挂载微调后的复编）；本机 `BeecordStudioUITests/MedicationUITests` 9 项全部通过（在微调前执行；微调只影响未传 `help` 的按钮在悬停时的空提示，静态判断无视觉差异）；浅色／深色截图逐张读图核对（标题 17/600 位于 52pt 标题栏、副标题在横线下方、贯通横线唯一、卡片 r12、按钮 28/24 高与 12pt、徽标 10pt、弹窗遮罩与圆角）。设备／录音库／控制台页默认外观以 DS diff 静态复核为准，其截图回归与完整 UI/AX 套件待推送后由 mac-test CI 复核，不记为本机全绿。
 - **素材重拍**：11 张 `docs/images/studio-medication-*.png` 改用 UI 测试模拟设备（BCD-DEMO、示例药品名）窗口截图重拍（2280×1360，无需脱敏）；`docs/images/med-gallery.png` 与 `docs/images/desktop-2.16-gallery.png` 重渲染，与 `docs/beecord/waveshare-upload-05/gallery-06-medication.png`、`gallery-05-desktop-ui.png` 逐字节一致。
+
+### 12.10 2.16 提醒浮层熄屏无响应修复（2026-12-18）
+
+> 触发：用户反馈 2.16 用药提醒已显示，但点击按钮多次无响应，稍后点击才恢复。
+
+- **根因**：2.16 `screen_pwr_init(lv_layer_top(), …)` 在系统/提醒/OTA 等 `layer_top` 浮层创建前就创建了全屏黑层；30 秒自动熄屏时 `screen_pwr_set_on(false)` 只隐藏显示黑层并禁用触摸 indev，黑层仍在浮层下方。提醒浮层晚于黑层创建、最终 z 序在上，结果屏幕仍显示提醒浮层，但触摸已被禁用。原 `desk_med_overlay_render()` 只在隐藏→显示跳变时点亮屏幕，重提/稍后到点不会穿透点亮。另修复 `find_prompt_locked()` 未跳过稍后中记录导致 `prompt_active` 与仿真不一致。
+- **修复**：`screen_pwr_set_on(false)` 显示黑层时调用 `lv_obj_move_foreground(s_black)` 将黑层提到 `layer_top` 最前，确保熄屏时所有浮层被覆盖且触摸禁用；`desk_med_overlay_render()` 跟踪提醒槽位/`prompt_count`/`prompt_extra_count` 变化，提醒事件到达时即使已可见也调用 `screen_pwr_set_on(true)` 点亮并恢复 indev；`find_prompt_locked()` 对 `snooze_until_ms > 0` 的提醒与 carry 跳过提示。
+- **验证**：`make -C firmware/test_host test` 全通过（`test_med_service` 283 checks）；`make -C firmware/sim BOARD=desk flows` 与 `BOARD=watch flows` 通过；2.16 以 OTA 生产签名密钥构建并写入 `ota_1`（生产 `ota_0` / NVS 备份到 `~/beecord-artifacts/partition-table-2.16-20261218-pre-medfix.bin`、`nvs-2.16-20261218-pre-medfix.bin`、`otadata-2.16-20261218-pre-medfix.bin`）。实机 23:22:23 手动 `screen off`，BLE 下发 plan v18 两个连续分钟时段后：23:23:01 自动 `screen on`、23:23:32 自动 `screen off`、23:24:01 再次 `screen on`、23:24:32 自动 `screen off`；测试后 NVS 已写回备份，plan v17 与事件保留。待用户下次提醒时实机点击复核按钮响应。

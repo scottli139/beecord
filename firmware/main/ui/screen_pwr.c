@@ -50,6 +50,10 @@ bool screen_pwr_set_on(bool on)
         ESP_LOGI(TAG, "screen on");
     } else {
         lv_obj_set_hidden(s_black, false);
+        // 桌面端 layer_top 上的提醒/系统/OTA 浮层晚于黑层创建；熄屏时必须把黑层
+        // 提到最前，否则浮层仍显示在“已熄屏（触控停用）”的屏幕上造成按钮无响应。
+        // 浮层显示时仍通过 screen_pwr_set_on(true) 穿透点亮并隐藏黑层。
+        lv_obj_move_foreground(s_black);
         if (s_indev != NULL) {
             lv_indev_enable(s_indev, false);
         }
@@ -100,7 +104,7 @@ esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev)
     lv_obj_set_style_radius(s_black, 0, 0);
     lv_obj_set_scrollable(s_black, false);
     lv_obj_set_clickable(s_black, false);
-    lv_obj_set_hidden(s_black, true); // 最后创建天然位于 z 序顶层，等价 z60
+    lv_obj_set_hidden(s_black, true); // 显示时置顶覆盖 layer_top 浮层（见 set_on(false)）
     s_indev = indev;
 
     // M5.2：BOOT 唤醒轮询已由 sys/keyd_gpio（keyd 状态机）接管并投递 UI 队列。
