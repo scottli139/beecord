@@ -35,6 +35,8 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
     public var timeSuspect: Bool
     public var localDate: String
     public var storeEpochChanged: Bool
+    /// 设备序号回退且 storeEpoch 未变时触发游标归零重拉
+    public var cursorRewound: Bool
     public var dropped: UInt32
     public var droppedWarning: Bool
     public var conflict: MedicationPlanConflict?
@@ -53,6 +55,7 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
         timeSuspect: Bool = false,
         localDate: String = "",
         storeEpochChanged: Bool = false,
+        cursorRewound: Bool = false,
         dropped: UInt32 = 0,
         droppedWarning: Bool = false,
         conflict: MedicationPlanConflict? = nil,
@@ -70,6 +73,7 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
         self.timeSuspect = timeSuspect
         self.localDate = localDate
         self.storeEpochChanged = storeEpochChanged
+        self.cursorRewound = cursorRewound
         self.dropped = dropped
         self.droppedWarning = droppedWarning
         self.conflict = conflict
@@ -215,7 +219,11 @@ public actor MedicationSync {
             ?? MedicationDeviceState(deviceID: deviceID)
 
         let state = try await client.medState()
+        let previousSince = devState.sinceSeq
+        let previousAcked = devState.lastAckedSeq
+        let previousDropped = devState.lastDropped
         var epochChanged = false
+        var cursorRewound = false
         if devState.lastStoreEpoch == 0 {
             try await store.updatePullCursor(
                 deviceID: deviceID, sinceSeq: devState.sinceSeq,
@@ -226,15 +234,29 @@ public actor MedicationSync {
             epochChanged = true
             try await store.resetCursorForStoreEpoch(deviceID: deviceID, newEpoch: state.storeEpoch)
             devState = try await store.deviceState(deviceID) ?? devState
+        } else if state.maxSeq < devState.sinceSeq {
+            // 设备从旧备份恢复/序号回退但 storeEpoch 未变：游标已超前，归零重拉可恢复记录。
+            cursorRewound = true
+            try await store.resetCursorForStoreEpoch(deviceID: deviceID, newEpoch: state.storeEpoch)
+            devState = try await store.deviceState(deviceID) ?? devState
         }
 
-        var droppedWarning = false
-        if state.dropped > devState.lastDropped { droppedWarning = true }
-        if !epochChanged, state.oldestSeq > 0, state.oldestSeq > devState.lastAckedSeq + 1 {
+        var droppedWarning = state.dropped > previousDropped
+        let initialSince: UInt32
+        if epochChanged {
+            initialSince = 0
+        } else if cursorRewound {
+            initialSince = state.oldestSeq > 0 ? state.oldestSeq - 1 : 0
+        } else if state.oldestSeq > 0, state.oldestSeq > previousSince + 1 {
+            // 游标落入已被淘汰的区间：从仍保留的最小序号之前重拉并告警。
+            initialSince = state.oldestSeq - 1
             droppedWarning = true
+        } else {
+            if state.oldestSeq > 0, state.oldestSeq > previousAcked + 1 {
+                droppedWarning = true
+            }
+            initialSince = previousSince
         }
-
-        let initialSince = epochChanged ? 0 : devState.sinceSeq
         let pull = try await pullAll(
             deviceID: deviceID,
             since: initialSince,
@@ -345,6 +367,7 @@ public actor MedicationSync {
             timeSuspect: state.timeSuspect,
             localDate: state.localDate,
             storeEpochChanged: epochChanged,
+            cursorRewound: cursorRewound,
             dropped: dropped,
             droppedWarning: droppedWarning,
             conflict: conflict,
