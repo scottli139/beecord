@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.3] - 2026-12-19
+
+### Fixed
+
+- Rewind the per-device medication pull cursor when the device event sequence rolls back (`maxSeq < sinceSeq`) without a `storeEpoch` change, so records already on the device are pulled and ACKed again; preserve local event history and show the existing device-record-reset notice.
+- Rebase pulls and warnings from `oldestSeq - 1` when the local cursor falls into the evicted event range.
+- Add a regression test covering refresh from an older device event snapshot with the same store epoch.
+
+### Changed
+
+- Increment the Studio build to 16. Device firmware remains at 0.5.2 / build 614, and the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.5.3]: https://github.com/scottli139/beecord/releases/tag/v0.5.3
+
 ## [0.5.2] - 2026-12-18
 
 ### Added

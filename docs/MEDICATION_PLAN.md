@@ -1257,3 +1257,10 @@ SD 卡仍留有一条测试录音 `REC_20261216_164954_FBE3.OGG`（用户已确�
 - **根因**：2.16 `screen_pwr_init(lv_layer_top(), …)` 在系统/提醒/OTA 等 `layer_top` 浮层创建前就创建了全屏黑层；30 秒自动熄屏时 `screen_pwr_set_on(false)` 只隐藏显示黑层并禁用触摸 indev，黑层仍在浮层下方。提醒浮层晚于黑层创建、最终 z 序在上，结果屏幕仍显示提醒浮层，但触摸已被禁用。原 `desk_med_overlay_render()` 只在隐藏→显示跳变时点亮屏幕，重提/稍后到点不会穿透点亮。另修复 `find_prompt_locked()` 未跳过稍后中记录导致 `prompt_active` 与仿真不一致。
 - **修复**：`screen_pwr_set_on(false)` 显示黑层时调用 `lv_obj_move_foreground(s_black)` 将黑层提到 `layer_top` 最前，确保熄屏时所有浮层被覆盖且触摸禁用；`desk_med_overlay_render()` 跟踪提醒槽位/`prompt_count`/`prompt_extra_count` 变化，提醒事件到达时即使已可见也调用 `screen_pwr_set_on(true)` 点亮并恢复 indev；`find_prompt_locked()` 对 `snooze_until_ms > 0` 的提醒与 carry 跳过提示。
 - **验证**：`make -C firmware/test_host test` 全通过（`test_med_service` 283 checks）；`make -C firmware/sim BOARD=desk flows` 与 `BOARD=watch flows` 通过；2.16 以 OTA 生产签名密钥构建并写入 `ota_1`（生产 `ota_0` / NVS 备份到 `~/beecord-artifacts/partition-table-2.16-20261218-pre-medfix.bin`、`nvs-2.16-20261218-pre-medfix.bin`、`otadata-2.16-20261218-pre-medfix.bin`）。实机 23:22:23 手动 `screen off`，BLE 下发 plan v18 两个连续分钟时段后：23:23:01 自动 `screen on`、23:23:32 自动 `screen off`、23:24:01 再次 `screen on`、23:24:32 自动 `screen off`；测试后 NVS 已写回备份，plan v17 与事件保留。修复已随 0.5.2 / build 614 发布；2.16 与 2.06 均完成 0.5.1 → 0.5.2 真实 BLE OTA（2.16 为 `ota_0 / 614 / idle`，plan v17 与事件保留），按钮点击的日常复核仍待用户在下一次提醒时确认。
+
+### 12.11 用药事件序号回退游标修复（2026-12-19）
+
+- **现象**：2.16 与 Studio 已通过蓝牙连接，但设备上 2 条 12-18 23:04“睡前”已服用记录一直不同步到 Studio。
+- **根因**：设备事件存储回到旧快照（`storeEpoch=1` 未变，`maxSeq=2, oldestSeq=1, ackedSeq=0`），而 Studio 本机该设备 `sinceSeq=17, lastAckedSeq=17`。`MedicationSync` 原实现只处理 `storeEpoch` 变化，未按协议 §3.3 检测 `maxSeq < sinceSeq`，从 17 之后拉取始终为空。
+- **修复**：`MedicationSync` 检测 `maxSeq < sinceSeq` 时归零本机游标并从 `oldestSeq - 1` 重拉（保留本机历史，复用“设备上的用药记录被重置过”提示）；`oldestSeq > sinceSeq + 1` 时同样从 `oldestSeq - 1` 重拉并告警；新增 `testCursorRewindWhenDeviceSequenceRollsBackWithoutEpochChange`。
+- **验证**：`swift test` 407 项通过（12 项跳过），`xcodebuild build -scheme BeecordStudio` 成功；修复前已备份 Studio 状态并临时重置本机游标，应用重连后拉回 2 条记录（本机事件 13→15，`sinceSeq=2, lastAckedSeq=2`）。
