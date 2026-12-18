@@ -1,14 +1,18 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.5.1 / build 14 与双板固件 0.5.1 / build 613 已发布；v0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中（Studio 录音库多选与批删 + 2.16 用药提醒熄屏修复），尚未完成最终预检、打 tag 或发布**。
+> 状态：**v0.5.2 / build 15 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收（2026-12-18）**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
 
-v0.5.2 准备记录：
-- PR #31 合入录音库多选与本地批量删除，PR #32 合入 2.16 用药提醒熄屏修复；Studio 版本号为 `0.5.2 / build 15`，双板固件版本号为 `0.5.2 / build 614`，新增 `docs/releases/v0.5.2.md` 并更新 CHANGELOG。
-- 双板固件一起更新：2.16 修复熄屏后提醒浮层按钮无响应，2.06 同步重建且不编入用药业务代码；需完成双板签名 OTA 应用包、USB 合并包、`firmware-manifest.json` / `.sig` 与 `channels/stable.json*` 更新。
-- `modelscope-mirror.yml` 已适配 App 与固件版本不同的情况：从固件清单读取固件版本与 build 校验资产；镜像目录仍使用 Release tag `v0.5.2/`。
-- 待执行：最终提交后完整 mac-test、生产预检、创建 `v0.5.2` tag、双板固件正式资产构建与签名、双板 0.5.1 → 0.5.2 OTA 验收、draft Release 资产合并、镜像与生产升级验收。
+v0.5.2 执行记录：
+- PR #31 合入录音库多选与本地批量删除，PR #32 合入 2.16 用药提醒熄屏修复；最终发布源码提交 `51086f6`（tag `v0.5.2`）。Studio 为 `0.5.2 / build 15`，双板固件为 `0.5.2 / build 614`，新增 `docs/releases/v0.5.2.md` 并更新 CHANGELOG。
+- 最终源码 mac-test run `50328316918`、生产预检 run `50328386293`（`verify-key` 复跑与 `sign-notarize-check`）、正式签名与公证构建 run `50333782257` 均通过；双板固件构建 run `50328316707` 全绿；本地 `test_host` 553 checks、固件清单校验 7 项与双板 `sim flows` 通过。
+- `studio-release.yml` 生成 draft Release 后合并完整 10 项资产；受保护镜像 run `50336659040` 在 runner 内下载并逐项核对 GitHub Release 元数据、`SHA256SUMS.txt` 与固件清单后直传 ModelScope `v0.5.2/`。本机 GitHub 直链下载因网络过慢停止（按用户决定改走镜像验收）；从 `beecord.beeuc.com/dl/` 完整下载全部 10 项并执行 `shasum -a 256 -c SHA256SUMS.txt` 全部通过。
+- 双板固件正式镜像：2.16 `beecord-0.5.2-esp32-s3-touch-amoled-2.16.bin` 2,166,784 B，SHA-256 `8cf3e262…ba3f`；2.06 `beecord-0.5.2-esp32-s3-touch-amoled-2.06.bin` 1,773,568 B，SHA-256 `24aa0ff4…c32b`；2.16/2.06 USB 合并镜像 SHA-256 分别为 `05f272fc…aa66`、`22836084…c75a`。双板镜像均通过生产 RSA-3072 签名验证；`firmware-manifest.json`（SHA-256 `e45e15bd…8824`）通过 `validate_firmware_manifest.py` 与独立 Ed25519 验签。
+- App/DMG 验收：从镜像下载的 DMG 通过 `codesign --verify --deep --strict`、`spctl`（`Notarized Developer ID`，Linlin Li `6GQ38A2KSP`）与 DMG/App `stapler validate`；appcast 结构、版本 15、固定 URL 与长度校验通过，enclosure 的 Ed25519 签名独立验签通过。
+- 双板真实 BLE OTA（0.5.1 → 0.5.2）：2.16 从 `ota_1 / build 613` 升到 `ota_0 / build 614 / idle`，存储容量与占用不变、用药计划 v17 与 2 条事件保留；2.06 从 `ota_1 / build 613` 升到 `ota_0 / build 614 / idle`，4 条既有录音与存储用量不变。升级前 2.06 NVS/otadata 备份在 `~/beecord-artifacts/nvs-2.06-20261218-pre-v052-206.bin`、`otadata-2.06-20261218-pre-v052-206.bin`。
+- 生产渠道：`channels/appcast.xml` 切换为 v0.5.2（SHA-256 `084a458c…45c8`），`channels/stable.json` / `.sig` 更新为双板 0.5.2 / build 614 清单（`e45e15bd…8824` / `94e70975…7b6`）；直连 ModelScope 与 `/dl/appcast.xml`、`/dl/firmware/stable.json*` 返回同字节，切换前旧渠道备份在 `build/channel-backup-pre-v0.5.2/`。
+- 生产 App：`/Applications/Beecord Studio.app` 通过 Sparkle 菜单发现 0.5.2 发布说明，完成下载、验签、安装并重启为 `0.5.2 / build 15`；安装后版本号、归档、公证与 staple 复核通过，再次检查显示“You're up to date!”。公开 `v0.5.2` 已发布为 Latest Release（`2026-12-18T16:25:19Z`，10 项资产）。
 
 v0.5.1 执行记录：
 - 最终发布源码 mac-test run `50092676018`、生产预检 run `50097898759`、正式签名与公证构建 run `50101636292` 均通过；双板固件构建 run `50086987986` 通过。
@@ -26,7 +30,7 @@ v0.5.1 执行记录：
 
 ## 1. 发布边界
 
-- 本次生产 N 为 `v0.5.1 / build 14` 与双板固件 0.5.1 / build 613，N+1 为 `v0.5.2 / build 15` 与双板固件 0.5.2 / build 614，均由受保护的正式构建生成。
+- 本次生产 N 为 `v0.5.1 / build 14` 与双板固件 0.5.1 / build 613，N+1 为 `v0.5.2 / build 15` 与双板固件 0.5.2 / build 614，均已发布并完成验收。
 - 本版同时更新 Studio 与双板固件；固件镜像、`firmware-manifest.json` / `.sig` 与 stable channel 必须使用本次验收后的 0.5.2 构建与签名，不得沿用上一版原始字节。
 - 生产 App 使用 `com.beeuc.beecord.studio`，生产 Sparkle 公钥与受保护的 `SPARKLE_ED25519_PRIVATE_KEY` 配对。
 - 0.5.0 起生产 feed 为 `https://beecord.beeuc.com/dl/appcast.xml`，固定 302 到 ModelScope
@@ -132,7 +136,11 @@ USB 合并镜像由该版本 bootloader、分区表、签名应用和初始 `ota
 
 ## 7. 公开 N→N+1 验收
 
-**0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中，尚未发布。**
+**0.5.2 / build 15 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收。**
+
+1. `v0.5.2 / build 15` 已发布为 Latest，双板固件为 0.5.2 / build 614；生产 appcast 与 stable channel 已切换到本次原始字节并完成直连/自有入口复核。
+2. 双板真实 BLE OTA 与首启健康通过（2.16 与 2.06 均为 `ota_0 / build 614 / idle`），存储与录音保留；本地通过 `/dl/` 完整下载 10 项资产并逐字节校验通过，GitHub 直链下载按用户决定跳过，由镜像 runner 完成认证全量下载与摘要校验。
+3. 生产 Studio 已通过 Sparkle 从 0.5.1 / build 14 实际发现、下载、验签、安装并重启为 0.5.2 / build 15；新版再次检查显示已是最新。
 
 **0.5.1 / build 14 已发布；0.5.0 → 0.5.1 生产 App 升级仍待可操作桌面复核。**
 

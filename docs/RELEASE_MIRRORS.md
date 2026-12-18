@@ -1,9 +1,9 @@
 # Beecord 发布镜像
 
-> 当前状态：**v0.5.1 / Studio build 14 与双板固件 0.5.1 / build 613 已发布；v0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中（Studio 录音库多选与批删 + 2.16 用药提醒熄屏修复）**。
-> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.1。10 项资产由受保护的
+> 当前状态：**v0.5.2 / Studio build 15 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收（2026-12-18）**。
+> 生产 `channels/appcast.xml` 与 `channels/stable.json` 均已切换到 v0.5.2。10 项资产由受保护的
 > `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 与 ModelScope 的完整下载和逐字节复核。
-> 双板 0.5.0 → 0.5.1 的真实 OTA 已完成；生产 App 的 Sparkle 界面升级仍待桌面复核，长期硬件稳定性限制单列。方案见
+> 双板 0.5.1 → 0.5.2 的真实 OTA 与生产 Studio Sparkle 升级均已完成；长期硬件稳定性限制单列。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -29,7 +29,8 @@
 
 ## 当前发布清单
 
-- v0.5.2（App 构建 15、双板固件 0.5.2 / build 614）准备中：Studio 新增录音库多选与本地批量删除，2.16 修复用药提醒熄屏后按钮无响应，2.06 同步重建且不含用药业务代码；Release 应有 10 项资产，其中固件 BIN 为双板 0.5.2 的 OTA 应用与 USB 合并镜像，`firmware-manifest.json` / `.sig` 与 `channels/stable.json*` 更新为本次签名清单，镜像目录为 `v0.5.2/`。
+- v0.5.2（App 构建 15、双板固件 0.5.2 / build 614）已发布：Studio 新增录音库多选与本地批量删除，2.16 修复用药提醒熄屏后按钮无响应，2.06 同步重建且不含用药业务代码；Release 共 10 项资产（含双板 0.5.2 OTA 应用与 USB 合并镜像、签名清单）。
+  镜像工作流 run `50336659040` 在 GitHub runner 完成全量下载、元数据与摘要校验后直传 ModelScope `v0.5.2/`；本机按用户决定跳过缓慢的 GitHub 直链下载，从 `/dl/` 完整下载全部 10 项并通过 `SHA256SUMS.txt`。生产 `channels/appcast.xml` 与 `channels/stable.json*` 已切换为本次字节并复核；双板真实 BLE OTA（`ota_0 / build 614 / idle`）与生产 Studio 0.5.1 → 0.5.2 Sparkle 升级均完成。
 - v0.5.1（App 构建 14、双板固件构建 613）包含 DMG、appcast、Markdown、双板 OTA BIN、双板 merged BIN、清单、签名与 `SHA256SUMS.txt`，共 10 项资产。
   镜像工作流 run `50104316921` 在 GitHub runner 完成全量下载和逐项摘要校验后直传 ModelScope；本机通过 `/dl/` 与 ModelScope 完整下载全部 10 项并逐字节核对一致。
   生产 `channels/appcast.xml` 和 `channels/stable.json` 已更新且原始字节一致；GitHub 最新 Release 包含同一份清单及签名。

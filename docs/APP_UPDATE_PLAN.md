@@ -1,9 +1,9 @@
 # Beecord Studio App 自动更新计划（Sparkle 2）
 
-> 状态：**PR1～PR4 已完成；v0.5.1 / build 14 与双板固件 0.5.1 / build 613 已发布，v0.5.2 / build 15 与双板固件 0.5.2 / build 614 准备中（Studio 录音库多选与批删 + 2.16 用药提醒熄屏修复），Issue #25 已完成**。配套原型：
+> 状态：**PR1～PR4 已完成；v0.5.2 / build 15 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收，Issue #25 已完成**。配套原型：
 > [`prototype/app-update.html`](prototype/app-update.html) 已于 2026-12-14 评审通过，原型中的版本、构建号、任务与进度均为 mock。
-> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前公开生产版本为 Studio 0.5.1 / build 14 与双板固件 0.5.1 / build 613，
-> 生产 appcast 与 stable channel 已指向该版本；v0.5.2 发布说明、Studio 与固件版本号已准备，尚未完成正式预检或发布。
+> 跟踪：Issue [#25](https://github.com/scottli139/beecord/issues/25)。当前公开生产版本为 Studio 0.5.2 / build 15 与双板固件 0.5.2 / build 614，
+> 生产 appcast 与 stable channel 已指向该版本；0.5.1 → 0.5.2 生产 App 升级与双板固件 OTA 均已完成。
 > **固定版本镜像默认通过受保护的 GitHub 工作流直传 ModelScope，本机从 `beecord.beeuc.com/dl/` 完整验收。**
 
 ## 1. 范围与基本原则
