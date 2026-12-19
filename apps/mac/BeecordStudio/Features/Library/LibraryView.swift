@@ -352,20 +352,20 @@ private struct LibraryRowView: View {
             action: onTap
         ) {
             HStack(alignment: .center, spacing: DesignTokens.Space.s2) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.s0_5) {
                     Text(item.meta.title)
                         .font(DesignTokens.FontToken.groupTitle)
-                        .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.textPrimary)
+                        .foregroundStyle(isActive ? DesignTokens.ColorToken.onAccent : DesignTokens.ColorToken.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("\(rowID).title")
                     Text(metaLine)
                         .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(isActive ? .white.opacity(0.82) : DesignTokens.ColorToken.textSecondary)
+                        .foregroundStyle(isActive ? DesignTokens.ColorToken.onAccent.opacity(0.82) : DesignTokens.ColorToken.textSecondary)
                         .accessibilityIdentifier("\(rowID).meta")
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: DesignTokens.Space.s0_5) {
                     if item.transcode != .ready {
                         Text(transcodeBadgeText)
                             .accessibilityIdentifier("\(rowID).transcodeBadge")
@@ -373,7 +373,7 @@ private struct LibraryRowView: View {
                     HStack(spacing: DesignTokens.Space.s1) {
                         if showsTranscribedCheck {
                             Image(systemName: "checkmark.circle")
-                                .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.stateSuccess)
+                                .foregroundStyle(isActive ? DesignTokens.ColorToken.onAccent : DesignTokens.ColorToken.stateSuccess)
                                 .accessibilityHidden(true)
                         }
                         Text(transcribeBadgeText)
@@ -396,7 +396,7 @@ private struct LibraryRowView: View {
     }
 
     private var statusColor: Color {
-        if isActive { return .white }
+        if isActive { return DesignTokens.ColorToken.onAccent }
         if isTranscodeFailure || transcribeBadgeText == "转写失败" {
             return DesignTokens.ColorToken.stateDanger
         }

@@ -52,11 +52,11 @@ struct DSSelectableRow<Content: View>: View {
                 .padding(.leading, showsCheckbox ? checkboxSlotWidth : 0)
             if showsCheckbox {
                 checkbox
-                    .padding(.top, 2)
+                    .padding(.top, DesignTokens.Space.s0_5)
             }
         }
         .padding(.horizontal, DesignTokens.Space.s3)
-        .padding(.vertical, DesignTokens.Space.s3 - 2)
+        .padding(.vertical, DesignTokens.Metrics.rowVerticalPadding)
         .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
         .opacity(isEnabled ? 1 : DesignTokens.Metrics.disabledAlpha)
         .onHover { isHovered = $0 && isEnabled }
@@ -99,10 +99,10 @@ struct DSSelectableRow<Content: View>: View {
         .labelsHidden()
         .toggleStyle(.checkbox)
         .disabled(!isEnabled)
-        .frame(height: DesignTokens.Space.s5)
-        .padding(1)
+        .frame(height: DesignTokens.Metrics.checkboxSize)
+        .padding(DesignTokens.Metrics.borderWidth)
         .background(
-            isActive && isChecked ? Color.white : Color.clear,
+            isActive && isChecked ? DesignTokens.ColorToken.onAccent : Color.clear,
             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.xs)
         )
         .accessibilityLabel(checkboxAccessibilityLabel ?? "选择")
@@ -277,6 +277,8 @@ struct DSConfirmDialog<ExtraContent: View>: View {
     let cancelTitle: String
     let cancelAccessibilityID: String
     let accessibilityID: String
+    let titleAccessibilityID: String?
+    let messageAccessibilityID: String?
     let isConfirmEnabled: Bool
     let onConfirm: () -> Void
     let onCancel: () -> Void
@@ -285,13 +287,15 @@ struct DSConfirmDialog<ExtraContent: View>: View {
     init(
         title: String,
         message: String? = nil,
-        width: CGFloat = 380,
+        width: CGFloat = DesignTokens.Layout.confirmDialogWidth,
         confirmTitle: String,
         confirmStyle: DSButtonStyle = .destructive,
         confirmAccessibilityID: String,
         cancelTitle: String = "取消",
         cancelAccessibilityID: String,
         accessibilityID: String,
+        titleAccessibilityID: String? = nil,
+        messageAccessibilityID: String? = nil,
         isConfirmEnabled: Bool = true,
         onConfirm: @escaping () -> Void,
         onCancel: @escaping () -> Void,
@@ -306,6 +310,8 @@ struct DSConfirmDialog<ExtraContent: View>: View {
         self.cancelTitle = cancelTitle
         self.cancelAccessibilityID = cancelAccessibilityID
         self.accessibilityID = accessibilityID
+        self.titleAccessibilityID = titleAccessibilityID
+        self.messageAccessibilityID = messageAccessibilityID
         self.isConfirmEnabled = isConfirmEnabled
         self.onConfirm = onConfirm
         self.onCancel = onCancel
@@ -321,11 +327,13 @@ struct DSConfirmDialog<ExtraContent: View>: View {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
                     Text(title)
                         .font(DesignTokens.FontToken.sectionTitle)
+                        .accessibilityIdentifier(titleAccessibilityID ?? "")
                     if let message, !message.isEmpty {
                         Text(message)
                             .font(DesignTokens.FontToken.control)
                             .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier(messageAccessibilityID ?? "")
                     }
                     extraContent
                     HStack(spacing: DesignTokens.Space.s2) {
@@ -361,13 +369,15 @@ extension DSConfirmDialog where ExtraContent == EmptyView {
     init(
         title: String,
         message: String? = nil,
-        width: CGFloat = 380,
+        width: CGFloat = DesignTokens.Layout.confirmDialogWidth,
         confirmTitle: String,
         confirmStyle: DSButtonStyle = .destructive,
         confirmAccessibilityID: String,
         cancelTitle: String = "取消",
         cancelAccessibilityID: String,
         accessibilityID: String,
+        titleAccessibilityID: String? = nil,
+        messageAccessibilityID: String? = nil,
         isConfirmEnabled: Bool = true,
         onConfirm: @escaping () -> Void,
         onCancel: @escaping () -> Void
@@ -382,6 +392,8 @@ extension DSConfirmDialog where ExtraContent == EmptyView {
             cancelTitle: cancelTitle,
             cancelAccessibilityID: cancelAccessibilityID,
             accessibilityID: accessibilityID,
+            titleAccessibilityID: titleAccessibilityID,
+            messageAccessibilityID: messageAccessibilityID,
             isConfirmEnabled: isConfirmEnabled,
             onConfirm: onConfirm,
             onCancel: onCancel
@@ -395,8 +407,8 @@ extension DSConfirmDialog where ExtraContent == EmptyView {
     VStack(spacing: 0) {
         DSSelectableRow(isActive: true, accessibilityID: "preview.row.active", action: {}) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("2026-12-01 18:30 录音").font(DesignTokens.FontToken.groupTitle).foregroundStyle(.white)
-                Text("12-01 18:30 · 0:46").font(DesignTokens.FontToken.caption).foregroundStyle(.white.opacity(0.82))
+                Text("2026-12-01 18:30 录音").font(DesignTokens.FontToken.groupTitle).foregroundStyle(DesignTokens.ColorToken.onAccent)
+                Text("12-01 18:30 · 0:46").font(DesignTokens.FontToken.caption).foregroundStyle(DesignTokens.ColorToken.onAccent.opacity(0.82))
             }
             .frame(minHeight: DesignTokens.Metrics.rowHeight - 20)
         }
@@ -419,7 +431,7 @@ extension DSConfirmDialog where ExtraContent == EmptyView {
             Text("2026-11-25 21:29 录音")
         }
         DSSelectableRow(isActive: true, isChecked: true, showsCheckbox: true, isEnabled: false, accessibilityID: "preview.row.disabled", action: {}) {
-            Text("2026-11-25 20:03 录音").foregroundStyle(.white)
+            Text("2026-11-25 20:03 录音").foregroundStyle(DesignTokens.ColorToken.onAccent)
         }
     }
     .frame(width: DesignTokens.Layout.listWidth)

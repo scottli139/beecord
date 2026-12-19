@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.41
+# Beecord UX 设计系统（Design System）v1.42
 
-> 状态：**v1.41（2026-12-18：录音库多选与本地批量删除实现落地）**：`LibraryView` 已接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`，单条与批量共用删除管线；设备页等其他既有删除实现暂未迁移共享组件。
+> 状态：**v1.42（2026-12-20：Studio UI 设计系统一致性收敛）**：补齐 `onAccent`、Toast、终端控制台、`Waveform`、控件字号/阴影/列宽等令牌；`DSComponents` 与 `DSSharedComponents` 内部魔数迁移到令牌，`DSConfirmDialog` 支持自定义标题/说明 AX id；设备页删除弹窗/结果条/进度条与用药提醒确认弹窗统一复用 `DSConfirmDialog`、`DSResultBanner`、`DSInlineProgress`；协议控制台、播放器、Toast、空态、录音库选中行与波形绘制不再硬编码样式。
+> v1.41（2026-12-18：录音库多选与本地批量删除实现落地）：`LibraryView` 已接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`，单条与批量共用删除管线。
 > v1.40（2026-12-18：录音库多选与本地批量删除原型评审通过）：7 个场景、5 项交互决策、§2/§2.5 组件规格与共享组件设计均已确认；共享组件已落地，随后于 v1.41 完成功能实现。
 > v1.39（2026-12-18：共享组件落地）：`DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog` 已按 §2 与 §2.5 规格加入 `Common/DSSharedComponents.swift`，并补充 `selectionSoft`／`toolRowStrong`／`inlineProgressHeight` 令牌；现有页面暂未迁移，待录音库多选实现时接入。
 > v1.38（2026-12-18：录音库多选与本地批量删除原型）：§2 增补录音库多选工具行、多选行、批量删除结果条与确认框规格，§2.5 记录多选工具区布局；原型已于 v1.40 评审通过。

@@ -6,6 +6,8 @@ enum DesignTokens {
 
     /// 间距刻度（§1.3，4 的倍数）。
     enum Space {
+        /// 紧凑控件半步间距 = 2（分段控件内边距、日志行等）
+        static let s0_5: CGFloat = 2
         /// space.1 = 4
         static let s1: CGFloat = 4
         /// space.2 = 8
@@ -57,6 +59,7 @@ enum DesignTokens {
         /// DS 页面与组件几何。
         static let listWidth: CGFloat = 280
         static let settingsWidth: CGFloat = 680
+        static let settingsHeight: CGFloat = 720
         static let transcriptMaxWidth: CGFloat = 920
         static let transcriptTimeWidth: CGFloat = 48
         static let waveformHeight: CGFloat = 96
@@ -64,6 +67,24 @@ enum DesignTokens {
         static let librarySubheaderHeight: CGFloat = 40
         static let sidebarBrandTopInset: CGFloat = 22
         static let sidebarBrandBottomInset: CGFloat = 2
+        /// 确认框默认宽度 / 带汇总内容的宽确认框。
+        static let confirmDialogWidth: CGFloat = 380
+        static let modalWidth: CGFloat = 420
+        /// 详情 Tab 状态容器最小高度。
+        static let detailStateMinHeight: CGFloat = 96
+        /// 控制台日志卡高度区间。
+        static let consoleLogMinHeight: CGFloat = 320
+        static let consoleLogIdealHeight: CGFloat = 420
+        static let consoleDirectionControlWidth: CGFloat = 200
+        static let consoleTypeFilterMaxWidth: CGFloat = 220
+        static let consoleDirectionColumnWidth: CGFloat = 14
+        static let consoleTypeGridColumnWidth: CGFloat = 150
+        /// 用药页表单字段与历史区域宽度。
+        static let medicationTimeFieldWidth: CGFloat = 132
+        static let medicationDaysFieldWidth: CGFloat = 252
+        static let medicationDoseFieldWidth: CGFloat = 150
+        static let medicationHistoryDateWidth: CGFloat = 122
+        static let medicationHistoryEmptyMinHeight: CGFloat = 160
     }
 
     /// DS 组件几何（Harness DSN 同源密度）。
@@ -92,6 +113,26 @@ enum DesignTokens {
         static let badgePaddingHorizontal: CGFloat = 7
         static let badgePaddingVertical: CGFloat = 2
         static let disabledAlpha: CGFloat = 0.45
+        /// 全局描边、分隔线与阴影几何。
+        static let hairlineWidth: CGFloat = 0.5
+        static let borderWidth: CGFloat = 1
+        static let focusedBorderWidth: CGFloat = 2
+        static let focusRingWidth: CGFloat = 3
+        static let shadowOffsetY: CGFloat = 1
+        static let tabItemWidth: CGFloat = 104
+        static let checkboxSize: CGFloat = 20
+        static let rowVerticalPadding: CGFloat = 10
+        /// 进度条与文件表列宽。
+        static let progressBarWidth: CGFloat = 160
+        static let durationColumnWidth: CGFloat = 56
+        static let sizeColumnWidth: CGFloat = 72
+        static let statusColumnWidth: CGFloat = 112
+        static let bannerProgressHeight: CGFloat = 6
+        static let tabShadowRadius: CGFloat = 1
+        static let tabShadowOffsetY: CGFloat = 0.5
+        /// 控件基准字号（AppKit 桥接控件与 FontToken 共用）。
+        static let controlFontSize: CGFloat = 12
+        static let captionFontSize: CGFloat = 11
     }
 
     enum Opacity {
@@ -101,6 +142,11 @@ enum DesignTokens {
         static let navigationSelected: Double = 0.15
         static let badgeTint: Double = 0.12
         static let borderMuted: Double = 0.4
+        /// 主操作 hover / pressed 与终端日志高亮。
+        static let accentHover: Double = 0.92
+        static let accentPressed: Double = 0.82
+        static let dangerHoverTint: Double = 0.06
+        static let consoleHighlight: Double = 0.28
     }
 
     /// 语义色（§1.1）。surface.card/card2 与 scrim 为双外观显式值，其余用系统语义色。
@@ -152,6 +198,18 @@ enum DesignTokens {
         static let warningSoft = stateWarning.opacity(Opacity.badgeTint)
         static let dangerSoft = stateDanger.opacity(Opacity.badgeTint)
         static let neutralSoft = textSecondary.opacity(Opacity.badgeTint)
+        /// 强调色实底上的文字/图标（按钮、选中行、侧栏、Toast）。
+        static let onAccent = Color.white
+        static let toastBackground = Color.black.opacity(0.8)
+        /// 分段／页签选中项轻阴影。
+        static let controlShadow = Color.black.opacity(0.1)
+        /// 协议控制台固定深色终端色板（原型 v0.5；不随系统外观切换）。
+        static let consoleBackground = Color(.sRGB, red: 0.118, green: 0.118, blue: 0.141, opacity: 1)
+        static let consoleHexBackground = Color(.sRGB, red: 0.071, green: 0.071, blue: 0.086, opacity: 1)
+        static let consoleTextMuted = Color(.sRGB, red: 0.388, green: 0.388, blue: 0.4, opacity: 1)
+        static let consoleTextPrimary = Color(.sRGB, red: 0.616, green: 0.616, blue: 0.651, opacity: 1)
+        static let consoleTextType = Color(.sRGB, red: 0.898, green: 0.753, blue: 0.482, opacity: 1)
+        static let consoleHover = Color.white.opacity(0.06)
     }
 
     /// 字体（§1.2：一律系统样式，不写死字体名；等宽为 Menlo）。
@@ -165,7 +223,7 @@ enum DesignTokens {
         /// 分组标题 13/600
         static let groupTitle = Font.headline
         /// 控件文字 12/400
-        static let control = Font.system(size: 12)
+        static let control = Font.system(size: DesignTokens.Metrics.controlFontSize)
         /// 指标 20/600
         static let metric = Font.system(size: 20, weight: .semibold)
         /// 正文 13/400
@@ -176,6 +234,14 @@ enum DesignTokens {
         static let caption = Font.caption
         /// 等宽（Menlo 12）：控制台 hex、帧日志
         static let mono = Font.system(size: 12, design: .monospaced)
+        /// 紧凑等宽（11）：控制台展开的 hex dump
+        static let monoDense = Font.system(size: 11, design: .monospaced)
+        /// 徽标文字 10/500
+        static let badge = Font.system(size: 10, weight: .medium)
+        /// 下拉箭头 8/600
+        static let chevron = Font.system(size: 8, weight: .semibold)
+        /// 播放钮图标 16/600
+        static let playButtonIcon = Font.system(size: 16, weight: .semibold)
         /// 数字等宽：计时、进度、数值（禁跳动变宽）
         static let digit = Font.body.monospacedDigit()
         /// 空态标题 15/600（DESIGN_SYSTEM §2 空态规格）
@@ -186,6 +252,19 @@ enum DesignTokens {
         static let toolRowStrong = Font.system(size: 12, weight: .semibold)
         /// 工具行等宽输入 12/等宽（hex 输入、过滤框等）
         static let toolRowMono = Font.system(.caption, design: .monospaced)
+    }
+
+    /// 波形画布几何与绘制比例（录音详情局部视窗）。
+    enum Waveform {
+        static let rulerHeight: CGFloat = 18
+        static let amplitudeRatio: CGFloat = 0.85
+        static let barWidthRatio: CGFloat = 0.3
+        static let minBarHeight: CGFloat = 0.6
+        static let labelAnchorMargin: CGFloat = 36
+        static let labelBottomOffset: CGFloat = 8
+        static let playheadInset: CGFloat = 3.5
+        static let unplayedOpacity: Double = 0.88
+        static let dragThreshold: CGFloat = 2
     }
 
     /// 动效时长（§1.4，秒）。

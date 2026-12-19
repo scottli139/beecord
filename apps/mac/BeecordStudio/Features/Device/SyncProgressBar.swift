@@ -12,7 +12,7 @@ struct SyncProgressBar: View {
         HStack(spacing: DesignTokens.Space.s3) {
             ProgressView(value: progress.overallFraction)
                 .progressViewStyle(.linear)
-                .frame(width: 160)
+                .frame(width: DesignTokens.Metrics.progressBarWidth)
                 .accessibilityIdentifier("device.downloadProgress")
             Text(progressText)
                 .font(DesignTokens.FontToken.digit)
@@ -25,10 +25,8 @@ struct SyncProgressBar: View {
                     .font(DesignTokens.FontToken.callout)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             } else {
-                Button("取消") {
-                    onCancel()
-                }
-                .accessibilityIdentifier("device.cancelButton")
+                DSButton(title: "取消", style: .secondary, accessibilityID: "device.cancelButton", action: onCancel)
+                    .fixedSize()
             }
         }
         .padding(.horizontal, DesignTokens.Space.s4)
@@ -61,19 +59,13 @@ struct DeviceDeleteProgressBar: View {
     let progress: DeviceDeleteProgress
 
     var body: some View {
-        HStack(spacing: DesignTokens.Space.s3) {
-            ProgressView(value: progress.overallFraction)
-                .progressViewStyle(.linear)
-                .frame(width: 160)
-                .accessibilityIdentifier("device.deleteProgress")
-            Text("正在从手表删除 \(progress.currentIndex)/\(progress.totalFiles) · \(progress.currentFileID ?? "")")
-                .font(DesignTokens.FontToken.digit)
-                .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .accessibilityIdentifier("device.deleteProgressText")
-            Spacer()
-        }
+        DSInlineProgress(
+            text: "正在从手表删除 \(progress.currentIndex)/\(progress.totalFiles) · \(progress.currentFileID ?? "")",
+            value: progress.overallFraction,
+            accessibilityID: "device.deleteProgress",
+            textAccessibilityID: "device.deleteProgressText",
+            accessibilityLabel: "删除进度"
+        )
         .padding(.horizontal, DesignTokens.Space.s4)
         .padding(.vertical, DesignTokens.Space.s2)
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))

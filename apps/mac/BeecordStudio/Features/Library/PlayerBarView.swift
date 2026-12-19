@@ -24,11 +24,11 @@ struct PlayerBarView: View {
                         .help("后退 15 秒")
                     Button(action: onTogglePlay) {
                         Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .font(DesignTokens.FontToken.playButtonIcon)
+                            .foregroundStyle(DesignTokens.ColorToken.onAccent)
                             .frame(width: DesignTokens.Metrics.playButton, height: DesignTokens.Metrics.playButton)
                             .background(
-                                DesignTokens.ColorToken.accent.opacity(isPlayHovered ? 0.9 : 1),
+                                DesignTokens.ColorToken.accent.opacity(isPlayHovered ? DesignTokens.Opacity.accentHover : 1),
                                 in: Circle()
                             )
                             .contentShape(Circle())

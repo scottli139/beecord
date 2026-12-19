@@ -52,7 +52,7 @@ struct DSButton: View {
         .overlay {
             if showsFocusRing {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(DesignTokens.ColorToken.focusRing, lineWidth: 3)
+                    .strokeBorder(DesignTokens.ColorToken.focusRing, lineWidth: DesignTokens.Metrics.focusRingWidth)
                     .allowsHitTesting(false)
             }
         }
@@ -66,7 +66,7 @@ struct DSButton: View {
 
     private var foreground: Color {
         switch style {
-        case .primary, .dangerFill: .white
+        case .primary, .dangerFill: DesignTokens.ColorToken.onAccent
         case .secondary: DesignTokens.ColorToken.textPrimary
         case .ghost: DesignTokens.ColorToken.accentText
         case .destructive, .dangerSecondary: DesignTokens.ColorToken.stateDanger
@@ -90,7 +90,7 @@ private struct DSVisualButtonStyle: ButtonStyle {
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
             .overlay {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(border, lineWidth: 1)
+                    .strokeBorder(border, lineWidth: DesignTokens.Metrics.borderWidth)
             }
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
@@ -100,19 +100,19 @@ private struct DSVisualButtonStyle: ButtonStyle {
     private func background(isPressed: Bool) -> Color {
         switch style {
         case .primary:
-            return DesignTokens.ColorToken.accent.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
+            return DesignTokens.ColorToken.accent.opacity(isPressed ? DesignTokens.Opacity.accentPressed : (isHovered ? DesignTokens.Opacity.accentHover : 1))
         case .amber:
-            return DesignTokens.ColorToken.brandPrimary.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
+            return DesignTokens.ColorToken.brandPrimary.opacity(isPressed ? DesignTokens.Opacity.accentPressed : (isHovered ? DesignTokens.Opacity.accentHover : 1))
         case .dangerFill:
-            return DesignTokens.ColorToken.stateDanger.opacity(isPressed ? 0.82 : (isHovered ? 0.92 : 1))
+            return DesignTokens.ColorToken.stateDanger.opacity(isPressed ? DesignTokens.Opacity.accentPressed : (isHovered ? DesignTokens.Opacity.accentHover : 1))
         case .secondary:
             return isHovered ? DesignTokens.ColorToken.fillHover : DesignTokens.ColorToken.controlBackground
         case .dangerSecondary:
-            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : DesignTokens.ColorToken.controlBackground
+            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(DesignTokens.Opacity.dangerHoverTint) : DesignTokens.ColorToken.controlBackground
         case .ghost:
             return isHovered ? DesignTokens.ColorToken.fillHover : .clear
         case .destructive:
-            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(0.06) : .clear
+            return isHovered ? DesignTokens.ColorToken.stateDanger.opacity(DesignTokens.Opacity.dangerHoverTint) : .clear
         }
     }
 
@@ -151,7 +151,7 @@ struct DSMenuButton: View {
                 }
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(DesignTokens.FontToken.chevron)
             }
             .font(DesignTokens.FontToken.control)
             .foregroundStyle(foreground)
@@ -168,7 +168,7 @@ struct DSMenuButton: View {
 
     private var foreground: Color {
         switch style {
-        case .primary, .dangerFill: .white
+        case .primary, .dangerFill: DesignTokens.ColorToken.onAccent
         case .secondary: DesignTokens.ColorToken.textPrimary
         case .ghost: DesignTokens.ColorToken.accentText
         case .destructive, .dangerSecondary: DesignTokens.ColorToken.stateDanger
@@ -249,7 +249,7 @@ struct DSBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .medium))
+            .font(DesignTokens.FontToken.badge)
             .foregroundStyle(foreground)
             .padding(.horizontal, DesignTokens.Metrics.badgePaddingHorizontal)
             .padding(.vertical, DesignTokens.Metrics.badgePaddingVertical)
@@ -289,7 +289,7 @@ struct DSPanel<Content: View>: View {
             .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
-                    .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                    .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
             )
     }
 }
@@ -306,7 +306,7 @@ struct DSHoverRow<Content: View>: View {
         Button(action: action) {
             content
                 .padding(.horizontal, DesignTokens.Space.s3)
-                .padding(.vertical, DesignTokens.Space.s3 - 2)
+                .padding(.vertical, DesignTokens.Metrics.rowVerticalPadding)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -370,12 +370,12 @@ struct DSTabs: View {
                         .font(DesignTokens.FontToken.control)
                         .fontWeight(selection == item.id ? .medium : .regular)
                         .foregroundStyle(selection == item.id ? DesignTokens.ColorToken.textPrimary : DesignTokens.ColorToken.textSecondary)
-                        .frame(width: 104, height: DesignTokens.Metrics.tabsHeight - 4)
+                        .frame(width: DesignTokens.Metrics.tabItemWidth, height: DesignTokens.Metrics.tabsHeight - 4)
                         .background(
                             selection == item.id ? DesignTokens.ColorToken.controlBackground : .clear,
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.xs)
                         )
-                        .shadow(color: selection == item.id ? .black.opacity(0.1) : .clear, radius: 1, y: 0.5)
+                        .shadow(color: selection == item.id ? DesignTokens.ColorToken.controlShadow : .clear, radius: DesignTokens.Metrics.tabShadowRadius, y: DesignTokens.Metrics.tabShadowOffsetY)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -383,7 +383,7 @@ struct DSTabs: View {
                 .accessibilityAddTraits(selection == item.id ? [.isSelected] : [])
             }
         }
-        .padding(2)
+        .padding(DesignTokens.Space.s0_5)
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
     }
 }
@@ -412,14 +412,14 @@ struct DSSegmentedControl: View {
                         .font(DesignTokens.FontToken.toolRow)
                         .fontWeight(selection == item.id ? .medium : .regular)
                         .foregroundStyle(selection == item.id ? DesignTokens.ColorToken.textPrimary : DesignTokens.ColorToken.textSecondary)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, DesignTokens.Space.s2)
                         .frame(maxWidth: equalWidth ? .infinity : nil)
                         .frame(height: height - 4)
                         .background(
                             selection == item.id ? DesignTokens.ColorToken.controlBackground : .clear,
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.xs)
                         )
-                        .shadow(color: selection == item.id ? .black.opacity(0.1) : .clear, radius: 1, y: 0.5)
+                        .shadow(color: selection == item.id ? DesignTokens.ColorToken.controlShadow : .clear, radius: DesignTokens.Metrics.tabShadowRadius, y: DesignTokens.Metrics.tabShadowOffsetY)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -427,7 +427,7 @@ struct DSSegmentedControl: View {
                 .accessibilityAddTraits(selection == item.id ? [.isSelected] : [])
             }
         }
-        .padding(2)
+        .padding(DesignTokens.Space.s0_5)
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
         .frame(height: height)
     }
@@ -449,7 +449,7 @@ struct DSToolTextField: View {
             .textFieldStyle(.plain)
             .font(monospaced ? DesignTokens.FontToken.toolRowMono : DesignTokens.FontToken.toolRow)
             .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DesignTokens.Space.s2)
             .frame(height: DesignTokens.Metrics.smallButtonHeight)
             .background(
                 DesignTokens.ColorToken.controlBackground,
@@ -459,7 +459,7 @@ struct DSToolTextField: View {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                     .strokeBorder(
                         isFocused ? DesignTokens.ColorToken.focusRing : DesignTokens.ColorToken.controlBorder,
-                        lineWidth: isFocused ? 2 : 1
+                        lineWidth: isFocused ? DesignTokens.Metrics.focusedBorderWidth : DesignTokens.Metrics.borderWidth
                     )
             )
             .focused($isFocused)
@@ -492,7 +492,7 @@ struct DSFormTextField: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(borderColor, lineWidth: isFocused ? 2 : 1)
+                    .strokeBorder(borderColor, lineWidth: isFocused ? DesignTokens.Metrics.focusedBorderWidth : DesignTokens.Metrics.borderWidth)
             )
             .focused($isFocused)
             .accessibilityLabel(accessibilityLabel ?? placeholder)
@@ -532,7 +532,7 @@ struct DSDateField: View {
             a11yLabel: accessibilityLabel,
             a11yID: accessibilityID
         )
-        .padding(.horizontal, 8)
+        .padding(.horizontal, DesignTokens.Space.s2)
         .frame(height: DesignTokens.Metrics.formHeight)
         .background(
             DesignTokens.ColorToken.controlBackground,
@@ -540,7 +540,7 @@ struct DSDateField: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                .strokeBorder(DesignTokens.ColorToken.controlBorder, lineWidth: 1)
+                .strokeBorder(DesignTokens.ColorToken.controlBorder, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         .opacity(isEnabled ? 1 : DesignTokens.Metrics.disabledAlpha)
     }
@@ -576,7 +576,7 @@ private struct DSDatePickerRepresentable: NSViewRepresentable {
         picker.datePickerStyle = .textField
         picker.isBordered = false
         picker.drawsBackground = false
-        picker.font = NSFont.systemFont(ofSize: 12)
+        picker.font = NSFont.systemFont(ofSize: DesignTokens.Metrics.controlFontSize)
         picker.target = context.coordinator
         picker.action = #selector(Coordinator.dateChanged(_:))
         picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -613,12 +613,12 @@ struct DSNavigationRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: DesignTokens.Space.s2) {
-                DSSidebarIconView(icon: icon, color: isActive ? .white : DesignTokens.ColorToken.textSecondary)
+                DSSidebarIconView(icon: icon, color: isActive ? DesignTokens.ColorToken.onAccent : DesignTokens.ColorToken.textSecondary)
                 if !isCollapsed {
                     Text(title)
                         .font(DesignTokens.FontToken.body)
                         .fontWeight(isActive ? .semibold : .regular)
-                        .foregroundStyle(isActive ? .white : DesignTokens.ColorToken.textPrimary)
+                        .foregroundStyle(isActive ? DesignTokens.ColorToken.onAccent : DesignTokens.ColorToken.textPrimary)
                     Spacer()
                 }
             }
@@ -674,7 +674,7 @@ struct DSIconButton: View {
                 .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(border, lineWidth: 1)
+                        .strokeBorder(border, lineWidth: DesignTokens.Metrics.borderWidth)
                 )
         }
         .buttonStyle(.plain)

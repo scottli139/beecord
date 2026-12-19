@@ -99,7 +99,7 @@ struct ConsoleView: View {
             ) { key in
                 setDirectionFilter(key)
             }
-            .frame(width: 200)
+            .frame(width: DesignTokens.Layout.consoleDirectionControlWidth)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("console.directionFilter")
 
@@ -126,7 +126,7 @@ struct ConsoleView: View {
                 accessibilityLabel: "过滤",
                 accessibilityID: "console.filterField"
             )
-            .frame(maxWidth: 220)
+            .frame(maxWidth: DesignTokens.Layout.consoleTypeFilterMaxWidth)
 
             DSButton(title: "清除", style: .secondary, size: .small, accessibilityID: "console.clearButton") {
                 viewModel.clear()
@@ -160,7 +160,7 @@ struct ConsoleView: View {
             Text("类型过滤")
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-            LazyVGrid(columns: [GridItem(.fixed(150)), GridItem(.fixed(150)), GridItem(.fixed(150))], alignment: .leading, spacing: 2) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(DesignTokens.Layout.consoleTypeGridColumnWidth)), count: 3), alignment: .leading, spacing: DesignTokens.Space.s0_5) {
                 ForEach(ConsoleViewModel.allTypes, id: \.self) { type in
                     Toggle(ConsoleViewModel.typeName(type), isOn: typePanelBinding(type))
                         .toggleStyle(.checkbox)
@@ -174,7 +174,7 @@ struct ConsoleView: View {
         .background(DesignTokens.ColorToken.surfaceCard, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
-                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         .accessibilityIdentifier("console.typeFilter.panel")
     }
@@ -258,10 +258,10 @@ struct ConsoleView: View {
                 logList
             }
         }
-        .background(Color(red: 0.118, green: 0.118, blue: 0.141), in: RoundedRectangle(cornerRadius: 8))
+        .background(DesignTokens.ColorToken.consoleBackground, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(DesignTokens.ColorToken.surfaceCard2, lineWidth: 1)
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
+                .strokeBorder(DesignTokens.ColorToken.surfaceCard2, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         // 注意：logTable 的 id 挂在 else 分支（logList）上而非本 Group——
         // Group 级 id 会把整组合成单个 AX 元素吞掉子 id（空态时 console.emptyState
@@ -283,7 +283,7 @@ struct ConsoleView: View {
                 }
                 .padding(DesignTokens.Space.s2)
             }
-            .frame(minHeight: 320, idealHeight: 420)
+            .frame(minHeight: DesignTokens.Layout.consoleLogMinHeight, idealHeight: DesignTokens.Layout.consoleLogIdealHeight)
             .accessibilityIdentifier("console.logTable")
             .onChange(of: viewModel.buffer.count) { _, _ in
                 // 新帧滚动到底（P0 简化：总是滚；用户回看历史被打断留 P1 精细化）
@@ -301,37 +301,37 @@ struct ConsoleView: View {
             } label: {
                 HStack(spacing: DesignTokens.Space.s2) {
                     Text(String(format: "%08.3f", entry.ts / 1000))
-                        .foregroundStyle(Color(red: 0.388, green: 0.388, blue: 0.4))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextMuted)
                     Text(entry.direction == .tx ? "→" : "←")
                         .foregroundStyle(entry.direction == .tx
                                          ? DesignTokens.ColorToken.stateSync
                                          : DesignTokens.ColorToken.stateSuccess)
-                        .frame(width: 14)
+                        .frame(width: DesignTokens.Layout.consoleDirectionColumnWidth)
                     Text(ConsoleViewModel.typeName(entry.frame.type))
-                        .foregroundStyle(Color(red: 0.898, green: 0.753, blue: 0.482))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextType)
                     + Text(" 0x" + String(entry.frame.type, radix: 16, uppercase: true))
-                        .foregroundStyle(Color(red: 0.388, green: 0.388, blue: 0.4))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextMuted)
                     Text(viewModel.payloadSummary(for: entry))
-                        .foregroundStyle(Color(red: 0.616, green: 0.616, blue: 0.651))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if let comment = entry.comment {
                         Text("# " + comment)
-                            .foregroundStyle(Color(red: 0.388, green: 0.388, blue: 0.4))
+                            .foregroundStyle(DesignTokens.ColorToken.consoleTextMuted)
                             .italic()
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 .font(DesignTokens.FontToken.toolRowMono)
-                .padding(.vertical, 2)
+                .padding(.vertical, DesignTokens.Space.s0_5)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .background(hoveredRowID == entry.rowID
-                        ? Color.white.opacity(0.06)
+                        ? DesignTokens.ColorToken.consoleHover
                         : (viewModel.highlightedRowID == entry.rowID
-                           ? DesignTokens.ColorToken.stateSync.opacity(0.28)
+                           ? DesignTokens.ColorToken.stateSync.opacity(DesignTokens.Opacity.consoleHighlight)
                            : Color.clear))
             .onHover { hovering in
                 hoveredRowID = hovering ? entry.rowID : (hoveredRowID == entry.rowID ? nil : hoveredRowID)
@@ -340,10 +340,10 @@ struct ConsoleView: View {
 
             if viewModel.expandedIDs.contains(entry.rowID) {
                 Text(viewModel.hexDump(for: entry))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Color(red: 0.616, green: 0.616, blue: 0.651))
+                    .font(DesignTokens.FontToken.monoDense)
+                    .foregroundStyle(DesignTokens.ColorToken.consoleTextPrimary)
                     .padding(DesignTokens.Space.s2)
-                    .background(Color(red: 0.071, green: 0.071, blue: 0.086), in: RoundedRectangle(cornerRadius: 6))
+                    .background(DesignTokens.ColorToken.consoleHexBackground, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
                     .padding(.leading, DesignTokens.Space.s5)
                     .padding(.bottom, DesignTokens.Space.s1)
                     .accessibilityIdentifier("console.logTable.row.\(entry.rowID).hex")
@@ -358,18 +358,18 @@ struct ConsoleView: View {
             } label: {
                 HStack(spacing: DesignTokens.Space.s2) {
                     Text(String(format: "%08.3f", 0))
-                        .foregroundStyle(Color(red: 0.388, green: 0.388, blue: 0.4))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextMuted)
                     Text("←")
                         .foregroundStyle(DesignTokens.ColorToken.stateSuccess)
-                        .frame(width: 14)
+                        .frame(width: DesignTokens.Layout.consoleDirectionColumnWidth)
                     Text("DL_CHUNK ×\(count)（已折叠，点击看明细）")
-                        .foregroundStyle(Color(red: 0.898, green: 0.753, blue: 0.482))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextType)
                     Text(seqRange)
-                        .foregroundStyle(Color(red: 0.616, green: 0.616, blue: 0.651))
+                        .foregroundStyle(DesignTokens.ColorToken.consoleTextPrimary)
                     Spacer(minLength: 0)
                 }
                 .font(DesignTokens.FontToken.toolRowMono)
-                .padding(.vertical, 2)
+                .padding(.vertical, DesignTokens.Space.s0_5)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -405,7 +405,7 @@ struct ConsoleView: View {
                 Text("… 共 \(segment.count) 块，仅渲染前 200 块明细")
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, DesignTokens.Space.s0_5)
             }
         }
         .padding(.leading, DesignTokens.Space.s5)

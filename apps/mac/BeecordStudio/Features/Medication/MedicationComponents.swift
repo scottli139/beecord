@@ -32,7 +32,7 @@ struct MedicationBannerView: View {
                     ProgressView()
                         .progressViewStyle(.linear)
                         .tint(DesignTokens.ColorToken.accent)
-                        .frame(height: 6)
+                        .frame(height: DesignTokens.Metrics.bannerProgressHeight)
                 }
             }
             if let action = banner.action, let onAction {
@@ -54,7 +54,7 @@ struct MedicationBannerView: View {
         .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(borderColor, lineWidth: 1)
+                .strokeBorder(borderColor, lineWidth: DesignTokens.Metrics.borderWidth)
         )
     }
 
@@ -91,23 +91,5 @@ struct MedicationSectionLabel: View {
             .padding(.top, DesignTokens.Space.s4)
             .padding(.bottom, DesignTokens.Space.s2)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// 确认弹窗容器：令牌遮罩 + 420 宽 DSPanel（与设备页弹窗一致，不叠加阴影）。
-struct MedicationModalScrim<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ZStack {
-            DesignTokens.ColorToken.scrim
-                .ignoresSafeArea()
-            DSPanel(padding: DesignTokens.Space.s5) {
-                content
-            }
-            .frame(width: 420)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
     }
 }

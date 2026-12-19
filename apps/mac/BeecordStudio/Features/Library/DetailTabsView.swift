@@ -71,7 +71,7 @@ struct DetailTabContent: View {
                             .font(DesignTokens.FontToken.body)
                             .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                     .accessibilityIdentifier("library.transcript.preparing")
                 }
             case .running(let progress, let segments):
@@ -121,7 +121,7 @@ struct DetailTabContent: View {
                         }
                         .fixedSize()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             case .cancelled:
                 DetailStateContainer {
@@ -134,7 +134,7 @@ struct DetailTabContent: View {
                         }
                         .fixedSize()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             }
         }
@@ -158,7 +158,7 @@ struct DetailTabContent: View {
                         }
                         .fixedSize()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             } else if viewModel.transcriptionController.settings.transcriptionProvider == .local,
                       viewModel.transcriptionController.modelState != .ready {
@@ -182,7 +182,7 @@ struct DetailTabContent: View {
                             .fixedSize()
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             } else if viewModel.transcriptionController.settings.transcriptionProvider == .local {
                 DetailStateContainer {
@@ -206,7 +206,7 @@ struct DetailTabContent: View {
                             .fixedSize()
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             } else {
                 DetailStateContainer {
@@ -219,7 +219,7 @@ struct DetailTabContent: View {
                         }
                         .fixedSize()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
                 }
             }
         }
@@ -245,7 +245,7 @@ struct DetailTabContent: View {
                     .fixedSize()
                     .help(tooltip)
             }
-            .frame(maxWidth: .infinity, minHeight: 96)
+            .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.detailStateMinHeight)
         }
     }
 }

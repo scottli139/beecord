@@ -42,7 +42,7 @@ struct MainWindow: View {
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(DesignTokens.ColorToken.separator)
-                .frame(height: 0.5)
+                .frame(height: DesignTokens.Metrics.hairlineWidth)
                 .padding(.top, DesignTokens.Layout.libraryTitleBarHeight)
         }
         .overlay(alignment: .bottom) {

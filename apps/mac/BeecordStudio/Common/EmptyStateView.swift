@@ -28,7 +28,7 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: DesignTokens.Space.s3) {
             Image(systemName: systemImage)
-                .font(.system(size: 40))
+                .font(.system(size: DesignTokens.Metrics.emptyIcon))
                 .foregroundStyle(DesignTokens.ColorToken.textTertiary)
             Text(title)
                 .font(DesignTokens.FontToken.emptyStateTitle)

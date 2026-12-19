@@ -43,7 +43,7 @@ struct MedicationHistoryView: View {
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             DSBadge(
                 text: viewModel.historyBadgeText,
                 kind: DSBadgeKind(.neutral),
@@ -73,7 +73,7 @@ struct MedicationHistoryView: View {
                 accessibilityPrefix: "medication.history.mode"
             )
             .accessibilityLabel("历史视图")
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             HStack(spacing: DesignTokens.Space.s2) {
                 DSButton(
                     title: "‹ 前一天",
@@ -92,7 +92,7 @@ struct MedicationHistoryView: View {
                     accessibilityLabel: "选择日期",
                     accessibilityID: "medication.history.datePicker"
                 )
-                .frame(width: 122)
+                .frame(width: DesignTokens.Layout.medicationHistoryDateWidth)
                 .disabled(isRange)
                 DSButton(
                     title: "后一天 ›",
@@ -181,7 +181,7 @@ struct MedicationHistoryDayView: View {
             Text(day.title)
                 .font(DesignTokens.FontToken.control.weight(.semibold))
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             Text(day.summaryText)
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
@@ -205,7 +205,7 @@ struct MedicationHistoryDayView: View {
                 .lineSpacing(DesignTokens.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
+        .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.medicationHistoryEmptyMinHeight)
         .padding(.horizontal, DesignTokens.Space.s3)
         .accessibilityElement(children: .contain)
     }
@@ -227,7 +227,7 @@ struct MedicationHistoryDayView: View {
                         .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: DesignTokens.Space.s2)
                 Text("\(group.items.count) 项")
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
@@ -250,7 +250,7 @@ struct MedicationHistoryDayView: View {
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("medication.history.slotGroup.\(day.date).\(group.slotId)")
@@ -267,7 +267,7 @@ struct MedicationHistoryDayView: View {
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             DSBadge(
                 text: row.statusText,
                 kind: DSBadgeKind(row.badgeKind),

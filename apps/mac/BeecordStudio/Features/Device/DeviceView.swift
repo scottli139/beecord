@@ -216,84 +216,56 @@ struct DeviceView: View {
         if let result = viewModel.snapshot.deleteResult,
            let title = viewModel.deleteResultTitle,
            let detail = viewModel.deleteResultDetail {
-            HStack(alignment: .center, spacing: DesignTokens.Space.s3) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                    Text(title)
-                        .font(DesignTokens.FontToken.body.weight(.semibold))
-                        .accessibilityIdentifier("device.deleteResult.title")
-                    Text(detail)
-                        .font(DesignTokens.FontToken.control)
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("device.deleteResult.copy")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if result.isReconciled && !result.remainingIDs.isEmpty {
-                    DSButton(title: "选择剩余文件", style: .secondary, size: .small,
-                             accessibilityID: "device.deleteRetryButton") {
-                        viewModel.selectRemainingDeleteFilesTapped()
-                    }
-                    .fixedSize()
-                }
-            }
-            .padding(DesignTokens.Space.s3)
-            .background(
-                result.isReconciled && result.remainingIDs.isEmpty && result.failures.isEmpty
-                    ? DesignTokens.ColorToken.successSoft
-                    : DesignTokens.ColorToken.warningSoft,
-                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+            let isSuccess = result.isReconciled && result.remainingIDs.isEmpty && result.failures.isEmpty
+            DSResultBanner(
+                kind: isSuccess ? .success : .warning,
+                title: title,
+                detail: detail,
+                accessibilityID: "device.deleteResult",
+                titleAccessibilityID: "device.deleteResult.title",
+                detailAccessibilityID: "device.deleteResult.copy",
+                actionTitle: result.isReconciled && !result.remainingIDs.isEmpty ? "选择剩余文件" : nil,
+                actionAccessibilityID: "device.deleteRetryButton",
+                onAction: result.isReconciled && !result.remainingIDs.isEmpty
+                    ? { viewModel.selectRemainingDeleteFilesTapped() }
+                    : nil
             )
             .padding(.horizontal, DesignTokens.Space.s5)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("device.deleteResult")
         }
     }
 
     private var deleteDialog: some View {
-        ZStack {
-            DesignTokens.ColorToken.scrim
-                .ignoresSafeArea()
-                .onTapGesture { viewModel.cancelDeleteTapped() }
-            DSPanel(padding: DesignTokens.Space.s5) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
-                    Text("从手表删除 \(viewModel.pendingDeleteRows.count) 条录音？")
-                        .font(DesignTokens.FontToken.sectionTitle)
-                    Text("仅删除手表中的文件，不会删除 Mac 录音库。")
-                        .font(DesignTokens.FontToken.control)
-                        .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    HStack(spacing: DesignTokens.Space.s2) {
-                        deleteStat("\(viewModel.pendingDeleteVerifiedCount)", label: "Mac 副本已校验")
-                        deleteStat("\(viewModel.pendingDeleteUnsafeCount)", label: "未下载或未校验")
-                        deleteStat(DeviceViewModel.sizeText(viewModel.pendingDeleteByteCount), label: "预计释放")
-                    }
-                    Text(viewModel.pendingDeleteUnsafeCount > 0
-                         ? "其中 \(viewModel.pendingDeleteUnsafeCount) 条未下载或未校验，删除后无法恢复。"
-                         : "所有选中录音均已在 Mac 录音库中校验，Mac 副本会保留。")
-                        .font(DesignTokens.FontToken.control)
-                        .foregroundStyle(viewModel.pendingDeleteUnsafeCount > 0
-                                         ? DesignTokens.ColorToken.stateWarning
-                                         : DesignTokens.ColorToken.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: DesignTokens.Space.s2) {
-                        Spacer()
-                        DSButton(title: "删除手表文件", style: .destructive,
-                                 isEnabled: viewModel.canEditSelection && !viewModel.pendingDeleteRows.isEmpty,
-                                 accessibilityID: "device.deleteConfirmButton") {
-                            viewModel.confirmDeleteTapped()
-                        }
-                        .fixedSize()
-                        DSButton(title: "取消", style: .primary,
-                                 accessibilityID: "device.deleteCancelButton") {
-                            viewModel.cancelDeleteTapped()
-                        }
-                        .fixedSize()
-                        .keyboardShortcut(.defaultAction)
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("device.deleteDialog")
+        DSConfirmDialog(
+            title: "从手表删除 \(viewModel.pendingDeleteRows.count) 条录音？",
+            message: "仅删除手表中的文件，不会删除 Mac 录音库。",
+            width: DesignTokens.Layout.modalWidth,
+            confirmTitle: "删除手表文件",
+            confirmAccessibilityID: "device.deleteConfirmButton",
+            cancelAccessibilityID: "device.deleteCancelButton",
+            accessibilityID: "device.deleteDialog",
+            isConfirmEnabled: viewModel.canEditSelection && !viewModel.pendingDeleteRows.isEmpty,
+            onConfirm: { viewModel.confirmDeleteTapped() },
+            onCancel: { viewModel.cancelDeleteTapped() }
+        ) {
+            deleteDialogSummary
+        }
+    }
+
+    private var deleteDialogSummary: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
+            HStack(spacing: DesignTokens.Space.s2) {
+                deleteStat("\(viewModel.pendingDeleteVerifiedCount)", label: "Mac 副本已校验")
+                deleteStat("\(viewModel.pendingDeleteUnsafeCount)", label: "未下载或未校验")
+                deleteStat(DeviceViewModel.sizeText(viewModel.pendingDeleteByteCount), label: "预计释放")
             }
-            .frame(width: 420)
+            Text(viewModel.pendingDeleteUnsafeCount > 0
+                 ? "其中 \(viewModel.pendingDeleteUnsafeCount) 条未下载或未校验，删除后无法恢复。"
+                 : "所有选中录音均已在 Mac 录音库中校验，Mac 副本会保留。")
+                .font(DesignTokens.FontToken.control)
+                .foregroundStyle(viewModel.pendingDeleteUnsafeCount > 0
+                                 ? DesignTokens.ColorToken.stateWarning
+                                 : DesignTokens.ColorToken.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

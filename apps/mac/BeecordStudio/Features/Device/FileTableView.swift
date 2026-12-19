@@ -93,13 +93,13 @@ private struct FileRowView: View {
             Text(FileTableView.durationText(row.durationMs))
                 .font(DesignTokens.FontToken.digit)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .frame(width: 56, alignment: .trailing)
+                .frame(width: DesignTokens.Metrics.durationColumnWidth, alignment: .trailing)
             Text(FileTableView.sizeText(row.size))
                 .font(DesignTokens.FontToken.digit)
                 .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: DesignTokens.Metrics.sizeColumnWidth, alignment: .trailing)
             statusBadge
-                .frame(width: 112, alignment: .trailing)
+                .frame(width: DesignTokens.Metrics.statusColumnWidth, alignment: .trailing)
         }
         .frame(height: DesignTokens.Metrics.buttonHeight)
         .padding(.horizontal, DesignTokens.Space.s2)

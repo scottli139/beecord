@@ -61,7 +61,7 @@ struct MedicationEditorView: View {
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .accessibilityIdentifier("medication.editor.subtitle")
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             DSBadge(
                 text: viewModel.editorVersionPreview,
                 kind: DSBadgeKind(.neutral),
@@ -107,7 +107,7 @@ struct MedicationEditorView: View {
                 .font(DesignTokens.FontToken.control.weight(isEditing ? .semibold : .medium))
                 .foregroundStyle(DesignTokens.ColorToken.textPrimary)
                 .lineLimit(1)
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             DSButton(
                 title: "↑",
                 style: .secondary,
@@ -136,7 +136,7 @@ struct MedicationEditorView: View {
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(isEditing ? DesignTokens.ColorToken.accent.opacity(DesignTokens.Opacity.borderMuted) : DesignTokens.ColorToken.separator, lineWidth: 1)
+                .strokeBorder(isEditing ? DesignTokens.ColorToken.accent.opacity(DesignTokens.Opacity.borderMuted) : DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
         )
     }
 
@@ -184,7 +184,7 @@ struct MedicationEditorView: View {
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
             }
-            .frame(width: 132, alignment: .leading)
+            .frame(width: DesignTokens.Layout.medicationTimeFieldWidth, alignment: .leading)
 
             VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                 Text("重复")
@@ -200,7 +200,7 @@ struct MedicationEditorView: View {
                     .foregroundStyle(errors.daysError != nil ? DesignTokens.ColorToken.stateDanger : DesignTokens.ColorToken.textSecondary)
                     .accessibilityIdentifier("medication.editor.error.days")
             }
-            .frame(width: 252, alignment: .leading)
+            .frame(width: DesignTokens.Layout.medicationDaysFieldWidth, alignment: .leading)
         }
     }
 
@@ -220,7 +220,7 @@ struct MedicationEditorView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(on ? DesignTokens.ColorToken.stateWarning : DesignTokens.ColorToken.controlBorder, lineWidth: 1)
+                        .strokeBorder(on ? DesignTokens.ColorToken.stateWarning : DesignTokens.ColorToken.controlBorder, lineWidth: DesignTokens.Metrics.borderWidth)
                 )
                 .contentShape(Rectangle())
         }
@@ -305,7 +305,7 @@ struct MedicationEditorView: View {
                     }
                 }
             }
-            .frame(width: 150, alignment: .leading)
+            .frame(width: DesignTokens.Layout.medicationDoseFieldWidth, alignment: .leading)
 
             DSButton(
                 title: "删除",
@@ -357,7 +357,7 @@ struct MedicationEditorView: View {
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DesignTokens.Space.s2)
             Text("计划内容 \(errors.totalBytes) / 3600")
                 .font(DesignTokens.FontToken.caption)
                 .monospacedDigit()

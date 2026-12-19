@@ -232,7 +232,7 @@ struct BeecordStudioApp: App {
                 rebuildDeviceStackForTransportChange()
             }
         }
-        .defaultSize(width: DesignTokens.Layout.settingsWidth, height: 720)
+        .defaultSize(width: DesignTokens.Layout.settingsWidth, height: DesignTokens.Layout.settingsHeight)
         .windowResizability(.contentSize)
     }
 }

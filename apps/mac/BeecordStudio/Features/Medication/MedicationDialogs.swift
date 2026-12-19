@@ -78,7 +78,7 @@ struct MedicationConflictCard: View {
                         viewModel.dismissConflict()
                     }
                     .fixedSize()
-                    Spacer(minLength: 8)
+                    Spacer(minLength: DesignTokens.Space.s2)
                     DSButton(
                         title: "采用设备计划（v\(deviceVersion)）",
                         style: .secondary,
@@ -140,7 +140,7 @@ struct MedicationConflictCard: View {
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityID)
@@ -153,73 +153,36 @@ struct MedicationActionDialog: View {
     @Bindable var viewModel: MedicationViewModel
     let action: MedicationActionRequest
 
-    private enum FocusTarget: Hashable {
-        case cancel
-        case confirm
-    }
-
-    @FocusState private var focus: FocusTarget?
-
     var body: some View {
-        MedicationModalScrim {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                Text(action.isBackfill ? "补登打卡记录？" : "回改打卡记录？")
-                    .font(DesignTokens.FontToken.sectionTitle)
-                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                    .accessibilityIdentifier("medication.confirm.title")
-                Text(subtitle)
-                    .font(DesignTokens.FontToken.control)
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, DesignTokens.Space.s3)
-                    .accessibilityIdentifier("medication.confirm.subtitle")
+        DSConfirmDialog(
+            title: action.isBackfill ? "补登打卡记录？" : "回改打卡记录？",
+            message: subtitle,
+            width: DesignTokens.Layout.modalWidth,
+            confirmTitle: action.isBackfill ? "确认补登" : "确认修改",
+            confirmStyle: action.isBackfill ? .amber : .primary,
+            confirmAccessibilityID: "medication.confirm.confirm",
+            cancelAccessibilityID: "medication.confirm.cancel",
+            accessibilityID: "medication.confirm.dialog",
+            titleAccessibilityID: "medication.confirm.title",
+            messageAccessibilityID: "medication.confirm.subtitle",
+            isConfirmEnabled: !viewModel.isBusy,
+            onConfirm: { Task { await viewModel.confirmAction() } },
+            onCancel: { viewModel.cancelAction() }
+        ) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
                 diffBox
-                    .padding(.top, DesignTokens.Space.s3)
                 HStack(spacing: DesignTokens.Space.s2) {
                     targetButton(.taken, title: "已服用", accessibilityID: "medication.confirm.target.taken")
                     targetButton(.skipped, title: "已跳过", accessibilityID: "medication.confirm.target.skipped")
                 }
-                .padding(.top, DesignTokens.Space.s3)
                 Text(bodyCopy)
                     .font(DesignTokens.FontToken.control)
                     .foregroundStyle(DesignTokens.ColorToken.textSecondary)
                     .lineSpacing(DesignTokens.Space.s1)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, DesignTokens.Space.s3)
                     .accessibilityIdentifier("medication.confirm.copy")
-                HStack(spacing: DesignTokens.Space.s3) {
-                    Spacer()
-                    DSButton(
-                        title: "取消",
-                        style: .secondary,
-                        size: .regular,
-                        accessibilityID: "medication.confirm.cancel",
-                        showsFocusRing: focus == .cancel
-                    ) {
-                        viewModel.cancelAction()
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .cancel)
-                    DSButton(
-                        title: action.isBackfill ? "确认补登" : "确认修改",
-                        style: action.isBackfill ? .amber : .primary,
-                        size: .regular,
-                        isEnabled: !viewModel.isBusy,
-                        accessibilityID: "medication.confirm.confirm"
-                    ) {
-                        Task { await viewModel.confirmAction() }
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .confirm)
-                }
-                .padding(.top, DesignTokens.Space.s4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                focus = .cancel
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("medication.confirm.dialog")
         }
     }
 
@@ -254,7 +217,7 @@ struct MedicationActionDialog: View {
         .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
-                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: 1)
+                .strokeBorder(DesignTokens.ColorToken.separator, lineWidth: DesignTokens.Metrics.borderWidth)
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("medication.confirm.diff")
@@ -297,7 +260,7 @@ struct MedicationActionDialog: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                         .strokeBorder(
                             active ? DesignTokens.ColorToken.accent : DesignTokens.ColorToken.controlBorder,
-                            lineWidth: 1
+                            lineWidth: DesignTokens.Metrics.borderWidth
                         )
                 )
                 .contentShape(Rectangle())
@@ -313,13 +276,6 @@ struct MedicationActionDialog: View {
 struct MedicationConflictDialog: View {
     @Bindable var viewModel: MedicationViewModel
     let action: MedicationConflictAction
-
-    private enum FocusTarget: Hashable {
-        case cancel
-        case confirm
-    }
-
-    @FocusState private var focus: FocusTarget?
 
     var body: some View {
         let conflict = viewModel.activeConflict
@@ -343,62 +299,30 @@ struct MedicationConflictDialog: View {
             return "将以 v\(overwriteVersion) 重新下发本机计划，\(slotDesc)将被丢弃，且无法再从设备恢复。"
         }()
 
-        return MedicationModalScrim {
+        return DSConfirmDialog(
+            title: title,
+            message: bodyText,
+            width: DesignTokens.Layout.modalWidth,
+            confirmTitle: adopt ? "确认采用" : "确认覆盖",
+            confirmStyle: adopt ? .primary : .dangerFill,
+            confirmAccessibilityID: "medication.conflict.confirm",
+            cancelAccessibilityID: "medication.conflict.cancel",
+            accessibilityID: "medication.conflict.dialog",
+            titleAccessibilityID: "medication.conflict.dialogTitle",
+            messageAccessibilityID: "medication.conflict.dialogCopy",
+            isConfirmEnabled: !viewModel.isBusy,
+            onConfirm: { Task { await viewModel.confirmConflictAction() } },
+            onCancel: { viewModel.cancelConflictAction() }
+        ) {
             VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                Text(title)
-                    .font(DesignTokens.FontToken.sectionTitle)
-                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                    .accessibilityIdentifier("medication.conflict.dialogTitle")
-                Text(bodyText)
-                    .font(DesignTokens.FontToken.control)
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineSpacing(DesignTokens.Space.s1)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, DesignTokens.Space.s3)
-                    .accessibilityIdentifier("medication.conflict.dialogCopy")
-                VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                    Text("• 两种动作都不影响已有打卡历史")
-                    Text("• 未确认前不会发送任何计划写命令")
-                }
-                .font(DesignTokens.FontToken.caption)
-                .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                .padding(DesignTokens.Space.s3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
-                .padding(.top, DesignTokens.Space.s3)
-                HStack(spacing: DesignTokens.Space.s3) {
-                    Spacer()
-                    DSButton(
-                        title: "取消",
-                        style: .secondary,
-                        size: .regular,
-                        accessibilityID: "medication.conflict.cancel",
-                        showsFocusRing: focus == .cancel
-                    ) {
-                        viewModel.cancelConflictAction()
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .cancel)
-                    DSButton(
-                        title: adopt ? "确认采用" : "确认覆盖",
-                        style: adopt ? .primary : .dangerFill,
-                        size: .regular,
-                        isEnabled: !viewModel.isBusy,
-                        accessibilityID: "medication.conflict.confirm"
-                    ) {
-                        Task { await viewModel.confirmConflictAction() }
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .confirm)
-                }
-                .padding(.top, DesignTokens.Space.s4)
+                Text("• 两种动作都不影响已有打卡历史")
+                Text("• 未确认前不会发送任何计划写命令")
             }
+            .font(DesignTokens.FontToken.caption)
+            .foregroundStyle(DesignTokens.ColorToken.textPrimary)
+            .padding(DesignTokens.Space.s3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                focus = .cancel
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("medication.conflict.dialog")
+            .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
         }
     }
 }
@@ -408,28 +332,23 @@ struct MedicationConflictDialog: View {
 struct MedicationClearDialog: View {
     @Bindable var viewModel: MedicationViewModel
 
-    private enum FocusTarget: Hashable {
-        case cancel
-        case clearAll
-        case clearOne
-    }
-
-    @FocusState private var focus: FocusTarget?
-
     var body: some View {
         let model = viewModel.clearDialogModel
-        MedicationModalScrim {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
-                Text(model.title)
-                    .font(DesignTokens.FontToken.sectionTitle)
-                    .foregroundStyle(DesignTokens.ColorToken.textPrimary)
-                    .accessibilityIdentifier("medication.clear.dialogTitle")
-                Text(model.message)
-                    .font(DesignTokens.FontToken.control)
-                    .foregroundStyle(DesignTokens.ColorToken.textSecondary)
-                    .lineSpacing(DesignTokens.Space.s1)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, DesignTokens.Space.s3)
+        DSConfirmDialog(
+            title: model.title,
+            message: model.message,
+            width: DesignTokens.Layout.modalWidth,
+            confirmTitle: model.clearOneTitle,
+            confirmStyle: .dangerFill,
+            confirmAccessibilityID: "medication.clear.clearOne",
+            cancelAccessibilityID: "medication.clear.cancel",
+            accessibilityID: "medication.clear.dialog",
+            titleAccessibilityID: "medication.clear.dialogTitle",
+            isConfirmEnabled: model.canClearOne && !viewModel.isBusy,
+            onConfirm: { Task { await viewModel.confirmClear(allDevices: false) } },
+            onCancel: { viewModel.cancelClearDialog() }
+        ) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.s3) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.s1) {
                     ForEach(model.bullets, id: \.self) { bullet in
                         Text("• \(bullet)")
@@ -441,20 +360,8 @@ struct MedicationClearDialog: View {
                 .padding(DesignTokens.Space.s3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(DesignTokens.ColorToken.surfaceCard2, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
-                .padding(.top, DesignTokens.Space.s3)
-                HStack(spacing: DesignTokens.Space.s3) {
+                HStack {
                     Spacer()
-                    DSButton(
-                        title: "取消",
-                        style: .secondary,
-                        size: .regular,
-                        accessibilityID: "medication.clear.cancel",
-                        showsFocusRing: focus == .cancel
-                    ) {
-                        viewModel.cancelClearDialog()
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .cancel)
                     DSButton(
                         title: "清除全部设备数据",
                         style: .secondary,
@@ -465,27 +372,8 @@ struct MedicationClearDialog: View {
                         Task { await viewModel.confirmClear(allDevices: true) }
                     }
                     .fixedSize()
-                    .focused($focus, equals: .clearAll)
-                    DSButton(
-                        title: model.clearOneTitle,
-                        style: .dangerFill,
-                        size: .regular,
-                        isEnabled: model.canClearOne && !viewModel.isBusy,
-                        accessibilityID: "medication.clear.clearOne"
-                    ) {
-                        Task { await viewModel.confirmClear(allDevices: false) }
-                    }
-                    .fixedSize()
-                    .focused($focus, equals: .clearOne)
                 }
-                .padding(.top, DesignTokens.Space.s4)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                focus = .cancel
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("medication.clear.dialog")
         }
     }
 }

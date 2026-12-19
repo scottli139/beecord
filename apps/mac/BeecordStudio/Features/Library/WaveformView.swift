@@ -122,7 +122,7 @@ struct WaveformView: View {
                 }
                 guard var origin = dragOrigin else { return }
                 let dx = value.location.x - value.startLocation.x
-                if abs(dx) > 2 {
+                if abs(dx) > DesignTokens.Waveform.dragThreshold {
                     origin.moved = true
                     dragOrigin = origin
                 }
@@ -146,10 +146,10 @@ struct WaveformView: View {
     ) {
         guard !columns.isEmpty, viewport.span > 0 else { return }
         let step = WaveformPyramid.detailColumnDuration
-        let midY = (size.height - 18) / 2
+        let midY = (size.height - DesignTokens.Waveform.rulerHeight) / 2
         let first = max(0, Int(floor(viewport.start / step)) - 1)
         let last = min(columns.count - 1, Int(ceil(viewport.end / step)) + 1)
-        let barWidth = max(0.5, size.width / CGFloat(viewport.span) * CGFloat(step) * 0.3)
+        let barWidth = max(0.5, size.width / CGFloat(viewport.span) * CGFloat(step) * DesignTokens.Waveform.barWidthRatio)
 
         if first <= last {
             for index in first...last {
@@ -157,13 +157,13 @@ struct WaveformView: View {
                 guard let fraction = viewport.fraction(for: time) else { continue }
                 let x = CGFloat(fraction) * size.width
                 let column = columns[index]
-                let up = CGFloat(WaveformBinner.normalizedHeight(for: max(0, column.max))) * midY * 0.85
-                let down = CGFloat(WaveformBinner.normalizedHeight(for: abs(min(0, column.min)))) * midY * 0.85
+                let up = CGFloat(WaveformBinner.normalizedHeight(for: max(0, column.max))) * midY * DesignTokens.Waveform.amplitudeRatio
+                let down = CGFloat(WaveformBinner.normalizedHeight(for: abs(min(0, column.min)))) * midY * DesignTokens.Waveform.amplitudeRatio
                 let color = time + step / 2 <= displayPosition
                     ? DesignTokens.ColorToken.accent
-                    : DesignTokens.ColorToken.accent.opacity(0.88)
+                    : DesignTokens.ColorToken.accent.opacity(DesignTokens.Waveform.unplayedOpacity)
                 context.fill(
-                    Path(CGRect(x: x, y: midY - up, width: barWidth, height: max(0.6, up + down))),
+                    Path(CGRect(x: x, y: midY - up, width: barWidth, height: max(DesignTokens.Waveform.minBarHeight, up + down))),
                     with: .color(color)
                 )
             }
@@ -181,12 +181,13 @@ struct WaveformView: View {
         for time in ruler.times {
             guard let fraction = viewport.fraction(for: time) else { continue }
             let x = CGFloat(fraction) * size.width
-            let anchor: UnitPoint = x < 36 ? .leading : (x > size.width - 36 ? .trailing : .center)
+            let margin = DesignTokens.Waveform.labelAnchorMargin
+            let anchor: UnitPoint = x < margin ? .leading : (x > size.width - margin ? .trailing : .center)
             context.draw(
                 Text(Self.rulerTimeText(time, tickStep: ruler.step))
                     .font(DesignTokens.FontToken.caption.monospacedDigit())
                     .foregroundColor(DesignTokens.ColorToken.textTertiary),
-                at: CGPoint(x: x, y: size.height - 8),
+                at: CGPoint(x: x, y: size.height - DesignTokens.Waveform.labelBottomOffset),
                 anchor: anchor
             )
         }
@@ -201,9 +202,9 @@ struct WaveformView: View {
         guard let fraction = viewport.fraction(for: displayPosition) else { return }
         let x = CGFloat(fraction) * size.width
         var line = Path()
-        line.move(to: CGPoint(x: x, y: 3.5))
-        line.addLine(to: CGPoint(x: x, y: size.height - 3.5))
-        context.stroke(line, with: .color(DesignTokens.ColorToken.accent), lineWidth: 1)
+        line.move(to: CGPoint(x: x, y: DesignTokens.Waveform.playheadInset))
+        line.addLine(to: CGPoint(x: x, y: size.height - DesignTokens.Waveform.playheadInset))
+        context.stroke(line, with: .color(DesignTokens.ColorToken.accent), lineWidth: DesignTokens.Metrics.borderWidth)
     }
 
     private static func rulerTimeText(_ seconds: TimeInterval, tickStep: Double? = nil) -> String {

@@ -620,7 +620,11 @@ final class DeviceSyncUITests: XCTestCase {
         element("device.deleteButton").click()
         element("device.deleteConfirmButton").click()
         XCTAssertTrue(waitForExistence("device.deleteProgress"))
-        XCTAssertEqual((element("device.deleteProgress").value as? NSNumber)?.doubleValue, 0)
+        let deleteProgressValue = element("device.deleteProgress").value
+        XCTAssertTrue(
+            (deleteProgressValue as? NSNumber)?.doubleValue == 0 || (deleteProgressValue as? String) == "0.000",
+            "删除进度初始应为 0：\(String(describing: deleteProgressValue))"
+        )
         XCTAssertFalse(element("device.refreshButton").isEnabled)
         XCTAssertFalse(element("device.selectAllCheckbox").isEnabled)
         XCTAssertFalse(element("device.deleteButton").isEnabled)

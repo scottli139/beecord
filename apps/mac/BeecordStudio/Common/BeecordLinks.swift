@@ -8,14 +8,14 @@ enum BeecordLinks {
         let credits = NSMutableAttributedString(
             string: "官网：",
             attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
+                .font: NSFont.systemFont(ofSize: DesignTokens.Metrics.captionFontSize),
                 .foregroundColor: NSColor.secondaryLabelColor,
             ]
         )
         credits.append(NSAttributedString(
             string: website.absoluteString,
             attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
+                .font: NSFont.systemFont(ofSize: DesignTokens.Metrics.captionFontSize),
                 .link: website,
             ]
         ))

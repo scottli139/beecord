@@ -21,11 +21,11 @@ struct ToastView: View {
             Text(message.text)
                 .font(DesignTokens.FontToken.callout)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(DesignTokens.ColorToken.onAccent)
         .padding(.horizontal, DesignTokens.Space.s4)
         .padding(.vertical, DesignTokens.Space.s2)
-        .background(.black.opacity(0.8), in: Capsule())
-        .shadow(color: DesignTokens.ColorToken.scrim, radius: DesignTokens.Space.s2, y: 1)
+        .background(DesignTokens.ColorToken.toastBackground, in: Capsule())
+        .shadow(color: DesignTokens.ColorToken.scrim, radius: DesignTokens.Space.s2, y: DesignTokens.Metrics.shadowOffsetY)
         .accessibilityIdentifier("common.toast")
     }
 }
