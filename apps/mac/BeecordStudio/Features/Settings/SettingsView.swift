@@ -276,6 +276,10 @@ struct SettingsView: View {
                 Text("Apache-2.0")
                     .accessibilityIdentifier("settings.about.license")
             }
+            DSFieldRow(title: "官网") {
+                Link(BeecordLinks.website.absoluteString, destination: BeecordLinks.website)
+                    .accessibilityIdentifier("settings.about.website")
+            }
             DSFieldRow(title: "软件更新") {
                 DSButton(
                     title: "检查更新…",

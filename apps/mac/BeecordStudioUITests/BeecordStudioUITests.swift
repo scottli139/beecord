@@ -208,6 +208,7 @@ final class BeecordStudioUITests: XCTestCase {
         XCTAssertTrue(element("settings.about.version").exists)
         XCTAssertTrue(element("settings.about.protocolVersion").exists)
         XCTAssertTrue(element("settings.about.license").exists)
+        XCTAssertTrue(element("settings.about.website").exists)
         XCTAssertTrue(element("settings.about.tagline").exists)
     }
 

@@ -180,6 +180,11 @@ struct BeecordStudioApp: App {
         // （MainWindow.windowFitDefaultSize，含屏幕收缩）。
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("关于 Beecord Studio") {
+                    NSApp.orderFrontStandardAboutPanel(options: BeecordLinks.aboutPanelOptions)
+                }
+            }
             CommandGroup(after: .appInfo) {
                 AppUpdateMenuItem(controller: appUpdateController)
             }
