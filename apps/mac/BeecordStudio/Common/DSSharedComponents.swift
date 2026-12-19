@@ -149,10 +149,11 @@ struct DSInlineProgress: View {
                 }
             }
             .frame(height: DesignTokens.Metrics.inlineProgressHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityValue(String(format: "%.3f", fraction))
-            .accessibilityIdentifier(accessibilityID ?? "")
+            .accessibilityRepresentation {
+                ProgressView(value: fraction)
+                    .accessibilityLabel(accessibilityLabel)
+                    .accessibilityIdentifier(accessibilityID ?? "")
+            }
         }
     }
 
