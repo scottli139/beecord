@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.4] - 2026-12-20
+
+### Fixed
+
+- Replace hardcoded colors, fonts, opacity and geometry across the Studio UI with design tokens: the protocol console terminal palette, waveform drawing, player play button, toast, empty state, selected rows and shared DS components now use `DesignTokens`.
+- Migrate the device delete dialog, delete result banner and delete progress to the shared `DSConfirmDialog`, `DSResultBanner` and `DSInlineProgress` components, and replace the sync cancel button with `DSButton`.
+- Refactor medication backfill/amend, conflict and clear-data confirmation dialogs onto `DSConfirmDialog` while preserving accessibility identifiers and user-facing copy.
+
+### Added
+
+- Show the official website `https://beecord.beeuc.com` in the Settings About section and the macOS About panel.
+
+### Changed
+
+- Increment the Studio build to 17. Device firmware remains at 0.5.2 / build 614, and the signed firmware manifest and BuzzLink frame format are unchanged.
+
+[0.5.4]: https://github.com/scottli139/beecord/releases/tag/v0.5.4
+
 ## [0.5.3] - 2026-12-19
 
 ### Fixed

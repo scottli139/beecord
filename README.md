@@ -106,7 +106,7 @@ The same BuzzLink implementation is shared across development and testing: the f
 
 ### Download Beecord Studio for macOS
 
-Download the signed and notarized **Beecord Studio 0.5.3** DMG for Apple silicon Macs from [Beecord Downloads](https://beecord.beeuc.com/dl/s/docs/ms/v0.5.3/Beecord-Studio-0.5.3-macos-arm64.dmg). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
+Download the signed and notarized **Beecord Studio 0.5.4** DMG for Apple silicon Macs from [Beecord Downloads](https://beecord.beeuc.com/dl/s/docs/ms/v0.5.4/Beecord-Studio-0.5.4-macos-arm64.dmg). macOS 15 or later is required. Open the DMG and drag Beecord Studio to Applications.
 
 The download entry redirects to the verified ModelScope asset. [GitHub Releases](https://github.com/scottli139/beecord/releases) retains the official release history and fallback assets. Studio can verify a signed manifest and transfer firmware over BLE for A/B updates; devices do not check or download updates themselves. Beecord Studio also updates itself through the signed appcast at `https://beecord.beeuc.com/dl/appcast.xml`: it checks daily by default, and download, install and restart always require your confirmation. See [release mirrors](docs/RELEASE_MIRRORS.md) and [app update release notes](docs/APP_UPDATE_RELEASE.md).
 
