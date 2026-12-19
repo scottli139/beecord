@@ -78,6 +78,14 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.5 0.5.4 正式发布与生产升级验收（2026-12-20）
+
+- 发布标签 `v0.5.4` 对应提交 `bb9d68c`，包含 Studio UI 设计令牌与共享组件收敛（`a6c052d`）和 `DSInlineProgress` 原生进度无障碍值修复；Studio 为 0.5.4 / build 17，双板固件保持 0.5.2 / build 614。
+- 本地 SwiftPM 测试通过；本地 UI 定向验证设置（含官网入口）、控制台、设备删除进度/结果条与全部用药弹窗用例通过。`AccessibilityAuditUITests` 在本机环境报 `Audit failed to complete in time`，由 CI 复核。
+- 最终 mac-test run `50513348092` 全绿；生产预检 run `50513355757` 通过；正式签名公证构建 run `50513796271` 通过；镜像 run `50514336997` 将 10 项资产直传 ModelScope `v0.5.4/`。
+- 本机从 `/dl/` 完整下载 10 项并通过 `shasum -a 256 -c SHA256SUMS.txt`；DMG 通过 `codesign --verify --deep --strict`、`spctl`（Notarized Developer ID）、DMG/App `stapler validate`；appcast 版本 17、固定 URL、长度与 Ed25519 验签通过；固件清单校验和独立 Ed25519 验签通过，固件资产与 v0.5.2 同字节。
+- 生产 Studio 已通过 Sparkle 从 0.5.3 / build 16 实际发现、下载、安装并重启为 0.5.4 / build 17，安装后签名、公证与 staple 复核通过；`channels/appcast.xml` 与直连 ModelScope、`/dl/` 返回同字节（SHA-256 `7b400bfa…d8f3`），`channels/stable.json*` 保持 0.5.2 原始字节。
+
 ### 2.4 0.5.3 正式发布与生产升级验收（2026-12-19）
 
 - 发布标签 `v0.5.3` 对应提交 `6a95cfd`，含 PR #33 设备用药事件序号回退游标修复；Studio 为 0.5.3 / build 16，双板固件保持 0.5.2 / build 614。
