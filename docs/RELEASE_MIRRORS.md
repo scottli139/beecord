@@ -266,7 +266,7 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 ```bash
 gh workflow run modelscope-mirror.yml -f tag=v0.5.0
 # 仅固件发布时使用 7 项资产，不要求 Studio DMG / Appcast：
-gh workflow run modelscope-mirror.yml -f tag=v0.5.5 -f firmware_only=true
+gh workflow run modelscope-mirror.yml -f tag=v0.5.6 -f firmware_only=true
 ```
 
 默认仍校验 10 项 App＋固件资产；`firmware_only=true` 只校验双板 OTA／USB 镜像、清单／签名与 `SHA256SUMS.txt`。

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.6] - 2026-12-20
+
+### Added
+
+- Add 2.16 appearance themes with porcelain (default) and graphite palettes across all pages, the dedicated recording screen, dynamic medication content, system/OTA overlays and font subsets; `classic` remains available for development only.
+- Add the Settings first-row Appearance page with LVGL-drawn porcelain/graphite cards, selection markers, immediate theme switching and NVS persistence (`bee_cfg/theme`); successful saves show `已应用 暖瓷/石墨`, while save failures show `已应用，保存失败，重启后可能恢复` and keep the previous persisted value.
+- Restore the saved appearance theme on boot before UI creation, falling back to porcelain when missing or invalid; keep the 2.16 appearance page and settings entry desktop-only.
+
+### Fixed
+
+- Replace large stack copies of `device_snapshot_t` / `med_snapshot_t` in desktop `*_apply_theme()` paths with shared PSRAM snapshot buffers and raise the 2.16 main task stack to 8192 bytes, fixing a real-device stack overflow exposed by the appearance page.
+- Persist appearance themes through the `buzz_cmds` service task and device notices because the LVGL task stack lives in PSRAM and cannot write NVS directly; fix the real-device assertion on theme selection.
+
+### Changed
+
+- Increment device firmware to 0.5.6 / build 616 for both boards. Beecord Studio remains at 0.5.4 / build 17, and the BuzzLink frame format and Appcast are unchanged.
+- 2.06 is rebuilt with the shared font, settings and notice changes but has no appearance entry point.
+
+[0.5.6]: https://github.com/scottli139/beecord/releases/tag/v0.5.6
+
 ## [0.5.5] - 2026-12-20
 
 ### Added
