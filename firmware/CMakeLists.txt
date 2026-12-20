@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 option(BEECORD_OTA "Build signed A/B OTA images (requires a signing key)" OFF)
+option(BEECORD_DIAG_TEST_COMMANDS "Enable destructive diagnostics test commands" OFF)
 set(BEECORD_OTA_SIGNING_KEY "" CACHE FILEPATH "RSA-3072 PEM key used only for the selected OTA build")
 
 set(BEECORD_BOARD "esp32_s3_touch_amoled_2_06" CACHE STRING "Beecord target board")

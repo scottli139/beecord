@@ -29,6 +29,9 @@ esp_err_t power_axp_irq_debug_read(uint8_t enable[3], uint8_t status[3]);
 // 依次读 STATUS1/2、VBAT H/L、百分比、电池检测、充电控制、芯片 ID 和 ADC 控制，不写寄存器。
 esp_err_t power_axp_raw_debug_read(uint8_t out[9]);
 
+// 依次读 PWROFF(0x21)、PWRON(0x20) 来源寄存器，不写寄存器。
+esp_err_t power_axp_power_source_debug_read(uint8_t *on, uint8_t *off);
+
 #ifdef __cplusplus
 }
 #endif

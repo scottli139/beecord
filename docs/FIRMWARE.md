@@ -108,6 +108,31 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 清单使用签名应用 BIN，USB 救援使用含 bootloader、分区表和初始 OTA 数据的合并 BIN，两者不能混用。
 详见[固件 OTA 计划](FIRMWARE_OTA_PLAN.md)与[发布镜像](RELEASE_MIRRORS.md)。
 
+## 启动历史与崩溃诊断
+
+- 每次启动在 RTC／PMIC 就绪后向 NVS `bee_diag:boots` 追加一条记录，保留最近 16 次。
+  记录包含启动序号、ESP 复位原因、AXP2101 `PWRON/PWROFF`、RTC 本地时间与 OS、
+  最近可信 UTC 时刻、固件版本／构建号／启动槽、板型、电池电压／百分比／充电态及各读取错误码。
+  存储格式带版本、逐条 CRC32 和持久化序号；坏记录单独隔离，16 条满后覆盖最老记录。
+- REPL `diag history` 直接查看历史，`diag export` 输出 JSONL。打开 USB 串口会产生一次
+  `USB_UART_CHIP_RESET`，此前记录仍保留，因此导出结果中会多出一条当次 USB 复位记录。
+- 崩溃转储使用既有 64 KB `coredump` 分区，格式为 ELF + CRC32；保留崩溃任务及最多 12 个
+  其他任务，使用 1792 B 独立内部 RAM 转储栈。`diag coredump` 查看摘要，
+  `diag coredump base64` 导出。任务看门狗仍沿用只告警配置，不把告警改为自动重启。
+- 在仓库根目录可用同一串口会话导出全部诊断：
+
+  ```bash
+  python3 firmware/tools/diag_export.py /dev/cu.usbmodemXXXX /tmp/beecord-diag
+  python3 "$IDF_PATH/components/espcoredump/espcoredump.py" info_corefile -t raw \
+    -c /tmp/beecord-diag/coredump.elf \
+    firmware/build/<构建目录>/beecord-amoled-<板型>.elf
+  ```
+
+  输出包括 `boot-history.jsonl`、`coredump-summary.txt`，有有效转储时另有 `coredump.elf`。
+  ELF 必须与产生该转储的固件匹配。
+- `BEECORD_DIAG_TEST_COMMANDS=ON` 仅用于故障注入构建，额外开放 `diag clear`、`diag fill`、
+  `diag crash` 和 `diag coredump erase`；默认 `OFF` 的镜像只有只读诊断命令。
+
 ## 目录结构
 
 ```
@@ -121,7 +146,7 @@ firmware/
 ├── main/                         # 固件应用（idf.py build 的 main 组件）
 │   ├── main.c                    # 启动入口：NVS/设置 → SD/音频 → RTC → BLE → UI/电源 → REPL
 │   ├── fw_version.h              # FW_VERSION 单点定义（main 与 INFO 应答共用）
-│   ├── console_cmd.c             # USB REPL：rec/ls/get/gain/quality/settings/pwr/rtc/ble 等
+│   ├── console_cmd.c             # USB REPL：rec/ls/get/gain/quality/settings/pwr/rtc/ble/diag 等
 │   ├── proto/                    # BuzzLink 协议层：硬件无关纯 C，宿主可测
 │   │   ├── buzz_proto.h/.c       #   帧格式常量 + 编解码 + 字节流解析
 │   │   ├── buzz_reasm.h/.c       #   FRAG 分片重组

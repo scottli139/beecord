@@ -58,6 +58,10 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 以及 `ui page home|list|widgets|med|sync|settings|about|rec` 跳页与 `ui snap`／`ui snapusb` 抓帧。
 用药功能说明见 [docs/FIRMWARE.md](../docs/FIRMWARE.md) 与 [docs/MEDICATION_PLAN.md](../docs/MEDICATION_PLAN.md)。
 
+双板均提供 `diag history`、`diag export` 和 `diag coredump`，分别用于查看启动历史、导出
+JSONL、查询或导出 Flash 崩溃转储。使用 `tools/diag_export.py` 可在同一串口会话生成完整
+诊断文件，详见 [启动历史与崩溃诊断](../docs/FIRMWARE.md#启动历史与崩溃诊断)。
+
 每块板使用独立 `-B` 目录，sdkconfig 默认落在该目录内。已配置的目录会绑定板型，
 直接换板会报错，须另建目录，避免沿用旧 Flash 与分区配置。
 `managed_components/` 是 IDF 固定的项目级缓存，本地换板时可能自动移除未用组件并重新解析；
@@ -72,13 +76,13 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 | `main/audio/` | ES7210 采集、Opus/Ogg/WAV、录音控制、电平与断电 journal |
 | `main/storage/` | 公共 SDMMC 挂载、文件索引、元数据与流式 CRC |
 | `main/ble/` | NimBLE 可重复启停、按需策略、GATT 与下载推流 |
-| `main/sys/` | 按键、提示音、设置/同步标记、AXP2101 与 PCF85063 |
+| `main/sys/` | 按键、提示音、设置/同步标记、启动诊断、AXP2101 与 PCF85063 |
 | `main/ui/` | LVGL 页面、主题字体、熄屏与快照测试 |
 | `boards/board_api/` | 显示、触控、音频、存储与板型标识的公共接口 |
 | `boards/esp32_s3_touch_amoled_2_06/` | 2.06 配置与已验证驱动路径的封装 |
 | `boards/esp32_s3_touch_amoled_2_16/` | 2.16 配置与板级封装；基础硬件链路验证中，尚未标为已支持 |
 | `test_host/` | macOS / Linux 宿主单测，无需开发板 |
-| `tools/` | REPL、2.16 到货日志采集、向量转换与字体工具 |
+| `tools/` | REPL、诊断导出、2.16 到货日志采集、向量转换与字体工具 |
 
 ## 测试
 

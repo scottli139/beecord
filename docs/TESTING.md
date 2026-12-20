@@ -591,3 +591,21 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
   未随环境清理消除，判定为本机运行器环境限制。CI 环境没有这类弹窗，本机未全绿时不得记为全量通过，仍以 CI 为门禁。
 - 设备端抓帧：录音期间 `ui snapusb` 的 Base64 输出会与日志交错而丢字节（解码长度与 `size=` 不符）；
   改为录音中 `ui snap` 写 SD、停止录音后再 `get snap.bmp` 取回，并按 `size=` 校验长度。
+
+
+### 2026-12-20 持久化启动历史与崩溃诊断
+
+- 固件宿主全量 `make -C firmware/test_host test` 通过；新增 `test_diag_history` 78 checks，
+  覆盖 16 条环绕、重启恢复、保存失败、单条 CRC 损坏隔离、坏头／截断与清空。
+- 2.06／IDF 5.4.4（`build/diag-2.06`）与 2.16／IDF 5.5.6（`build/diag-final-2.16`）
+  默认构建均通过；普通 2.16 镜像不含 `diag clear/fill/crash/coredump erase` 等故障注入入口。
+- 2.16 实机启动历史可跨 USB 串口复位保留，并同时记录成功的 PMIC 来源与共享 I²C 读取错误。
+  注入 18 条后只保留序号 6～21；再次重启后为 7～22，容量、顺序和持久化均符合预期。
+  测试记录随后已导出并清除。
+- `diag crash` 受控崩溃生成 23,460 B ELF，重启历史记录 `PANIC`；`diag coredump` 返回
+  `console_repl` 与 `diag crash injection`。`tools/diag_export.py` 同会话导出 JSONL、摘要和 ELF，
+  官方 `espcoredump.py info_corefile -t raw` 已解析到 `cmd_diag → esp_system_abort` 的调用栈。
+  测试 core dump 随后已导出并清除。原始证据在本机 `build/diag-acceptance-20261220/`。
+- 真实 PWR 长按关机、短按开机后，首条记录为 `POWERON`、`pmicOff=0x01`、`pmicOn=0x01`；
+  随后导出产生的 USB 复位独立成条。最终默认镜像实机复核 `diag crash` 只返回用法，
+  BLE 进入 discoverable 后可正常关闭，录音保持 idle，core dump 测试数据保持已清除状态。

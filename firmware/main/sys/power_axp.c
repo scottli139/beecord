@@ -50,11 +50,13 @@ static bool s_key_irq_ready;
 // 寄存器读：先写 reg 地址再读（新驱动单 API 完成 restart）
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
+    ESP_RETURN_ON_FALSE(s_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "axp device not ready");
     return i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100));
 }
 
 static esp_err_t write_reg(uint8_t reg, uint8_t value)
 {
+    ESP_RETURN_ON_FALSE(s_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "axp device not ready");
     const uint8_t frame[] = { reg, value };
     return i2c_master_transmit(s_dev, frame, sizeof(frame), pdMS_TO_TICKS(100));
 }
@@ -81,6 +83,17 @@ esp_err_t power_axp_raw_debug_read(uint8_t out[9])
         }
     }
     return first_err;
+}
+
+esp_err_t power_axp_power_source_debug_read(uint8_t *on, uint8_t *off)
+{
+    ESP_RETURN_ON_FALSE(on != NULL && off != NULL, ESP_ERR_INVALID_ARG, TAG,
+                        "null power source output");
+    *on = 0xFF;
+    *off = 0xFF;
+    const esp_err_t off_ret = read_regs(0x21, off, 1);
+    const esp_err_t on_ret = read_regs(0x20, on, 1);
+    return off_ret != ESP_OK ? off_ret : on_ret;
 }
 
 static esp_err_t config_pwr_key(void)

@@ -99,6 +99,8 @@ idf_component_register(SRCS "main.c"
                             "sys/settings_esp.c"
                             "sys/sync_marks.c"
                             "sys/sync_marks_esp.c"
+                            "sys/diag_history.c"
+                            "sys/diag_esp.c"
                             "sys/power.c"
                             "sys/power_axp.c"
                             "sys/rtc.c"
@@ -122,6 +124,9 @@ idf_component_register(SRCS "main.c"
 target_compile_definitions(${COMPONENT_LIB} PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_BOARD_ID="${BEECORD_BOARD}")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_IMAGE_NAME="${BEECORD_IMAGE_NAME}")
+if(BEECORD_DIAG_TEST_COMMANDS)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_DIAG_TEST_COMMANDS=1)
+endif()
 
 # 2.16 桌面端默认熄屏 30s（ux-desktop-2.16.md §4.5；settings.c 缺省 10s 保持手表不变）
 if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")

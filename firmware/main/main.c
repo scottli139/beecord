@@ -18,6 +18,7 @@
 #include "nvs_flash.h"
 #include "ota/fw_health.h"
 #include "sys/beep.h"
+#include "sys/diag_esp.h"
 #include "sys/settings.h"
 #include "sys/power_axp.h"
 #include "sys/rtc_pcf.h"
@@ -50,6 +51,9 @@ void app_main(void)
     }
     if (sync_marks_esp_init() != ESP_OK) {
         ESP_LOGE(TAG, "sync marks init failed, runtime-only");
+    }
+    if (diag_esp_init() != ESP_OK) {
+        ESP_LOGE(TAG, "diagnostics init failed, runtime-only");
     }
 
     buzz_sdcard_probe();
@@ -125,6 +129,9 @@ void app_main(void)
     // M5.4 二阶段：AXP2101 电源轮询（须在 bsp i2c 与 UI 消息队列就绪后）
     if (power_axp_start() != ESP_OK) {
         ESP_LOGE(TAG, "power axp start failed, battery status unavailable");
+    }
+    if (diag_esp_record_boot() != ESP_OK) {
+        ESP_LOGW(TAG, "boot diagnostics save failed");
     }
 
     if (fw_health_start() != ESP_OK) {

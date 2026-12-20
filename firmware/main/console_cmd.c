@@ -16,8 +16,11 @@
 #include "sdkconfig.h"
 #include "esp_attr.h"
 #include "esp_console.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_partition.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
@@ -31,6 +34,7 @@
 #include "ota/buzz_fw.h"
 #include "storage/file_index.h"
 #include "rec_meta_esp.h"
+#include "sys/diag_history.h"
 #include "sys/keyd_gpio.h"
 #include "sys/power_axp.h"
 #include "sys/rtc.h"
@@ -669,6 +673,230 @@ static int cmd_model(int argc, char **argv)
     return 0;
 }
 
+static const char *diag_reset_name(uint8_t reason)
+{
+    static const char *const names[] = {
+        "UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT", "WDT",
+        "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP",
+    };
+    return reason < sizeof(names) / sizeof(names[0]) ? names[reason] : "UNKNOWN";
+}
+
+static const char *diag_slot_name(uint8_t slot)
+{
+    static const char *const names[] = {"unknown", "factory", "ota_0", "ota_1"};
+    return slot < sizeof(names) / sizeof(names[0]) ? names[slot] : "unknown";
+}
+
+static const char *diag_board_name(uint8_t board)
+{
+    static const char *const names[] = {"unknown", "2.06", "2.16"};
+    return board < sizeof(names) / sizeof(names[0]) ? names[board] : "unknown";
+}
+
+static void diag_print_record(const diag_boot_record_t *r, bool json)
+{
+    rtc_datetime_t dt;
+    char local[32] = {0};
+    const bool has_local = r->rtc_local_epoch_s >= 0 &&
+                           rtc_epoch_to_datetime(r->rtc_local_epoch_s, &dt);
+    if (has_local) {
+        snprintf(local, sizeof(local), "%04u-%02u-%02u %02u:%02u:%02u",
+                 (unsigned)dt.year, (unsigned)dt.month, (unsigned)dt.day,
+                 (unsigned)dt.hour, (unsigned)dt.minute, (unsigned)dt.second);
+    }
+    if (json) {
+        printf("{\"type\":\"boot\",\"seq\":%" PRIu32 ",\"resetReason\":%u,"
+               "\"resetName\":\"%s\",\"pmicOn\":%u,\"pmicOff\":%u,"
+               "\"slot\":\"%s\",\"firmware\":\"%s\",\"build\":%" PRIu32 ","
+               "\"board\":\"%s\",\"rtcValid\":%s,\"rtcLocal\":",
+               r->seq, (unsigned)r->reset_reason, diag_reset_name(r->reset_reason),
+               (unsigned)r->pmic_on, (unsigned)r->pmic_off, diag_slot_name(r->slot),
+               r->fw_version, r->fw_build, diag_board_name(r->board),
+               (r->flags & DIAG_FLAG_RTC_VALID) != 0u ? "true" : "false");
+        if (has_local) {
+            printf("\"%s\"", local);
+        } else {
+            printf("null");
+        }
+        printf(",\"rtcLocalEpochS\":%" PRId64 ",\"rtcOs\":%s,\"utcOffsetMin\":%d,"
+               "\"lastTrustedEpochMs\":",
+               r->rtc_local_epoch_s, (r->flags & DIAG_FLAG_RTC_OS) != 0u ? "true" : "false",
+               (int)r->utc_offset_min);
+        if (r->last_trusted_epoch_ms > 0) {
+            printf("%" PRId64, r->last_trusted_epoch_ms);
+        } else {
+            printf("null");
+        }
+        printf(",\"timeSynced\":%s,\"batteryValid\":%s,\"vbatMv\":%u,"
+               "\"batteryPct\":%u,\"charging\":%s,\"pmicValid\":%s,"
+               "\"rtcErr\":%ld,\"powerErr\":%ld,\"pmicErr\":%ld}\n",
+               (r->flags & DIAG_FLAG_TIME_SYNCED) != 0u ? "true" : "false",
+               (r->flags & DIAG_FLAG_BATTERY_VALID) != 0u ? "true" : "false",
+               (unsigned)r->vbat_mv, (unsigned)r->battery_pct,
+               (r->flags & DIAG_FLAG_CHARGING) != 0u ? "true" : "false",
+               (r->flags & DIAG_FLAG_PMIC_VALID) != 0u ? "true" : "false",
+               (long)r->rtc_err, (long)r->power_err, (long)r->pmic_err);
+        return;
+    }
+    printf("[%lu] reset=%u(%s) pmicOn=0x%02X pmicOff=0x%02X slot=%s fw=%s/%lu board=%s\n",
+           (unsigned long)r->seq, (unsigned)r->reset_reason, diag_reset_name(r->reset_reason),
+           (unsigned)r->pmic_on, (unsigned)r->pmic_off, diag_slot_name(r->slot),
+           r->fw_version, (unsigned long)r->fw_build, diag_board_name(r->board));
+    printf("     rtc=%s valid=%u os=%u utcOffset=%d trusted=%" PRId64 "\n",
+           has_local ? local : "invalid", (r->flags & DIAG_FLAG_RTC_VALID) != 0u,
+           (r->flags & DIAG_FLAG_RTC_OS) != 0u, (int)r->utc_offset_min,
+           r->last_trusted_epoch_ms);
+    printf("     battery=%umV/%u%% valid=%u charging=%u errors rtc=%ld power=%ld pmic=%ld\n",
+           (unsigned)r->vbat_mv, (unsigned)r->battery_pct,
+           (r->flags & DIAG_FLAG_BATTERY_VALID) != 0u,
+           (r->flags & DIAG_FLAG_CHARGING) != 0u,
+           (long)r->rtc_err, (long)r->power_err, (long)r->pmic_err);
+}
+
+static int diag_history_print(bool json)
+{
+    if (json) {
+        printf("{\"type\":\"history\",\"count\":%u,\"capacity\":%u,\"nextSeq\":%lu,"
+               "\"saveOk\":%s,\"rejected\":%lu}\n",
+               (unsigned)diag_history_count(), (unsigned)DIAG_HISTORY_CAPACITY,
+               (unsigned long)diag_history_next_seq(),
+               diag_history_last_save_ok() ? "true" : "false",
+               (unsigned long)diag_history_rejected());
+    } else {
+        printf("history: count=%u/%u nextSeq=%lu saveOk=%u rejected=%lu\n",
+               (unsigned)diag_history_count(), (unsigned)DIAG_HISTORY_CAPACITY,
+               (unsigned long)diag_history_next_seq(), diag_history_last_save_ok(),
+               (unsigned long)diag_history_rejected());
+    }
+    for (uint32_t i = 0; i < diag_history_count(); ++i) {
+        diag_print_record(diag_history_at(i), json);
+    }
+    return 0;
+}
+
+static int diag_coredump_print(bool export_b64)
+{
+    const esp_err_t check_ret = esp_core_dump_image_check();
+    size_t address = 0;
+    size_t size = 0;
+    const esp_err_t get_ret = esp_core_dump_image_get(&address, &size);
+    printf("coredump: check=%s address=0x%08X size=%u get=%s\n",
+           esp_err_to_name(check_ret), (unsigned)address, (unsigned)size,
+           esp_err_to_name(get_ret));
+    if (check_ret != ESP_OK || get_ret != ESP_OK) {
+        return 1;
+    }
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
+    if (!export_b64) {
+        static esp_core_dump_summary_t summary;
+        const esp_err_t summary_ret = esp_core_dump_get_summary(&summary);
+        if (summary_ret == ESP_OK) {
+            printf("task=%s pc=0x%08lX cause=%lu appElfSha256=%s\n",
+                   summary.exc_task, (unsigned long)summary.exc_pc,
+                   (unsigned long)summary.ex_info.exc_cause,
+                   (char *)summary.app_elf_sha256);
+        } else {
+            printf("summary: %s\n", esp_err_to_name(summary_ret));
+        }
+        char reason[200];
+        if (esp_core_dump_get_panic_reason(reason, sizeof(reason)) == ESP_OK) {
+            printf("reason=%s\n", reason);
+        }
+        return 0;
+    }
+#else
+    if (!export_b64) {
+        return 0;
+    }
+#endif
+    const esp_partition_t *partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+    if (partition == NULL) {
+        printf("coredump partition not found\n");
+        return 1;
+    }
+    printf("-----BEGIN COREDUMP.ELF size=%u-----\n", (unsigned)size);
+    fflush(stdout);
+    static uint8_t raw[GET_CHUNK_RAW];
+    static uint8_t b64[GET_B64_LINE];
+    size_t sent = 0;
+    while (sent < size) {
+        size_t want = size - sent;
+        if (want > sizeof(raw)) {
+            want = sizeof(raw);
+        }
+        if (esp_partition_read(partition, sent, raw, want) != ESP_OK) {
+            printf("coredump read failed at %u\n", (unsigned)sent);
+            return 1;
+        }
+        b64_encode(raw, want, (char *)b64);
+        const size_t out_len = 4 * ((want + 2) / 3);
+        fwrite(b64, 1, out_len, stdout);
+        fputc('\n', stdout);
+        fflush(stdout);
+        sent += want;
+    }
+    printf("-----END COREDUMP.ELF sent=%u-----\n", (unsigned)sent);
+    fflush(stdout);
+    return 0;
+}
+
+static int cmd_diag(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "history") == 0) {
+        return diag_history_print(false);
+    }
+    if (strcmp(argv[1], "export") == 0) {
+        return diag_history_print(true);
+    }
+#if defined(BEECORD_DIAG_TEST_COMMANDS)
+    if (strcmp(argv[1], "coredump") == 0 && argc >= 3 && strcmp(argv[2], "erase") == 0) {
+        return esp_core_dump_image_erase() == ESP_OK ? 0 : 1;
+    }
+#endif
+    if (strcmp(argv[1], "coredump") == 0) {
+        return diag_coredump_print(argc >= 3 && strcmp(argv[2], "base64") == 0);
+    }
+#if defined(BEECORD_DIAG_TEST_COMMANDS)
+    if (strcmp(argv[1], "clear") == 0) {
+        return diag_history_clear() == 0 ? 0 : 1;
+    }
+    if (strcmp(argv[1], "fill") == 0 && argc == 3) {
+        char *end = NULL;
+        const long count = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\0' || count < 1 || count > 128) {
+            printf("fill count must be 1..128\n");
+            return 1;
+        }
+        diag_boot_record_t record;
+        memset(&record, 0, sizeof(record));
+        record.pmic_on = 0xFF;
+        record.pmic_off = 0xFF;
+        record.rtc_local_epoch_s = -1;
+        record.battery_pct = 0xFF;
+        snprintf(record.fw_version, sizeof(record.fw_version), "test");
+        for (long i = 0; i < count; ++i) {
+            if (diag_history_append(&record) < 0) {
+                printf("fill save failed at %ld\n", i);
+                return 1;
+            }
+        }
+        return diag_history_print(false);
+    }
+    if (strcmp(argv[1], "crash") == 0) {
+        printf("diag crash injection\n");
+        fflush(stdout);
+        esp_system_abort("diag crash injection");
+    }
+#endif
+    printf("Usage:\n  diag history             查看启动历史\n"
+           "  diag export              导出 JSONL\n"
+           "  diag coredump            查看崩溃转储摘要\n"
+           "  diag coredump base64     导出崩溃转储\n");
+    return 1;
+}
+
 static int cmd_format(int argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "confirm") != 0) {
@@ -881,6 +1109,12 @@ esp_err_t console_cmd_start_repl(void)
         .hint = NULL,
         .func = &cmd_model,
     };
+    const esp_console_cmd_t diag_cmd = {
+        .command = "diag",
+        .help = "启动历史与崩溃转储查询/导出",
+        .hint = "[history|export|coredump [base64]]",
+        .func = &cmd_diag,
+    };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&rec_cmd), TAG, "register rec failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ls_cmd), TAG, "register ls failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&fileinfo_cmd), TAG, "register fileinfo failed");
@@ -900,6 +1134,7 @@ esp_err_t console_cmd_start_repl(void)
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&rtc_cmd), TAG, "register rtc failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&format_cmd), TAG, "register format failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&model_cmd), TAG, "register model failed");
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&diag_cmd), TAG, "register diag failed");
 #ifdef BEECORD_HAS_MED
     const esp_console_cmd_t med_cmd = {
         .command = "med",
