@@ -78,6 +78,14 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.10 2.16 蓝牙启动崩溃与主页日期观感修复（2026-12-20，待发版）
+
+- 现象：0.5.6 在 2.16 点主页/同步页开启蓝牙时 PANIC（`diag history` reset=4；coredump `nimble_host` `assert failed: xQueueSemaphoreTake queue.c:1713 (pxQueue->uxItemSize == 0)`；复现时 `buzz_cmds` 在 `esp_nimble_init → npl_freertos_eventq_init` 触发 TLSF `remove_free_block` 异常，串口先出现 `BLE_INIT: Malloc failed`）。
+- 定位：2.16 主题版把 LVGL 对象/文本/样式堆（约 90KB）放在内部 RAM，`desk_ui: UI model up` 内部空闲由主题前 83.5KB 降至 69.8KB；存在 6.3s 录音后更降至 62.7KB，启动后 `heap` 仅 `internal free 36924 / largest 15360`。BLE 控制器需要内部 DMA 内存，开启前可用量不足导致 `esp_bt_controller_init` 分配失败并引发堆/队列损坏；“无录音”或无主题状态仅勉强通过，属于脆弱边界。
+- 修复：仅 2.16 启用 `CONFIG_LV_USE_CUSTOM_MALLOC`（`boards/esp32_s3_touch_amoled_2_16/sdkconfig.defaults`），新增 `main/ui/desktop/lv_mem_esp.c` 用 `heap_caps_malloc(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)` 实现 `lv_malloc_core`／`realloc`／`free` 等 LVGL 分配钩子（PSRAM 分配失败回退内部堆），`desk_task.c` 在 `ui_init` 保留链接锚点；2.06 继续使用 C 库分配。同时主页暖瓷／石墨日期字号由 `FONT_SUBTITLE` 14 改为 `FONT_DESK_BODY` 16，时间/日期间距由 4 改为 16（时钟区仍 100px），对应原型 `.theme-modern .clock-date` 同步为 16px。
+- 验证（本地签名 2.16 镜像临时写入 `factory` 0x10000、保留 NVS 与录音）：启动后 `heap` 内部空闲 **127,908B**、最大块 **86,016B**；`ble on` 后内部空闲 **85,860B**、最大块 **53,248B**，连续 `ble on/off/on` 无 crash；走同步页真实路径 `ui page sync` + `ui ble` 开启/关闭蓝牙、CLI INFO/LIST/med events 全部通过；逐页导航（settings/about/appearance/widgets/med/list/home）与 `ui snapusb` 抓帧无异常，内部空闲保持约 127.6KB。实机抓帧 home（`build/fix-2.16/home-live.png`）确认日期 16px 与间距改善。`make -C firmware/test_host test` 553 checks 通过；`make -C firmware/sim flows` 通过。
+- 边界：修复仅完成源码与 2.16 实机验证，v0.5.6 标签和已发布资产未改动；2.16 仍存在既有共享 I²C／PMIC/RTC 间歇错误；待确认是否发布 0.5.7 并重建双板镜像与正式验收。
+
 ### 2.9 v0.5.6 固件发布与双板生产 OTA 验收（2026-12-20）
 
 - 发布源码 `f24ad78d6efc9c72bbebd45d0b877a3a9b5481a7`（tag `v0.5.6`），双板固件 **0.5.6 / build 616**，Studio 保持 **0.5.4 / build 17**，Appcast 不变。最终 mac-test run `50619358556`、双板固件构建 run `50619358578`、固件宿主测试 run `50619358561` 均通过；本地生产 RSA 签名、合并镜像逐段校验、`validate_firmware_manifest.py`、独立 Ed25519 验签及 7 项资产 `SHA256SUMS.txt` 均通过。

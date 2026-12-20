@@ -17,7 +17,8 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_model.c"
         "ui/desktop/desk_icons.c"
         "ui/desktop/desk_console.c"
-        "ui/desktop/desk_theme.c")
+        "ui/desktop/desk_theme.c"
+        "ui/desktop/lv_mem_esp.c")
     set(BEECORD_UI_FORM_INCLUDES "ui/desktop")
     # v0.6 用药提醒：硬件无关模型/存储/协议编解码仅 2.16 构建编入（W1 P1 T1.4）
     set(BEECORD_MED_SRCS

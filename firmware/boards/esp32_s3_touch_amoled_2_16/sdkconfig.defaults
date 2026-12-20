@@ -8,6 +8,11 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32_s3_touch_amoled_2_16/partit
 # 控制器与 2.06 的既有内存策略不变。
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 
+# 2.16 桌面 LVGL 对象堆改由 PSRAM 分配（ui/desktop/lv_mem_esp.c），
+# 把内部 RAM 留给 BLE 控制器与 OTA 二次验签；2.06 保持 C 库默认分配。
+# CONFIG_LV_USE_CLIB_MALLOC is not set
+CONFIG_LV_USE_CUSTOM_MALLOC=y
+
 # 桌面 UI 图标：LV_SYMBOL_* 内置 FontAwesome 字形（DESIGN_SYSTEM §1.5 优先），
 # 状态栏/导航/浮层用 16/20 两档；2.06 手表不引用这两档字体，默认不开启。
 CONFIG_LV_FONT_MONTSERRAT_16=y

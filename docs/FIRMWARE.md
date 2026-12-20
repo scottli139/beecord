@@ -199,7 +199,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | UI | LVGL 9.6.0~1；2.06 使用 `esp_lvgl_port` 2.9.0，2.16 使用 `esp_lv_adapter` | 2.06 已用；2.16 已完成首轮实机页面与触控验证，仍须覆盖全部状态 |
 | Ogg 封装 | 手写 `ogg_writer`（本仓 `main/audio/`，约 300 行） | ✅ 已实现 + 宿主单测 |
 | 音频编码 | `esphome/micro-opus` ^0.3.6（定点模式，16kHz 单声道 VBR ~44kbps） | ✅ M3 已用（解析 0.3.6） |
-| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 双板已实测；2.16 的 LVGL 栈为 16KB PSRAM，NimBLE host 动态分配也使用 PSRAM |
+| PSRAM | 8MB octal（80MHz，caps_alloc） | ✅ 双板已实测；2.16 的 LVGL 栈为 16KB PSRAM、LVGL 对象/文本/样式堆与 NimBLE host 动态分配均使用 PSRAM |
 | 存储 | FATFS + SDMMC 1-bit；公共挂载逻辑 + 板级引脚配置 | ✅ 双板已挂载实卡；2.16 实卡格式化已通过，长录待验收 |
 | BLE | NimBLE（MTU 247，IDF 内置组件） | ✅ 2.06 已用（GATT 服务 + 全命令 + 下载流） |
 

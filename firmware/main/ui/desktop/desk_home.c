@@ -504,9 +504,9 @@ void desk_home_apply_theme(void)
     const bool modern = desk_theme_is_modern();
     lv_obj_set_height(s_clock, desk_theme_clock_height());
     lv_obj_set_style_pad_top(s_clock, modern ? 4 : 10, 0);
-    lv_obj_set_style_pad_row(s_clock, modern ? 4 : 10, 0);
+    lv_obj_set_style_pad_row(s_clock, modern ? 16 : 10, 0);
     ui_theme_apply_text(s_time_label, modern ? FONT_DISPLAY : FONT_TIMER, D_TEXT);
-    ui_theme_apply_text(s_date_label, modern ? FONT_SUBTITLE : FONT_BODY, D_TEXT2);
+    ui_theme_apply_text(s_date_label, modern ? FONT_DESK_BODY : FONT_BODY, D_TEXT2);
 
     lv_obj_set_height(s_notice, desk_theme_notice_height());
     ui_theme_apply_text(s_notice_label, modern ? FONT_BODY : FONT_CALLOUT,

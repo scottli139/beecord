@@ -42,6 +42,10 @@
 
 static const char *TAG = "desk_ui";
 
+#ifdef ESP_PLATFORM
+void lv_mem_esp_init(void);
+#endif
+
 #define UI_TASK_PRIO 3
 #define UI_TASK_STACK 16384
 #define UI_MSG_QUEUE_LEN 16
@@ -234,6 +238,9 @@ bool ui_is_ready(void)
 
 esp_err_t ui_init(void)
 {
+#ifdef ESP_PLATFORM
+    lv_mem_esp_init();
+#endif
     ESP_RETURN_ON_FALSE(!s_ready, ESP_ERR_INVALID_STATE, TAG, "ui already init");
 
     s_msg_q = xQueueCreate(UI_MSG_QUEUE_LEN, sizeof(ui_msg_t));

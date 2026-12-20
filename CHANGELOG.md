@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.7] - 2026-12-20
+
+### Fixed
+
+- Fix the 2.16 Bluetooth/sync startup crash: move the LVGL object, text and style heap (about 90 KB) from internal RAM to PSRAM via a 2.16-only custom allocator (`ui/desktop/lv_mem_esp.c`, `CONFIG_LV_USE_CUSTOM_MALLOC`), leaving enough internal DMA memory for the BLE controller even when recordings are present. `0.5.6` could hit `BLE_INIT: Malloc failed` and NimBLE/heap corruption when enabling Bluetooth.
+- Increase the 2.16 porcelain/graphite home date text from 14 px to 16 px and the gap between time and date from 4 px to 16 px for better readability.
+
+### Changed
+
+- Increment device firmware to 0.5.7 / build 617 for both boards. Beecord Studio remains at 0.5.4 / build 17, and the BuzzLink frame format and Appcast are unchanged.
+- 2.06 is rebuilt at 0.5.7 / build 617 with no functional changes beyond the shared version.
+
+[0.5.7]: https://github.com/scottli139/beecord/releases/tag/v0.5.7
+
 ## [0.5.6] - 2026-12-20
 
 ### Added
