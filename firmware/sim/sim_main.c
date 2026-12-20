@@ -28,6 +28,7 @@
 #include "med_model.h"
 #endif
 
+#ifdef BEECORD_HAS_MED
 static uint32_t object_tree_count(lv_obj_t *obj)
 {
     if (obj == NULL) {
@@ -46,6 +47,7 @@ static uint32_t object_tree_count_all(void)
     return object_tree_count(lv_scr_act()) + object_tree_count(lv_layer_top()) +
            object_tree_count(lv_layer_sys());
 }
+#endif
 
 static uint32_t s_virtual_tick;
 static uint32_t virtual_tick_cb(void)
@@ -180,8 +182,8 @@ static bool parse_key(const char *name, keyd_key_id_t *key, keyd_event_t *ev)
 }
 
 // ---------- 脚本化指针（--ptr，仅无头；经真实 LVGL indev 事件路径） ----------
-// 格式：down@ms:目标  up@ms  tap@ms:目标；目标 = pause|mark|stop（符号操作，
-// 仅手表形态，坐标生效时从实时布局解析）或 x,y（屏幕像素）。按时间顺序给出。
+// 格式：down@ms:目标  move@ms:x,y  up@ms  tap@ms:目标；目标 = pause|mark|stop
+//（符号操作，仅手表形态，坐标生效时从实时布局解析）或 x,y（屏幕像素）。按时间顺序给出。
 static bool parse_ptr_target(const char *s, int32_t *x, int32_t *y, int8_t *op)
 {
     if (strcmp(s, "pause") == 0) {
@@ -234,7 +236,7 @@ static bool add_ptr(const char *spec)
         sim_pointer_up(ms);
         return true;
     }
-    if (strcmp(verb, "down") != 0 && strcmp(verb, "tap") != 0) {
+    if (strcmp(verb, "down") != 0 && strcmp(verb, "move") != 0 && strcmp(verb, "tap") != 0) {
         return false;
     }
     if (*end != ':') {
@@ -245,6 +247,13 @@ static bool add_ptr(const char *spec)
     int8_t op = -1;
     if (!parse_ptr_target(end + 1, &x, &y, &op)) {
         return false;
+    }
+    if (strcmp(verb, "move") == 0) {
+        if (op >= 0) {
+            return false;
+        }
+        sim_pointer_move(ms, x, y);
+        return true;
     }
     if (strcmp(verb, "down") == 0) {
         if (op >= 0) {
@@ -273,6 +282,7 @@ static void usage(const char *argv0)
            "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化 7=换肤）\n"
            "  --add-file-at ms      定时新增录音文件并发布模型（列表刷新回归）\n"
            "  --ptr down@ms:目标    脚本化指针按下（目标=pause|mark|stop 或 x,y；仅手表形态符号操作）\n"
+           "  --ptr move@ms:x,y     脚本化指针保持按下并移动\n"
            "  --ptr up@ms           脚本化指针松开\n"
            "  --ptr tap@ms:目标     脚本化指针单击（按下 100ms 后松开）\n"
            "  --format-fail         假后端下一次格式化以失败完成\n"
@@ -332,7 +342,7 @@ int main(int argc, char **argv)
             }
         } else if (strcmp(argv[i], "--ptr") == 0 && i + 1 < argc) {
             if (!add_ptr(argv[++i])) {
-                fprintf(stderr, "--ptr 格式错误（应 down@ms:目标|up@ms|tap@ms:目标）: %s\n",
+                fprintf(stderr, "--ptr 格式错误（应 down@ms:目标|move@ms:x,y|up@ms|tap@ms:目标）: %s\n",
                         argv[i]);
                 return 2;
             }

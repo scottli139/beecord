@@ -13,6 +13,7 @@ extern "C" {
 #endif
 
 void desk_rec_create(void); // 建独立会话屏（ui_init 流程调用）
+void desk_rec_apply_theme(void); // 保留会话状态并应用当前主题
 void desk_rec_show(bool show);
 bool desk_rec_is_active(void); // 会话屏当前是否在前台
 void desk_rec_on_rec_event(buzz_rec_evt_t evt);

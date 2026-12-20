@@ -21,11 +21,19 @@
 #define REC_POLL_MS 200u
 #define REC_HISTORY_N DESK_REC_BARS
 
+static int32_t rec_level_height(void);
+
 static lv_obj_t *s_screen;
 static lv_obj_t *s_prev_screen;
 static bool s_screen_active;
 static bool s_failed;
 
+static lv_obj_t *s_back_icon;
+static lv_obj_t *s_title;
+static lv_obj_t *s_hint;
+static lv_obj_t *s_controls;
+static lv_obj_t *s_level;
+static lv_obj_t *s_line;
 static lv_obj_t *s_head_status;
 static lv_obj_t *s_state_dot;
 static lv_obj_t *s_state_label;
@@ -38,7 +46,9 @@ static lv_obj_t *s_pause_btn;
 static lv_obj_t *s_pause_icon;
 static lv_obj_t *s_pause_label;
 static lv_obj_t *s_mark_btn;
+static lv_obj_t *s_mark_icon;
 static lv_obj_t *s_stop_btn;
+static lv_obj_t *s_stop_icon;
 
 static lv_timer_t *s_poll_timer;
 static uint8_t s_history[REC_HISTORY_N];
@@ -59,17 +69,17 @@ static void bars_render(bool flat)
     for (uint8_t i = 0; i < DESK_REC_BARS; i++) {
         if (flat) {
             lv_obj_set_height(s_bars[i], 5); // 暂停/异常：归零置灰（§4.2）
-            lv_obj_set_style_bg_color(s_bars[i], UI_COLOR_CARD2, 0);
+            lv_obj_set_style_bg_color(s_bars[i], D_CARD2, 0);
             continue;
         }
         const uint8_t idx = (uint8_t)((s_hist_head + REC_HISTORY_N - 1u -
                                        (DESK_REC_BARS - 1u - i)) %
                                       REC_HISTORY_N);
         const uint8_t lvl = s_history[idx];
-        const uint32_t h = 5u + (uint32_t)lvl * (DESK_REC_LEVEL_H - 5u) /
+        const uint32_t h = 5u + (uint32_t)lvl * (uint32_t)(rec_level_height() - 5) /
                                 REC_METER_LEVEL_MAX;
         lv_obj_set_height(s_bars[i], (int32_t)h);
-        lv_obj_set_style_bg_color(s_bars[i], UI_COLOR_RECORDING, 0);
+        lv_obj_set_style_bg_color(s_bars[i], D_RECORDING, 0);
     }
 }
 
@@ -98,7 +108,7 @@ static void marks_render(void)
         lv_obj_t *tick = lv_obj_create(s_mark_track);
         lv_obj_set_size(tick, 3, 9); // 原型 .mark-tick 3×9 r2
         lv_obj_align(tick, LV_ALIGN_TOP_LEFT, x, 0);
-        lv_obj_set_style_bg_color(tick, UI_COLOR_BRAND, 0);
+        lv_obj_set_style_bg_color(tick, D_ACTION, 0);
         lv_obj_set_style_radius(tick, 2, 0);
         lv_obj_set_style_border_width(tick, 0, 0);
         lv_obj_set_style_pad_all(tick, 0, 0);
@@ -147,12 +157,12 @@ static void rec_poll(lv_timer_t *timer)
                 s_pulse_started = false;
             }
             lv_obj_set_style_bg_opa(s_state_dot, LV_OPA_COVER, 0);
-            lv_obj_set_style_bg_color(s_state_dot, UI_COLOR_WARNING, 0);
-            ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, UI_COLOR_WARNING);
+            lv_obj_set_style_bg_color(s_state_dot, D_WARNING, 0);
+            ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, D_WARNING);
             lv_label_set_text(s_state_label, "已暂停");
         } else {
-            lv_obj_set_style_bg_color(s_state_dot, UI_COLOR_RECORDING, 0);
-            ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, UI_COLOR_RECORDING);
+            lv_obj_set_style_bg_color(s_state_dot, D_RECORDING, 0);
+            ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, D_RECORDING);
             lv_label_set_text(s_state_label, "录音中");
             if (!s_pulse_started) {
                 s_pulse_started = true;
@@ -234,25 +244,25 @@ static lv_obj_t *control_btn_create(lv_obj_t *parent, const char *label, bool da
     lv_obj_set_scrollable(btn, false);
     lv_obj_set_clickable(btn, true);
     if (danger) {
-        lv_obj_set_style_bg_color(btn, UI_DESK_DANGER_BG, 0);
-        lv_obj_set_style_border_color(btn, UI_COLOR_RECORDING, 0);
+        lv_obj_set_style_bg_color(btn, D_DANGER_BG, 0);
+        lv_obj_set_style_border_color(btn, D_RECORDING, 0);
         lv_obj_set_style_border_width(btn, 1, 0);
     } else {
-        lv_obj_set_style_bg_color(btn, UI_COLOR_CARD, 0);
+        lv_obj_set_style_bg_color(btn, D_CARD, 0);
         lv_obj_set_style_border_width(btn, 0, 0);
     }
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *icon = NULL;
     if (icon_kind == CTRL_ICON_FLAG) {
-        icon = desk_icon_create(btn, DESK_ICON_FLAG, 20, UI_COLOR_TEXT_PRIMARY);
+        icon = desk_icon_create(btn, DESK_ICON_FLAG, 20, D_TEXT);
     } else {
         const char *symbol = icon_kind == CTRL_ICON_STOP ? LV_SYMBOL_STOP : LV_SYMBOL_PAUSE;
         icon = desk_symbol_create(btn, symbol, &lv_font_montserrat_20,
-                                  danger ? UI_DESK_DANGER_TEXT : UI_COLOR_TEXT_PRIMARY);
+                                  danger ? D_DANGER_TEXT : D_TEXT);
     }
     lv_obj_t *lab = lv_label_create(btn);
     ui_theme_apply_text(lab, FONT_BODY,
-                        danger ? UI_DESK_DANGER_TEXT : UI_COLOR_TEXT_PRIMARY);
+                        danger ? D_DANGER_TEXT : D_TEXT);
     lv_label_set_text(lab, label);
     if (icon_out != NULL) {
         *icon_out = icon;
@@ -304,17 +314,18 @@ void desk_rec_create(void)
     lv_obj_set_scrollable(back, false);
     lv_obj_set_clickable(back, true);
     lv_obj_add_event_cb(back, back_clicked, LV_EVENT_CLICKED, NULL);
-    desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, UI_COLOR_BRAND);
+    s_back_icon = desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, D_ACCENT);
     lv_obj_t *back_lab = lv_label_create(back);
-    ui_theme_apply_text(back_lab, FONT_CALLOUT, UI_COLOR_BRAND);
+    ui_theme_apply_text(back_lab, FONT_CALLOUT, D_ACCENT);
     lv_label_set_text(back_lab, "桌面");
 
     lv_obj_t *title = lv_label_create(head);
-    ui_theme_apply_text(title, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    s_title = title;
+    ui_theme_apply_text(title, FONT_TITLE, D_TEXT);
     lv_label_set_text(title, "录音");
 
     s_head_status = lv_label_create(head);
-    ui_theme_apply_text(s_head_status, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_head_status, FONT_CAPTION, D_TEXT2);
     lv_obj_set_width(s_head_status, DESK_REC_HEAD_SIDE_W);
     lv_obj_set_style_text_align(s_head_status, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_text(s_head_status, "");
@@ -347,26 +358,27 @@ void desk_rec_create(void)
     s_state_dot = lv_obj_create(state);
     lv_obj_set_size(s_state_dot, 9, 9); // 原型 .rec-state i 9px
     lv_obj_set_style_radius(s_state_dot, UI_RADIUS_FULL, 0);
-    lv_obj_set_style_bg_color(s_state_dot, UI_COLOR_RECORDING, 0);
+    lv_obj_set_style_bg_color(s_state_dot, D_RECORDING, 0);
     lv_obj_set_style_border_width(s_state_dot, 0, 0);
     lv_obj_set_style_pad_all(s_state_dot, 0, 0);
     s_state_label = lv_label_create(state);
-    ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, UI_COLOR_RECORDING);
+    ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, D_RECORDING);
     lv_obj_set_style_text_letter_space(s_state_label, 1, 0); // 原型 letter-spacing 1
     lv_label_set_text(s_state_label, "录音中");
 
     s_timer_label = lv_label_create(body);
-    ui_theme_apply_text(s_timer_label, FONT_TIMER, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_timer_label, FONT_TIMER, D_TEXT);
     lv_obj_set_style_margin_top(s_timer_label, 8, 0);
     lv_label_set_text(s_timer_label, "00:00");
 
     s_format_label = lv_label_create(body);
-    ui_theme_apply_text(s_format_label, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_format_label, FONT_CAPTION, D_TEXT2);
     lv_obj_set_style_margin_top(s_format_label, 3, 0);
     lv_label_set_text(s_format_label, "Ogg Opus · 16 kHz · 单声道 · 标准 44kbps");
 
     // 电平历史带（28 根 w7 r4，垂直居中）
     lv_obj_t *level = lv_obj_create(body);
+    s_level = level;
     lv_obj_set_size(level, LV_PCT(100), DESK_REC_LEVEL_H);
     lv_obj_set_style_margin_top(level, 14, 0);
     lv_obj_set_style_bg_opa(level, 0, 0);
@@ -380,7 +392,7 @@ void desk_rec_create(void)
     for (uint8_t i = 0; i < DESK_REC_BARS; i++) {
         s_bars[i] = lv_obj_create(level);
         lv_obj_set_size(s_bars[i], DESK_REC_BAR_W, 5);
-        lv_obj_set_style_bg_color(s_bars[i], UI_COLOR_RECORDING, 0);
+        lv_obj_set_style_bg_color(s_bars[i], D_RECORDING, 0);
         lv_obj_set_style_radius(s_bars[i], 4, 0); // §3A r4
         lv_obj_set_style_border_width(s_bars[i], 0, 0);
         lv_obj_set_style_pad_all(s_bars[i], 0, 0);
@@ -397,16 +409,17 @@ void desk_rec_create(void)
     lv_obj_set_style_pad_all(s_mark_track, 0, 0);
     lv_obj_set_scrollable(s_mark_track, false);
     lv_obj_t *line = lv_obj_create(s_mark_track);
+    s_line = line;
     lv_obj_set_size(line, LV_PCT(100), 3); // 原型 border-top 3px card2
     lv_obj_align(line, LV_ALIGN_TOP_LEFT, 0, 3);
-    lv_obj_set_style_bg_color(line, UI_COLOR_CARD2, 0);
+    lv_obj_set_style_bg_color(line, D_CARD2, 0);
     lv_obj_set_style_radius(line, 2, 0);
     lv_obj_set_style_border_width(line, 0, 0);
     lv_obj_set_style_pad_all(line, 0, 0);
     lv_obj_set_scrollable(line, false);
     lv_obj_set_clickable(line, false);
     s_mark_label = lv_label_create(s_mark_track);
-    ui_theme_apply_text(s_mark_label, FONT_TINY, UI_COLOR_BRAND);
+    ui_theme_apply_text(s_mark_label, FONT_TINY, D_ACTION);
     lv_obj_align(s_mark_label, LV_ALIGN_TOP_MID, 0, 8); // 原型 .mark-label top 5（含 3px 线）
     lv_obj_set_width(s_mark_label, LV_PCT(100));
     lv_obj_set_style_text_align(s_mark_label, LV_TEXT_ALIGN_CENTER, 0);
@@ -415,6 +428,7 @@ void desk_rec_create(void)
 
     // 三操作
     lv_obj_t *controls = lv_obj_create(body);
+    s_controls = controls;
     lv_obj_set_size(controls, LV_PCT(100), DESK_REC_CONTROL_H);
     lv_obj_set_style_margin_top(controls, 16, 0);
     lv_obj_set_style_bg_opa(controls, 0, 0);
@@ -426,12 +440,13 @@ void desk_rec_create(void)
     s_pause_btn = control_btn_create(controls, "暂停", false, CTRL_ICON_PAUSE,
                                      pause_clicked, &s_pause_icon, &s_pause_label);
     s_mark_btn = control_btn_create(controls, "标记", false, CTRL_ICON_FLAG,
-                                    mark_clicked, NULL, NULL);
+                                    mark_clicked, &s_mark_icon, NULL);
     s_stop_btn = control_btn_create(controls, "停止", true, CTRL_ICON_STOP,
-                                    stop_clicked, NULL, NULL);
+                                    stop_clicked, &s_stop_icon, NULL);
 
     lv_obj_t *hint = lv_label_create(body);
-    ui_theme_apply_text(hint, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
+    s_hint = hint;
+    ui_theme_apply_text(hint, FONT_TINY, D_TEXT2);
     lv_obj_set_width(hint, LV_PCT(100));
     lv_obj_set_style_margin_top(hint, 12, 0);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
@@ -445,11 +460,67 @@ void desk_rec_create(void)
 
 // ---------- 显隐与事件 ----------
 
+static int32_t rec_level_height(void)
+{
+    return desk_theme_is_modern() ? 62 : DESK_REC_LEVEL_H;
+}
+
+void desk_rec_apply_theme(void)
+{
+    if (s_screen == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_set_style_bg_color(s_screen, D_BG, 0);
+    lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(s_back_icon, D_ACCENT, 0);
+    lv_obj_t *back_lab = lv_obj_get_child(lv_obj_get_parent(s_back_icon), 1);
+    if (back_lab != NULL) {
+        ui_theme_apply_text(back_lab, modern ? FONT_SUBTITLE : FONT_CALLOUT, D_ACCENT);
+    }
+    ui_theme_apply_text(s_title, modern ? FONT_PAGE_TITLE : FONT_TITLE, D_TEXT);
+    ui_theme_apply_text(s_head_status, modern ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
+    const buzz_rec_state_t st = buzz_recorder_state();
+    const lv_color_t state_color = s_failed ? D_TEXT2
+                                   : st == BUZZ_REC_STATE_PAUSED ? D_WARNING : D_RECORDING;
+    ui_theme_apply_text(s_state_label, modern ? FONT_DESK_BODY_STRONG : FONT_BODY_STRONG,
+                        state_color);
+    ui_theme_apply_text(s_timer_label, modern ? FONT_DISPLAY : FONT_TIMER, D_TEXT);
+    ui_theme_apply_text(s_format_label, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
+    lv_obj_set_height(s_level, rec_level_height());
+    lv_obj_set_style_bg_color(s_line, D_CARD2, 0);
+    ui_theme_apply_text(s_mark_label, modern ? FONT_CALLOUT : FONT_TINY, D_ACTION);
+    lv_obj_set_height(s_controls, modern ? 68 : DESK_REC_CONTROL_H);
+    lv_obj_set_style_margin_top(s_controls, modern ? 12 : 16, 0);
+    lv_obj_t *buttons[] = {s_pause_btn, s_mark_btn, s_stop_btn};
+    for (uint8_t i = 0; i < 3; i++) {
+        const bool danger = i == 2;
+        lv_obj_set_height(buttons[i], modern ? 68 : DESK_REC_CONTROL_H);
+        lv_obj_set_style_bg_color(buttons[i], danger ? D_DANGER_BG : D_CARD, 0);
+        lv_obj_set_style_border_color(buttons[i], D_RECORDING, 0);
+        lv_obj_set_style_border_width(buttons[i], danger ? 1 : 0, 0);
+        lv_obj_t *label = lv_obj_get_child(buttons[i], 1);
+        if (label != NULL) {
+            ui_theme_apply_text(label, modern ? FONT_DESK_BODY : FONT_BODY,
+                                danger ? D_DANGER_TEXT : D_TEXT);
+        }
+    }
+    lv_obj_set_style_text_color(s_pause_icon, D_TEXT, 0);
+    lv_obj_set_style_text_color(s_stop_icon, D_DANGER_TEXT, 0);
+    desk_icon_recolor(s_mark_icon, D_TEXT);
+    ui_theme_apply_text(s_hint, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
+    bars_render(s_failed || st == BUZZ_REC_STATE_PAUSED);
+    marks_render();
+    device_snapshot_t snapshot;
+    device_model_snapshot(&snapshot);
+    desk_rec_render(&snapshot);
+}
+
 static void failed_render(void)
 {
     lv_label_set_text(s_state_label, "已停止");
-    ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, UI_COLOR_TEXT_SECONDARY);
-    lv_obj_set_style_bg_color(s_state_dot, UI_COLOR_TEXT_SECONDARY, 0);
+    ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, D_TEXT2);
+    lv_obj_set_style_bg_color(s_state_dot, D_TEXT2, 0);
     lv_obj_set_style_bg_opa(s_state_dot, LV_OPA_COVER, 0);
     lv_anim_delete(s_state_dot, pulse_cb);
     bars_render(true);
@@ -473,9 +544,9 @@ void desk_rec_show(bool show)
         s_hist_head = 0;
         s_last_mark_count = UINT32_MAX;
         s_pulse_started = false;
-        ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, UI_COLOR_RECORDING);
+        ui_theme_apply_text(s_state_label, FONT_BODY_STRONG, D_RECORDING);
         lv_label_set_text(s_state_label, "录音中");
-        lv_obj_set_style_bg_color(s_state_dot, UI_COLOR_RECORDING, 0);
+        lv_obj_set_style_bg_color(s_state_dot, D_RECORDING, 0);
         lv_obj_clear_state(s_pause_btn, LV_STATE_DISABLED);
         lv_obj_clear_state(s_mark_btn, LV_STATE_DISABLED);
         lv_obj_clear_state(s_stop_btn, LV_STATE_DISABLED);

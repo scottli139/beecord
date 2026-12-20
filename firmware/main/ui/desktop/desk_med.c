@@ -10,6 +10,7 @@
 #include "desk_metrics.h"
 #include "desk_overlay.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "med_service.h"
 #include "ota_overlay.h"
 #include "screen_pwr.h"
@@ -255,20 +256,20 @@ static lv_obj_t *badge_create(lv_obj_t *parent, const char *text, const char *to
     lv_obj_set_style_pad_ver(b, 3, 0);
     lv_obj_set_style_pad_column(b, 0, 0);
     lv_obj_set_scrollable(b, false);
-    lv_color_t fg = UI_COLOR_TEXT_SECONDARY;
-    lv_color_t bg = UI_COLOR_CARD2;
+    lv_color_t fg = D_TEXT2;
+    lv_color_t bg = D_CARD2;
     if (tone != NULL && strcmp(tone, "ok") == 0) {
-        bg = UI_COLOR_MED_OK_BG;
+        bg = D_SUCCESS_BG;
         fg = UI_COLOR_SUCCESS;
     } else if (tone != NULL && strcmp(tone, "warn") == 0) {
-        bg = UI_COLOR_MED_WARN_BG;
-        fg = UI_COLOR_MED_WARN_TEXT;
+        bg = D_NOTICE_BG;
+        fg = D_NOTICE_TEXT;
     } else if (tone != NULL && strcmp(tone, "danger") == 0) {
-        bg = UI_COLOR_MED_DANGER_BG;
-        fg = UI_DESK_DANGER_TEXT;
+        bg = D_DANGER_BG;
+        fg = D_DANGER_TEXT;
     } else if (tone != NULL && strcmp(tone, "blue") == 0) {
-        bg = UI_COLOR_MED_BLUE_BG;
-        fg = UI_COLOR_MED_BLUE_TEXT;
+        bg = D_INFO_BG;
+        fg = D_INFO_TEXT;
     }
     lv_obj_set_style_bg_color(b, bg, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
@@ -298,24 +299,24 @@ static lv_obj_t *med_button_create(lv_obj_t *parent, const char *text, med_btn_s
     lv_obj_set_scrollable(btn, false);
     lv_obj_set_clickable(btn, enabled);
     if (style == MED_BTN_PRIMARY) {
-        lv_obj_set_style_bg_color(btn, UI_COLOR_BRAND, 0);
+        lv_obj_set_style_bg_color(btn, D_ACTION, 0);
         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(btn, 0, 0);
     } else if (style == MED_BTN_TEXT) {
         lv_obj_set_style_bg_opa(btn, 0, 0);
         lv_obj_set_style_border_width(btn, 0, 0);
     } else if (style == MED_BTN_LINK) {
-        lv_obj_set_style_bg_color(btn, UI_COLOR_CARD2, 0);
+        lv_obj_set_style_bg_color(btn, D_CARD2, 0);
         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_color(btn, UI_COLOR_TEXT_TERTIARY, 0);
+        lv_obj_set_style_border_color(btn, D_CONTROL_BORDER, 0);
         lv_obj_set_style_border_width(btn, 1, 0);
     } else {
-        lv_obj_set_style_bg_color(btn, UI_COLOR_CARD2, 0);
+        lv_obj_set_style_bg_color(btn, D_CARD2, 0);
         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(btn, 0, 0);
     }
-    lv_obj_t *lab = ui_label(btn, text, FONT_CALLOUT,
-                             style == MED_BTN_PRIMARY ? UI_DESK_INK : UI_COLOR_TEXT_PRIMARY);
+    lv_obj_t *lab = ui_label(btn, text, (desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT),
+                             style == MED_BTN_PRIMARY ? D_ON_ACTION : D_TEXT);
     lv_obj_center(lab);
     if (!enabled) {
         lv_obj_set_style_opa(btn, LV_OPA_40, 0);
@@ -330,7 +331,7 @@ static lv_obj_t *inline_warning_create(lv_obj_t *parent, const char *symbol,
 {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(row, UI_DESK_NOTICE_BG, 0);
+    lv_obj_set_style_bg_color(row, D_NOTICE_BG, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(row, 0, 0);
     lv_obj_set_style_radius(row, 10, 0);
@@ -343,10 +344,10 @@ static lv_obj_t *inline_warning_create(lv_obj_t *parent, const char *symbol,
     lv_obj_set_scrollable(row, false);
     if (symbol != NULL) {
         lv_obj_t *ic = lv_label_create(row);
-        ui_theme_apply_text(ic, &lv_font_montserrat_16, UI_COLOR_MED_WARN_TEXT);
+        ui_theme_apply_text(ic, &lv_font_montserrat_16, D_NOTICE_TEXT);
         lv_label_set_text(ic, symbol);
     }
-    lv_obj_t *lab = ui_label(row, text, FONT_CALLOUT, UI_COLOR_MED_WARN_TEXT);
+    lv_obj_t *lab = ui_label(row, text, (desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT), D_NOTICE_TEXT);
     lv_obj_set_width(lab, 0);
     lv_obj_set_flex_grow(lab, 1);
     lv_label_set_long_mode(lab, LV_LABEL_LONG_WRAP);
@@ -358,7 +359,7 @@ static lv_obj_t *med_card_create(lv_obj_t *parent)
 {
     lv_obj_t *card = lv_obj_create(parent);
     lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(card, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(card, D_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_radius(card, DESK_MED_CARD_RADIUS, 0);
@@ -378,7 +379,7 @@ static lv_obj_t *card_head_create(lv_obj_t *card, const char *title)
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *title_lab = ui_label(head, title, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    lv_obj_t *title_lab = ui_label(head, title, (desk_theme_is_modern() ? FONT_PAGE_TITLE : FONT_TITLE), D_TEXT);
     lv_obj_set_width(title_lab, 0);
     lv_obj_set_flex_grow(title_lab, 1);
     lv_label_set_long_mode(title_lab, LV_LABEL_LONG_DOT);
@@ -478,6 +479,10 @@ typedef struct {
 } desk_med_state_t;
 
 static MED_UI_EXT_RAM desk_med_state_t s_med;
+static lv_obj_t *s_med_head;
+static lv_obj_t *s_med_back_icon;
+static lv_obj_t *s_med_back_label;
+static lv_obj_t *s_med_meta;
 static MED_UI_EXT_RAM med_snapshot_t s_ov_snap;
 static uint32_t s_ov_hash;
 static bool s_ov_created;
@@ -777,7 +782,7 @@ static void build_banners(lv_obj_t *parent)
 static void build_medical_note(lv_obj_t *parent)
 {
     lv_obj_t *n = ui_label(parent, "仅用于记录与提醒，不替代医嘱或专业医疗判断",
-                           FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+                           (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_width(n, LV_PCT(100));
     lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(n, 2, 0);
@@ -821,7 +826,7 @@ static void build_slot_actions(lv_obj_t *parent, const med_snapshot_slot_t *slot
     lv_obj_set_width(b3, 0);
     lv_obj_set_flex_grow(b3, 1);
     if (block[0] != '\0') {
-        lv_obj_t *note = ui_label(parent, "", FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *note = ui_label(parent, "", (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
         char buf[96];
         snprintf(buf, sizeof(buf), "稍后不可用：%s", block);
         lv_label_set_text(note, buf);
@@ -843,7 +848,7 @@ static void build_main_view(lv_obj_t *parent)
     }
     snprintf(date_line, sizeof(date_line), "%.5s · %.8s · 设备本地日期", md,
              weekday_name(snap->weekday));
-    lv_obj_t *dl = ui_label(parent, date_line, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *dl = ui_label(parent, date_line, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_style_margin_top(dl, 2, 0);
 
     uint8_t visible_n = 0;
@@ -858,11 +863,11 @@ static void build_main_view(lv_obj_t *parent)
         lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_hor(box, 20, 0);
-        lv_obj_t *ic = desk_icon_create(box, DESK_ICON_PILL, 36, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *ic = desk_icon_create(box, DESK_ICON_PILL, 36, D_TEXT2);
         if (ic != NULL) {
             lv_obj_set_style_margin_bottom(ic, 12, 0);
         }
-        lv_obj_t *title = ui_label(box, "今日没有安排", FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+        lv_obj_t *title = ui_label(box, "今日没有安排", (desk_theme_is_modern() ? FONT_PAGE_TITLE : FONT_TITLE), D_TEXT);
         (void)title;
         char nx[80];
         char body[200];
@@ -873,7 +878,7 @@ static void build_main_view(lv_obj_t *parent)
         } else {
             strcpy(body, "计划存在，但今天没有匹配的时段（星期掩码或已停用）。\n暂无后续安排。");
         }
-        lv_obj_t *p = ui_label(box, body, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *p = ui_label(box, body, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
         lv_obj_set_width(p, 300);
         lv_obj_set_style_text_align(p, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_line_space(p, 4, 0);
@@ -905,21 +910,21 @@ static void build_main_view(lv_obj_t *parent)
         lv_obj_t *head = card_head_create(dose_card, head_text);
         lv_obj_t *head_title = lv_obj_get_child(head, 0);
         if (head_title != NULL) {
-            ui_theme_apply_text(head_title, FONT_MED_PLAN, UI_COLOR_TEXT_PRIMARY);
+            ui_theme_apply_text(head_title, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT);
         }
         char blabel[24];
         const char *tone = "";
         desk_med_slot_badge(card, blabel, sizeof(blabel), &tone);
-        badge_create(head, blabel, tone, FONT_TINY);
+        badge_create(head, blabel, tone, (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
 
         char note[64];
         slot_note_text(card, note, sizeof(note));
         if (note[0] != '\0') {
-            lv_obj_t *nl = ui_label(dose_card, note, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+            lv_obj_t *nl = ui_label(dose_card, note, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
             lv_obj_set_style_margin_top(nl, 8, 0);
         }
         lv_obj_t *items_lab = lv_label_create(dose_card);
-        ui_theme_apply_text(items_lab, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+        ui_theme_apply_text(items_lab, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT2);
         lv_label_set_long_mode(items_lab, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(items_lab, LV_PCT(100));
         lv_obj_set_style_margin_top(items_lab, 8, 0);
@@ -945,7 +950,7 @@ static void build_main_view(lv_obj_t *parent)
             } else {
                 strcpy(sn, "已稍后 10 分钟，将在稍后再次提醒（不增加提醒次数）。");
             }
-            lv_obj_t *sl = ui_label(dose_card, sn, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+            lv_obj_t *sl = ui_label(dose_card, sn, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
             lv_obj_set_style_margin_top(sl, 8, 0);
         }
 
@@ -955,8 +960,8 @@ static void build_main_view(lv_obj_t *parent)
         if (can_act) {
             build_slot_actions(dose_card, card, card_idx);
         } else if (card->agg == MED_AGG_UPCOMING) {
-            lv_obj_t *l = ui_label(dose_card, "未到时间，不能提前打卡。", FONT_CAPTION,
-                                   UI_COLOR_TEXT_SECONDARY);
+            lv_obj_t *l = ui_label(dose_card, "未到时间，不能提前打卡。", (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION),
+                                   D_TEXT2);
             lv_obj_set_style_margin_top(l, 8, 0);
         } else if (card->agg != MED_AGG_NONE) {
             const char *reason = card->agg == MED_AGG_MISSED
@@ -966,7 +971,7 @@ static void build_main_view(lv_obj_t *parent)
                                            : "已记录。";
             char rbuf[160];
             snprintf(rbuf, sizeof(rbuf), "%s", reason);
-            lv_obj_t *l = ui_label(dose_card, rbuf, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+            lv_obj_t *l = ui_label(dose_card, rbuf, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
             lv_obj_set_width(l, LV_PCT(100));
             lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
             lv_obj_set_style_margin_top(l, 8, 0);
@@ -992,13 +997,13 @@ static void build_main_view(lv_obj_t *parent)
         snprintf(title_buf, sizeof(title_buf), "今日计划 · 已处理 %u/%u 时段",
                  (unsigned)handled_n, (unsigned)visible_n);
     }
-    lv_obj_t *st = ui_label(parent, title_buf, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *st = ui_label(parent, title_buf, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_style_margin_top(st, 4, 0);
 
     // 今日列表
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_set_size(list, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(list, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(list, D_CARD, 0);
     lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list, 0, 0);
     lv_obj_set_style_radius(list, 14, 0);
@@ -1037,14 +1042,14 @@ static void build_main_view(lv_obj_t *parent)
         } else {
             snprintf(main_text, sizeof(main_text), "%s · %s", s->label, s->local_time);
         }
-        lv_obj_t *lab = ui_label(row, main_text, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *lab = ui_label(row, main_text, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT2);
         lv_obj_set_width(lab, 0);
         lv_obj_set_flex_grow(lab, 1);
         lv_obj_set_style_text_line_space(lab, 3, 0);
         char blabel[24];
         const char *tone = "";
         desk_med_slot_badge(s, blabel, sizeof(blabel), &tone);
-        badge_create(row, blabel, tone, FONT_TINY);
+        badge_create(row, blabel, tone, (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
     }
     // 已移除时段/药品补充行（只有 ID 与状态）
     for (uint8_t r = 0; r < snap->removed_count && r < MED_SNAPSHOT_REMOVED_MAX; r++) {
@@ -1069,12 +1074,12 @@ static void build_main_view(lv_obj_t *parent)
         char meta[96];
         snprintf(meta, sizeof(meta), "已移除时段\n计划已移除%s%s", upd[0] ? " · 修改于 " : "",
                  upd);
-        lv_obj_t *lab = ui_label(row, meta, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *lab = ui_label(row, meta, (desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT), D_TEXT2);
         lv_obj_set_width(lab, 0);
         lv_obj_set_flex_grow(lab, 1);
         lv_obj_set_style_text_line_space(lab, 3, 0);
         badge_create(row, item_status_text(rm->status), item_status_tone(rm->status),
-                     FONT_TINY);
+                     (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
     }
     build_medical_note(parent);
 }
@@ -1096,7 +1101,7 @@ static void build_items_view(lv_obj_t *parent)
     lv_obj_set_width(back, LV_PCT(100));
     lv_obj_t *blab = lv_obj_get_child(back, 0);
     if (blab != NULL) {
-        lv_obj_set_style_text_color(blab, UI_COLOR_BRAND, 0);
+        lv_obj_set_style_text_color(blab, D_ACTION, 0);
         lv_obj_align(blab, LV_ALIGN_LEFT_MID, 0, 0);
     }
 
@@ -1109,25 +1114,25 @@ static void build_items_view(lv_obj_t *parent)
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *tl = ui_label(head, title, FONT_MED_PLAN, UI_COLOR_TEXT_PRIMARY);
+    lv_obj_t *tl = ui_label(head, title, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT);
     lv_obj_set_width(tl, 0);
     lv_obj_set_flex_grow(tl, 1);
     lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT);
     char blabel[24];
     const char *tone = "";
     desk_med_slot_badge(slot, blabel, sizeof(blabel), &tone);
-    badge_create(head, blabel, tone, FONT_TINY);
+    badge_create(head, blabel, tone, (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
 
     char note[64];
     slot_note_text(slot, note, sizeof(note));
     if (note[0] != '\0') {
-        lv_obj_t *nl = ui_label(parent, note, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *nl = ui_label(parent, note, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
         (void)nl;
     }
 
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_set_size(list, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(list, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(list, D_CARD, 0);
     lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list, 0, 0);
     lv_obj_set_style_radius(list, 12, 0);
@@ -1159,7 +1164,7 @@ static void build_items_view(lv_obj_t *parent)
         lv_obj_set_flex_grow(main, 1);
         style_plain(main);
         lv_obj_set_flex_flow(main, LV_FLEX_FLOW_COLUMN);
-        lv_obj_t *name = ui_label(main, it->name, FONT_MED_PLAN, UI_COLOR_TEXT_PRIMARY);
+        lv_obj_t *name = ui_label(main, it->name, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT);
         (void)name;
         char meta[128];
         char upd[32];
@@ -1173,13 +1178,13 @@ static void build_items_view(lv_obj_t *parent)
         } else {
             snprintf(meta, sizeof(meta), "%s", it->dose[0] != '\0' ? it->dose : "—");
         }
-        lv_obj_t *ml = ui_label(main, meta, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *ml = ui_label(main, meta, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT2);
         lv_obj_set_style_margin_top(ml, 3, 0);
 
         const bool fin = med_item_final(it->status);
         badge_create(row, fin ? item_status_text(it->status)
                               : (not_due ? "未到时" : item_status_text(MED_SNAPSHOT_STATUS_NONE)),
-                     fin ? item_status_tone(it->status) : (not_due ? "" : "warn"), FONT_TINY);
+                     fin ? item_status_tone(it->status) : (not_due ? "" : "warn"), (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
 
         const uint32_t packed = ((uint32_t)si << 8) | j;
         if (fin) {
@@ -1218,7 +1223,7 @@ static void build_items_view(lv_obj_t *parent)
     }
     if (!valid) {
         lv_obj_t *l = ui_label(parent, "时间未确认或异常：当前仅可查看，不能打卡或修改。",
-                               FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+                               (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
         (void)l;
     }
     build_medical_note(parent);
@@ -1277,7 +1282,7 @@ static void build_amend_view(lv_obj_t *parent)
     lv_obj_set_width(back, LV_PCT(100));
     lv_obj_t *blab = lv_obj_get_child(back, 0);
     if (blab != NULL) {
-        lv_obj_set_style_text_color(blab, UI_COLOR_BRAND, 0);
+        lv_obj_set_style_text_color(blab, D_ACTION, 0);
         lv_obj_align(blab, LV_ALIGN_LEFT_MID, 0, 0);
     }
 
@@ -1289,7 +1294,7 @@ static void build_amend_view(lv_obj_t *parent)
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_t *tl = ui_label(head, s_med.amend_use_ids ? slot_title : title_buf,
-                            FONT_MED_PLAN, UI_COLOR_TEXT_PRIMARY);
+                            (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT);
     lv_obj_set_width(tl, 0);
     lv_obj_set_flex_grow(tl, 1);
     lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT);
@@ -1301,16 +1306,16 @@ static void build_amend_view(lv_obj_t *parent)
     } else {
         desk_med_slot_badge(&snap->slots[s_med.selected_slot], blabel, sizeof(blabel), &tone);
     }
-    badge_create(head, blabel, tone, FONT_TINY);
+    badge_create(head, blabel, tone, (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
 
     lv_obj_t *card = med_card_create(parent);
     const char *mode_title = s_med.amend_mode == 1u ? "补登记录" : "修改记录";
     lv_obj_t *mh = card_head_create(card, mode_title);
-    badge_create(mh, item_status_text(status), item_status_tone(status), FONT_TINY);
+    badge_create(mh, item_status_text(status), item_status_tone(status), (desk_theme_is_modern() ? FONT_CALLOUT : FONT_TINY));
     char item_line[96];
     snprintf(item_line, sizeof(item_line), "%s%s%s", item_title,
              item_dose[0] != '\0' ? " · " : "", item_dose);
-    lv_obj_t *il = ui_label(card, item_line, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *il = ui_label(card, item_line, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT2);
     lv_obj_set_style_margin_top(il, 8, 0);
 
     char upd[32];
@@ -1323,7 +1328,7 @@ static void build_amend_view(lv_obj_t *parent)
     } else {
         strcpy(info, "尚未记录 · 修改后会更新修改时间并同步到 Studio；只影响这一项，不覆盖同组其他项。");
     }
-    lv_obj_t *infol = ui_label(card, info, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *infol = ui_label(card, info, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_width(infol, LV_PCT(100));
     lv_label_set_long_mode(infol, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(infol, 4, 0);
@@ -1362,14 +1367,14 @@ static void build_empty_no_plan(lv_obj_t *parent)
     lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_hor(box, 20, 0);
-    lv_obj_t *ic = desk_icon_create(box, DESK_ICON_PILL, 36, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *ic = desk_icon_create(box, DESK_ICON_PILL, 36, D_TEXT2);
     if (ic != NULL) {
         lv_obj_set_style_margin_bottom(ic, 12, 0);
     }
-    ui_label(box, "还没有用药计划", FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_label(box, "还没有用药计划", (desk_theme_is_modern() ? FONT_PAGE_TITLE : FONT_TITLE), D_TEXT);
     lv_obj_t *p = ui_label(box,
         "请在 Beecord Studio 的“用药提醒”中设置时段与药品；连接后会自动同步到本设备。",
-        FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_width(p, 300);
     lv_obj_set_style_text_align(p, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_line_space(p, 4, 0);
@@ -1402,6 +1407,7 @@ void desk_med_page_create(lv_obj_t *page)
     s_med.created = true;
 
     lv_obj_t *head = lv_obj_create(page);
+    s_med_head = head;
     lv_obj_set_size(head, LV_PCT(100), DESK_PAGE_HEAD_H);
     lv_obj_set_style_bg_opa(head, 0, 0);
     lv_obj_set_style_border_width(head, 0, 0);
@@ -1423,10 +1429,11 @@ void desk_med_page_create(lv_obj_t *page)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_clickable(back, true);
     lv_obj_add_event_cb(back, page_back_clicked, LV_EVENT_CLICKED, NULL);
-    desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, UI_COLOR_BRAND);
-    lv_obj_t *bl = ui_label(back, "小组件", FONT_CALLOUT, UI_COLOR_BRAND);
-    (void)bl;
-    lv_obj_t *meta = ui_label(head, "吃药打卡", FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    s_med_back_icon = desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, D_ACCENT);
+    lv_obj_t *bl = ui_label(back, "小组件", (desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT), D_ACCENT);
+    s_med_back_label = bl;
+    lv_obj_t *meta = ui_label(head, "吃药打卡", (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
+    s_med_meta = meta;
     lv_obj_set_style_margin_top(meta, 5, 0);
 
     s_med.content = lv_obj_create(page);
@@ -1446,6 +1453,39 @@ void desk_med_page_create(lv_obj_t *page)
 
     // 初始占位（等待首个快照）
     build_empty_no_plan(s_med.content);
+}
+
+void desk_med_apply_theme(void)
+{
+    if (!s_med.created || s_med_head == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_set_height(s_med_head, desk_theme_page_head_height());
+    lv_obj_set_style_text_color(s_med_back_icon, D_ACCENT, 0);
+    ui_theme_apply_text(s_med_back_label, modern ? FONT_SUBTITLE : FONT_CALLOUT, D_ACCENT);
+    ui_theme_apply_text(s_med_meta, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
+    if (s_ov_root != NULL) {
+        lv_obj_set_style_bg_color(s_ov_root, D_SCRIM, 0);
+        lv_obj_set_style_bg_opa(s_ov_root, D_SCRIM_OPA, 0);
+    }
+    if (s_ov_card != NULL) {
+        lv_obj_set_style_bg_color(s_ov_card, D_CARD, 0);
+        lv_obj_set_style_border_color(s_ov_card, D_LINE, 0);
+        lv_obj_set_style_border_width(s_ov_card, D_CARD_BORDER ? 1 : 0, 0);
+    }
+    const int32_t scroll_y = s_med.content != NULL ? lv_obj_get_scroll_y(s_med.content) : 0;
+    s_med.force_rebuild = true;
+    med_snapshot_t snapshot;
+    device_model_med_snapshot(&snapshot);
+    desk_med_render(&snapshot);
+    if (s_med.content != NULL) {
+        lv_obj_scroll_to_y(s_med.content, scroll_y, LV_ANIM_OFF);
+    }
+    device_snapshot_t main_snapshot;
+    device_model_snapshot(&main_snapshot);
+    s_ov_hash = 0u;
+    desk_med_overlay_render(&snapshot, &main_snapshot);
 }
 
 void desk_med_render(const med_snapshot_t *snap)
@@ -1565,8 +1605,8 @@ void desk_med_overlay_create(void)
 {
     s_ov_root = lv_obj_create(lv_layer_top());
     lv_obj_set_size(s_ov_root, DESK_SCREEN_W, DESK_SCREEN_H);
-    lv_obj_set_style_bg_color(s_ov_root, UI_COLOR_SCRIM, 0);
-    lv_obj_set_style_bg_opa(s_ov_root, DESK_OVERLAY_SCRIM_OPA, 0);
+    lv_obj_set_style_bg_color(s_ov_root, D_SCRIM, 0);
+    lv_obj_set_style_bg_opa(s_ov_root, D_SCRIM_OPA, 0);
     lv_obj_set_style_border_width(s_ov_root, 0, 0);
     lv_obj_set_style_pad_all(s_ov_root, 28, 0);
     lv_obj_set_style_radius(s_ov_root, 0, 0);
@@ -1579,7 +1619,7 @@ void desk_med_overlay_create(void)
     s_ov_card = lv_obj_create(s_ov_root);
     lv_obj_set_width(s_ov_card, LV_PCT(100));
     lv_obj_set_height(s_ov_card, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(s_ov_card, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(s_ov_card, D_CARD, 0);
     lv_obj_set_style_bg_opa(s_ov_card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_ov_card, 0, 0);
     lv_obj_set_style_radius(s_ov_card, UI_RADIUS_XL, 0);
@@ -1617,14 +1657,14 @@ static void rebuild_overlay(void)
     const bool snooze_ok = can_act && block[0] == '\0';
 
     lv_obj_t *icon = icon_circle_create(s_ov_card, DESK_DIALOG_ICON,
-                                        UI_DESK_DIALOG_ICON_AMBER_BG, DESK_ICON_PILL,
-                                        UI_COLOR_BRAND, 22);
+                                        D_AMBER_SOFT, DESK_ICON_PILL,
+                                        D_ACTION, 22);
     lv_obj_set_style_margin_bottom(icon, 12, 0);
 
     char title[96];
     snprintf(title, sizeof(title), "%s用药 · %u 项", slot->label,
              (unsigned)slot->item_count);
-    lv_obj_t *tl = ui_label(s_ov_card, title, FONT_MED_PLAN, UI_COLOR_TEXT_PRIMARY);
+    lv_obj_t *tl = ui_label(s_ov_card, title, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT);
     lv_obj_set_width(tl, LV_PCT(100));
     lv_obj_set_style_text_align(tl, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(tl, LV_LABEL_LONG_WRAP);
@@ -1638,7 +1678,7 @@ static void rebuild_overlay(void)
                                  j > 0u ? "\n" : "", it->name,
                                  it->dose[0] != '\0' ? " · " : "", it->dose);
     }
-    lv_obj_t *il = ui_label(s_ov_card, items_buf, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *il = ui_label(s_ov_card, items_buf, (desk_theme_is_modern() ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN), D_TEXT2);
     lv_obj_set_width(il, LV_PCT(100));
     lv_obj_set_style_text_align(il, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(il, LV_LABEL_LONG_WRAP);
@@ -1660,7 +1700,7 @@ static void rebuild_overlay(void)
     if (s_ov_woke_from_off) {
         snprintf(sub + slen, sizeof(sub) - slen, " · 已自动亮屏");
     }
-    lv_obj_t *sl = ui_label(s_ov_card, sub, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *sl = ui_label(s_ov_card, sub, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_width(sl, LV_PCT(100));
     lv_obj_set_style_text_align(sl, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(sl, LV_LABEL_LONG_WRAP);
@@ -1669,14 +1709,14 @@ static void rebuild_overlay(void)
     if (snap->recording != 0u) {
         // 无法区分暂停态；录音中统一显示静默说明（暂停也静音）
         lv_obj_t *quiet = badge_create(s_ov_card, "录音中 · 仅显示提醒，不播放提示音",
-                                       "warn", FONT_CAPTION);
+                                       "warn", (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION));
         lv_obj_set_style_margin_top(quiet, 8, 0);
     }
     if (snap->unsaved_count > 0u) {
         char qb[64];
         snprintf(qb, sizeof(qb), "待保存 %" PRIu32 " 条 · 停止录音后自动保存",
                  snap->unsaved_count);
-        lv_obj_t *q = badge_create(s_ov_card, qb, "warn", FONT_CAPTION);
+        lv_obj_t *q = badge_create(s_ov_card, qb, "warn", (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION));
         lv_obj_set_style_margin_top(q, 8, 0);
     }
 
@@ -1701,13 +1741,13 @@ static void rebuild_overlay(void)
     if (block[0] != '\0') {
         char nb[96];
         snprintf(nb, sizeof(nb), "稍后不可用：%s", block);
-        lv_obj_t *nl = ui_label(s_ov_card, nb, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        lv_obj_t *nl = ui_label(s_ov_card, nb, (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
         lv_obj_set_width(nl, LV_PCT(100));
         lv_obj_set_style_text_align(nl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_margin_top(nl, 8, 0);
     }
     lv_obj_t *note = ui_label(s_ov_card, "仅用于记录与提醒，不替代医嘱或专业医疗判断",
-                              FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+                              (desk_theme_is_modern() ? FONT_BODY : FONT_CAPTION), D_TEXT2);
     lv_obj_set_width(note, LV_PCT(100));
     lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(note, 8, 0);

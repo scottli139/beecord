@@ -16,8 +16,9 @@ extern "C" {
 // 创建脚本化 pointer indev（无头显示就绪后调用）
 void sim_pointer_init(lv_display_t *disp);
 
-// 定时按下/松开（虚拟毫秒；坐标为屏幕像素）。重复调用按时间先后生效。
+// 定时按下/移动/松开（虚拟毫秒；坐标为屏幕像素）。重复调用按时间先后生效。
 void sim_pointer_down(uint32_t at_ms, int32_t x, int32_t y);
+void sim_pointer_move(uint32_t at_ms, int32_t x, int32_t y);
 void sim_pointer_up(uint32_t at_ms);
 // 单击 = 按下 + 100ms 后松开
 void sim_pointer_tap(uint32_t at_ms, int32_t x, int32_t y);

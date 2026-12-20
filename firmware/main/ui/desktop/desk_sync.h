@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 void desk_sync_create(lv_obj_t *page);
+void desk_sync_apply_theme(void);
 void desk_sync_render(const device_snapshot_t *snapshot);
 void desk_sync_debug_click(void); // REPL/仿真调试：触发蓝牙开关按钮
 

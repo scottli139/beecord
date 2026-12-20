@@ -10,9 +10,16 @@
 #include "desk_metrics.h"
 #include "desk_med.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "theme.h"
 #include "med_model.h"
 
+static lv_obj_t *s_head_meta;
+static lv_obj_t *s_card;
+static lv_obj_t *s_icon;
+static lv_obj_t *s_title;
+static lv_obj_t *s_arrow;
+static lv_obj_t *s_foot;
 static lv_obj_t *s_state;
 static lv_obj_t *s_meta;
 static lv_obj_t *s_desc;
@@ -39,13 +46,15 @@ static void card_clicked(lv_event_t *e)
 void desk_widgets_create(lv_obj_t *page)
 {
     lv_obj_t *meta = desk_page_head_create(page, "小组件", NULL);
+    s_head_meta = meta;
     // 页头右侧保留与其它页面一致的“电量 · BLE”区位由 shell 渲染时统一不更新；
     // 小组件页参照原型无 meta，这里隐藏空 label 不占空间。
     lv_obj_set_hidden(meta, true);
 
     lv_obj_t *card = lv_obj_create(page);
+    s_card = card;
     lv_obj_set_size(card, LV_PCT(100), DESK_WIDGET_CARD_MIN_H);
-    lv_obj_set_style_bg_color(card, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(card, D_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_radius(card, 14, 0);
@@ -66,13 +75,15 @@ void desk_widgets_create(lv_obj_t *page)
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(head, false);
-    lv_obj_t *ic = desk_icon_create(head, DESK_ICON_PILL, 22, UI_COLOR_BRAND);
-    (void)ic;
+    lv_obj_t *ic = desk_icon_create(head, DESK_ICON_PILL, 22, D_ACTION);
+    s_icon = ic;
     lv_obj_t *title = lv_label_create(head);
-    ui_theme_apply_text(title, FONT_BODY_STRONG, UI_COLOR_TEXT_PRIMARY);
+    s_title = title;
+    ui_theme_apply_text(title, FONT_BODY_STRONG, D_TEXT);
     lv_label_set_text(title, "吃药打卡");
     lv_obj_t *arrow = lv_label_create(head);
-    ui_theme_apply_text(arrow, FONT_SUBTITLE, UI_COLOR_TEXT_SECONDARY);
+    s_arrow = arrow;
+    ui_theme_apply_text(arrow, FONT_SUBTITLE, D_TEXT2);
     lv_label_set_text(arrow, "›");
     lv_obj_set_style_margin_left(arrow, 0, 0);
     lv_obj_set_width(arrow, 0);
@@ -91,15 +102,15 @@ void desk_widgets_create(lv_obj_t *page)
                           LV_FLEX_ALIGN_END);
     lv_obj_set_scrollable(state_row, false);
     s_state = lv_label_create(state_row);
-    ui_theme_apply_text(s_state, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_state, FONT_TITLE, D_TEXT);
     lv_label_set_text(s_state, "");
     s_meta = lv_label_create(state_row);
-    ui_theme_apply_text(s_meta, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_meta, FONT_MED_PLAN, D_TEXT2);
     lv_label_set_text(s_meta, "");
     lv_obj_set_style_margin_bottom(s_meta, 1, 0);
 
     s_desc = lv_label_create(card);
-    ui_theme_apply_text(s_desc, FONT_MED_PLAN, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_desc, FONT_MED_PLAN, D_TEXT2);
     lv_label_set_long_mode(s_desc, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(s_desc, LV_PCT(100));
     lv_obj_set_style_text_line_space(s_desc, 4, 0);
@@ -107,12 +118,36 @@ void desk_widgets_create(lv_obj_t *page)
     lv_label_set_text(s_desc, "");
 
     lv_obj_t *foot = lv_label_create(page);
-    ui_theme_apply_text(foot, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    s_foot = foot;
+    ui_theme_apply_text(foot, FONT_CAPTION, D_TEXT2);
     lv_obj_set_width(foot, LV_PCT(100));
     lv_obj_set_style_text_align(foot, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(foot, 12, 0);
     lv_label_set_text(foot, "录音优先 · 录音中提醒仅显示，不播放提示音");
     s_created = true;
+}
+
+void desk_widgets_apply_theme(void)
+{
+    if (s_card == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    desk_page_head_apply_theme(lv_obj_get_parent(s_head_meta));
+    lv_obj_set_style_bg_color(s_card, D_CARD, 0);
+    lv_obj_set_style_border_color(s_card, D_LINE, 0);
+    lv_obj_set_style_border_width(s_card, D_CARD_BORDER ? 1 : 0, 0);
+    desk_icon_recolor(s_icon, D_ACTION);
+    ui_theme_apply_text(s_title, modern ? FONT_TITLE : FONT_BODY_STRONG, D_TEXT);
+    ui_theme_apply_text(s_arrow, FONT_SUBTITLE, D_TEXT2);
+    ui_theme_apply_text(s_state, modern ? FONT_PAGE_TITLE : FONT_TITLE, D_TEXT);
+    ui_theme_apply_text(s_meta, modern ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN, D_TEXT2);
+    ui_theme_apply_text(s_desc, modern ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN, D_TEXT2);
+    ui_theme_apply_text(s_foot, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
+    s_hash = 0u;
+    med_snapshot_t snapshot;
+    device_model_med_snapshot(&snapshot);
+    desk_widgets_render(&snapshot);
 }
 
 void desk_widgets_render(const med_snapshot_t *snap)

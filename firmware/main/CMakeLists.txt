@@ -26,6 +26,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "med/med_store_esp.c"
         "med/med_service.c"
         "ui/fonts/ui_font_med13.c"
+        "ui/fonts/ui_font_med16.c"
         "proto/med_json.c")
     set(BEECORD_MED_INCLUDES "med")
 else()
@@ -89,6 +90,7 @@ idf_component_register(SRCS "main.c"
                             "ui/fonts/ui_font_cjk14.c"
                             "ui/fonts/ui_font_cjk15b.c"
                             "ui/fonts/ui_font_cjk16.c"
+                            "ui/fonts/ui_font_cjk16b.c"
                             "ui/fonts/ui_font_cjk18b.c"
                             "ui/fonts/ui_font_brand25.c"
                             "ui/fonts/ui_font_num56.c"

@@ -10,10 +10,20 @@
 #include "desk_icons.h"
 #include "desk_metrics.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "theme.h"
 #include "ui_toast.h"
 
 static lv_obj_t *s_head_meta;
+static lv_obj_t *s_card;
+static lv_obj_t *s_state_icon;
+static lv_obj_t *s_grid;
+static lv_obj_t *s_transfer;
+static lv_obj_t *s_mini_cards[2];
+static lv_obj_t *s_mini_labels[2];
+static lv_obj_t *s_idle_icon;
+static lv_obj_t *s_idle_title;
+static lv_obj_t *s_idle_note;
 static lv_obj_t *s_state_label;
 static lv_obj_t *s_state_pill;
 static lv_obj_t *s_description;
@@ -40,12 +50,14 @@ static void ble_toggle_clicked(lv_event_t *e)
     }
 }
 
-static lv_obj_t *mini_card_create(lv_obj_t *parent, const char *label, lv_obj_t **value_out)
+static lv_obj_t *mini_card_create(lv_obj_t *parent, uint8_t index, const char *label,
+                                    lv_obj_t **value_out)
 {
     lv_obj_t *card = lv_obj_create(parent);
+    s_mini_cards[index] = card;
     lv_obj_set_size(card, 0, DESK_SYNC_MINI_H);
     lv_obj_set_flex_grow(card, 1); // 等分（DESIGN §6 规则 13）
-    lv_obj_set_style_bg_color(card, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(card, D_CARD, 0);
     lv_obj_set_style_radius(card, 12, 0); // 原型 .sync-mini r12
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_pad_all(card, 0, 0);
@@ -55,10 +67,11 @@ static lv_obj_t *mini_card_create(lv_obj_t *parent, const char *label, lv_obj_t 
     lv_obj_set_style_pad_row(card, 5, 0); // 原型 .sync-mini b margin-top 5
     lv_obj_set_scrollable(card, false);
     lv_obj_t *lab = lv_label_create(card);
+    s_mini_labels[index] = lab;
     lv_label_set_text(lab, label);
-    ui_theme_apply_text(lab, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(lab, FONT_TINY, D_TEXT2);
     lv_obj_t *val = lv_label_create(card);
-    ui_theme_apply_text(val, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(val, FONT_TITLE, D_TEXT);
     lv_label_set_text(val, "--");
     *value_out = val;
     return card;
@@ -81,8 +94,9 @@ void desk_sync_create(lv_obj_t *page)
 
     // 状态卡
     lv_obj_t *card = lv_obj_create(stack);
+    s_card = card;
     lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(card, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(card, D_CARD, 0);
     lv_obj_set_style_radius(card, 14, 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_pad_all(card, 12, 0);
@@ -101,9 +115,9 @@ void desk_sync_create(lv_obj_t *page)
     lv_obj_set_flex_align(state_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(state_row, false);
-    desk_symbol_create(state_row, LV_SYMBOL_REFRESH, &lv_font_montserrat_20, UI_COLOR_SYNC);
+    s_state_icon = desk_symbol_create(state_row, LV_SYMBOL_REFRESH, &lv_font_montserrat_20, D_SYNC);
     s_state_label = lv_label_create(state_row);
-    ui_theme_apply_text(s_state_label, FONT_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_state_label, FONT_TITLE, D_TEXT);
     lv_obj_t *state_spacer = lv_obj_create(state_row); // 原型 .state-pill margin-left auto
     lv_obj_set_size(state_spacer, 1, 1);
     lv_obj_set_flex_grow(state_spacer, 1);
@@ -112,8 +126,8 @@ void desk_sync_create(lv_obj_t *page)
     lv_obj_set_style_pad_all(state_spacer, 0, 0);
     lv_obj_set_scrollable(state_spacer, false);
     s_state_pill = lv_label_create(state_row);
-    ui_theme_apply_text(s_state_pill, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
-    lv_obj_set_style_bg_color(s_state_pill, UI_COLOR_CARD2, 0);
+    ui_theme_apply_text(s_state_pill, FONT_TINY, D_TEXT2);
+    lv_obj_set_style_bg_color(s_state_pill, D_CARD2, 0);
     lv_obj_set_style_bg_opa(s_state_pill, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_state_pill, 6, 0); // 原型 .state-pill r6
     lv_obj_set_style_pad_hor(s_state_pill, 7, 0);
@@ -121,28 +135,29 @@ void desk_sync_create(lv_obj_t *page)
     lv_label_set_text(s_state_pill, "按需");
 
     s_description = lv_label_create(card);
-    ui_theme_apply_text(s_description, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_description, FONT_CALLOUT, D_TEXT2);
     lv_obj_set_width(s_description, LV_PCT(100));
     lv_obj_set_style_margin_top(s_description, 5, 0);
     lv_obj_set_style_min_height(s_description, 18, 0); // 原型 min-height 18
     lv_label_set_long_mode(s_description, LV_LABEL_LONG_WRAP);
 
     s_toggle_btn = lv_obj_create(card);
-    lv_obj_set_size(s_toggle_btn, LV_PCT(100), DESK_SYNC_BTN_H);
+    lv_obj_set_size(s_toggle_btn, LV_PCT(100), desk_theme_sync_button_height());
     lv_obj_set_style_margin_top(s_toggle_btn, 8, 0);
     lv_obj_set_style_radius(s_toggle_btn, 11, 0); // 原型 .sync-button r11
-    lv_obj_set_style_bg_color(s_toggle_btn, UI_COLOR_SYNC, 0);
+    lv_obj_set_style_bg_color(s_toggle_btn, D_SYNC_ACTION, 0);
     lv_obj_set_style_border_width(s_toggle_btn, 0, 0);
     lv_obj_set_style_pad_all(s_toggle_btn, 0, 0);
     lv_obj_set_scrollable(s_toggle_btn, false);
     lv_obj_set_clickable(s_toggle_btn, true);
     lv_obj_add_event_cb(s_toggle_btn, ble_toggle_clicked, LV_EVENT_CLICKED, NULL);
     s_toggle_label = lv_label_create(s_toggle_btn);
-    ui_theme_apply_text(s_toggle_label, FONT_BODY_STRONG, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_toggle_label, FONT_BODY_STRONG, D_TEXT);
     lv_obj_center(s_toggle_label);
 
     // 小卡格
     lv_obj_t *grid = lv_obj_create(stack);
+    s_grid = grid;
     lv_obj_set_size(grid, LV_PCT(100), DESK_SYNC_MINI_H);
     lv_obj_set_style_bg_opa(grid, 0, 0);
     lv_obj_set_style_border_width(grid, 0, 0);
@@ -150,14 +165,15 @@ void desk_sync_create(lv_obj_t *page)
     lv_obj_set_style_pad_column(grid, 10, 0);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW);
     lv_obj_set_scrollable(grid, false);
-    mini_card_create(grid, "待同步", &s_pending_value);
-    mini_card_create(grid, "上次对时", &s_time_value);
+    mini_card_create(grid, 0, "待同步", &s_pending_value);
+    mini_card_create(grid, 1, "上次对时", &s_time_value);
 
     // 传输卡
     lv_obj_t *transfer = lv_obj_create(stack);
+    s_transfer = transfer;
     lv_obj_set_size(transfer, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(transfer, DESK_TRANSFER_MIN_H, 0);
-    lv_obj_set_style_bg_color(transfer, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(transfer, D_CARD, 0);
     lv_obj_set_style_radius(transfer, 12, 0);
     lv_obj_set_style_border_width(transfer, 0, 0);
     lv_obj_set_style_pad_all(transfer, 11, 0);
@@ -185,12 +201,13 @@ void desk_sync_create(lv_obj_t *page)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(idle_head, false);
     lv_obj_t *idle_title = lv_label_create(idle_head);
-    ui_theme_apply_text(idle_title, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
+    s_idle_title = idle_title;
+    ui_theme_apply_text(idle_title, FONT_CALLOUT, D_TEXT);
     lv_label_set_text(idle_title, "由 Beecord Studio 发起文件同步");
-    desk_symbol_create(idle_head, LV_SYMBOL_OK, &lv_font_montserrat_20,
-                       UI_COLOR_TEXT_SECONDARY);
+    s_idle_icon = desk_symbol_create(idle_head, LV_SYMBOL_OK, &lv_font_montserrat_20, D_TEXT2);
     lv_obj_t *idle_note = lv_label_create(s_transfer_idle);
-    ui_theme_apply_text(idle_note, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    s_idle_note = idle_note;
+    ui_theme_apply_text(idle_note, FONT_CAPTION, D_TEXT2);
     lv_obj_set_width(idle_note, LV_PCT(100));
     lv_obj_set_style_margin_top(idle_note, 7, 0);
     lv_label_set_long_mode(idle_note, LV_LABEL_LONG_WRAP);
@@ -215,14 +232,14 @@ void desk_sync_create(lv_obj_t *page)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(active_head, false);
     s_transfer_head = lv_label_create(active_head);
-    ui_theme_apply_text(s_transfer_head, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_transfer_head, FONT_CALLOUT, D_TEXT);
     lv_obj_set_width(s_transfer_head, 0);
     lv_obj_set_flex_grow(s_transfer_head, 1);
     lv_label_set_long_mode(s_transfer_head, LV_LABEL_LONG_DOT);
     s_transfer_pct = lv_label_create(active_head);
-    ui_theme_apply_text(s_transfer_pct, FONT_CALLOUT, UI_COLOR_SYNC);
+    ui_theme_apply_text(s_transfer_pct, FONT_CALLOUT, D_SYNC);
     s_transfer_file = lv_label_create(s_transfer_active);
-    ui_theme_apply_text(s_transfer_file, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(s_transfer_file, FONT_TINY, D_TEXT2);
     lv_obj_set_width(s_transfer_file, LV_PCT(100));
     lv_obj_set_style_margin_top(s_transfer_file, 6, 0);
     lv_label_set_long_mode(s_transfer_file, LV_LABEL_LONG_DOT);
@@ -231,9 +248,50 @@ void desk_sync_create(lv_obj_t *page)
     lv_obj_set_style_margin_top(s_transfer_bar, 10, 0);
     lv_obj_set_style_radius(s_transfer_bar, 3, 0);
     lv_bar_set_range(s_transfer_bar, 0, 100);
-    lv_obj_set_style_bg_color(s_transfer_bar, UI_COLOR_CARD2, 0);
-    lv_obj_set_style_bg_color(s_transfer_bar, UI_COLOR_SYNC, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_transfer_bar, D_CARD2, 0);
+    lv_obj_set_style_bg_color(s_transfer_bar, D_SYNC, LV_PART_INDICATOR);
     lv_obj_set_hidden(s_transfer_active, true);
+}
+
+static void sync_card_style(lv_obj_t *card)
+{
+    lv_obj_set_style_bg_color(card, D_CARD, 0);
+    lv_obj_set_style_border_color(card, D_LINE, 0);
+    lv_obj_set_style_border_width(card, D_CARD_BORDER ? 1 : 0, 0);
+}
+
+void desk_sync_apply_theme(void)
+{
+    if (s_card == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    desk_page_head_apply_theme(lv_obj_get_parent(s_head_meta));
+    sync_card_style(s_card);
+    sync_card_style(s_transfer);
+    lv_obj_set_style_text_color(s_state_icon, D_SYNC, 0);
+    ui_theme_apply_text(s_state_label, modern ? FONT_DESK_BODY_STRONG : FONT_TITLE, D_TEXT);
+    ui_theme_apply_text(s_state_pill, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
+    lv_obj_set_style_bg_color(s_state_pill, D_CARD2, 0);
+    ui_theme_apply_text(s_description, modern ? FONT_BODY : FONT_CALLOUT, D_TEXT2);
+    lv_obj_set_height(s_toggle_btn, desk_theme_sync_button_height());
+    ui_theme_apply_text(s_toggle_label, modern ? FONT_SUBTITLE : FONT_BODY_STRONG, D_TEXT);
+    for (uint8_t i = 0; i < 2; i++) {
+        sync_card_style(s_mini_cards[i]);
+        ui_theme_apply_text(s_mini_labels[i], modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
+        ui_theme_apply_text(i == 0 ? s_pending_value : s_time_value, FONT_TITLE, D_TEXT);
+    }
+    ui_theme_apply_text(s_idle_title, modern ? FONT_BODY : FONT_CALLOUT, D_TEXT);
+    lv_obj_set_style_text_color(s_idle_icon, D_TEXT2, 0);
+    ui_theme_apply_text(s_idle_note, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
+    ui_theme_apply_text(s_transfer_head, modern ? FONT_BODY : FONT_CALLOUT, D_TEXT);
+    ui_theme_apply_text(s_transfer_pct, modern ? FONT_BODY : FONT_CALLOUT, D_SYNC);
+    ui_theme_apply_text(s_transfer_file, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
+    lv_obj_set_style_bg_color(s_transfer_bar, D_CARD2, 0);
+    lv_obj_set_style_bg_color(s_transfer_bar, D_SYNC, LV_PART_INDICATOR);
+    device_snapshot_t snapshot;
+    device_model_snapshot(&snapshot);
+    desk_sync_render(&snapshot);
 }
 
 void desk_sync_render(const device_snapshot_t *snapshot)
@@ -311,11 +369,10 @@ void desk_sync_render(const device_snapshot_t *snapshot)
     lv_label_set_text(s_description, desc);
     lv_label_set_text(s_toggle_label, button);
     lv_obj_set_style_bg_color(s_toggle_btn,
-                              button_off_style ? UI_COLOR_CARD2 : UI_COLOR_SYNC, 0);
-    lv_obj_set_style_text_color(s_toggle_label,
-                                button_disabled ? UI_COLOR_TEXT_SECONDARY
-                                                : UI_COLOR_TEXT_PRIMARY,
-                                0);
+                              button_off_style ? D_CARD2 : D_SYNC_ACTION, 0);
+    const lv_color_t button_text = button_disabled ? D_TEXT2
+                                   : button_off_style ? D_TEXT : D_ON_DANGER;
+    lv_obj_set_style_text_color(s_toggle_label, button_text, 0);
     if (button_disabled) {
         lv_obj_add_state(s_toggle_btn, LV_STATE_DISABLED);
     } else {

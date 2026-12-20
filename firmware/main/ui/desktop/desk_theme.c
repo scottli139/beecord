@@ -3,7 +3,6 @@
 
 #include <string.h>
 
-#include "desk_rec.h"
 #include "desk_shell.h"
 
 #define RGB(r, g, b) LV_COLOR_MAKE(r, g, b)
@@ -77,13 +76,7 @@ desk_theme_id_t desk_theme_effective(void)
 
 void desk_theme_sync_page(void)
 {
-    if (desk_rec_is_active()) {
-        s_effective = DESK_THEME_CLASSIC;
-        return;
-    }
-    const desk_page_t page = desk_shell_current();
-    s_effective = (page == DESK_PAGE_HOME || page == DESK_PAGE_SETTINGS) ? s_current
-                                                                       : DESK_THEME_CLASSIC;
+    s_effective = s_current;
 }
 
 bool desk_theme_set(desk_theme_id_t id)
@@ -173,4 +166,29 @@ uint16_t desk_theme_page_head_height(void)
 uint16_t desk_theme_setting_row_height(void)
 {
     return desk_theme_is_modern() ? 56u : 48u;
+}
+
+uint16_t desk_theme_file_row_height(void)
+{
+    return desk_theme_is_modern() ? 76u : 64u;
+}
+
+uint16_t desk_theme_file_row_stride(void)
+{
+    return desk_theme_file_row_height() + 8u;
+}
+
+uint16_t desk_theme_list_summary_height(void)
+{
+    return desk_theme_is_modern() ? 30u : 28u;
+}
+
+uint16_t desk_theme_list_footer_height(void)
+{
+    return desk_theme_is_modern() ? 24u : 22u;
+}
+
+uint16_t desk_theme_sync_button_height(void)
+{
+    return desk_theme_is_modern() ? 52u : 48u;
 }

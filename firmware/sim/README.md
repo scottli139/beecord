@@ -18,6 +18,7 @@ cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
 make scenes          # 无头渲染全部 62 个场景（含 27 个用药场景）→ ../../build/sim-2.16/shots/*.bmp/.png
 make flows           # 2.16 五导航、列表、格式化与用药操作流回归（真实事件路径 + 断言）
+make themes          # 暖瓷／石墨各渲染全部 62 个场景 → build/sim-2.16/shots/{porcelain,graphite}/
 make run             # 交互模式（480×480 SDL 窗口）
 
 make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
@@ -53,18 +54,17 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 （2.16 场景名与原型 `?scene=` 参数一致，`--list-scenes` 列出），BMP 经 `sips` 转 PNG
 供逐张读图自检。
 
-### P1 双主题试验（仅 `BOARD=desk`）
+### P2 双主题全页面验证（仅 `BOARD=desk`）
 
-当前仅主页／设置页及共享导航使用当前主题，未迁移页面由外壳统一回退 `classic`。
-默认初始主题为 `porcelain`；可用 `--theme classic|porcelain|graphite` 指定，`--expect-theme` 断言最终有效主题，
+当前全部页面使用当前主题，`classic` 仅在调试时显式选择。默认初始主题为 `porcelain`；可用 `--theme classic|porcelain|graphite` 指定，`--expect-theme` 断言最终有效主题，
 `--act ms:7:id` 经真实 UI 调试消息路径换肤（0=classic、1=porcelain、2=graphite），`--theme-cycles N`
-在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make flows` 已包含启动外观、经典回退、跨页换肤与 100 次连续切换（当前为 229/229 个对象）。
+在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make themes` 生成暖瓷／石墨各 62 张场景；`make flows` 已包含启动外观、跨页换肤、关于页双主题滚动与 100 次连续切换（当前为 230/230 个对象）。
 
 ```bash
 B=../../build/sim-2.16/ui_sim
 $B --scene home --theme porcelain --frames-ms 800 --expect-theme porcelain --shot home-p.bmp
 $B --scene settings --theme graphite --frames-ms 800 --expect-theme graphite --shot settings-g.bmp
-$B --scene list --theme porcelain --frames-ms 800 --expect-theme classic --shot list-classic.bmp
+$B --scene list --theme porcelain --frames-ms 800 --expect-theme porcelain --shot list-porcelain.bmp
 $B --scene home --theme porcelain --act 200:7:2 --frames-ms 800 --expect-theme graphite --shot switch.bmp
 $B --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-theme porcelain --shot cycles.bmp
 ```
@@ -74,7 +74,8 @@ $B --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-th
 
 ## 操作流回归（真实操作驱动，非静态装配）
 
-`--ptr tap@ms:x,y` 通过真实 LVGL pointer indev 驱动命中测试和点击事件。
+`--ptr tap@ms:x,y` 通过真实 LVGL pointer indev 驱动命中测试和点击事件；
+`down@ms:x,y → move@ms:x,y → up@ms` 注入拖动序列，驱动列表与关于页的真实滚动路径。
 `make flows` 对桌面、录音、小组件、同步、设置五个导航中心逐一断言目标页面，
 防止新增页面后把按钮下标误当页面枚举；2026-12-17 的反例是“设置→同步、同步→用药”，
 修复后同步页与“开启蓝牙”按钮均按真实指针路径验收。
@@ -116,7 +117,7 @@ $B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 -
 ## 2.06 手表操作流回归（BOARD=watch make flows）
 
 脚本化指针（`--ptr`）经真实 LVGL pointer indev 注入按下/松开，与实机触控同一
-事件路径（命中测试 → PRESSED/PRESSING/RELEASED/CLICKED）；目标可写符号
+事件路径（命中测试 → PRESSED/PRESSING/RELEASED/CLICKED），并可注入 move 拖动；目标可写符号
 （`pause|mark|stop`，生效时经 `scr_rec_debug_op_center` 从实时布局解析坐标）
 或像素 `x,y`。按键经 `--key boot-*` 走 keyd 同一 `UI_MSG_SRC_KEY` 入口。
 断言：`--expect-rec idle|recording|paused`、`--expect-marks N`（假后端录音态）。

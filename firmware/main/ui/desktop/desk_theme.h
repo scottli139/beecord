@@ -63,7 +63,7 @@ const char *desk_theme_name(desk_theme_id_t id);
 void desk_theme_sync_page(void);
 bool desk_theme_is_modern(void);
 
-// P1 仅主页/设置页使用当前主题，其余页面由外壳统一回退经典外观。
+// 当前主题的导航与内容让位度量。
 uint16_t desk_theme_nav_height(void);
 uint16_t desk_theme_content_pad_bottom(void);
 uint16_t desk_theme_clock_height(void);
@@ -73,6 +73,11 @@ uint16_t desk_theme_recent_height(void);
 uint16_t desk_theme_notice_height(void);
 uint16_t desk_theme_page_head_height(void);
 uint16_t desk_theme_setting_row_height(void);
+uint16_t desk_theme_file_row_height(void);
+uint16_t desk_theme_file_row_stride(void);
+uint16_t desk_theme_list_summary_height(void);
+uint16_t desk_theme_list_footer_height(void);
+uint16_t desk_theme_sync_button_height(void);
 
 #define D_BG (desk_theme_palette()->bg)
 #define D_CARD (desk_theme_palette()->card)

@@ -18,6 +18,7 @@ void desk_settings_render(const device_snapshot_t *snapshot);
 void desk_settings_debug_click(uint16_t index); // REPL/仿真调试：触发设置行点击
 
 void desk_about_create(lv_obj_t *page);
+void desk_about_apply_theme(void);
 void desk_about_render(const device_snapshot_t *snapshot);
 
 #ifdef __cplusplus

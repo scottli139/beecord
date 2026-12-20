@@ -20,6 +20,7 @@ extern "C" {
 #define DESK_MED_VIEW_AMEND 2u
 
 void desk_med_page_create(lv_obj_t *page);
+void desk_med_apply_theme(void);
 void desk_med_render(const med_snapshot_t *snap);
 void desk_med_overlay_create(void);
 void desk_med_overlay_render(const med_snapshot_t *snap, const device_snapshot_t *main_snap);

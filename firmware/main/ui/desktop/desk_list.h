@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 void desk_list_create(lv_obj_t *page);
+void desk_list_apply_theme(void);
 void desk_list_render(const device_snapshot_t *snapshot);
 void desk_list_debug_scroll(int32_t y); // REPL/仿真调试：滚动到 Y 偏移
 

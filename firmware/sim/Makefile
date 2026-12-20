@@ -56,10 +56,11 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_cjk12.c $(FW)/ui/fonts/ui_font_cjk13.c \
            $(FW)/ui/fonts/ui_font_cjk13b.c $(FW)/ui/fonts/ui_font_cjk14.c \
            $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk16.c \
+           $(FW)/ui/fonts/ui_font_cjk16b.c \
            $(FW)/ui/fonts/ui_font_cjk18b.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
-           $(FW)/ui/fonts/ui_font_med13.c \
+           $(FW)/ui/fonts/ui_font_med13.c $(FW)/ui/fonts/ui_font_med16.c \
            $(FW)/sys/rtc.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
@@ -100,7 +101,7 @@ LVGL_OBJS := $(patsubst $(LVGL)/src/%.c,$(OBJ)/lvgl/%.o,$(LVGL_SRCS))
 
 BIN := $(ROOT)/ui_sim
 
-.PHONY: all scenes flows run clean
+.PHONY: all scenes themes flows run clean
 all: $(BIN)
 
 $(BIN): $(FW_OBJS) $(SIM_OBJS) $(LVGL_OBJS)
@@ -132,6 +133,19 @@ scenes: $(BIN)
 		sips -s format png $(SHOTS)/$$s.bmp --out $(SHOTS)/$$s.png >/dev/null || exit 1; \
 	done
 	@echo "场景截图完成：$(SHOTS)（$$(ls $(SHOTS)/*.png | wc -l | tr -d ' ') 张 PNG）"
+
+# P2 双主题全量场景：暖瓷与石墨各渲染全部场景，供逐张读图与跨主题对照。
+themes: $(BIN)
+	@for theme in porcelain graphite; do \
+		mkdir -p $(SHOTS)/$$theme; \
+		for s in $$($(BIN) --list-scenes | awk '{print $$1}'); do \
+			$(BIN) --scene $$s --theme $$theme --shot $(SHOTS)/$$theme/$$s.bmp || exit 1; \
+		done; \
+		for s in $$($(BIN) --list-scenes | awk '{print $$1}'); do \
+			sips -s format png $(SHOTS)/$$theme/$$s.bmp --out $(SHOTS)/$$theme/$$s.png >/dev/null || exit 1; \
+		done; \
+	done
+	@echo "双主题场景截图完成：$(SHOTS)/porcelain 与 $(SHOTS)/graphite（各 62 张 PNG）"
 
 # 2.06 手表操作流回归（真实按键/触屏事件路径 + 假后端断言；issue #24 验收场景）
 ifeq ($(BOARD),watch)
@@ -175,15 +189,21 @@ flows: $(BIN)
 		--expect-med-page sync --shot $(SHOTS)/flows/nav-sync.bmp
 	$(BIN) --scene home --ptr tap@200:416,436 --frames-ms 800 \
 		--expect-med-page settings --shot $(SHOTS)/flows/nav-settings.bmp
-	# P1 双主题：启动外观、未迁移页经典回退、调试换肤、跨页状态保持与连续切换。
+	# P2 双主题：全页面启动外观、调试换肤、跨页状态保持与连续切换。
 	$(BIN) --scene home --theme porcelain --frames-ms 800 --expect-theme porcelain \
 		--shot $(SHOTS)/flows/theme-home-porcelain.bmp
 	$(BIN) --scene settings --theme graphite --frames-ms 800 --expect-theme graphite \
 		--shot $(SHOTS)/flows/theme-settings-graphite.bmp
-	$(BIN) --scene list --theme porcelain --frames-ms 800 --expect-theme classic \
-		--shot $(SHOTS)/flows/theme-list-classic.bmp
-	$(BIN) --scene rec-stop --theme porcelain --frames-ms 800 --expect-theme classic \
-		--shot $(SHOTS)/flows/theme-rec-stop-classic.bmp
+	$(BIN) --scene list --theme porcelain --frames-ms 800 --expect-theme porcelain \
+		--shot $(SHOTS)/flows/theme-list-porcelain.bmp
+	$(BIN) --scene about --theme porcelain --ptr down@200:240,360 \
+		--ptr move@300:240,310 --ptr move@400:240,260 --ptr move@500:240,220 --ptr up@600 \
+		--frames-ms 1200 --expect-med-page about --shot $(SHOTS)/flows/about-scroll-porcelain.bmp
+	$(BIN) --scene about --theme graphite --ptr down@200:240,360 \
+		--ptr move@300:240,310 --ptr move@400:240,260 --ptr move@500:240,220 --ptr up@600 \
+		--frames-ms 1200 --expect-med-page about --shot $(SHOTS)/flows/about-scroll-graphite.bmp
+	$(BIN) --scene rec-stop --theme porcelain --frames-ms 800 --expect-theme porcelain \
+		--shot $(SHOTS)/flows/theme-rec-stop-porcelain.bmp
 	$(BIN) --scene home --theme porcelain --act 200:7:2 --ptr tap@400:416,436 --frames-ms 800 \
 		--expect-theme graphite --expect-med-page settings --shot $(SHOTS)/flows/theme-switch-settings.bmp
 	$(BIN) --scene settings --theme graphite --act 200:7:1 --ptr tap@400:64,436 --frames-ms 800 \

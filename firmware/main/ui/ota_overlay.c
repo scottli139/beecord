@@ -6,6 +6,9 @@
 #include "screen_pwr.h"
 #include "sys/settings.h"
 #include "theme.h"
+#ifdef BOARD_UI_FORM_DESK
+#include "desk_theme.h"
+#endif
 
 static lv_obj_t *s_root;
 static lv_obj_t *s_card;
@@ -14,6 +17,7 @@ static lv_obj_t *s_desc;
 static lv_obj_t *s_percent;
 static lv_obj_t *s_bar;
 static lv_obj_t *s_dismiss;
+static lv_obj_t *s_dismiss_label;
 static fw_update_state_t s_last_state = FW_UPDATE_STATE_UNSUPPORTED;
 static uint32_t s_last_offset = UINT32_MAX;
 static bool s_awake;
@@ -99,12 +103,37 @@ void ui_ota_overlay_create(void)
     lv_obj_set_clickable(s_dismiss, true);
     lv_obj_add_event_cb(s_dismiss, dismiss_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *label = lv_label_create(s_dismiss);
+    s_dismiss_label = label;
     ui_theme_apply_text(label, FONT_BODY_STRONG, UI_COLOR_TEXT_PRIMARY);
     lv_label_set_text(label, "知道了");
     lv_obj_center(label);
 
     lv_obj_set_hidden(s_root, true);
+#ifdef BOARD_UI_FORM_DESK
+    ui_ota_overlay_apply_theme();
+#endif
 }
+
+#ifdef BOARD_UI_FORM_DESK
+void ui_ota_overlay_apply_theme(void)
+{
+    if (s_root == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_set_style_bg_color(s_root, D_SCRIM, 0);
+    lv_obj_set_style_bg_opa(s_root, D_SCRIM_OPA, 0);
+    lv_obj_set_style_bg_color(s_card, D_CARD, 0);
+    lv_obj_set_style_border_color(s_card, D_LINE, 0);
+    ui_theme_apply_text(s_title, FONT_PAGE_TITLE, D_TEXT);
+    ui_theme_apply_text(s_desc, modern ? FONT_SUBTITLE : FONT_BODY, D_TEXT2);
+    ui_theme_apply_text(s_percent, FONT_PAGE_TITLE, D_ACTION);
+    lv_obj_set_style_bg_color(s_bar, D_CARD2, 0);
+    lv_obj_set_style_bg_color(s_bar, D_ACTION, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_dismiss, D_CARD2, 0);
+    ui_theme_apply_text(s_dismiss_label, modern ? FONT_SUBTITLE : FONT_BODY_STRONG, D_TEXT);
+}
+#endif
 
 void ui_ota_overlay_render(void)
 {

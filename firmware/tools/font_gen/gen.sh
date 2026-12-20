@@ -10,6 +10,8 @@
 #   main/ui/fonts/ui_font_cjk14.c    思源黑体 CN Regular 14px（subtitle：表盘日期/次按钮）
 #   main/ui/fonts/ui_font_cjk15b.c   思源黑体 CN Bold    15px（title：页面标题/小件值，代 600）
 #   main/ui/fonts/ui_font_cjk16.c    思源黑体 CN Regular 16px（2.16 桌面正文，§3B）
+#   main/ui/fonts/ui_font_cjk16b.c   思源黑体 CN Bold    16px（2.16 桌面强调，§3B）
+#   main/ui/fonts/ui_font_med16.c    思源黑体 CN Regular 16px（2.16 放大动态用药文案，§3B）
 #   main/ui/fonts/ui_font_cjk18b.c   思源黑体 CN Bold    18px（2.16 桌面页面/浮层标题，§3A）
 #   main/ui/fonts/ui_font_brand25.c  思源黑体 CN Bold    25px（关于页品牌字，"Becord" 子集）
 #   main/ui/fonts/ui_font_num56.c    Montserrat Light  56px（timer：录音计时，数字+冒号+连字符）
@@ -86,6 +88,7 @@ conv "$VENDOR/$SHANS_REG"   14 ui_font_cjk14  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  15 ui_font_cjk15b "$CHARS"
 # 2.16 桌面：正文 16/400（§3B）、页面/浮层标题 18/600（§3A）
 conv "$VENDOR/$SHANS_REG"   16 ui_font_cjk16  "$CHARS"
+conv "$VENDOR/$SHANS_BOLD"  16 ui_font_cjk16b "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  18 ui_font_cjk18b "$CHARS"
 # 关于页品牌字 "Beecord"：仅所需字母子集，体积可忽略
 conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
@@ -93,6 +96,7 @@ conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
 # 2.16 用药提醒动态文案（时段名/药品名/剂量为用户输入）：GB2312 一级字 + UI 词表
 MED_CHARS="$(python3 -c "import sys; t=open(sys.argv[1],encoding='utf-8').read(); c=set(); [c.update(l.split('#',1)[0].strip()) for l in t.splitlines()]; c.update(chr(x) for x in range(0x20,0x7F)); print(''.join(sorted(c)))" "$GEN_DIR/charset_med.txt")"
 conv "$VENDOR/$SHANS_REG"   13 ui_font_med13  "$MED_CHARS"
+conv "$VENDOR/$SHANS_REG"   16 ui_font_med16  "$MED_CHARS"
 
 # 大数字覆盖计时数字、冒号与未对时占位符连字符
 NUM_CHARS="0123456789:-"

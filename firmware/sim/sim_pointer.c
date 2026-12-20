@@ -12,11 +12,12 @@
 
 #define SIM_POINTER_MAX_EVENTS 24
 #define SIM_POINTER_TAP_HOLD_MS 100u
+#define SIM_POINTER_OP_MOVE (-2)
 
 typedef struct {
     uint32_t at_ms;
-    bool down;   // true=按下（带坐标） false=松开
-    int8_t op;   // >=0：符号操作，生效时解析坐标；-1：使用 x/y
+    bool down;   // true=按下或移动（带坐标） false=松开
+    int8_t op;   // >=0：符号操作；-1：使用 x/y；-2：保持按下并移动
     int32_t x;
     int32_t y;
     bool fired;
@@ -65,6 +66,11 @@ static bool push_event(uint32_t at_ms, bool down, int8_t op, int32_t x, int32_t 
 void sim_pointer_down(uint32_t at_ms, int32_t x, int32_t y)
 {
     (void)push_event(at_ms, true, -1, x, y);
+}
+
+void sim_pointer_move(uint32_t at_ms, int32_t x, int32_t y)
+{
+    (void)push_event(at_ms, true, SIM_POINTER_OP_MOVE, x, y);
 }
 
 void sim_pointer_up(uint32_t at_ms)
@@ -124,6 +130,16 @@ void sim_pointer_apply(uint32_t now_ms)
         }
         int32_t x = e->x;
         int32_t y = e->y;
+        if (e->op == SIM_POINTER_OP_MOVE) {
+            if (!s_pressed) {
+                fprintf(stderr, "[sim] ptr t=%ums move 前未按下，跳过\n", e->at_ms);
+                continue;
+            }
+            s_point_x = x;
+            s_point_y = y;
+            fprintf(stderr, "[sim] ptr t=%ums move (%ld,%ld)\n", e->at_ms, (long)x, (long)y);
+            continue;
+        }
         if (e->op >= 0) {
             if (!resolve_op((uint8_t)e->op, &x, &y)) {
                 fprintf(stderr, "[sim] ptr t=%ums down op=%d 解析失败（页面未显示？），跳过\n",

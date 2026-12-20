@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 void desk_widgets_create(lv_obj_t *page);
+void desk_widgets_apply_theme(void);
 void desk_widgets_render(const med_snapshot_t *snap);
 
 #ifdef __cplusplus

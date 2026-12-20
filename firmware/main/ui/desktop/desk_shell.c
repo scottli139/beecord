@@ -9,10 +9,12 @@
 #include "desk_med.h"
 #include "desk_metrics.h"
 #include "desk_overlay.h"
+#include "desk_rec.h"
 #include "desk_settings.h"
 #include "desk_sync.h"
 #include "desk_theme.h"
 #include "desk_widgets.h"
+#include "ota_overlay.h"
 #include "theme.h"
 #include "ui_toast.h"
 
@@ -202,7 +204,14 @@ void desk_shell_refresh_theme(void)
     }
     desk_home_apply_theme();
     desk_settings_apply_theme();
+    desk_about_apply_theme();
+    desk_list_apply_theme();
+    desk_sync_apply_theme();
+    desk_widgets_apply_theme();
+    desk_med_apply_theme();
+    desk_rec_apply_theme();
     desk_overlay_apply_theme();
+    ui_ota_overlay_apply_theme();
     ui_toast_apply_desk_theme();
     lv_obj_invalidate(s_screen);
 }
@@ -251,6 +260,30 @@ void desk_shell_render(const device_snapshot_t *snapshot)
 }
 
 // ---------- 共享助手 ----------
+
+void desk_page_head_apply_theme(lv_obj_t *head)
+{
+    if (head == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_set_height(head, desk_theme_page_head_height());
+    lv_obj_t *left = lv_obj_get_child(head, 0);
+    if (left != NULL) {
+        lv_obj_t *title = lv_obj_get_child(left, 0);
+        if (title != NULL) {
+            ui_theme_apply_text(title, modern ? FONT_PAGE_TITLE : FONT_TITLE, D_TEXT);
+        }
+        lv_obj_t *subtitle = lv_obj_get_child(left, 1);
+        if (subtitle != NULL) {
+            ui_theme_apply_text(subtitle, modern ? FONT_BODY : FONT_CALLOUT, D_TEXT2);
+        }
+    }
+    lv_obj_t *meta = lv_obj_get_child(head, 1);
+    if (meta != NULL) {
+        ui_theme_apply_text(meta, modern ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
+    }
+}
 
 lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **subtitle_out)
 {

@@ -145,16 +145,7 @@ void desk_settings_apply_theme(void)
         return;
     }
     const bool modern = desk_theme_is_modern();
-    lv_obj_t *head = lv_obj_get_parent(s_head_meta);
-    lv_obj_set_height(head, desk_theme_page_head_height());
-    lv_obj_t *left = lv_obj_get_child(head, 0);
-    if (left != NULL) {
-        lv_obj_t *title = lv_obj_get_child(left, 0);
-        if (title != NULL) {
-            ui_theme_apply_text(title, modern ? FONT_PAGE_TITLE : FONT_TITLE, D_TEXT);
-        }
-    }
-    ui_theme_apply_text(s_head_meta, modern ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
+    desk_page_head_apply_theme(lv_obj_get_parent(s_head_meta));
     for (uint8_t i = 0; i < (uint8_t)ROW_COUNT; i++) {
         lv_obj_t *row = s_rows[i];
         lv_obj_set_height(row, desk_theme_setting_row_height());
@@ -216,6 +207,18 @@ void desk_settings_debug_click(uint16_t index)
 
 // ---------- 关于页 ----------
 
+static lv_obj_t *s_about_head;
+static lv_obj_t *s_about_body;
+static lv_obj_t *s_about_back;
+static lv_obj_t *s_about_back_icon;
+static lv_obj_t *s_about_back_label;
+static lv_obj_t *s_about_meta;
+static lv_obj_t *s_about_hero;
+static lv_obj_t *s_about_logo;
+static lv_obj_t *s_about_hero_sub;
+static lv_obj_t *s_about_rows;
+static lv_obj_t *s_about_note;
+
 static void about_back_clicked(lv_event_t *e)
 {
     (void)e;
@@ -226,11 +229,11 @@ static void about_row_create(lv_obj_t *parent, const char *name, const char *val
                              bool last)
 {
     lv_obj_t *row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), DESK_ABOUT_ROW_MIN_H); // 原型 .about-row min-h 48
+    lv_obj_set_size(row, LV_PCT(100), desk_theme_is_modern() ? 52 : DESK_ABOUT_ROW_MIN_H);
     lv_obj_set_style_bg_opa(row, 0, 0);
     lv_obj_set_style_border_width(row, last ? 0 : 1, 0);
     lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(row, UI_DESK_ROW_SEPARATOR, 0);
+    lv_obj_set_style_border_color(row, D_LINE, 0);
     lv_obj_set_style_pad_hor(row, 13, 0);
     lv_obj_set_style_pad_ver(row, 0, 0);
     lv_obj_set_style_pad_column(row, 12, 0);
@@ -239,10 +242,10 @@ static void about_row_create(lv_obj_t *parent, const char *name, const char *val
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(row, false);
     lv_obj_t *n = lv_label_create(row);
-    ui_theme_apply_text(n, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(n, desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT, D_TEXT2);
     lv_label_set_text(n, name);
     lv_obj_t *v = lv_label_create(row);
-    ui_theme_apply_text(v, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(v, desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT, D_TEXT);
     lv_obj_set_width(v, 245); // 原型 .about-row b max-width 245
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
@@ -253,6 +256,7 @@ void desk_about_create(lv_obj_t *page)
 {
     // 页头：返回设置 + 右侧"关于"
     lv_obj_t *head = lv_obj_create(page);
+    s_about_head = head;
     lv_obj_set_size(head, LV_PCT(100), DESK_PAGE_HEAD_H);
     lv_obj_set_style_bg_opa(head, 0, 0);
     lv_obj_set_style_border_width(head, 0, 0);
@@ -267,6 +271,7 @@ void desk_about_create(lv_obj_t *page)
     lv_obj_set_scrollable(head, false);
 
     lv_obj_t *back = lv_obj_create(head);
+    s_about_back = back;
     lv_obj_set_size(back, LV_SIZE_CONTENT, DESK_TOUCH_MIN);
     lv_obj_set_style_bg_opa(back, 0, 0);
     lv_obj_set_style_border_width(back, 0, 0);
@@ -279,19 +284,35 @@ void desk_about_create(lv_obj_t *page)
     lv_obj_set_scrollable(back, false);
     lv_obj_set_clickable(back, true);
     lv_obj_add_event_cb(back, about_back_clicked, LV_EVENT_CLICKED, NULL);
-    desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, UI_COLOR_BRAND);
+    s_about_back_icon = desk_symbol_create(back, LV_SYMBOL_LEFT, &lv_font_montserrat_16, D_ACCENT);
     lv_obj_t *back_lab = lv_label_create(back);
-    ui_theme_apply_text(back_lab, FONT_CALLOUT, UI_COLOR_BRAND);
+    s_about_back_label = back_lab;
+    ui_theme_apply_text(back_lab, FONT_CALLOUT, D_ACCENT);
     lv_label_set_text(back_lab, "设置");
 
     lv_obj_t *about_meta = lv_label_create(head);
-    ui_theme_apply_text(about_meta, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    s_about_meta = about_meta;
+    ui_theme_apply_text(about_meta, FONT_CAPTION, D_TEXT2);
     lv_obj_set_style_margin_top(about_meta, 5, 0);
     lv_label_set_text(about_meta, "关于");
 
-    lv_obj_t *hero = lv_obj_create(page);
+    s_about_body = lv_obj_create(page);
+    lv_obj_set_width(s_about_body, LV_PCT(100));
+    lv_obj_set_height(s_about_body, 0);
+    lv_obj_set_flex_grow(s_about_body, 1);
+    lv_obj_set_style_bg_opa(s_about_body, 0, 0);
+    lv_obj_set_style_border_width(s_about_body, 0, 0);
+    lv_obj_set_style_pad_all(s_about_body, 0, 0);
+    lv_obj_set_style_pad_row(s_about_body, 0, 0);
+    lv_obj_set_flex_flow(s_about_body, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scrollable(s_about_body, true);
+    lv_obj_set_scroll_dir(s_about_body, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_about_body, LV_SCROLLBAR_MODE_OFF);
+
+    lv_obj_t *hero = lv_obj_create(s_about_body);
+    s_about_hero = hero;
     lv_obj_set_size(hero, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(hero, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(hero, D_CARD, 0);
     lv_obj_set_style_radius(hero, 14, 0);
     lv_obj_set_style_border_width(hero, 0, 0);
     lv_obj_set_style_pad_all(hero, 18, 0);
@@ -301,17 +322,20 @@ void desk_about_create(lv_obj_t *page)
     lv_obj_set_style_pad_row(hero, 5, 0);
     lv_obj_set_scrollable(hero, false);
     lv_obj_t *logo = lv_label_create(hero);
-    ui_theme_apply_text(logo, FONT_BRAND, UI_COLOR_BRAND);
+    s_about_logo = logo;
+    ui_theme_apply_text(logo, FONT_BRAND, D_ACTION);
     lv_label_set_text(logo, "Beecord");
     lv_obj_t *hero_sub = lv_label_create(hero);
-    ui_theme_apply_text(hero_sub, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    s_about_hero_sub = hero_sub;
+    ui_theme_apply_text(hero_sub, FONT_CAPTION, D_TEXT2);
     lv_obj_set_style_text_letter_space(hero_sub, 1, 0); // 原型 letter-spacing 1.2
     lv_label_set_text(hero_sub, "DESKTOP RECORDER");
 
-    lv_obj_t *rows = lv_obj_create(page);
+    lv_obj_t *rows = lv_obj_create(s_about_body);
+    s_about_rows = rows;
     lv_obj_set_size(rows, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_margin_top(rows, 12, 0);
-    lv_obj_set_style_bg_color(rows, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(rows, D_CARD, 0);
     lv_obj_set_style_radius(rows, 14, 0);
     lv_obj_set_style_border_width(rows, 0, 0);
     lv_obj_set_style_pad_all(rows, 0, 0);
@@ -328,13 +352,45 @@ void desk_about_create(lv_obj_t *page)
     about_row_create(rows, "固件版本", fw, false);
     about_row_create(rows, "硬件信息", "-- · 待读取", true); // 未取得真实数据，不伪造
 
-    lv_obj_t *note = lv_label_create(page);
-    ui_theme_apply_text(note, FONT_TINY, UI_COLOR_TEXT_SECONDARY);
+    lv_obj_t *note = lv_label_create(s_about_body);
+    s_about_note = note;
+    ui_theme_apply_text(note, FONT_TINY, D_TEXT2);
     lv_obj_set_width(note, LV_PCT(100));
     lv_obj_set_style_margin_top(note, 12, 0);
     lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_line_space(note, 4, 0);
     lv_label_set_text(note, "Beecord · 本地录音 · BuzzLink\n录音与转写数据由用户自行管理");
+}
+
+void desk_about_apply_theme(void)
+{
+    if (s_about_head == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_set_height(s_about_head, desk_theme_page_head_height());
+    lv_obj_set_style_text_color(s_about_back_icon, D_ACCENT, 0);
+    ui_theme_apply_text(s_about_back_label, modern ? FONT_SUBTITLE : FONT_CALLOUT, D_ACCENT);
+    ui_theme_apply_text(s_about_meta, modern ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
+    lv_obj_set_style_bg_color(s_about_hero, D_CARD, 0);
+    lv_obj_set_style_border_color(s_about_hero, D_LINE, 0);
+    lv_obj_set_style_border_width(s_about_hero, D_CARD_BORDER ? 1 : 0, 0);
+    ui_theme_apply_text(s_about_logo, FONT_BRAND, D_ACTION);
+    ui_theme_apply_text(s_about_hero_sub, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
+    lv_obj_set_style_bg_color(s_about_rows, D_CARD, 0);
+    lv_obj_set_style_border_color(s_about_rows, D_LINE, 0);
+    lv_obj_set_style_border_width(s_about_rows, D_CARD_BORDER ? 1 : 0, 0);
+    const uint32_t count = lv_obj_get_child_count(s_about_rows);
+    for (uint32_t i = 0; i < count; i++) {
+        lv_obj_t *row = lv_obj_get_child(s_about_rows, i);
+        lv_obj_set_height(row, modern ? 52 : DESK_ABOUT_ROW_MIN_H);
+        lv_obj_set_style_border_color(row, D_LINE, 0);
+        ui_theme_apply_text(lv_obj_get_child(row, 0), modern ? FONT_SUBTITLE : FONT_CALLOUT,
+                            D_TEXT2);
+        ui_theme_apply_text(lv_obj_get_child(row, 1), modern ? FONT_SUBTITLE : FONT_CALLOUT,
+                            D_TEXT);
+    }
+    ui_theme_apply_text(s_about_note, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
 }
 
 void desk_about_render(const device_snapshot_t *snapshot)

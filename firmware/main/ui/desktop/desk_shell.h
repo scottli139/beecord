@@ -42,6 +42,7 @@ bool desk_shell_power_charging(void);
 void desk_shell_render(const device_snapshot_t *snapshot);
 
 // ---------- 共享助手 ----------
+void desk_page_head_apply_theme(lv_obj_t *head); // 统一页头字号、高度与语义色
 // 页头（h48：左标题 18/600 + 可选副标题计数；右 meta "68% · BLE 关闭"），返回 meta 标签
 lv_obj_t *desk_page_head_create(lv_obj_t *page, const char *title, lv_obj_t **subtitle_out);
 void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot);
