@@ -1,8 +1,16 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**双板固件 v0.5.5 / build 615 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
+> 状态：**双板固件 v0.5.6 / build 616 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
+
+v0.5.6 固件执行记录：
+- 源码提交 `f24ad78`（tag `v0.5.6`）。双板固件为 `0.5.6 / build 616`，新增 2.16 暖瓷／石墨双主题、设置首行“外观”与 NVS 持久化，修复桌面换肤栈溢出与 LVGL 任务写 NVS 断言；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。
+- 最终 mac-test run `50619358556`、双板固件构建 run `50619358578`、固件宿主测试 run `50619358561` 均通过。双板生产 RSA 签名、独立 Ed25519 清单验签、`validate_firmware_manifest.py` 和 7 项资产 `SHA256SUMS.txt`（SHA-256 `2d11f978…81da`）均通过。
+- Release 只包含双板 OTA／USB 镜像、清单／签名和校验文件共 7 项资产，已发布为 Latest（`2026-12-20T11:57:36Z`）。受保护镜像 run `50622014886` 使用 `firmware_only=true` 完成 GitHub 下载、元数据与摘要校验后直传 ModelScope `v0.5.6/`；自有 `/dl/` 与 ModelScope 的 7 项资产均完成匿名完整下载和逐字节复核。
+- 生产 `channels/stable.json*` 已切换到本次清单（SHA-256 `9180c3e9…a374` / `e5c3fe73…5c64`），旧渠道备份在 `build/channel-backup-pre-v0.5.6/`；`channels/appcast.xml` 保持 v0.5.4（SHA-256 `7b400bfa…d8f3`）。
+- 2.06 真实线上 OTA（0.5.5→0.5.6）耗时 302.589s，确认 `0.5.6 / 616 / ota_0 / idle`，5 条录音／10 个文件与存储总量保留。2.16 首轮在保留的 P3 主题测试固件（factory 0.5.5/615）上完整传输并首次验签通过，但 FW_APPLY 阶段 `esp_ota_set_boot_partition` 二次 RSA 验签因内部 RAM 分配失败返回 4500 storage_error；恢复正式 0.5.5 到 factory（保留 NVS）后继续线上 OTA，续传至 2,887,680 字节并完成双次 RSA 验签和首启确认，耗时 13.464s，最终 `0.5.6 / 616 / ota_0 / idle`，`storageTotal` 与用药计划 v17／4 条事件保留。该二次验签内存余量问题列为 0.5.6 主题版的后续优化项。
+- 微雪项目页已更新封面、gallery-05／06、正文与双板 0.5.6 合并镜像默认映射，服务端预览大小／SHA-256／型号绑定与本地一致，页面确认**已提交审核，待官方审核**（不是已公开）。证据在 `../docs/beecord/waveshare-upload-07/`；固件专用 tag 触发的 `studio-release` run `50619374457` 已取消，未修改 Appcast。
 
 v0.5.5 固件执行记录：
 - 诊断功能源码提交 `64c085c`，发布准备提交 `4837b94`（tag `v0.5.5`）。双板固件为 `0.5.5 / build 615`，新增 `docs/releases/v0.5.5.md` 并更新 CHANGELOG；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。

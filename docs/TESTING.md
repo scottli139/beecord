@@ -78,6 +78,15 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.9 v0.5.6 固件发布与双板生产 OTA 验收（2026-12-20）
+
+- 发布源码 `f24ad78d6efc9c72bbebd45d0b877a3a9b5481a7`（tag `v0.5.6`），双板固件 **0.5.6 / build 616**，Studio 保持 **0.5.4 / build 17**，Appcast 不变。最终 mac-test run `50619358556`、双板固件构建 run `50619358578`、固件宿主测试 run `50619358561` 均通过；本地生产 RSA 签名、合并镜像逐段校验、`validate_firmware_manifest.py`、独立 Ed25519 验签及 7 项资产 `SHA256SUMS.txt` 均通过。
+- Release 已发布为 Latest（`2026-12-20T11:57:36Z`，7 项固件资产）。受保护镜像 run `50622014886` 使用 `firmware_only=true` 完成 GitHub 下载、元数据与摘要校验后直传 ModelScope `v0.5.6/`；本机通过自有 `/dl/` 与 ModelScope 完整下载 7 项，`shasum -a 256 -c SHA256SUMS.txt`、清单结构与三地址校验、逐字节复核均通过。生产 `channels/stable.json*` 切换为 `9180c3e9…a374` / `e5c3fe73…5c64`，直连与 `/dl/` 同字节；`channels/appcast.xml` 保持 v0.5.4（`7b400bfa…d8f3`），旧渠道备份在 `build/channel-backup-pre-v0.5.6/`。
+- 2.06 真实线上 BLE OTA（0.5.5→0.5.6）通过：`testRealBLEOnlineFirmwareUpdate` 耗时 **302.589s**，包 SHA-256 `2d005d93…39d9`，最终 INFO 为 `0.5.6 / 616 / ota_0 / idle`，`storageTotal` 保持 15,923,707,904，5 条录音／10 个文件与存储占用保留；证据在 `build/verify-v0.5.6/production-ota-2.06.log`、`production-final-info-2.06.log`、`production-final-list-2.06.log`。
+- 2.16 双主题测试固件（保留的 P3 factory 0.5.5/615）首轮完整传输与首次 RSA 验签通过，但 FW_APPLY 时 `esp_ota_set_boot_partition` 的第二次 RSA 验签返回 `mbedtls_rsa_public failed, err: -17040`（RSA_PUBLIC_FAILED + MPI_ALLOC_FAILED），设备返回 4500 storage_error 并留在 factory 0.5.5；根因是主题 UI 使运行态内部 RAM 余量下降（BLE 开启时更紧）。随后恢复正式 0.5.5 应用至 factory 并清空 otadata（保留 NVS 与分区表），再执行真实线上 OTA：正式 0.5.5 从日志记录的偏移 2,887,680 续传，`fw_update: resume ota_0 at 2887680`、两次 `Signature verified successfully` 与 `boot partition selected: ota_0` 均通过，测试耗时 **13.464s**，首启健康检查通过并确认 `0.5.6 / 616 / ota_0 / idle`。最终独立 INFO 的 `storageTotal` 保持 63,833,325,568；`med status` 与 BLE `med events` 保持 `storeEpoch=1 / planVersion=17 / maxSeq=4` 及 4 条事件；`ls`/`list` 均为 0 条录音，与升级前基线一致。证据在 `build/verify-v0.5.6/ota-serial-2.16.log`、`production-ota-2.16.log`、`production-final-info-2.16.log`、`production-final-med-2.16.log`。
+- 后续项：0.5.6 正常启动（BLE 关闭）时 `desk_ui: UI model up, internal free=69784 bytes`，而 OTA 首启保持 BLE 时仅 28,032 B；0.5.6 升往后续版本时应评估避免 `esp_ota_end` 与 `esp_ota_set_boot_partition` 重复 RSA 验签或进一步释放内部 RAM，本版已按 2.16 硬件预览限制记录。
+- 微雪 Beecord 项目页更新了封面、gallery-05／06、正文和双板 0.5.6 合并镜像默认映射；重载草稿后 SSR 预览返回的两个 0.5.6 条目 `size=12656640`、SHA-256 与本地合并镜像一致且 product_ids 分别为 2.06／2.16，页面确认**已提交审核，待官方审核**。提交后页面不是已公开状态，公开版本仍以官网为准。截图与字段见 `../docs/beecord/waveshare-upload-07/`。
+
 ### 2.8 2.16 外观主题 P3 设置与持久化（2026-12-20）
 
 - 范围：设置首行“外观”（显示当前主题并进入外观二级页）；外观页用 LVGL 绘制暖瓷／石墨色板卡片、选中描边与勾选标记（不保存预览位图）；

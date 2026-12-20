@@ -1,10 +1,10 @@
 # Beecord 发布镜像
 
-> 当前状态：**双板固件 v0.5.5 / build 615 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
-> 生产 `channels/stable.json*` 已切换到 0.5.5；`channels/appcast.xml` 保持 v0.5.4。7 项固件资产由受保护的
-> `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/` 与 ModelScope 的完整下载、
-> SHA-256 和逐字节复核。最终 mac-test、双板构建、双板本地签名 OTA 与 2.16 生产 Studio 线上 OTA 均已通过。方案见
-> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
+> 当前状态：**双板固件 v0.5.6 / build 616 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
+> 生产 `channels/stable.json*` 已切换到 0.5.6（`9180c3e9…a374` / `e5c3fe73…5c64`）；`channels/appcast.xml` 保持 v0.5.4。
+> 7 项固件资产由受保护的 `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/`
+> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。最终 mac-test、双板构建、固件宿主测试与双板 0.5.5→0.5.6 真实 OTA 均已通过；
+> 微雪项目页已更新并**提交审核，待官方审核**。方案见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
 
@@ -28,6 +28,10 @@
   DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
+
+- v0.5.6（双板固件构建 616，Studio 保持 0.5.4 / build 17）已发布：2.16 新增暖瓷／石墨双主题、设置首行“外观”页与 NVS 持久化，修复主题切换路径的栈溢出与 NVS 写入问题，2.06 同步重建；Release 仅含 7 项固件资产。
+  最终 mac-test run `50619358556`、双板固件构建 run `50619358578`、固件宿主测试 run `50619358561` 均通过；受保护镜像 run `50622014886` 使用 `firmware_only=true` 完成下载、元数据与摘要校验后直传 ModelScope `v0.5.6/`。自有 `/dl/` 与 ModelScope 的 7 项资产均完成完整下载、`SHA256SUMS.txt` 和逐字节复核；生产 stable 已切换为本次清单（`9180c3e9…a374` / `e5c3fe73…5c64`），Appcast 保持 0.5.4。
+  双板 0.5.5→0.5.6 真实 OTA 均通过：2.06 耗时 302.589s，保留 5 条录音／10 个文件；2.16 恢复正式 0.5.5 factory 后在线续传应用，双次 RSA 验签与首启健康确认通过，最终均为 `0.5.6 / 616 / ota_0 / idle`。微雪页面更新双板合并镜像、正文与图片后已**提交审核，待官方审核**，证据见 `../docs/beecord/waveshare-upload-07/`。
 
 - v0.5.5（双板固件构建 615，Studio 保持 0.5.4 / build 17）已发布：新增持久化启动／电源历史、诊断导出与 Flash core dump；
   Release 仅含 7 项固件资产，不含新的 Studio 安装包。最终 mac-test run `50588867734`、双板构建 run `50588867807` 均通过，
