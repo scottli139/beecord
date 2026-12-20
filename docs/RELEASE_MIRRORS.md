@@ -249,7 +249,7 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 整片烧录会清除 Flash 中的 NVS 设置，发布说明必须明确；TF 卡录音不在合并镜像内。实机验收合并包时，
 可先备份并在烧录后恢复 NVS，不能把恢复分区误记为 TF 卡备份。
 
-已加入受保护的 `modelscope-mirror.yml` 手动工作流，后续发布默认使用此流程：在 GitHub runner 中下载指定 Release 的全部 10 项资产，
+已加入受保护的 `modelscope-mirror.yml` 手动工作流，后续发布默认使用此流程：在 GitHub runner 中下载指定 Release 的全部资产，
 逐项核对 Release 元数据中的大小／SHA-256、`SHA256SUMS.txt` 和双板清单，再使用受保护的 ModelScope
 凭据上传到固定版本目录，不使用 `--sync`，也不改写生产 channel。这样可将大文件下载转移到 GitHub 的网络，
 本机再通过 `beecord.beeuc.com/dl/` 做匿名完整下载和验签。
@@ -258,8 +258,11 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 
 ```bash
 gh workflow run modelscope-mirror.yml -f tag=v0.5.0
+# 仅固件发布时使用 7 项资产，不要求 Studio DMG / Appcast：
+gh workflow run modelscope-mirror.yml -f tag=v0.5.5 -f firmware_only=true
 ```
 
+默认仍校验 10 项 App＋固件资产；`firmware_only=true` 只校验双板 OTA／USB 镜像、清单／签名与 `SHA256SUMS.txt`。
 工作流需在 `studio-app-update-production` 环境审批，使用其中的 `MODELSCOPE_TOKEN`；令牌通过标准输入交给官方 CLI，
 不写入命令参数或发布资产。本地下载中断时仍可使用上述标准 `gh release download` 或 Range 恢复；是否启用
 自动镜像以工作流实际运行和匿名下载复核结果为准。

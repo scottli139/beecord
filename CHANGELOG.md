@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.5] - 2026-12-20
+
+### Added
+
+- Add a 16-entry persistent boot and power history with sequence numbers and per-record CRC32: ESP reset reason, AXP2101 power-on/off source, RTC/OS state, firmware/slot identity, battery state and read errors.
+- Add `diag history`, `diag export`, `diag coredump`, and `firmware/tools/diag_export.py` for JSONL and ELF diagnostics export after a failure.
+- Enable Flash core dumps in the existing 64 KB partition while keeping the task watchdog in report-only mode; destructive fault-injection commands require an explicit development build.
+
+### Changed
+
+- Increment device firmware to 0.5.5 / build 615 for both boards. Beecord Studio remains at 0.5.4 / build 17, and the BuzzLink frame format and Appcast are unchanged.
+
+[0.5.5]: https://github.com/scottli139/beecord/releases/tag/v0.5.5
+
 ## [0.5.4] - 2026-12-20
 
 ### Fixed

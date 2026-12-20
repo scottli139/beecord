@@ -7,6 +7,11 @@ on:
         description: 'Existing GitHub Release tag (for example v0.5.0)'
         required: true
         type: string
+      firmware_only:
+        description: 'Mirror only the seven firmware assets (no Studio package)'
+        required: false
+        default: false
+        type: boolean
 
 # GitHub Actions 的只读 token 无法读取 draft Release；镜像任务不修改 Release。
 permissions:
@@ -24,6 +29,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ inputs.tag }}
+      FIRMWARE_ONLY: ${{ inputs.firmware_only }}
       ASSET_DIR: /tmp/beecord-release-assets
       RELEASE_ASSETS: /tmp/beecord-release-assets.json
     steps:
@@ -53,10 +59,13 @@ jobs:
           assert len(firmware_versions) == 1
           firmware_version = firmware_versions.pop()
           assert isinstance(firmware_version, str) and re.fullmatch(r'\d+\.\d+\.\d+', firmware_version)
-          expected = {
+          firmware_only = os.environ['FIRMWARE_ONLY'].lower() == 'true'
+          app_assets = set() if firmware_only else {
               'appcast.xml',
               f'Beecord-Studio-{version}-macos-arm64.dmg',
               f'Beecord-Studio-{version}-macos-arm64.md',
+          }
+          expected = app_assets | {
               'firmware-manifest.json',
               'firmware-manifest.json.sig',
               'SHA256SUMS.txt',
@@ -65,14 +74,14 @@ jobs:
                   for board in ('2.06', '2.16') for suffix in ('', '-merged')
               },
           }
-          assert len(expected) == 10
+          assert len(expected) == (7 if firmware_only else 10)
           assets = {asset['name']: asset for asset in release['assets']}
           assert set(assets) == expected, (set(assets), expected)
           for name, asset in assets.items():
               data = (root / name).read_bytes()
               assert len(data) == asset['size'], name
               assert asset['digest'] == 'sha256:' + hashlib.sha256(data).hexdigest(), name
-          print('All 10 downloaded assets match the GitHub Release metadata')
+          print(f'All {len(expected)} downloaded assets match the GitHub Release metadata')
           PY
           (cd "$ASSET_DIR" && shasum -a 256 -c SHA256SUMS.txt)
           FW_VERSION="$(python3 -c 'import json, sys; manifest = json.load(open(sys.argv[1])); versions = {image["version"] for image in manifest["images"]}; assert len(versions) == 1; print(versions.pop())' "$ASSET_DIR/firmware-manifest.json")"
