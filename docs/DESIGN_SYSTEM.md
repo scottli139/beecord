@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.46
+# Beecord UX 设计系统（Design System）v1.47
 
-> 状态：**v1.46（2026-12-20：2.16 全页面 P2 迁移完成）**：录音、列表、同步、小组件、用药、关于及剩余浮层均已使用当前主题；124 张双主题场景与全部操作流通过，100 次切换对象数 230/230，双板构建通过。classic 仅保留开发对照；正式外观设置入口与 NVS 持久化属于后续 P3，Studio 远程选择未开放。
+> 状态：**v1.47（2026-12-20：2.16 外观主题 P3 实现并完成宿主与构建验证）**：设置首行新增「外观」，外观页用 LVGL 绘制暖瓷／石墨色板与选中标记；轻点立即应用并写入 NVS（`bee_cfg/theme`），保存失败 toast「已应用，保存失败，重启后可能恢复」；启动从持久化值恢复主题（缺省暖瓷）。双主题各 64 张场景（共 128 张）与全部操作流通过，100 次切换对象数 257/257，双板构建通过；未做新固件实机烧录、AMOLED 功耗或长期稳定性验收，Studio 远程选择未开放。
+> v1.46（2026-12-20：2.16 全页面 P2 迁移完成）：录音、列表、同步、小组件、用药、关于及剩余浮层均已使用当前主题；124 张双主题场景与全部操作流通过，100 次切换对象数 230/230，双板构建通过。classic 仅保留开发对照；正式外观设置入口与 NVS 持久化属于后续 P3，Studio 远程选择未开放。
 > v1.45（2026-12-20：2.16 外观主题 P1 技术试验完成）：主页／设置页及共享导航已完成暖瓷／石墨集中刷新，未迁移页和独立录音屏统一回退经典外观；62 场景与全部操作流通过，100 次连续切换对象数 229/229，双板构建通过。正式外观设置入口、全量页面迁移和 Studio 远程选择尚未开放。
 > v1.42（2026-12-20：Studio UI 设计系统一致性收敛）：补齐 `onAccent`、Toast、终端控制台、`Waveform`、控件字号/阴影/列宽等令牌；`DSComponents` 与 `DSSharedComponents` 内部魔数迁移到令牌，`DSConfirmDialog` 支持自定义标题/说明 AX id；设备页删除弹窗/结果条/进度条与用药提醒确认弹窗统一复用 `DSConfirmDialog`、`DSResultBanner`、`DSInlineProgress`；协议控制台、播放器、Toast、空态、录音库选中行与波形绘制不再硬编码样式。
 > v1.41（2026-12-18：录音库多选与本地批量删除实现落地）：`LibraryView` 已接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`，单条与批量共用删除管线。
@@ -423,11 +424,12 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 说明文字 caption 11、按钮文字 12、卡内标题 13/600、页级 15/600；按压态缩放 .96；文案遵循 §2.6 分层。
 实现后逐页对照 480×480 原型截图，同时保留 2.06 同场景截图检查共享样式回退。
 
-## 3B. 2.16 外观主题（P0 已确认，P1／P2 已完成）
+## 3B. 2.16 外观主题（P0 已确认，P1／P2／P3 已完成宿主与构建验证）
 
 > 暖瓷／石墨、暖瓷默认和 64px 大时间已于 2026-12-20 获用户确认。P2 已把双主题覆盖到全部页面、动态内容与浮层；
-> 正式外观设置入口和 NVS 持久化留待 P3。`classic` 只用于开发对照，不计为第三套正式主题；
-> 黑曜省电方向待功耗实测后另行评审。原型：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。
+> P3 已落地正式外观设置入口、即点即应用与 NVS 持久化。`classic` 只用于开发对照，不计为第三套正式主题；
+> 黑曜省电方向待功耗实测后另行评审。P3 结果仍限于宿主仿真与目标构建，未做实机烧录／功耗／长期稳定性验收。
+> 原型：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。
 
 ### 3B.1 共同原则
 
@@ -499,11 +501,17 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 主页常态按时钟区、主按钮、状态卡、最近录音依次排列；低电／无卡提示出现时隐藏最近录音，
 保留关键提示和主要操作。长列表与设置继续纵向滚动，不通过缩小字体塞回原有行数。
 
-### 3B.4 外观设置与异常（P3 候选，尚未开放）
+### 3B.4 外观设置与异常（P3 已实现）
 
-- 设置新增“外观”行，显示当前主题；外观页用 LVGL 绘制主题色板和选中标记，不保存预览位图。
-- 轻点主题立即应用并保存，无需重启或额外确认；两套主题切换时字号、布局和状态含义保持不变。
-- 保存失败反馈：“已应用，保存失败，重启后可能恢复”；不得显示虚假的持久化成功。
+- 设置首行新增“外观”，右侧显示当前主题（`暖瓷 ›` / `石墨 ›`）；点击进入外观二级页，底部导航高亮仍归“设置”。
+- 外观页页头为返回“设置”＋右侧“即时预览”；两张固定顺序卡片（暖瓷、石墨）用 LVGL 对象绘制 88×66 预览色板、
+  名称与一行说明，选中卡片显示 2px `accent` 描边与勾选标记；不保存预览位图，不提供 classic 卡片。
+- 轻点卡片立即应用并保存到 NVS（`bee_cfg` 命名空间键 `theme`，1=暖瓷默认、2=石墨；classic 仅调试不持久化），
+  无需重启或额外确认；成功 toast「已应用 暖瓷／石墨」（普通级 1.6s）。
+- 两套主题切换时字号、布局、页面状态和底部导航不变；外观页自身色板、选中态、设置页行值与其他页面同步刷新。
+- 保存失败反馈：「已应用，保存失败，重启后可能恢复」（重要级 toast 3s）：运行态已切换，持久化值保持旧值，
+  不得显示虚假的持久化成功；下次启动沿用旧值。
+- 启动在 UI 创建前从持久化值加载主题，非法／缺失值回退暖瓷；文案字符已补入字体词表（437 个 UI 中文字符）。
 - 原型场景：`appearance`、`appearance-save-failed`；URL 参数：`theme=classic|porcelain|graphite`，
   `clock=72` 用于大时间对照，`capture=screen` 输出 480×480 设备屏幕。
 
@@ -523,6 +531,21 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 - 暖瓷／石墨各 62 张场景已逐张读图，全部操作流通过，100 次连续切换对象数 230/230。关于页使用独立纵向滚动区，双主题均通过真实触摸拖动确认底部两行说明完整可达。
 - 双板串行构建通过：2.16 固件 `0x2a6450`，4 MiB 槽余量 `0x159bb0`，较 P1 增加 `0x89340`；2.06 固件 `0x1aeca0`，槽余量 `0x251360`。
 - 本阶段仅完成宿主仿真与目标构建验证；正式外观设置入口、NVS 持久化和实机／功耗／长期稳定性验收不在已完成范围内。详细命令与容量证据见 `TESTING.md` §2.7。
+
+### 3B.7 P3 外观设置与持久化（宿主与构建验证完成）
+
+- 实现：`desk_settings` 首行「外观」、`desk_appearance` 二级页（页头返回／即时预览、暖瓷与石墨色板卡片、选中描边与勾选、说明文案）、
+  `desk_theme_apply_and_save`（应用运行态→写入 `SETTINGS_THEME`→返回 `settings_last_save_ok()`）与 `desk_theme_load_saved`（启动恢复）。
+- 持久化：`settings` 框架新增 `SETTINGS_THEME`（合法值 1=暖瓷/2=石墨，默认 1）；NVS 键 `bee_cfg/theme`；2.06 默认不写该键且无外观入口。
+- 反馈：成功「已应用 暖瓷／石墨」普通 toast（1.6s）；失败「已应用，保存失败，重启后可能恢复」重要级 toast（3s）；
+  toast 文本缓冲由 48 扩至 64 字节以完整容纳 16 个汉字（48B UTF-8）。
+- 仿真：新增 `appearance`、`appearance-save-failed` 场景（`make themes` 暖瓷／石墨各 64 张，共 128 张）；
+  `make flows` 覆盖设置行触摸进入、卡片点击换肤与持久化、启动恢复已保存主题、写失败（运行态切换而持久值不变）与返回设置；
+  100 次连续切换对象数 257/257（较 P2 230 增加外观页常驻对象）。
+- 回归：`make -C firmware/test_host test` 553 checks、Ogg 对拍与字体门禁（437 个 UI 中文字符）通过；2.06 仿真操作流通过。
+- 双板串行构建：2.16 固件 `0x2ad5b0`（2,807,216 B，槽余量 `0x152a50` = 1,387,088 B，较 P2 +`0x7160`）；
+  2.06 固件 `0x1b3970`（1,784,176 B，槽余量 `0x24c690` = 2,410,128 B，较 P2 +`0x4cd0`，来自共享字体与设置表增量）。
+- 边界：仅宿主仿真与目标构建验证；未做实机烧录、AMOLED 功耗或长期稳定性验收；Studio 远程选择未开放。证据见 `TESTING.md` §2.8。
 
 ## 4. 无障碍（AX）与可测试性（Mac）
 
@@ -633,3 +656,4 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | **P1 已完成技术试验**：暖瓷 [主页](images/2.16/p1-home-porcelain.png) · [设置](images/2.16/p1-settings-porcelain.png)；石墨 [主页](images/2.16/p1-home-graphite.png) · [设置](images/2.16/p1-settings-graphite.png)；[独立录音屏经典回退](images/2.16/p1-rec-stop-classic.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P2 已完成全页面迁移**：暖瓷 [主页](images/2.16/p2-home-porcelain.png) · [停止确认](images/2.16/p2-rec-stop-porcelain.png) · [列表](images/2.16/p2-list-porcelain.png) · [同步](images/2.16/p2-sync-connected-porcelain.png) · [用药](images/2.16/p2-med-today-porcelain.png) · [OTA](images/2.16/p2-ota-receive-porcelain.png) · [关于页滚动后](images/2.16/p2-about-scroll-porcelain.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P2 已完成全页面迁移**：石墨 [主页](images/2.16/p2-home-graphite.png) · [停止确认](images/2.16/p2-rec-stop-graphite.png) · [列表](images/2.16/p2-list-graphite.png) · [同步](images/2.16/p2-sync-connected-graphite.png) · [用药](images/2.16/p2-med-today-graphite.png) · [OTA](images/2.16/p2-ota-receive-graphite.png) · [关于页滚动后](images/2.16/p2-about-scroll-graphite.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
+| **P3 已完成外观设置与持久化**：暖瓷 [设置](images/2.16/p3-settings-porcelain.png) · [外观](images/2.16/p3-appearance-porcelain.png) · [保存失败](images/2.16/p3-appearance-save-failed.png)；石墨 [外观](images/2.16/p3-appearance-graphite.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |

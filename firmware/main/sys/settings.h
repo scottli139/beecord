@@ -9,7 +9,8 @@
 // - set 立即写存储；写失败不丢运行值（运行态优先），last_save_ok 供上层观测告警。
 // - 值域校验（集中在本模块，load 与 set 同规则，非法值拒绝并保留原值/默认）：
 //   质量/提示音仅 0/1；亮度 0~100；熄屏时间离散档 {0,10,30,60}（0=永不，ux-device
-//   设置项）；增益必须有限数且 0~37.5 dB（ES7210 PGA 量程）。
+//   设置项）；增益必须有限数且 0~37.5 dB（ES7210 PGA 量程）；外观主题仅 1=暖瓷/2=石墨
+//   （与 desk_theme_id_t 数值对齐；0=classic 仅开发对照，不得持久化）。
 // - "持久化值"与"应用"分离：本模块只管存取；生效动作（调 recorder/gain/beep/
 //   screen_pwr）由调用方在加载/修改后显式执行（亮度当前无应用路径，仅存值）。
 #pragma once
@@ -29,6 +30,7 @@ typedef enum {
     SETTINGS_SCREEN_OFF_S,    // u8 秒：无操作自动熄屏（默认 10；0=永不）
     SETTINGS_TIME_CONTEXT,    // 起录元数据用：最近一次成功 TIME_SET 的偏移与有效标志
     SETTINGS_BLE_MODE,        // u8：0=按需（默认，开机全关）1=常开；临时开关不持久化
+    SETTINGS_THEME,           // u8：仅 2.16 外观主题 1=暖瓷（默认）2=石墨；0=classic 仅调试
     SETTINGS_ID_COUNT
 } settings_id_t;
 

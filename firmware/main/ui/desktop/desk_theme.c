@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "desk_shell.h"
+#include "sys/settings.h"
 
 #define RGB(r, g, b) LV_COLOR_MAKE(r, g, b)
 #define HEX(v) RGB(((v) >> 16) & 0xFF, ((v) >> 8) & 0xFF, (v) & 0xFF)
@@ -90,6 +91,27 @@ bool desk_theme_set(desk_theme_id_t id)
     return true;
 }
 
+void desk_theme_load_saved(void)
+{
+    const uint8_t saved = settings_get_u8(SETTINGS_THEME);
+    const desk_theme_id_t id = saved == (uint8_t)DESK_THEME_GRAPHITE
+                                   ? DESK_THEME_GRAPHITE
+                                   : DESK_THEME_PORCELAIN;
+    (void)desk_theme_set(id);
+}
+
+bool desk_theme_apply_and_save(desk_theme_id_t id)
+{
+    if (id != DESK_THEME_PORCELAIN && id != DESK_THEME_GRAPHITE) {
+        return false; // classic 仅开发对照，不可经外观入口选择/持久化
+    }
+    if (!desk_theme_set(id)) {
+        return false;
+    }
+    settings_set_u8(SETTINGS_THEME, (uint8_t)id);
+    return settings_last_save_ok();
+}
+
 bool desk_theme_from_name(const char *name, desk_theme_id_t *out)
 {
     if (name == NULL || out == NULL) {
@@ -115,6 +137,20 @@ const char *desk_theme_name(desk_theme_id_t id)
         return "graphite";
     default:
         return "unknown";
+    }
+}
+
+const char *desk_theme_label(desk_theme_id_t id)
+{
+    switch (id) {
+    case DESK_THEME_CLASSIC:
+        return "经典暗色";
+    case DESK_THEME_PORCELAIN:
+        return "暖瓷";
+    case DESK_THEME_GRAPHITE:
+        return "石墨";
+    default:
+        return "未知";
     }
 }
 

@@ -11,6 +11,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_med.c"
         "ui/desktop/desk_sync.c"
         "ui/desktop/desk_settings.c"
+        "ui/desktop/desk_appearance.c"
         "ui/desktop/desk_rec.c"
         "ui/desktop/desk_overlay.c"
         "ui/desktop/desk_model.c"

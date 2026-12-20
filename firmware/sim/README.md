@@ -8,7 +8,7 @@
 
 | BOARD | 板型 | 页面 | 分辨率 | 输出目录 |
 |---|---|---|---|---|
-| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（62 个场景，含 30 个已确认核心场景与 27 个用药场景） | 480×480 | `build/sim-2.16/` |
+| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（64 个场景，含 30 个已确认核心场景、2 个外观主题场景与 27 个用药场景） | 480×480 | `build/sim-2.16/` |
 | `watch` | 2.06 手表 | `main/ui/`（scr_*/ui_task，录音页等） | 410×502 | `build/sim-2.06/` |
 
 ## 构建与运行
@@ -16,9 +16,9 @@
 ```bash
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
-make scenes          # 无头渲染全部 62 个场景（含 27 个用药场景）→ ../../build/sim-2.16/shots/*.bmp/.png
-make flows           # 2.16 五导航、列表、格式化与用药操作流回归（真实事件路径 + 断言）
-make themes          # 暖瓷／石墨各渲染全部 62 个场景 → build/sim-2.16/shots/{porcelain,graphite}/
+make scenes          # 无头渲染全部 64 个场景（含 27 个用药场景与 2 个外观主题场景）→ ../../build/sim-2.16/shots/*.bmp/.png
+make flows           # 2.16 五导航、列表、格式化、外观主题与用药操作流回归（真实事件路径 + 断言）
+make themes          # 暖瓷／石墨各渲染全部 64 个场景 → build/sim-2.16/shots/{porcelain,graphite}/
 make run             # 交互模式（480×480 SDL 窗口）
 
 make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
@@ -54,11 +54,14 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 （2.16 场景名与原型 `?scene=` 参数一致，`--list-scenes` 列出），BMP 经 `sips` 转 PNG
 供逐张读图自检。
 
-### P2 双主题全页面验证（仅 `BOARD=desk`）
+### P2／P3 双主题与外观设置（仅 `BOARD=desk`）
 
-当前全部页面使用当前主题，`classic` 仅在调试时显式选择。默认初始主题为 `porcelain`；可用 `--theme classic|porcelain|graphite` 指定，`--expect-theme` 断言最终有效主题，
+当前全部页面使用当前主题，`classic` 仅在调试时显式选择。启动时从设置持久化值加载主题（缺省 `porcelain`）；
+可用 `--theme classic|porcelain|graphite` 调试覆盖运行态（不写持久化），`--expect-theme` 断言最终有效主题。
+P3 新增：`--saved-theme porcelain|graphite` 预置持久化值验证启动恢复；`--theme-save-fail` 注入主题写入失败；
+`--expect-saved-theme` 断言持久化值（写失败时运行态已切换但持久化保持旧值）。
 `--act ms:7:id` 经真实 UI 调试消息路径换肤（0=classic、1=porcelain、2=graphite），`--theme-cycles N`
-在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make themes` 生成暖瓷／石墨各 62 张场景；`make flows` 已包含启动外观、跨页换肤、关于页双主题滚动与 100 次连续切换（当前为 230/230 个对象）。
+在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make themes` 生成暖瓷／石墨各 64 张场景；`make flows` 已包含启动外观、跨页换肤、关于页双主题滚动、外观页卡片切换与保存失败反馈，以及 100 次连续切换（当前为 257/257 个对象）。
 
 ```bash
 B=../../build/sim-2.16/ui_sim
@@ -67,6 +70,12 @@ $B --scene settings --theme graphite --frames-ms 800 --expect-theme graphite --s
 $B --scene list --theme porcelain --frames-ms 800 --expect-theme porcelain --shot list-porcelain.bmp
 $B --scene home --theme porcelain --act 200:7:2 --frames-ms 800 --expect-theme graphite --shot switch.bmp
 $B --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-theme porcelain --shot cycles.bmp
+$B --scene appearance --frames-ms 1200 --shot appearance-porcelain.bmp
+$B --scene appearance --theme graphite --frames-ms 1200 --shot appearance-graphite.bmp
+$B --scene appearance-save-failed --frames-ms 1200 --shot appearance-save-failed.bmp
+$B --scene appearance --saved-theme graphite --frames-ms 800 --expect-theme graphite --shot load-saved.bmp
+$B --scene appearance --theme-save-fail --ptr tap@200:240,252 --frames-ms 800 \
+   --expect-theme graphite --expect-saved-theme porcelain --shot save-fail.bmp
 ```
 
 可选内存诊断：`make SANITIZE=1 clean all` 后，以 `ASAN_OPTIONS=detect_leaks=1` 运行受影响场景；
@@ -78,7 +87,8 @@ $B --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-th
 `down@ms:x,y → move@ms:x,y → up@ms` 注入拖动序列，驱动列表与关于页的真实滚动路径。
 `make flows` 对桌面、录音、小组件、同步、设置五个导航中心逐一断言目标页面，
 防止新增页面后把按钮下标误当页面枚举；2026-12-17 的反例是“设置→同步、同步→用药”，
-修复后同步页与“开启蓝牙”按钮均按真实指针路径验收。
+修复后同步页与“开启蓝牙”按钮均按真实指针路径验收。P3 外观流覆盖设置首行“外观”进入外观页、
+点卡片切换主题与选中态、启动恢复持久化主题、注入写失败（运行态已切换而持久值不变）与返回设置。
 
 经 `--act ms:code:value` 在虚拟时刻投递 `UI_MSG_SRC_DEBUG`（与 REPL/调试同一
 消息泵路径：code 2=列表滚动、3=设置行点击、4=格式化确认/取消），驱动真实页面事件链；
@@ -94,16 +104,16 @@ B=../../build/sim-2.16/ui_sim
 $B --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
    --expect-files 25 --shot flows/list-refresh-during-scroll.bmp
 # 手动格式化·正常完成：设置行点击 → 手动确认 → 确认 → 1.5s 完成 → 模型 MOUNTED + 确认层关闭
-$B --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \
+$B --scene settings --act 200:3:5 --act 400:4:1 --frames-ms 3000 \
    --expect-storage mounted --expect-files 0 --expect-overlay closed --shot flows/manual-format-ok.bmp
 # 手动格式化·即时完成（泵错过 FORMATTING 窗口，2026-12-09 复审缺陷路径）
-$B --scene settings --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+$B --scene settings --format-instant --act 200:3:5 --act 400:4:1 --frames-ms 1500 \
    --expect-storage mounted --expect-files 0 --expect-overlay closed --shot flows/manual-format-ok-instant.bmp
 # 手动格式化·失败：即时失败 → FORMAT_FAILED + 失败页（取消/重试）
-$B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+$B --scene settings --format-fail --format-instant --act 200:3:5 --act 400:4:1 --frames-ms 1500 \
    --expect-storage format_failed --expect-overlay open --shot flows/manual-format-fail.bmp
 # 失败后取消：→ 确认层关闭 + 候选态（不再自动弹出）
-$B --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --act 800:4:0 \
+$B --scene settings --format-fail --format-instant --act 200:3:5 --act 400:4:1 --act 800:4:0 \
    --frames-ms 1500 --expect-storage candidate --expect-overlay closed --shot flows/manual-format-fail-cancel.bmp
 ```
 

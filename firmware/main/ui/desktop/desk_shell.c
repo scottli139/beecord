@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 
+#include "desk_appearance.h"
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_list.h"
@@ -58,9 +59,11 @@ static void nav_clicked(lv_event_t *e)
 
 static void nav_update(void)
 {
-    const desk_page_t active = s_current == DESK_PAGE_ABOUT ? DESK_PAGE_SETTINGS
-                              : s_current == DESK_PAGE_MED   ? DESK_PAGE_WIDGETS
-                                                                 : s_current;
+    const desk_page_t active = (s_current == DESK_PAGE_ABOUT ||
+                                s_current == DESK_PAGE_APPEARANCE)
+                                   ? DESK_PAGE_SETTINGS
+                                   : s_current == DESK_PAGE_MED ? DESK_PAGE_WIDGETS
+                                                                : s_current;
     const uint8_t theme = (uint8_t)desk_theme_effective();
     for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         const bool on = s_nav_defs[i].page == active;
@@ -177,6 +180,8 @@ void desk_shell_create(lv_obj_t *screen)
     desk_settings_create(s_pages[DESK_PAGE_SETTINGS]);
     s_pages[DESK_PAGE_ABOUT] = page_obj_create(container);
     desk_about_create(s_pages[DESK_PAGE_ABOUT]);
+    s_pages[DESK_PAGE_APPEARANCE] = page_obj_create(container);
+    desk_appearance_create(s_pages[DESK_PAGE_APPEARANCE]);
 
     nav_create(screen); // 导航最后创建，z 序在页面之上
     desk_shell_navigate(DESK_PAGE_HOME);
@@ -205,6 +210,7 @@ void desk_shell_refresh_theme(void)
     desk_home_apply_theme();
     desk_settings_apply_theme();
     desk_about_apply_theme();
+    desk_appearance_apply_theme();
     desk_list_apply_theme();
     desk_sync_apply_theme();
     desk_widgets_apply_theme();

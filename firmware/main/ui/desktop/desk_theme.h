@@ -60,6 +60,9 @@ desk_theme_id_t desk_theme_effective(void);
 bool desk_theme_set(desk_theme_id_t id);
 bool desk_theme_from_name(const char *name, desk_theme_id_t *out);
 const char *desk_theme_name(desk_theme_id_t id);
+const char *desk_theme_label(desk_theme_id_t id); // 中文名：暖瓷/石墨/经典暗色
+void desk_theme_load_saved(void); // P3：启动从 settings 读取持久化主题并应用
+bool desk_theme_apply_and_save(desk_theme_id_t id); // P3：立即应用并持久化；返回写存储是否成功
 void desk_theme_sync_page(void);
 bool desk_theme_is_modern(void);
 

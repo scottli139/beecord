@@ -22,6 +22,7 @@ typedef enum {
     DESK_PAGE_SYNC,
     DESK_PAGE_SETTINGS,
     DESK_PAGE_ABOUT, // 设置二级页；导航高亮仍归设置
+    DESK_PAGE_APPEARANCE, // 设置二级页（P3 外观）；导航高亮仍归设置
     DESK_PAGE_COUNT,
 } desk_page_t;
 

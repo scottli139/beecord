@@ -51,10 +51,19 @@ extern "C" {
 #define DESK_SYNC_BTN_H 48
 #define DESK_TRANSFER_MIN_H 82
 
-// ---------- 设置 / 关于 ----------
+// ---------- 设置 / 关于 / 外观（P3） ----------
 #define DESK_SETTING_ROW_H 48
 #define DESK_SETTING_ROW_GAP 8
 #define DESK_ABOUT_ROW_MIN_H 48
+#define DESK_APPEARANCE_CARD_MIN_H 112
+#define DESK_APPEARANCE_CARD_GAP 12
+#define DESK_APPEARANCE_CARD_PAD 14
+#define DESK_APPEARANCE_CARD_RADIUS 16
+#define DESK_APPEARANCE_PREVIEW_W 88
+#define DESK_APPEARANCE_PREVIEW_H 66
+#define DESK_APPEARANCE_PREVIEW_RADIUS 12
+#define DESK_APPEARANCE_NOTE_GAP 12
+#define DESK_APPEARANCE_CHECK_SIZE 22
 
 // ---------- 录音会话页 ----------
 #define DESK_REC_HEAD_H 48

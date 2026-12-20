@@ -49,6 +49,7 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/desktop/desk_home.c $(FW)/ui/desktop/desk_list.c \
            $(FW)/ui/desktop/desk_widgets.c $(FW)/ui/desktop/desk_med.c \
            $(FW)/ui/desktop/desk_sync.c $(FW)/ui/desktop/desk_settings.c \
+           $(FW)/ui/desktop/desk_appearance.c \
            $(FW)/ui/desktop/desk_rec.c $(FW)/ui/desktop/desk_overlay.c \
            $(FW)/ui/desktop/desk_model.c $(FW)/ui/desktop/desk_icons.c \
            $(FW)/ui/desktop/desk_theme.c \
@@ -145,7 +146,7 @@ themes: $(BIN)
 			sips -s format png $(SHOTS)/$$theme/$$s.bmp --out $(SHOTS)/$$theme/$$s.png >/dev/null || exit 1; \
 		done; \
 	done
-	@echo "双主题场景截图完成：$(SHOTS)/porcelain 与 $(SHOTS)/graphite（各 62 张 PNG）"
+	@echo "双主题场景截图完成：$(SHOTS)/porcelain 与 $(SHOTS)/graphite（各 64 张 PNG）"
 
 # 2.06 手表操作流回归（真实按键/触屏事件路径 + 假后端断言；issue #24 验收场景）
 ifeq ($(BOARD),watch)
@@ -210,15 +211,32 @@ flows: $(BIN)
 		--expect-theme porcelain --expect-med-page home --shot $(SHOTS)/flows/theme-switch-home.bmp
 	$(BIN) --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-theme porcelain \
 		--shot $(SHOTS)/flows/theme-cycles-100.bmp
+	# P3 外观设置与 NVS 持久化：设置行入口、色板卡片换肤、启动恢复、保存失败反馈。
+	$(BIN) --scene settings --ptr tap@200:240,100 --frames-ms 800 \
+		--expect-med-page appearance --shot $(SHOTS)/flows/appearance-open.bmp
+	$(BIN) --scene appearance --ptr tap@200:240,252 --frames-ms 800 \
+		--expect-theme graphite --expect-saved-theme graphite \
+		--shot $(SHOTS)/flows/appearance-select-graphite.bmp
+	$(BIN) --scene appearance --theme graphite --ptr tap@200:240,128 --frames-ms 800 \
+		--expect-theme porcelain --expect-saved-theme porcelain \
+		--shot $(SHOTS)/flows/appearance-select-porcelain.bmp
+	$(BIN) --scene appearance --saved-theme graphite --frames-ms 800 \
+		--expect-theme graphite --expect-saved-theme graphite \
+		--shot $(SHOTS)/flows/appearance-load-saved.bmp
+	$(BIN) --scene appearance --theme-save-fail --ptr tap@200:240,252 --frames-ms 800 \
+		--expect-theme graphite --expect-saved-theme porcelain \
+		--shot $(SHOTS)/flows/appearance-save-fail.bmp
+	$(BIN) --scene appearance --ptr tap@200:60,48 --frames-ms 800 \
+		--expect-med-page settings --shot $(SHOTS)/flows/appearance-back.bmp
 	$(BIN) --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
 		--expect-files 25 --shot $(SHOTS)/flows/list-refresh-during-scroll.bmp
-	$(BIN) --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \
+	$(BIN) --scene settings --act 200:3:5 --act 400:4:1 --frames-ms 3000 \
 		--expect-storage mounted --expect-files 0 --expect-overlay closed --shot $(SHOTS)/flows/manual-format-ok.bmp
-	$(BIN) --scene settings --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+	$(BIN) --scene settings --format-instant --act 200:3:5 --act 400:4:1 --frames-ms 1500 \
 		--expect-storage mounted --expect-files 0 --expect-overlay closed --shot $(SHOTS)/flows/manual-format-ok-instant.bmp
-	$(BIN) --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --frames-ms 1500 \
+	$(BIN) --scene settings --format-fail --format-instant --act 200:3:5 --act 400:4:1 --frames-ms 1500 \
 		--expect-storage format_failed --expect-overlay open --shot $(SHOTS)/flows/manual-format-fail.bmp
-	$(BIN) --scene settings --format-fail --format-instant --act 200:3:4 --act 400:4:1 --act 800:4:0 \
+	$(BIN) --scene settings --format-fail --format-instant --act 200:3:5 --act 400:4:1 --act 800:4:0 \
 		--frames-ms 1500 --expect-storage candidate --expect-overlay closed --shot $(SHOTS)/flows/manual-format-fail-cancel.bmp
 	# 用药提醒 P3 操作流（W1 T3.5）：五导航/面板、三选、稍后、录音静默、阻塞、补登/回改
 	$(BIN) --scene widgets-med --frames-ms 800 --expect-med-page widgets \

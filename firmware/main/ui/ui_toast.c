@@ -16,7 +16,7 @@
 
 static const char *TAG = "ui_toast";
 
-#define TOAST_TEXT_MAX 48u
+#define TOAST_TEXT_MAX 64u // UTF-8：外观保存失败文案 16 汉字=48B + NUL
 
 static lv_obj_t *s_toast;
 static lv_obj_t *s_label;

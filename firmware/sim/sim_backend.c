@@ -77,6 +77,13 @@ static lv_timer_t *s_transfer_timer; // 240ms：传输进度动画
 static uint32_t s_transfer_elapsed;
 static bool s_format_fail;    // 仿真注入：下一次格式化以失败完成（回归失败路径）
 static bool s_format_instant; // 仿真注入：格式化即时完成（FORMATTING 与终态同泵周期）
+#ifdef BOARD_UI_FORM_DESK
+// P3 外观主题的 settings 仿真：保存运行值/持久化值分离，支持写失败注入与预置持久态。
+static uint8_t s_theme_setting = 1u;   // 运行值 1=暖瓷 2=石墨
+static uint8_t s_theme_persisted = 1u; // 持久化值（写失败保持旧值）
+static bool s_setting_save_ok = true;
+static bool s_theme_save_fail;
+#endif
 
 // ---------- 基础 ----------
 
@@ -1031,9 +1038,55 @@ bool buzz_fw_busy(void)
 
 uint8_t settings_get_u8(settings_id_t id)
 {
+#ifdef BOARD_UI_FORM_DESK
+    if (id == SETTINGS_THEME) {
+        return s_theme_setting;
+    }
+#else
     (void)id;
+#endif
     return s_snap.screen_off_s;
 }
+
+#ifdef BOARD_UI_FORM_DESK
+void settings_set_u8(settings_id_t id, uint8_t value)
+{
+    s_setting_save_ok = true;
+    if (id != SETTINGS_THEME || (value != 1u && value != 2u)) {
+        return;
+    }
+    s_theme_setting = value; // 写失败也保留运行值（与真实 settings 语义一致）
+    if (s_theme_save_fail) {
+        s_setting_save_ok = false;
+        return;
+    }
+    s_theme_persisted = value;
+}
+
+bool settings_last_save_ok(void)
+{
+    return s_setting_save_ok;
+}
+
+void sim_backend_seed_saved_theme(uint8_t theme_id)
+{
+    if (theme_id != 1u && theme_id != 2u) {
+        return;
+    }
+    s_theme_setting = theme_id;
+    s_theme_persisted = theme_id;
+}
+
+void sim_backend_set_theme_save_fail(bool fail)
+{
+    s_theme_save_fail = fail;
+}
+
+uint8_t sim_backend_saved_theme(void)
+{
+    return s_theme_persisted;
+}
+#endif
 
 void sim_backend_set_ota(fw_update_state_t state, uint32_t offset)
 {

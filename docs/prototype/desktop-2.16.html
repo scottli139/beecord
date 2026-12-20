@@ -422,7 +422,7 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 </div>
 </section>
 <section class="panel-card">
-<h2>外观评审（P0 · 待确认）</h2>
+<h2>外观评审（P0 已确认 · P3 已落地）</h2>
 <select class="scene-select" id="theme-select" aria-label="选择外观主题"><option value="classic">经典暗色 · 当前基线</option><option value="porcelain">暖瓷 · 新浅色</option><option value="graphite">石墨 · 新深色</option></select>
 <div class="scene-groups"><button class="panel-button" data-scene="appearance">外观设置与即时换肤</button><button class="panel-button" id="clock-size">大时间 64／72 对照</button></div>
 <p style="margin-top:10px">两套新主题共用字号、布局与功能色含义；classic 保留现有评审基线。</p>
@@ -470,7 +470,7 @@ const sceneGroups=[
 ["小组件草案存档（未确认，本期隐藏）",[["widgets","小组件 · 旧网格草案"],["widgets-recording","小组件 · 旧录音中草案"],["power","电源状态 · 诊断"],["level","水平仪"]]],
 ["吃药打卡 W1（已通过评审）",[["widgets-med","小组件 · 仅吃药卡"],["med-today","吃药打卡 · 今日"],["med-multi-item","吃药打卡 · 多项逐项"],["med-snoozed","吃药打卡 · 稍后 10 分钟"],["med-snooze-limit","吃药打卡 · 稍后不可用"],["med-reprompt","用药提醒 · 第 3 次重提"],["med-missed","吃药打卡 · 错过"],["med-backfill","吃药打卡 · 补登"],["med-amend","吃药打卡 · 回改"],["med-reminder-idle","用药提醒 · 空闲到点"],["med-reminder-recording","用药提醒 · 录音中静默"],["med-reminder-paused","用药提醒 · 录音暂停静默"],["med-reminder-blocked","用药提醒 · 被停止确认阻塞"],["med-reminder-blocked-power","用药提醒 · 被关机警告阻塞"],["med-reminder-screen-off","用药提醒 · 熄屏唤醒"],["med-multi-due","用药提醒 · 多时段同时到点"],["med-midnight","吃药打卡 · 跨天宽限"],["med-unset","吃药打卡 · 未对时"],["med-time-suspect","吃药打卡 · 时间异常"],["med-empty","吃药打卡 · 无计划"],["med-no-schedule","吃药打卡 · 今日无安排"],["med-disabled-slot","吃药打卡 · 停用时段有记录"],["med-plan-updated","吃药打卡 · 计划已更新"],["med-disconnected","吃药打卡 · 待同步"],["med-unsaved","吃药打卡 · 待保存"],["med-synced","吃药打卡 · 已同步"],["med-time-changed","吃药打卡 · 时间变化后"]]],
 ["设置与系统",[["settings","设置"],["about","关于"],["settings-no-card","设置 · 无存储卡"],["storage-format-confirm","设置 · 手动格式化确认"],["storage-format-busy","设置 · 格式化忙碌"],["format-confirm","格式化 · 确认／取消"],["formatting","格式化 · 执行中"],["format-failed","格式化 · 失败重试"],["power-warning","电源 · 关机警告"]]],
-["外观主题 P0（待评审）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]]
+["外观主题 P0（已确认）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]]
 ];
 const sceneNames=Object.fromEntries(sceneGroups.flatMap(([,items])=>items));
 const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed"]);

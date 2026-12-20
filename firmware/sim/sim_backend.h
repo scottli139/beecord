@@ -52,6 +52,13 @@ void sim_backend_set_format_fail(bool fail);
 // 覆盖"泵错过 FORMATTING 窗口"的确认层收敛路径；仅仿真侧）
 void sim_backend_set_format_instant(bool instant);
 
+#ifdef BEECORD_HAS_MED
+// P3 外观主题持久化仿真（仅 2.16 桌面 sim）：预置 NVS 持久态、注入写失败、读取持久态。
+void sim_backend_seed_saved_theme(uint8_t theme_id); // 1=暖瓷 2=石墨
+void sim_backend_set_theme_save_fail(bool fail);
+uint8_t sim_backend_saved_theme(void);
+#endif
+
 // Mac 环境模拟（交互模式键盘触发；语义对齐原型评审面板）
 void sim_backend_mac_connect(void);
 void sim_backend_mac_sync(void);

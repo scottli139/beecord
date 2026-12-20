@@ -55,7 +55,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 
 2.16 镜像包含用药提醒 W1（BuzzLink v0.6，编译宏 `BEECORD_HAS_MED`）；2.06 镜像不含用药业务代码与入口。
 2.16 REPL 调试命令：`med status`、`med taken|skipped <slot> [item]`、`med snooze <slot>`，
-以及 `ui page home|list|widgets|med|sync|settings|about|rec` 跳页与 `ui snap`／`ui snapusb` 抓帧。
+以及 `ui page home|list|widgets|med|sync|settings|about|appearance|rec` 跳页与 `ui snap`／`ui snapusb` 抓帧。
 用药功能说明见 [docs/FIRMWARE.md](../docs/FIRMWARE.md) 与 [docs/MEDICATION_PLAN.md](../docs/MEDICATION_PLAN.md)。
 
 双板均提供 `diag history`、`diag export` 和 `diag coredump`，分别用于查看启动历史、导出

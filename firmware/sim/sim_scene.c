@@ -6,7 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "desk_appearance.h"
 #include "desk_overlay.h"
+#include "desk_theme.h"
 #include "desk_rec.h"
 #ifdef BEECORD_HAS_MED
 #include "desk_med.h"
@@ -219,6 +221,21 @@ static void scene_settings_no_card(void)
 {
     sim_backend_set_storage(DEVICE_STORAGE_UNAVAILABLE);
     desk_shell_navigate(DESK_PAGE_SETTINGS);
+}
+
+// ---------- 外观主题 P3 ----------
+
+static void scene_appearance(void)
+{
+    desk_shell_navigate(DESK_PAGE_APPEARANCE);
+}
+
+static void scene_appearance_save_failed(void)
+{
+    desk_shell_navigate(DESK_PAGE_APPEARANCE);
+    sim_backend_set_theme_save_fail(true);
+    // 点当前选中卡片：运行态不变，触发保存失败提示（对齐原型 appearance-save-failed）
+    desk_appearance_debug_click(desk_theme_current() == DESK_THEME_GRAPHITE ? 1u : 0u);
 }
 
 static void scene_storage_format_confirm(void)
@@ -719,6 +736,8 @@ static const sim_scene_t s_scenes[] = {
     { "sync-error", 1200, scene_sync_error },
     { "settings", 1200, scene_settings },
     { "about", 1200, scene_about },
+    { "appearance", 1200, scene_appearance },
+    { "appearance-save-failed", 1200, scene_appearance_save_failed },
     { "settings-no-card", 1200, scene_settings_no_card },
     { "storage-format-confirm", 1200, scene_storage_format_confirm },
     { "storage-format-busy", 1200, scene_storage_format_busy },

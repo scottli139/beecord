@@ -276,7 +276,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   24×24/2 px 线框并缓存于 PSRAM。REPL 提供只读 `med status`（不打印药品名）与测试动作
   `med taken|skipped <slot> [item]`／`med snooze <slot>`（回改需显式 item；整时段只作用于未终态项）；
   `ui page widgets|med` 可切页；独立 CLI `tools/buzzlink_cli.py med state|plan-get|plan-set|events|ack|put`。
-  仿真 62 个场景（其中 27 个 med）与 9 条 med 操作流通过。
+  仿真 64 个场景（其中 27 个 med，另含 P3 外观页与保存失败场景）与 9 条 med 操作流通过。
 - **验证与限制**：宿主 `make -C firmware/test_host test`（32 个程序，含 `test_med_model/proto/store/store_esp/service`）全绿；
   2.16（IDF 5.5.6）与 2.06（IDF 5.4.4）目标构建通过；2.06 实机冒烟（刷机/启动/录音/BLE 开关/下载三方 CRC，
   `INFO` 无 `med` 字段）通过；P5 实机完成计划/冲突/ACK 纪律/`storeEpoch` 重置（`MedicationLiveTests` 四阶段）、

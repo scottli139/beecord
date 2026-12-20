@@ -30,6 +30,9 @@
 #ifdef BEECORD_HAS_MED
 #include "med_service.h"
 #endif
+#ifdef BOARD_UI_FORM_DESK
+#include "desk_theme.h"
+#endif
 
 static const char *TAG = "beecord";
 
@@ -87,6 +90,9 @@ void app_main(void)
         beep_set_enabled(settings_get_u8(SETTINGS_BEEP_ENABLED) != 0u);
         screen_pwr_set_timeout_ms((uint32_t)settings_get_u8(SETTINGS_SCREEN_OFF_S) *
                                   1000u);
+#ifdef BOARD_UI_FORM_DESK
+        desk_theme_load_saved(); // P3：启动应用 NVS 持久化的外观主题（缺省暖瓷）
+#endif
         settings_esp_dump();
     }
 

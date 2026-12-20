@@ -277,6 +277,9 @@ static void usage(const char *argv0)
            "  %s --list-scenes                  列出全部场景\n"
            "无头操作流回归:\n"
            "  --theme T             初始主题（classic|porcelain|graphite，仅桌面）\n"
+           "  --saved-theme T       启动前预置持久化主题（porcelain|graphite，仅桌面）\n"
+           "  --theme-save-fail     主题写入 NVS 注入失败（仅桌面）\n"
+           "  --expect-saved-theme T  断言持久化主题（porcelain|graphite，仅桌面）\n"
            "  --theme-cycles N      截图前连续切换 N 次并恢复初始主题（仅桌面）\n"
            "  --expect-theme T      断言最终有效主题（仅桌面）\n"
            "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化 7=换肤）\n"
@@ -297,7 +300,7 @@ static void usage(const char *argv0)
            "  --expect-med-unsaved N  断言用药未落盘条数\n"
            "  --expect-med-sync N     断言待同步条数\n"
            "  --expect-med-agg S:A    断言时段 S 聚合（taken/skipped/missed/missed_mixed/partial/pending/snoozed/upcoming/none）\n"
-           "  --expect-med-page P     断言当前页（home/list/widgets/med/sync/settings/about/rec）\n"
+           "  --expect-med-page P     断言当前页（home/list/widgets/med/sync/settings/about/appearance/rec）\n"
 #endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
@@ -316,7 +319,12 @@ int main(int argc, char **argv)
     int expect_overlay = -1; // 0=closed 1=open
 #ifdef BEECORD_HAS_MED
     desk_theme_id_t initial_theme = DESK_THEME_PORCELAIN;
+    bool theme_given = false;
+    desk_theme_id_t saved_theme = DESK_THEME_PORCELAIN;
+    bool saved_theme_given = false;
+    bool theme_save_fail = false;
     const char *expect_theme = NULL;
+    const char *expect_saved_theme = NULL;
     uint32_t theme_cycles = 0;
     int expect_med_overlay = -1;
     long expect_med_unsaved = -1;
@@ -377,10 +385,22 @@ int main(int argc, char **argv)
                 fprintf(stderr, "--theme 应 classic|porcelain|graphite\n");
                 return 2;
             }
+            theme_given = true;
+        } else if (strcmp(argv[i], "--saved-theme") == 0 && i + 1 < argc) {
+            if (!desk_theme_from_name(argv[++i], &saved_theme) ||
+                (saved_theme != DESK_THEME_PORCELAIN && saved_theme != DESK_THEME_GRAPHITE)) {
+                fprintf(stderr, "--saved-theme 应 porcelain|graphite\n");
+                return 2;
+            }
+            saved_theme_given = true;
+        } else if (strcmp(argv[i], "--theme-save-fail") == 0) {
+            theme_save_fail = true;
         } else if (strcmp(argv[i], "--theme-cycles") == 0 && i + 1 < argc) {
             theme_cycles = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--expect-theme") == 0 && i + 1 < argc) {
             expect_theme = argv[++i];
+        } else if (strcmp(argv[i], "--expect-saved-theme") == 0 && i + 1 < argc) {
+            expect_saved_theme = argv[++i];
         } else if (strcmp(argv[i], "--expect-med-overlay") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
             if (strcmp(v, "open") == 0) {
@@ -451,7 +471,18 @@ int main(int argc, char **argv)
     sim_backend_set_frozen(headless);
     sim_backend_init();
 #ifdef BEECORD_HAS_MED
-    (void)desk_theme_set(initial_theme);
+    if (saved_theme_given) {
+        sim_backend_seed_saved_theme((uint8_t)saved_theme);
+    }
+    desk_theme_load_saved(); // 镜像实机启动：从持久化设置加载主题（缺省暖瓷）
+    if (theme_given) {
+        (void)desk_theme_set(initial_theme); // --theme 仅调试覆盖运行态，不写持久化
+    } else {
+        initial_theme = desk_theme_current();
+    }
+    if (theme_save_fail) {
+        sim_backend_set_theme_save_fail(true);
+    }
 #endif
 
     const esp_err_t ui_ret = ui_init();
@@ -542,7 +573,7 @@ int main(int argc, char **argv)
         bool have_expect = expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
                            expect_rec != NULL || expect_marks >= 0;
 #ifdef BEECORD_HAS_MED
-        if (expect_theme != NULL) {
+        if (expect_theme != NULL || expect_saved_theme != NULL) {
             have_expect = true;
         }
         if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
@@ -560,8 +591,10 @@ int main(int argc, char **argv)
                    (unsigned)sim_backend_rec_mark_count());
             int fails = 0;
 #ifdef BEECORD_HAS_MED
-            printf("[sim] theme: current=%s effective=%s\n", desk_theme_name(desk_theme_current()),
-                   desk_theme_name(desk_theme_effective()));
+            printf("[sim] theme: current=%s effective=%s saved=%s\n",
+                   desk_theme_name(desk_theme_current()),
+                   desk_theme_name(desk_theme_effective()),
+                   desk_theme_name((desk_theme_id_t)sim_backend_saved_theme()));
             if (expect_theme != NULL) {
                 desk_theme_id_t want_theme;
                 if (!desk_theme_from_name(expect_theme, &want_theme)) {
@@ -571,6 +604,21 @@ int main(int argc, char **argv)
                 if (desk_theme_effective() != want_theme) {
                     fprintf(stderr, "EXPECT FAIL: theme=%s want %s\n",
                             desk_theme_name(desk_theme_effective()), expect_theme);
+                    fails++;
+                }
+            }
+            if (expect_saved_theme != NULL) {
+                desk_theme_id_t want_saved;
+                if (!desk_theme_from_name(expect_saved_theme, &want_saved) ||
+                    (want_saved != DESK_THEME_PORCELAIN &&
+                     want_saved != DESK_THEME_GRAPHITE)) {
+                    fprintf(stderr, "--expect-saved-theme 应 porcelain|graphite\n");
+                    return 2;
+                }
+                if (sim_backend_saved_theme() != (uint8_t)want_saved) {
+                    fprintf(stderr, "EXPECT FAIL: saved-theme=%s want %s\n",
+                            desk_theme_name((desk_theme_id_t)sim_backend_saved_theme()),
+                            expect_saved_theme);
                     fails++;
                 }
             }
@@ -640,6 +688,8 @@ int main(int argc, char **argv)
                         page_ok = cur == DESK_PAGE_SETTINGS;
                     } else if (strcmp(expect_med_page, "about") == 0) {
                         page_ok = cur == DESK_PAGE_ABOUT;
+                    } else if (strcmp(expect_med_page, "appearance") == 0) {
+                        page_ok = cur == DESK_PAGE_APPEARANCE;
                     }
                 }
                 if (!page_ok) {

@@ -33,6 +33,7 @@ static const setting_desc_t s_desc[SETTINGS_ID_COUNT] = {
     [SETTINGS_SCREEN_OFF_S] = { SETTING_T_U8, SETTINGS_DEFAULT_SCREEN_OFF_S, 0.0f },
     [SETTINGS_TIME_CONTEXT] = { SETTING_T_TIME_CONTEXT, 0u, 0.0f },
     [SETTINGS_BLE_MODE] = { SETTING_T_U8, 0u, 0.0f },
+    [SETTINGS_THEME] = { SETTING_T_U8, 1u, 0.0f }, // 1=暖瓷（默认）/2=石墨，与 desk_theme_id_t 对齐
 };
 
 typedef struct {
@@ -75,6 +76,8 @@ static bool u8_value_valid(settings_id_t id, uint8_t v)
         return v <= 100u;
     case SETTINGS_SCREEN_OFF_S:
         return v == 0u || v == 10u || v == 30u || v == 60u; // ux-device 档位（0=永不）
+    case SETTINGS_THEME:
+        return v == 1u || v == 2u; // 暖瓷/石墨；classic 仅调试不持久化
     default:
         return false;
     }

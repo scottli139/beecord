@@ -23,12 +23,10 @@
 // ---------- 设置页 ----------
 
 static lv_obj_t *s_head_meta;
-static lv_obj_t *s_values[7];
-static lv_obj_t *s_labels[7];
-static lv_obj_t *s_rows[7];
 
 typedef enum {
-    ROW_SCREEN_OFF = 0,
+    ROW_APPEARANCE = 0,
+    ROW_SCREEN_OFF,
     ROW_QUALITY,
     ROW_BEEP,
     ROW_BLE_MODE,
@@ -38,10 +36,17 @@ typedef enum {
     ROW_COUNT,
 } setting_row_id_t;
 
+static lv_obj_t *s_values[ROW_COUNT];
+static lv_obj_t *s_labels[ROW_COUNT];
+static lv_obj_t *s_rows[ROW_COUNT];
+
 static void setting_row_clicked(lv_event_t *e)
 {
     const setting_row_id_t row = (setting_row_id_t)(intptr_t)lv_event_get_user_data(e);
     switch (row) {
+    case ROW_APPEARANCE:
+        desk_shell_navigate(DESK_PAGE_APPEARANCE);
+        break;
     case ROW_SCREEN_OFF:
         (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_SCREEN_OFF);
         break;
@@ -130,6 +135,7 @@ void desk_settings_create(lv_obj_t *page)
     lv_obj_set_scroll_dir(list, LV_DIR_VER); // 超出一屏纵向滚动（§4.5）
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
 
+    setting_row_create(list, ROW_APPEARANCE, "外观", true);
     setting_row_create(list, ROW_SCREEN_OFF, "熄屏时间", true);
     setting_row_create(list, ROW_QUALITY, "录音质量", true);
     setting_row_create(list, ROW_BEEP, "提示音", true);
@@ -164,6 +170,8 @@ void desk_settings_render(const device_snapshot_t *snapshot)
 {
     desk_page_head_set_meta(s_head_meta, snapshot);
     char buf[48];
+    snprintf(buf, sizeof(buf), "%s ›", desk_theme_label(desk_theme_current()));
+    lv_label_set_text(s_values[ROW_APPEARANCE], buf);
     if (snapshot->screen_off_s == 0u) {
         lv_label_set_text(s_values[ROW_SCREEN_OFF], "永不 ›");
     } else {
