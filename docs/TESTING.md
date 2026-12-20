@@ -78,6 +78,15 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.11 2.16 列表清空后导航崩溃修复与 v0.5.8 发布（2026-12-20）
+
+- 现象与定位：0.5.7 在 2.16 上运行期间再次 PANIC（`diag history` reset=4，boot seq 43）。core dump：`task=lvgl`，`desk_list_apply_theme()`（`desk_list.c:323`）→ `lv_obj_set_height()` → `lv_obj_set_style_height()` → `lv_obj_send_event(LV_EVENT_STYLE_CHANGED)` → `lv_event_send()` 崩溃；调用来自底部导航 `nav_clicked → desk_shell_navigate(DESK_PAGE_HOME) → desk_shell_refresh_theme()`。根因：`desk_list_render()` 在空列表／存储不可用／格式化分支执行 `lv_obj_clean(s_box)` 销毁全部行对象，但 `s_rows[]` 缓存仍保留已释放的 LVGL 对象指针；之后任意导航触发主题刷新时访问悬空行对象（PSRAM 堆复用后表现为事件列表损坏）。
+- 修复（提交 `21dac9b`，随 v0.5.8 发布）：`desk_list.c` 新增 `list_rows_reset()`，在每次 `lv_obj_clean(s_box)` 后清空 `s_rows[]`；`desk_list_apply_theme()` 与 `list_visible_update()` 对空行指针跳过；保留 0.5.7 的全部修复。
+- 验证（本地签名 2.16 镜像写入 factory 测试，保留 NVS）：录一段 2.04s 录音使列表生成行对象 → 触发设置格式化路径进入非挂载存储分支清理列表 → 在录音列表与桌面间多次往返，无 PANIC，启动/导航正常；证据 `firmware/build/fix-2.16/list-clear-repro.log`。`make -C firmware/sim flows` 通过。
+- **v0.5.8 发布验收**：源码提交 `21dac9b`（tag `v0.5.8`）。本轮仅固件变更，经用户确认跳过 mac-test（自动触发 run `50633204057` 已取消）；最终 `firmware-build` run `50633204126`、`firmware-host-test` run `50633204106` 均通过。Release 7 项资产已发布为 Latest（`2026-12-20T13:52:45Z`）；镜像 run `50633794305` 直传 ModelScope `v0.5.8/`，`/dl/` 与 ModelScope 7 项资产完整下载与摘要复核通过；stable 切换为 `cb4000cd…8cfc` / `281d0f4d…c344`，Appcast 保持 0.5.4（备份 `build/channel-backup-pre-v0.5.8/`）。
+- 双板线上 OTA：2.16 修复验证构建 factory 0.5.7/617→0.5.8 用 **462.552s**，确认 `ota_0 / 0.5.8 / 618 / idle`，`storageTotal`、1 条录音、用药计划 v17／4 条事件保留；2.06 官方 0.5.7→0.5.8 用 **300.891s**，确认 `ota_0 / 0.5.8 / 618 / idle`，5 条录音／10 个文件保留。微雪项目页已撤回 0.5.7 审核修改并更新提交 0.5.8 审核（待官方审核），证据在 `build/verify-v0.5.8/` 与 `../docs/beecord/waveshare-upload-09/`。
+- 边界：2.16 仍存在既有共享 I²C／PMIC／RTC 间歇错误；mac-test 本轮未运行，不应写成已通过。
+
 ### 2.10 2.16 蓝牙启动崩溃与主页日期观感修复（2026-12-20，v0.5.7 已发布）
 
 - 现象：0.5.6 在 2.16 点主页/同步页开启蓝牙时 PANIC（`diag history` reset=4；coredump `nimble_host` `assert failed: xQueueSemaphoreTake queue.c:1713 (pxQueue->uxItemSize == 0)`；复现时 `buzz_cmds` 在 `esp_nimble_init → npl_freertos_eventq_init` 触发 TLSF `remove_free_block` 异常，串口先出现 `BLE_INIT: Malloc failed`）。

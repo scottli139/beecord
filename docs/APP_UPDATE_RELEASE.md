@@ -1,8 +1,16 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**双板固件 v0.5.7 / build 617 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
+> 状态：**双板固件 v0.5.8 / build 618 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
+
+v0.5.8 固件执行记录：
+- 源码提交 `21dac9b`（tag `v0.5.8`）。双板固件为 `0.5.8 / build 618`，2.16 修复录音列表清空／存储不可用／格式化后返回桌面或切页的 LVGL 行对象 use-after-free 崩溃（`desk_list.c` 清理列表时清空 `s_rows[]` 并加空指针保护）；保留 0.5.7 的 LVGL PSRAM 堆与主页日期调整；2.06 同步版本号重建；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。
+- 本轮仅固件/文档变更，经用户确认跳过 mac-test（自动触发 run `50633204057` 已取消）。最终 `firmware-build` run `50633204126`、`firmware-host-test` run `50633204106` 均通过；双板生产 RSA 签名、合并镜像逐段校验、独立 Ed25519 清单验签、`validate_firmware_manifest.py` 与 7 项资产 `SHA256SUMS.txt`（SHA-256 `c2887d50…bd3e`）均通过。
+- Release 只包含双板 OTA／USB 镜像、清单／签名与校验文件共 7 项资产，已发布为 Latest（`2026-12-20T13:52:45Z`）。受保护镜像 run `50633794305` 使用 `firmware_only=true` 完成 GitHub 下载、元数据与摘要校验后直传 ModelScope `v0.5.8/`；自有 `/dl/` 与 ModelScope 的 7 项资产均完成匿名完整下载和逐字节复核。
+- 生产 `channels/stable.json*` 已切换到本次清单（SHA-256 `cb4000cd…8cfc` / `281d0f4d…c344`），旧渠道备份在 `build/channel-backup-pre-v0.5.8/`；`channels/appcast.xml` 保持 v0.5.4（SHA-256 `7b400bfa…d8f3`）。
+- 双板真实线上 OTA：2.16 修复验证构建 factory 0.5.7/617→0.5.8/618 用 462.552s，确认 `ota_0 / 618 / idle`，`storageTotal`、1 条录音、用药计划 v17／4 条事件保留；2.06 官方 0.5.7/617→0.5.8/618 用 300.891s，确认 `ota_0 / 618 / idle`，5 条录音／10 个文件保留。
+- 微雪项目页先撤回审核中的 0.5.7 修改（保留已发布版本），更新正文与双板 0.5.8 合并镜像默认映射（封面与 gallery 沿用 0.5.7 最新版），服务端预览大小／SHA-256／型号绑定与本地一致，页面确认**已提交审核，待官方审核**（不是已公开）。证据在 `../docs/beecord/waveshare-upload-09/`；固件专用 tag 触发的 `studio-release` run `50633214727` 已取消，未修改 Appcast。
 
 v0.5.7 固件执行记录：
 - 源码提交 `b330d0b`（tag `v0.5.7`）。双板固件为 `0.5.7 / build 617`，2.16 修复蓝牙／同步启动时内部 RAM 耗尽崩溃（LVGL 堆迁至 PSRAM，`lv_mem_esp.c`／`CONFIG_LV_USE_CUSTOM_MALLOC`），主页暖瓷／石墨日期 16px、时间／日期间距 16px；2.06 同步重建版本号；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。

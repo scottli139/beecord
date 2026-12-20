@@ -1,10 +1,11 @@
 # Beecord 发布镜像
 
-> 当前状态：**双板固件 v0.5.7 / build 617 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
-> 生产 `channels/stable.json*` 已切换到 0.5.7（`819b9731…805d` / `4514e01e…26b`）；`channels/appcast.xml` 保持 v0.5.4。
+> 当前状态：**双板固件 v0.5.8 / build 618 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
+> 生产 `channels/stable.json*` 已切换到 0.5.8（`cb4000cd…8cfc` / `281d0f4d…c344`）；`channels/appcast.xml` 保持 v0.5.4。
 > 7 项固件资产由受保护的 `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/`
-> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。最终 mac-test、双板构建、固件宿主测试与双板 0.5.6→0.5.7 真实 OTA 均已通过；
-> 微雪项目页已更新并**提交审核，待官方审核**。方案见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
+> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。本轮仅固件变更，双板构建、固件宿主测试与双板 0.5.7→0.5.8 真实 OTA 均已通过；
+> mac-test 经确认跳过（自动触发 run 已取消）。微雪项目页已更新并**提交审核，待官方审核**。方案见
+> [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
 
@@ -28,6 +29,10 @@
   DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
+
+- v0.5.8（双板固件构建 618，Studio 保持 0.5.4 / build 17）热修复发布：修复 2.16 录音列表在清空／存储不可用／格式化分支后返回桌面或切页时访问已释放 LVGL 行对象的崩溃（清理列表时重置 `s_rows[]` 并加空指针保护）；保留 0.5.7 的 LVGL PSRAM 堆与主页日期调整；2.06 同步版本号重建。
+  最终 `firmware-build` run `50633204126`、`firmware-host-test` run `50633204106` 均通过；mac-test run `50633204057` 按用户决定跳过并取消（本轮仅固件变更，Studio 未改动）。Release 7 项资产已发布为 Latest（`2026-12-20T13:52:45Z`）；受保护镜像 run `50633794305` 直传 ModelScope `v0.5.8/`，`/dl/` 与 ModelScope 的 7 项资产完整下载与摘要复核通过；生产 stable 切换为 `cb4000cd…8cfc` / `281d0f4d…c344`，Appcast 保持 0.5.4。
+  双板真实线上 OTA 均通过：2.16 修复验证构建（factory 0.5.7/617）→0.5.8 耗时 462.552s，最终 `ota_0 / 0.5.8 / 618 / idle`，`storageTotal`、1 条录音、用药计划 v17／4 条事件保留；2.06 官方 0.5.7→0.5.8 耗时 300.891s，最终 `ota_0 / 0.5.8 / 618 / idle`，5 条录音／10 个文件保留。微雪项目页已撤回审核中的 0.5.7 修改并更新提交 0.5.8 审核（待官方审核），证据见 `../docs/beecord/waveshare-upload-09/`。
 
 - v0.5.7（双板固件构建 617，Studio 保持 0.5.4 / build 17）热修复发布：2.16 将 LVGL 对象、文本和样式堆迁至 PSRAM，修复 0.5.6 开启蓝牙／同步时内部 RAM 耗尽崩溃；主页暖瓷／石墨日期字号调至 16px、时间／日期间距调至 16px；2.06 同步版本号重建。
   最终 mac-test run `50626644492`、双板固件构建 run `50626644495`、固件宿主 run `50626644536` 均通过；受保护镜像 run `50629326695` 使用 `firmware_only=true` 直传 ModelScope `v0.5.7/`。自有 `/dl/` 与 ModelScope 的 7 项资产完成完整下载、`SHA256SUMS.txt` 和逐字节复核；生产 stable 切换为本次清单（`819b9731…805d` / `4514e01e…26b`），Appcast 保持 0.5.4。
@@ -274,7 +279,7 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 ```bash
 gh workflow run modelscope-mirror.yml -f tag=v0.5.0
 # 仅固件发布时使用 7 项资产，不要求 Studio DMG / Appcast：
-gh workflow run modelscope-mirror.yml -f tag=v0.5.7 -f firmware_only=true
+gh workflow run modelscope-mirror.yml -f tag=v0.5.8 -f firmware_only=true
 ```
 
 默认仍校验 10 项 App＋固件资产；`firmware_only=true` 只校验双板 OTA／USB 镜像、清单／签名与 `SHA256SUMS.txt`。
