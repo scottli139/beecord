@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.8] - 2026-12-20
+
+### Fixed
+
+- Clear cached desktop list row pointers (`s_rows`) whenever `lv_obj_clean(s_box)` destroys the rows (empty list, storage unavailable, formatting) and guard the theme/visibility paths against null rows. This fixes a 2.16 use-after-free crash in `desk_list_apply_theme()` when navigating back to Home after the list had been emptied or the storage state changed.
+
+### Changed
+
+- Increment device firmware to 0.5.8 / build 618 for both boards. Beecord Studio remains at 0.5.4 / build 17, and the BuzzLink frame format and Appcast are unchanged.
+- 2.06 is rebuilt at 0.5.8 / build 618 with no functional changes beyond the shared version.
+
+[0.5.8]: https://github.com/scottli139/beecord/releases/tag/v0.5.8
+
 ## [0.5.7] - 2026-12-20
 
 ### Fixed

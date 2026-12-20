@@ -38,6 +38,12 @@ static uint16_t s_stride = DESK_FILE_ROW_STRIDE;
 
 // ---------- 行 ----------
 
+// lv_obj_clean(s_box) 会销毁全部行对象；必须同步清空缓存指针，避免后续换肤/导航访问悬空对象。
+static void list_rows_reset(void)
+{
+    memset(s_rows, 0, sizeof(s_rows));
+}
+
 static void list_row_create(lv_obj_t *parent, uint8_t slot)
 {
     list_row_widgets_t *w = &s_rows[slot];
@@ -99,6 +105,9 @@ static void list_visible_update(void)
         for (uint16_t slot = 0; slot < DESK_LIST_VISIBLE_ROWS; slot++) {
             const uint16_t index = first + slot;
             list_row_widgets_t *w = &s_rows[slot];
+            if (w->row == NULL) {
+                continue;
+            }
             if (index >= s_view_count) {
                 lv_obj_set_hidden(w->row, true);
                 continue;
@@ -153,6 +162,7 @@ static void list_populate(const device_snapshot_t *snapshot)
     s_view_snapshot = NULL;
     s_first_visible = UINT16_MAX;
     lv_obj_clean(s_box);
+    list_rows_reset();
     lv_obj_set_style_layout(s_box, LV_LAYOUT_NONE, 0);
     lv_obj_scroll_to_y(s_box, 0, LV_ANIM_OFF);
 
@@ -320,6 +330,9 @@ void desk_list_apply_theme(void)
     ui_theme_apply_text(s_footer, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
     for (uint8_t i = 0; i < DESK_LIST_VISIBLE_ROWS; i++) {
         list_row_widgets_t *w = &s_rows[i];
+        if (w->row == NULL) {
+            continue;
+        }
         lv_obj_set_height(w->row, desk_theme_file_row_height());
         lv_obj_set_style_bg_color(w->row, D_CARD, 0);
         lv_obj_set_style_border_color(w->row, D_LINE, 0);
@@ -370,6 +383,7 @@ void desk_list_render(const device_snapshot_t *snapshot)
         s_view_snapshot = NULL;
         s_first_visible = UINT16_MAX;
         lv_obj_clean(s_box);
+        list_rows_reset();
         lv_obj_set_hidden(s_box, true);
         lv_obj_set_hidden(s_summary, true);
         lv_obj_set_hidden(s_footer, true);
@@ -388,6 +402,7 @@ void desk_list_render(const device_snapshot_t *snapshot)
         s_view_snapshot = NULL;
         s_first_visible = UINT16_MAX;
         lv_obj_clean(s_box);
+        list_rows_reset();
         lv_obj_set_hidden(s_box, true);
         lv_obj_set_hidden(s_summary, true);
         lv_obj_set_hidden(s_footer, true);
