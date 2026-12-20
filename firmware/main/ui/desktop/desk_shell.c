@@ -8,17 +8,23 @@
 #include "desk_list.h"
 #include "desk_med.h"
 #include "desk_metrics.h"
+#include "desk_overlay.h"
 #include "desk_settings.h"
 #include "desk_sync.h"
+#include "desk_theme.h"
 #include "desk_widgets.h"
 #include "theme.h"
+#include "ui_toast.h"
 
+static lv_obj_t *s_screen;
+static lv_obj_t *s_container;
 static lv_obj_t *s_pages[DESK_PAGE_COUNT];
 static lv_obj_t *s_nav;
 static lv_obj_t *s_nav_items[5]; // 桌面/录音/小组件/同步/设置
 static lv_obj_t *s_nav_icons[5];
 static lv_obj_t *s_nav_labels[5];
 static uint8_t s_nav_icon_on[5] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static uint8_t s_nav_icon_theme = 0xFFu;
 static desk_page_t s_current = DESK_PAGE_HOME;
 static uint8_t s_power_pct = 0xFFu;
 static bool s_power_charging;
@@ -53,37 +59,44 @@ static void nav_update(void)
     const desk_page_t active = s_current == DESK_PAGE_ABOUT ? DESK_PAGE_SETTINGS
                               : s_current == DESK_PAGE_MED   ? DESK_PAGE_WIDGETS
                                                                  : s_current;
+    const uint8_t theme = (uint8_t)desk_theme_effective();
     for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         const bool on = s_nav_defs[i].page == active;
         lv_obj_t *item = s_nav_items[i];
-        lv_obj_set_style_bg_color(item, on ? UI_DESK_NAV_ACTIVE_BG : UI_DESK_NAV_BG, 0);
+        lv_obj_set_style_bg_color(item, on ? D_NAV_ACTIVE : D_NAV_BG, 0);
         lv_obj_set_style_bg_opa(item, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        const lv_color_t color = on ? UI_COLOR_BRAND : UI_COLOR_TEXT_SECONDARY;
+        const lv_color_t color = on ? D_ACCENT : D_TEXT2;
         if (s_nav_labels[i] != NULL) {
-            lv_obj_set_style_text_color(s_nav_labels[i], color, 0);
+            ui_theme_apply_text(s_nav_labels[i],
+                                desk_theme_is_modern() ? FONT_CALLOUT : FONT_CAPTION, color);
         }
         const uint8_t on_flag = on ? 1u : 0u;
-        if (s_nav_icons[i] == NULL || s_nav_icon_on[i] != on_flag) {
-            if (s_nav_icons[i] != NULL) {
-                lv_obj_delete(s_nav_icons[i]);
-                s_nav_icons[i] = NULL;
+        if (s_nav_icons[i] == NULL || s_nav_icon_on[i] != on_flag ||
+            s_nav_icon_theme != theme) {
+            if (s_nav_icons[i] == NULL) {
+                s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon,
+                                                  desk_theme_is_modern() ? 22 : DESK_NAV_ICON,
+                                                  color);
+            } else {
+                desk_icon_update(s_nav_icons[i], s_nav_defs[i].icon,
+                                 desk_theme_is_modern() ? 22 : DESK_NAV_ICON, color);
             }
-            s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon, DESK_NAV_ICON, color);
             s_nav_icon_on[i] = on_flag;
             if (s_nav_icons[i] != NULL) {
                 lv_obj_move_to_index(s_nav_icons[i], 0);
             }
         }
     }
+    s_nav_icon_theme = theme;
 }
 
 static void nav_create(lv_obj_t *screen)
 {
     s_nav = lv_obj_create(screen);
-    lv_obj_set_size(s_nav, DESK_SCREEN_W - 2 * DESK_NAV_SIDE, DESK_NAV_H);
+    lv_obj_set_size(s_nav, DESK_SCREEN_W - 2 * DESK_NAV_SIDE, desk_theme_nav_height());
     lv_obj_align(s_nav, LV_ALIGN_BOTTOM_MID, 0, -DESK_NAV_BOTTOM);
-    lv_obj_set_style_bg_color(s_nav, UI_DESK_NAV_BG, 0);
-    lv_obj_set_style_border_color(s_nav, UI_DESK_NAV_BORDER, 0);
+    lv_obj_set_style_bg_color(s_nav, D_NAV_BG, 0);
+    lv_obj_set_style_border_color(s_nav, D_NAV_BORDER, 0);
     lv_obj_set_style_border_width(s_nav, 1, 0);
     lv_obj_set_style_radius(s_nav, 19, 0); // 原型 .nav r19（§6 组件规格）
     lv_obj_set_style_pad_all(s_nav, DESK_NAV_PAD, 0);
@@ -106,12 +119,12 @@ static void nav_create(lv_obj_t *screen)
         lv_obj_set_clickable(item, true);
         lv_obj_add_event_cb(item, nav_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
-        s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon, DESK_NAV_ICON,
-                                          UI_COLOR_TEXT_SECONDARY);
+        s_nav_icons[i] = desk_icon_create(item, s_nav_defs[i].icon,
+                                          desk_theme_is_modern() ? 22 : DESK_NAV_ICON, D_TEXT2);
         s_nav_icon_on[i] = 0u;
         lv_obj_t *label = lv_label_create(item);
         lv_label_set_text(label, s_nav_defs[i].label);
-        ui_theme_apply_text(label, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+        ui_theme_apply_text(label, desk_theme_is_modern() ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
         s_nav_labels[i] = label;
         s_nav_items[i] = item;
     }
@@ -129,7 +142,7 @@ static lv_obj_t *page_obj_create(lv_obj_t *parent)
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_pad_hor(page, DESK_SAFE_HOR, 0);
     lv_obj_set_style_pad_top(page, DESK_SAFE_TOP, 0);
-    lv_obj_set_style_pad_bottom(page, DESK_CONTENT_PAD_BOTTOM, 0);
+    lv_obj_set_style_pad_bottom(page, desk_theme_content_pad_bottom(), 0);
     lv_obj_set_style_pad_row(page, 0, 0);
     lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollable(page, false);
@@ -139,7 +152,9 @@ static lv_obj_t *page_obj_create(lv_obj_t *parent)
 
 void desk_shell_create(lv_obj_t *screen)
 {
+    s_screen = screen;
     lv_obj_t *container = lv_obj_create(screen);
+    s_container = container;
     lv_obj_set_size(container, DESK_SCREEN_W, DESK_SCREEN_H);
     lv_obj_set_style_bg_opa(container, 0, 0);
     lv_obj_set_style_border_width(container, 0, 0);
@@ -165,6 +180,33 @@ void desk_shell_create(lv_obj_t *screen)
     desk_shell_navigate(DESK_PAGE_HOME);
 }
 
+void desk_shell_refresh_theme(void)
+{
+    if (s_screen == NULL) {
+        return;
+    }
+    desk_theme_sync_page();
+    lv_obj_set_style_bg_color(s_screen, D_BG, 0);
+    lv_obj_set_style_bg_color(s_container, D_BG, 0);
+    for (uint8_t i = 0; i < (uint8_t)DESK_PAGE_COUNT; i++) {
+        if (s_pages[i] != NULL) {
+            lv_obj_set_style_pad_bottom(s_pages[i], desk_theme_content_pad_bottom(), 0);
+        }
+    }
+    if (s_nav != NULL) {
+        lv_obj_set_height(s_nav, desk_theme_nav_height());
+        lv_obj_align(s_nav, LV_ALIGN_BOTTOM_MID, 0, -DESK_NAV_BOTTOM);
+        lv_obj_set_style_bg_color(s_nav, D_NAV_BG, 0);
+        lv_obj_set_style_border_color(s_nav, D_NAV_BORDER, 0);
+        nav_update();
+    }
+    desk_home_apply_theme();
+    desk_settings_apply_theme();
+    desk_overlay_apply_theme();
+    ui_toast_apply_desk_theme();
+    lv_obj_invalidate(s_screen);
+}
+
 void desk_shell_navigate(desk_page_t page)
 {
     if (page >= DESK_PAGE_COUNT || s_pages[page] == NULL) {
@@ -174,7 +216,7 @@ void desk_shell_navigate(desk_page_t page)
     for (uint8_t i = 0; i < (uint8_t)DESK_PAGE_COUNT; i++) {
         lv_obj_set_hidden(s_pages[i], i != (uint8_t)page);
     }
-    nav_update();
+    desk_shell_refresh_theme();
 }
 
 desk_page_t desk_shell_current(void)

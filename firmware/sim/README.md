@@ -53,6 +53,25 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 （2.16 场景名与原型 `?scene=` 参数一致，`--list-scenes` 列出），BMP 经 `sips` 转 PNG
 供逐张读图自检。
 
+### P1 双主题试验（仅 `BOARD=desk`）
+
+当前仅主页／设置页及共享导航使用当前主题，未迁移页面由外壳统一回退 `classic`。
+默认初始主题为 `porcelain`；可用 `--theme classic|porcelain|graphite` 指定，`--expect-theme` 断言最终有效主题，
+`--act ms:7:id` 经真实 UI 调试消息路径换肤（0=classic、1=porcelain、2=graphite），`--theme-cycles N`
+在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make flows` 已包含启动外观、经典回退、跨页换肤与 100 次连续切换（当前为 229/229 个对象）。
+
+```bash
+B=../../build/sim-2.16/ui_sim
+$B --scene home --theme porcelain --frames-ms 800 --expect-theme porcelain --shot home-p.bmp
+$B --scene settings --theme graphite --frames-ms 800 --expect-theme graphite --shot settings-g.bmp
+$B --scene list --theme porcelain --frames-ms 800 --expect-theme classic --shot list-classic.bmp
+$B --scene home --theme porcelain --act 200:7:2 --frames-ms 800 --expect-theme graphite --shot switch.bmp
+$B --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-theme porcelain --shot cycles.bmp
+```
+
+可选内存诊断：`make SANITIZE=1 clean all` 后，以 `ASAN_OPTIONS=detect_leaks=1` 运行受影响场景；
+普通构建与 CI 默认不启用 AddressSanitizer。
+
 ## 操作流回归（真实操作驱动，非静态装配）
 
 `--ptr tap@ms:x,y` 通过真实 LVGL pointer indev 驱动命中测试和点击事件。

@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 void desk_overlay_create(void); // 挂 layer_top（ui_init 流程调用）
+void desk_overlay_apply_theme(void); // 保留当前浮层状态并更新语义色
 
 void desk_overlay_show_stop(uint32_t elapsed_ms); // 触屏停止需确认（§4.2）
 void desk_overlay_show_rec_error(void);           // 写卡失败异常停止（§4.2）

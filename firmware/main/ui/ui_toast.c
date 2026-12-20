@@ -10,6 +10,9 @@
 
 #include "screen_pwr.h"
 #include "theme.h"
+#ifdef BOARD_UI_FORM_DESK
+#include "desk_theme.h"
+#endif
 
 static const char *TAG = "ui_toast";
 
@@ -69,6 +72,22 @@ void ui_toast_init(void)
     ESP_LOGI(TAG, "toast up (lazy)");
 }
 
+#ifdef BOARD_UI_FORM_DESK
+void ui_toast_apply_desk_theme(void)
+{
+    if (s_toast == NULL) {
+        return;
+    }
+    lv_obj_set_style_bg_color(s_toast, D_TOAST_BG, 0);
+    lv_obj_set_style_bg_opa(s_toast, D_TOAST_OPA, 0);
+    lv_obj_set_style_border_color(s_toast, D_TOAST_BORDER, 0);
+    if (s_label != NULL) {
+        ui_theme_apply_text(s_label, desk_theme_is_modern() ? FONT_BODY : FONT_CALLOUT, D_TEXT);
+        lv_obj_center(s_label);
+    }
+}
+#endif
+
 // 首次弹 toast 时建对象（LVGL 任务上下文调用）
 static void toast_ensure_created(void)
 {
@@ -92,5 +111,8 @@ static void toast_ensure_created(void)
     s_label = lv_label_create(s_toast);
     ui_theme_apply_text(s_label, FONT_CALLOUT, UI_COLOR_TEXT_PRIMARY);
     lv_obj_center(s_label);
+#ifdef BOARD_UI_FORM_DESK
+    ui_toast_apply_desk_theme();
+#endif
     lv_obj_set_hidden(s_toast, true);
 }

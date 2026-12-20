@@ -10,6 +10,7 @@
 #include "desk_icons.h"
 #include "desk_metrics.h"
 #include "desk_rec.h"
+#include "desk_theme.h"
 #include "screen_pwr.h"
 #include "theme.h"
 #include "ui_format.h"
@@ -45,7 +46,10 @@ static void formatting_anim_cb(void *obj, int32_t v);
 
 static void dialog_reset(void)
 {
-    s_format_fill = NULL;
+    if (s_format_fill != NULL) {
+        lv_anim_delete(s_format_fill, formatting_anim_cb);
+        s_format_fill = NULL;
+    }
     lv_obj_clean(s_dialog);
 }
 
@@ -54,14 +58,12 @@ static void dialog_icon(const char *symbol, bool amber)
     lv_obj_t *circle = lv_obj_create(s_dialog);
     lv_obj_set_size(circle, DESK_DIALOG_ICON, DESK_DIALOG_ICON);
     lv_obj_set_style_radius(circle, UI_RADIUS_FULL, 0);
-    lv_obj_set_style_bg_color(circle, amber ? UI_DESK_DIALOG_ICON_AMBER_BG
-                                            : UI_DESK_DIALOG_ICON_BG,
-                              0);
+    lv_obj_set_style_bg_color(circle, amber ? D_AMBER_SOFT : D_DANGER_BG, 0);
     lv_obj_set_style_border_width(circle, 0, 0);
     lv_obj_set_style_pad_all(circle, 0, 0);
     lv_obj_set_scrollable(circle, false);
     lv_obj_t *icon = desk_symbol_create(circle, symbol, &lv_font_montserrat_20,
-                                        amber ? UI_COLOR_BRAND : UI_DESK_DANGER_TEXT);
+                                        amber ? D_ACCENT : D_DANGER_TEXT);
     lv_obj_center(icon);
     lv_obj_set_style_margin_bottom(circle, 12, 0); // 原型 .dialog-icon margin-bottom 12
 }
@@ -69,7 +71,7 @@ static void dialog_icon(const char *symbol, bool amber)
 static void dialog_title(const char *text)
 {
     lv_obj_t *title = lv_label_create(s_dialog);
-    ui_theme_apply_text(title, FONT_PAGE_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(title, FONT_PAGE_TITLE, D_TEXT);
     lv_obj_set_width(title, LV_PCT(100));
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(title, text);
@@ -78,7 +80,7 @@ static void dialog_title(const char *text)
 static void dialog_desc(const char *text)
 {
     lv_obj_t *desc = lv_label_create(s_dialog);
-    ui_theme_apply_text(desc, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(desc, desk_theme_is_modern() ? FONT_SUBTITLE : FONT_CALLOUT, D_TEXT2);
     lv_obj_set_width(desc, LV_PCT(100));
     lv_obj_set_style_margin_top(desc, 9, 0); // 原型 .dialog p margin-top 9
     lv_obj_set_style_text_align(desc, LV_TEXT_ALIGN_CENTER, 0);
@@ -97,7 +99,7 @@ typedef enum {
 static lv_obj_t *dialog_button_row(void)
 {
     lv_obj_t *row = lv_obj_create(s_dialog);
-    lv_obj_set_size(row, LV_PCT(100), DESK_DIALOG_BTN_H);
+    lv_obj_set_size(row, LV_PCT(100), desk_theme_is_modern() ? 52 : DESK_DIALOG_BTN_H);
     lv_obj_set_style_margin_top(row, 18, 0);
     lv_obj_set_style_bg_opa(row, 0, 0);
     lv_obj_set_style_border_width(row, 0, 0);
@@ -112,7 +114,7 @@ static lv_obj_t *dialog_button(lv_obj_t *row, const char *text, dialog_btn_style
                                lv_event_cb_t cb)
 {
     lv_obj_t *btn = lv_obj_create(row);
-    lv_obj_set_size(btn, 0, DESK_DIALOG_BTN_H);
+    lv_obj_set_size(btn, 0, desk_theme_is_modern() ? 52 : DESK_DIALOG_BTN_H);
     lv_obj_set_flex_grow(btn, 1);
     lv_obj_set_style_radius(btn, 11, 0); // 原型 .dialog-actions button r11
     lv_obj_set_style_border_width(btn, 0, 0);
@@ -121,18 +123,21 @@ static lv_obj_t *dialog_button(lv_obj_t *row, const char *text, dialog_btn_style
     lv_obj_set_clickable(btn, true);
     switch (style) {
     case BTN_PRIMARY:
-        lv_obj_set_style_bg_color(btn, UI_COLOR_BRAND, 0);
+        lv_obj_set_style_bg_color(btn, D_ACTION, 0);
         break;
     case BTN_DANGER:
-        lv_obj_set_style_bg_color(btn, UI_COLOR_DANGER, 0);
+        lv_obj_set_style_bg_color(btn, D_DANGER_ACTION, 0);
         break;
     default:
-        lv_obj_set_style_bg_color(btn, UI_COLOR_CARD2, 0);
+        lv_obj_set_style_bg_color(btn, D_CARD2, 0);
         break;
     }
     lv_obj_t *lab = lv_label_create(btn);
-    ui_theme_apply_text(lab, FONT_BODY_STRONG,
-                        style == BTN_PRIMARY ? UI_DESK_INK : UI_COLOR_TEXT_PRIMARY);
+    const lv_color_t text_color = style == BTN_PRIMARY
+                                      ? D_ON_ACTION
+                                      : (style == BTN_DANGER ? D_ON_DANGER : D_TEXT);
+    ui_theme_apply_text(lab, desk_theme_is_modern() ? FONT_SUBTITLE : FONT_BODY_STRONG,
+                        text_color);
     lv_label_set_text(lab, text);
     lv_obj_center(lab);
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
@@ -296,7 +301,7 @@ static void show_formatting(void)
     lv_obj_t *track = lv_obj_create(s_dialog);
     lv_obj_set_size(track, LV_PCT(100), 5);
     lv_obj_set_style_margin_top(track, 18, 0);
-    lv_obj_set_style_bg_color(track, UI_COLOR_CARD2, 0);
+    lv_obj_set_style_bg_color(track, D_CARD2, 0);
     lv_obj_set_style_radius(track, 3, 0);
     lv_obj_set_style_border_width(track, 0, 0);
     lv_obj_set_style_pad_all(track, 0, 0);
@@ -304,7 +309,7 @@ static void show_formatting(void)
     lv_obj_t *fill = lv_obj_create(track);
     s_format_fill = fill;
     lv_obj_set_size(fill, LV_PCT(35), LV_PCT(100));
-    lv_obj_set_style_bg_color(fill, UI_COLOR_BRAND, 0);
+    lv_obj_set_style_bg_color(fill, D_ACTION, 0);
     lv_obj_set_style_radius(fill, 3, 0);
     lv_obj_set_style_border_width(fill, 0, 0);
     lv_obj_set_style_pad_all(fill, 0, 0);
@@ -354,7 +359,7 @@ static void power_layer_create(void)
 {
     s_power_layer = lv_obj_create(lv_layer_top());
     lv_obj_set_size(s_power_layer, DESK_SCREEN_W, DESK_SCREEN_H);
-    lv_obj_set_style_bg_color(s_power_layer, UI_COLOR_BG, 0);
+    lv_obj_set_style_bg_color(s_power_layer, D_BG, 0);
     lv_obj_set_style_bg_opa(s_power_layer, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_power_layer, 0, 0);
     lv_obj_set_style_radius(s_power_layer, 0, 0);
@@ -375,17 +380,17 @@ static void power_layer_create(void)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(box, false);
 
-    lv_obj_t *icon = desk_icon_create(box, DESK_ICON_POWER, 32, UI_COLOR_WARNING);
+    lv_obj_t *icon = desk_icon_create(box, DESK_ICON_POWER, 32, D_WARNING);
     lv_obj_set_style_margin_bottom(icon, 18, 0); // 原型 .power-overlay .icon margin-bottom 18
     lv_obj_t *title = lv_label_create(box);
-    ui_theme_apply_text(title, FONT_PAGE_TITLE, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(title, FONT_PAGE_TITLE, D_TEXT);
     lv_label_set_text(title, "即将关机…");
     s_power_count = lv_label_create(box);
-    ui_theme_apply_text(s_power_count, FONT_TIMER, UI_COLOR_TEXT_PRIMARY);
+    ui_theme_apply_text(s_power_count, FONT_TIMER, D_TEXT);
     lv_obj_set_style_margin_top(s_power_count, 14, 0); // 原型 .power-count margin-top 14
     lv_label_set_text(s_power_count, "2");
     lv_obj_t *sub = lv_label_create(box);
-    ui_theme_apply_text(sub, FONT_CAPTION, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(sub, FONT_CAPTION, D_TEXT2);
     lv_obj_set_style_margin_top(sub, 10, 0);
     lv_label_set_text(sub, "继续按住电源键将关闭设备");
 
@@ -419,8 +424,8 @@ void desk_overlay_create(void)
 {
     s_overlay = lv_obj_create(lv_layer_top());
     lv_obj_set_size(s_overlay, DESK_SCREEN_W, DESK_SCREEN_H);
-    lv_obj_set_style_bg_color(s_overlay, UI_COLOR_SCRIM, 0);
-    lv_obj_set_style_bg_opa(s_overlay, DESK_OVERLAY_SCRIM_OPA, 0); // rgba(0,0,0,.76)
+    lv_obj_set_style_bg_color(s_overlay, D_SCRIM, 0);
+    lv_obj_set_style_bg_opa(s_overlay, D_SCRIM_OPA, 0); // rgba(0,0,0,.76)
     lv_obj_set_style_border_width(s_overlay, 0, 0);
     lv_obj_set_style_radius(s_overlay, 0, 0);
     lv_obj_set_style_pad_all(s_overlay, 28, 0); // 原型 .overlay padding 28
@@ -430,9 +435,10 @@ void desk_overlay_create(void)
     s_dialog = lv_obj_create(s_overlay);
     lv_obj_set_size(s_dialog, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_center(s_dialog);
-    lv_obj_set_style_bg_color(s_dialog, UI_COLOR_CARD, 0);
+    lv_obj_set_style_bg_color(s_dialog, D_CARD, 0);
     lv_obj_set_style_radius(s_dialog, 20, 0); // 原型 .dialog r20
-    lv_obj_set_style_border_width(s_dialog, 0, 0);
+    lv_obj_set_style_border_color(s_dialog, D_LINE, 0);
+    lv_obj_set_style_border_width(s_dialog, D_CARD_BORDER ? 1 : 0, 0);
     lv_obj_set_style_pad_all(s_dialog, DESK_DIALOG_PAD, 0);
     lv_obj_set_flex_flow(s_dialog, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_dialog, 0, 0);
@@ -440,6 +446,39 @@ void desk_overlay_create(void)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(s_dialog, false);
     lv_obj_set_hidden(s_overlay, true);
+}
+
+void desk_overlay_apply_theme(void)
+{
+    if (s_overlay == NULL || s_dialog == NULL) {
+        return;
+    }
+    lv_obj_set_style_bg_color(s_overlay, D_SCRIM, 0);
+    lv_obj_set_style_bg_opa(s_overlay, D_SCRIM_OPA, 0);
+    lv_obj_set_style_bg_color(s_dialog, D_CARD, 0);
+    lv_obj_set_style_border_color(s_dialog, D_LINE, 0);
+    lv_obj_set_style_border_width(s_dialog, D_CARD_BORDER ? 1 : 0, 0);
+    if (lv_obj_is_hidden(s_overlay)) {
+        return;
+    }
+    const bool committed = s_manual_committed;
+    switch (s_mode) {
+    case MODE_MANUAL:
+        desk_overlay_show_manual_format();
+        s_manual_committed = committed;
+        break;
+    case MODE_CARD:
+        show_card_confirm();
+        break;
+    case MODE_FORMATTING:
+        show_formatting();
+        break;
+    case MODE_FAILED:
+        show_format_failed();
+        break;
+    default:
+        break; // 录音会话/关机层在 P1 始终使用经典外观
+    }
 }
 
 void desk_overlay_render(const device_snapshot_t *snapshot)

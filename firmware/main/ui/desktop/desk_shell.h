@@ -30,6 +30,7 @@ void desk_shell_create(lv_obj_t *screen);
 
 // 页面切换（导航点击/ PWR 双击回桌面）；about 归设置高亮
 void desk_shell_navigate(desk_page_t page);
+void desk_shell_refresh_theme(void); // 集中应用当前页有效主题并保留业务状态
 desk_page_t desk_shell_current(void);
 
 // 电源状态（UI_MSG_SRC_PWR 写入；各页面 render 读取）

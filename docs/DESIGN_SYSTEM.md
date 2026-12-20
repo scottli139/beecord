@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.42
+# Beecord UX 设计系统（Design System）v1.45
 
-> 状态：**v1.42（2026-12-20：Studio UI 设计系统一致性收敛）**：补齐 `onAccent`、Toast、终端控制台、`Waveform`、控件字号/阴影/列宽等令牌；`DSComponents` 与 `DSSharedComponents` 内部魔数迁移到令牌，`DSConfirmDialog` 支持自定义标题/说明 AX id；设备页删除弹窗/结果条/进度条与用药提醒确认弹窗统一复用 `DSConfirmDialog`、`DSResultBanner`、`DSInlineProgress`；协议控制台、播放器、Toast、空态、录音库选中行与波形绘制不再硬编码样式。
+> 状态：**v1.45（2026-12-20：2.16 外观主题 P1 技术试验完成）**：主页／设置页及共享导航已完成暖瓷／石墨集中刷新，未迁移页和独立录音屏统一回退经典外观；62 场景与全部操作流通过，100 次连续切换对象数 229/229，双板构建通过。正式外观设置入口、全量页面迁移和 Studio 远程选择尚未开放。
+> v1.42（2026-12-20：Studio UI 设计系统一致性收敛）：补齐 `onAccent`、Toast、终端控制台、`Waveform`、控件字号/阴影/列宽等令牌；`DSComponents` 与 `DSSharedComponents` 内部魔数迁移到令牌，`DSConfirmDialog` 支持自定义标题/说明 AX id；设备页删除弹窗/结果条/进度条与用药提醒确认弹窗统一复用 `DSConfirmDialog`、`DSResultBanner`、`DSInlineProgress`；协议控制台、播放器、Toast、空态、录音库选中行与波形绘制不再硬编码样式。
 > v1.41（2026-12-18：录音库多选与本地批量删除实现落地）：`LibraryView` 已接入 `DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog`，单条与批量共用删除管线。
 > v1.40（2026-12-18：录音库多选与本地批量删除原型评审通过）：7 个场景、5 项交互决策、§2/§2.5 组件规格与共享组件设计均已确认；共享组件已落地，随后于 v1.41 完成功能实现。
 > v1.39（2026-12-18：共享组件落地）：`DSSelectableRow`、`DSInlineProgress`、`DSResultBanner`、`DSConfirmDialog` 已按 §2 与 §2.5 规格加入 `Common/DSSharedComponents.swift`，并补充 `selectionSoft`／`toolRowStrong`／`inlineProgressHeight` 令牌；现有页面暂未迁移，待录音库多选实现时接入。
@@ -421,6 +422,98 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 说明文字 caption 11、按钮文字 12、卡内标题 13/600、页级 15/600；按压态缩放 .96；文案遵循 §2.6 分层。
 实现后逐页对照 480×480 原型截图，同时保留 2.06 同场景截图检查共享样式回退。
 
+## 3B. 2.16 外观主题（P0 已确认，P1 技术试验完成）
+
+> 暖瓷／石墨、暖瓷默认和 64px 大时间已于 2026-12-20 获用户确认。P1 只迁移主页／设置页及共享导航；
+> 未迁移页面继续使用经典外观，暂不开放在线生产主题入口。`classic` 只用于保留对照，
+> 不计为第三套正式主题；黑曜省电方向待功耗实测后另行评审。原型：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。
+
+### 3B.1 共同原则
+
+- 两套主题共用信息架构、字号、布局、图标、动效与最小触控区域；主题只替换语义色和表面表达。
+- 录音红、同步蓝、成功绿、警告橙的产品含义不变，具体色值按最终合成背景分别校准。
+- 操作填充色、操作前景色、状态文字色、状态底色分别定义，禁止只做背景明暗反转。
+- 熄屏层始终为纯黑；主题切换不改变录音、连接、导航、滚动位置和未保存编辑。
+- 首版手动选择，不引入自动昼夜切换、主题下载、用户配色编辑器或全屏位图皮肤。
+
+### 3B.2 候选语义色
+
+| 语义角色 | 暖瓷 `porcelain` | 石墨 `graphite` | 用途 |
+|---|---|---|---|
+| `surface.bg` | `#F7F7F8` | `#141416` | 页面背景 |
+| `surface.card` | `#FFFFFF` | `#242427` | 卡片、列表行、浮层 |
+| `surface.card2` | `#ECECEF` | `#323237` | 次按钮、轨道、禁用填充 |
+| `text.primary` | `#101014` | `#F7F7F8` | 正文与标题 |
+| `text.secondary` | `#5D5D64` | `#B8B8C0` | 辅助与元信息 |
+| `action.fill` | `#F5A623` | `#F5A623` | 主操作填充 |
+| `action.onFill` | `#101014` | `#101014` | 主操作上的文字与图标 |
+| `accent.text` | `#8A5200` | `#F5A623` | 返回、当前导航、品牌强调 |
+| `state.recording` | `#C9343C` | `#FF6B72` | 录音文字、描边与电平 |
+| `state.danger.action` | `#C9343C` | `#D93642` | 危险操作实底；文字为白色 |
+| `state.sync.text` | `#0066CC` | `#57A5FF` | 同步小字、图标与进度 |
+| `state.sync.action` | `#0066CC` | `#0066CC` | 同步主按钮实底；文字为白色 |
+| `state.success` | `#166B46` | `#30D158` | 成功文字与状态图标 |
+| `state.warning` | `#A85000` | `#FF9F0A` | 低电与警告 |
+| `separator` | `#DDDDE2` | `#3A3A40` | 卡片描边与分隔线 |
+| `recording.bg` | `#FBE4E3` | `#3B1D22` | 录音中／危险浅底 |
+| `recording.text` | `#A92D35` | `#FFB3B6` | 录音中／危险浅底文字 |
+| `notice.bg` | `#FFF0D4` | `#382D17` | 琥珀提示底 |
+| `notice.text` | `#7A4A00` | `#FFD48A` | 琥珀提示文字 |
+| `success.bg` | `#DCF2E5` | `#1B3322` | 成功状态浅底 |
+| `info.bg` | `#DEEBFA` | `#162A44` | 信息状态浅底 |
+| `info.text` | `#005BB5` | `#7AB8FF` | 信息状态文字 |
+| `nav.bg` | `#FFFFFF` | `#1D1D21` | 固定底部导航 |
+| `nav.active` | `#FBE9C8` | `#3A2D16` | 当前导航项底色 |
+| `control.border` | `#C5C5CA` | `#55555D` | 输入与次按钮描边 |
+| `scrim.overlay` | `rgba(16,16,20,.38)` | `rgba(0,0,0,.66)` | 浮层遮罩 |
+| `toast.bg` | `rgba(255,255,255,.97)` | `rgba(50,50,54,.97)` | Toast 表面 |
+
+已检查的文字／背景组合均达到 4.5:1；同步文字色与同步按钮填充色分离，石墨同步小字不再直接沿用
+`#0A84FF`。后续 RGB565 实机渲染仍须复核实际观感与边界值。
+
+### 3B.3 桌面字体与密度候选
+
+| 角色 | 候选规格 | 用途 |
+|---|---|---|
+| `display` | Montserrat 64/200（已确认）；72 仅留后续大字体评估 | 主页大时间，等宽数字 |
+| `timer` | Montserrat 64/200 | 录音计时，等宽数字 |
+| `title` | 思源黑体 CN 18/600 | 页面标题、浮层标题 |
+| `body` | 思源黑体 CN 16/400 | 文件名、设置项、正文 |
+| `bodyStrong` | 思源黑体 CN 16/600 | 卡片标题、主要状态 |
+| `subtitle` | 思源黑体 CN 14/400 | 日期、次级说明、表单值 |
+| `caption` | 思源黑体 CN 13/400 | 元信息、辅助说明、状态栏 |
+| `tiny` | 思源黑体 CN 12/400 | 仅非关键说明，不用于主要操作或药品信息 |
+| `button` | 思源黑体 CN 18/600 | 录音主按钮 |
+| `nav` | 思源黑体 CN 12/400＋22px 图标 | 五项固定底部导航 |
+
+| 组件 | 候选度量 | 组件 | 候选度量 |
+|---|---:|---|---:|
+| 主页时钟区 | 100px | 录音主按钮 | 76px |
+| 主页状态卡 | 70px | 最近录音行 | 64px |
+| 页面标题区 | 52px | 底部导航 | 68px |
+| 文件行 | 76px | 设置行 | 56px |
+| 同步主按钮 | 52px | 录音操作按钮 | 68px |
+| 页面底部让位 | 92px | 最小触控目标 | 48×48px |
+
+主页常态按时钟区、主按钮、状态卡、最近录音依次排列；低电／无卡提示出现时隐藏最近录音，
+保留关键提示和主要操作。长列表与设置继续纵向滚动，不通过缩小字体塞回原有行数。
+
+### 3B.4 外观设置与异常
+
+- 设置新增“外观”行，显示当前主题；外观页用 LVGL 绘制主题色板和选中标记，不保存预览位图。
+- 轻点主题立即应用并保存，无需重启或额外确认；两套主题切换时字号、布局和状态含义保持不变。
+- 保存失败反馈：“已应用，保存失败，重启后可能恢复”；不得显示虚假的持久化成功。
+- 原型场景：`appearance`、`appearance-save-failed`；URL 参数：`theme=classic|porcelain|graphite`，
+  `clock=72` 用于大时间对照，`capture=screen` 输出 480×480 设备屏幕。
+
+### 3B.5 P1 技术试验边界
+
+- 桌面主题描述与运行选择独立于 2.06；2.06 继续使用现有编译期常量与纯黑外观。
+- 主页、设置页和共享导航支持暖瓷／石墨集中刷新；未迁移页由桌面外壳统一回退经典外观。
+- 试验期通过仿真参数或调试路径切换主题，不新增正式外观设置行，不改变 BuzzLink 协议。
+- 连续切换不得重置录音、BLE、文件索引、当前页面或列表滚动位置；图标与隐藏页面不得残留旧色。
+- 退出条件已满足：两页双主题截图合格，连续切换 100 次对象数 229/229，双板构建与全部操作流通过；后续全量迁移另立 P2。
+
 ## 4. 无障碍（AX）与可测试性（Mac）
 
 **双目标**：① VoiceOver 基本可用；② **P0 流程 100% 可由 AX 树驱动**（不依赖坐标/截图识别），
@@ -525,3 +618,6 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 用药提醒设备与 Studio 拼图：[med-gallery.png](images/med-gallery.png) | 排版源 `images/src/render-med-gallery.html`；微雪 gallery-06 素材 |
 | 2.16 桌面六宫格（微雪 gallery-05 素材）：仿真四页 [主页](images/2.16/home-charging.png) · [录音库](images/2.16/library.png) · [同步](images/2.16/sync-connected.png) · [设置](images/2.16/settings.png) ＋ 用药实机两页 [今日计划](images/2.16/med-today-live.png) · [稍后状态](images/2.16/med-snoozed-live.png) | 排版源 `images/src/render-desktop-2.16-gallery.html`，输出 `images/desktop-2.16-gallery.png`；图注区分宿主仿真与实机抓帧 |
 | 用药提醒宿主仿真补充（**非实机**）：[空态](images/2.16/med-empty-sim.png) · [逐项补登](images/2.16/med-backfill-sim.png) · [逐项回改](images/2.16/med-amend-sim.png) · [录音中静音提醒](images/2.16/med-reminder-recording-sim.png) | 仅状态对照；实机帧见 ux-desktop §4.6 |
+| **P0 已确认**：暖瓷 [主页](images/prototype-desktop-home-porcelain.png) · [录音](images/prototype-desktop-recording-porcelain.png) · [列表](images/prototype-desktop-list-porcelain.png) · [同步](images/prototype-desktop-sync-porcelain.png) · [设置](images/prototype-desktop-settings-porcelain.png) · [外观](images/prototype-desktop-appearance-porcelain.png) · [保存失败](images/prototype-desktop-appearance-save-failed-porcelain.png) · [用药](images/prototype-desktop-medication-porcelain.png) · [提醒](images/prototype-desktop-med-reminder-porcelain.png) · [格式化](images/prototype-desktop-format-confirm-porcelain.png) · [低电](images/prototype-desktop-home-low-porcelain.png) · [72px 时间](images/prototype-desktop-home-clock72-porcelain.png) | 候选浅色，480×480 逻辑尺寸、2× PNG；非实机 |
+| **P0 已确认**：石墨 [主页](images/prototype-desktop-home-graphite.png) · [录音](images/prototype-desktop-recording-graphite.png) · [列表](images/prototype-desktop-list-graphite.png) · [同步](images/prototype-desktop-sync-graphite.png) · [设置](images/prototype-desktop-settings-graphite.png) · [外观](images/prototype-desktop-appearance-graphite.png) · [用药](images/prototype-desktop-medication-graphite.png) · [提醒](images/prototype-desktop-med-reminder-graphite.png) · [格式化](images/prototype-desktop-format-confirm-graphite.png) · [低电](images/prototype-desktop-home-low-graphite.png) | 候选深色，480×480 逻辑尺寸、2× PNG；非实机 |
+| **P1 已完成技术试验**：暖瓷 [主页](images/2.16/p1-home-porcelain.png) · [设置](images/2.16/p1-settings-porcelain.png)；石墨 [主页](images/2.16/p1-home-graphite.png) · [设置](images/2.16/p1-settings-graphite.png)；[独立录音屏经典回退](images/2.16/p1-rec-stop-classic.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |

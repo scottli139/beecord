@@ -29,6 +29,10 @@ typedef enum {
 // 创建图标（size 为边长 px；颜色即描边／填充色；返回 canvas 对象）
 lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv_color_t color);
 
+// 保留 canvas 对象换肤：原位改色或替换 draw buffer，避免析构与反复分配。
+void desk_icon_recolor(lv_obj_t *canvas, lv_color_t color);
+void desk_icon_update(lv_obj_t *canvas, desk_icon_t icon, uint16_t size, lv_color_t color);
+
 // 创建 LV_SYMBOL 图标标签（font 须含符号字形，如 &lv_font_montserrat_20）
 lv_obj_t *desk_symbol_create(lv_obj_t *parent, const char *symbol, const lv_font_t *font,
                              lv_color_t color);

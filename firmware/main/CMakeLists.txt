@@ -15,7 +15,8 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_overlay.c"
         "ui/desktop/desk_model.c"
         "ui/desktop/desk_icons.c"
-        "ui/desktop/desk_console.c")
+        "ui/desktop/desk_console.c"
+        "ui/desktop/desk_theme.c")
     set(BEECORD_UI_FORM_INCLUDES "ui/desktop")
     # v0.6 用药提醒：硬件无关模型/存储/协议编解码仅 2.16 构建编入（W1 P1 T1.4）
     set(BEECORD_MED_SRCS
@@ -87,6 +88,7 @@ idf_component_register(SRCS "main.c"
                             "ui/fonts/ui_font_cjk13b.c"
                             "ui/fonts/ui_font_cjk14.c"
                             "ui/fonts/ui_font_cjk15b.c"
+                            "ui/fonts/ui_font_cjk16.c"
                             "ui/fonts/ui_font_cjk18b.c"
                             "ui/fonts/ui_font_brand25.c"
                             "ui/fonts/ui_font_num56.c"

@@ -189,6 +189,19 @@
 
 ![2.16 水平仪](images/prototype-desktop-level.png)
 
+### 6.3 外观主题（P0 已确认，P1 技术试验完成）
+
+暖瓷／石墨、暖瓷默认和 64px 大时间已于 2026-12-20 获用户确认，规范见 `DESIGN_SYSTEM.md` §3B。
+原型默认继续使用 `theme=classic`，既有链接与已确认基线不变；两套新主题只改变语义色和表面表达，共用放大后的字号、布局、图标与状态含义。
+
+评审入口：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html) 的“外观评审”面板。
+
+- `theme=classic|porcelain|graphite`：经典基线／暖瓷／石墨。
+- `clock=72`：主页 72px 大时间对照；省略时为 64px。
+- `scene=appearance`：外观设置与即时换肤；`scene=appearance-save-failed`：保存失败反馈。
+- 低电与无卡场景隐藏最近录音，优先保留警告、时钟、主按钮与存储状态。
+- P1 已在 LVGL 主页／设置页及共享导航完成双主题验证，未迁移页面和独立录音屏统一回退经典外观；正式外观设置行和 Studio 远程选择均未开放。
+
 ## 7. 核心原型场景（已确认）
 
 核心基线共 **30 个场景**。原型右上角场景选择器可切换全部状态，也可用以下 URL 直达；

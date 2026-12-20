@@ -24,8 +24,28 @@
 #include "desk_med.h"
 #include "desk_rec.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "med_model.h"
 #endif
+
+static uint32_t object_tree_count(lv_obj_t *obj)
+{
+    if (obj == NULL) {
+        return 0;
+    }
+    uint32_t count = 1;
+    const uint32_t children = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < children; i++) {
+        count += object_tree_count(lv_obj_get_child(obj, i));
+    }
+    return count;
+}
+
+static uint32_t object_tree_count_all(void)
+{
+    return object_tree_count(lv_scr_act()) + object_tree_count(lv_layer_top()) +
+           object_tree_count(lv_layer_sys());
+}
 
 static uint32_t s_virtual_tick;
 static uint32_t virtual_tick_cb(void)
@@ -247,7 +267,10 @@ static void usage(const char *argv0)
            "  %s --scene NAME --shot OUT.bmp [--frames-ms N]  无头截图\n"
            "  %s --list-scenes                  列出全部场景\n"
            "无头操作流回归:\n"
-           "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化）\n"
+           "  --theme T             初始主题（classic|porcelain|graphite，仅桌面）\n"
+           "  --theme-cycles N      截图前连续切换 N 次并恢复初始主题（仅桌面）\n"
+           "  --expect-theme T      断言最终有效主题（仅桌面）\n"
+           "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化 7=换肤）\n"
            "  --add-file-at ms      定时新增录音文件并发布模型（列表刷新回归）\n"
            "  --ptr down@ms:目标    脚本化指针按下（目标=pause|mark|stop 或 x,y；仅手表形态符号操作）\n"
            "  --ptr up@ms           脚本化指针松开\n"
@@ -282,6 +305,9 @@ int main(int argc, char **argv)
     long expect_marks = -1;
     int expect_overlay = -1; // 0=closed 1=open
 #ifdef BEECORD_HAS_MED
+    desk_theme_id_t initial_theme = DESK_THEME_PORCELAIN;
+    const char *expect_theme = NULL;
+    uint32_t theme_cycles = 0;
     int expect_med_overlay = -1;
     long expect_med_unsaved = -1;
     long expect_med_sync = -1;
@@ -336,6 +362,15 @@ int main(int argc, char **argv)
                 return 2;
             }
 #ifdef BEECORD_HAS_MED
+        } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
+            if (!desk_theme_from_name(argv[++i], &initial_theme)) {
+                fprintf(stderr, "--theme 应 classic|porcelain|graphite\n");
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--theme-cycles") == 0 && i + 1 < argc) {
+            theme_cycles = (uint32_t)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-theme") == 0 && i + 1 < argc) {
+            expect_theme = argv[++i];
         } else if (strcmp(argv[i], "--expect-med-overlay") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
             if (strcmp(v, "open") == 0) {
@@ -405,6 +440,9 @@ int main(int argc, char **argv)
     device_model_init();
     sim_backend_set_frozen(headless);
     sim_backend_init();
+#ifdef BEECORD_HAS_MED
+    (void)desk_theme_set(initial_theme);
+#endif
 
     const esp_err_t ui_ret = ui_init();
     if (ui_ret != ESP_OK) {
@@ -419,6 +457,35 @@ int main(int argc, char **argv)
 
     // 场景进入（无头：虚拟时钟逐 50ms 推进，定时器/动画确定性渲染）
     sim_scene_apply(scene);
+#ifdef BEECORD_HAS_MED
+    if (theme_cycles > 0u) {
+        const uint32_t objects_before = object_tree_count_all();
+        const desk_theme_id_t other = initial_theme == DESK_THEME_PORCELAIN
+                                          ? DESK_THEME_GRAPHITE
+                                          : DESK_THEME_PORCELAIN;
+        for (uint32_t i = 0; i < theme_cycles; i++) {
+            (void)desk_theme_set((i & 1u) ? initial_theme : other);
+            s_virtual_tick += 50u;
+            board_display_lock(0);
+            lv_timer_handler();
+            board_display_unlock();
+            usleep(200);
+        }
+        (void)desk_theme_set(initial_theme);
+        board_display_lock(0);
+        lv_timer_handler();
+        board_display_unlock();
+        const uint32_t objects_after = object_tree_count_all();
+        fprintf(stderr, "[sim] theme cycles=%u restored=%s objects=%u/%u\n",
+                (unsigned)theme_cycles, desk_theme_name(desk_theme_current()),
+                (unsigned)objects_after, (unsigned)objects_before);
+        if (objects_after != objects_before) {
+            fprintf(stderr, "EXPECT FAIL: LVGL object count changed %u -> %u\n",
+                    (unsigned)objects_before, (unsigned)objects_after);
+            return 1;
+        }
+    }
+#endif
     if (key_name != NULL) {
         keyd_key_id_t key;
         keyd_event_t ev;
@@ -465,6 +532,9 @@ int main(int argc, char **argv)
         bool have_expect = expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
                            expect_rec != NULL || expect_marks >= 0;
 #ifdef BEECORD_HAS_MED
+        if (expect_theme != NULL) {
+            have_expect = true;
+        }
         if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
             expect_med_agg != NULL || expect_med_page != NULL) {
             have_expect = true;
@@ -480,6 +550,20 @@ int main(int argc, char **argv)
                    (unsigned)sim_backend_rec_mark_count());
             int fails = 0;
 #ifdef BEECORD_HAS_MED
+            printf("[sim] theme: current=%s effective=%s\n", desk_theme_name(desk_theme_current()),
+                   desk_theme_name(desk_theme_effective()));
+            if (expect_theme != NULL) {
+                desk_theme_id_t want_theme;
+                if (!desk_theme_from_name(expect_theme, &want_theme)) {
+                    fprintf(stderr, "未知 --expect-theme: %s\n", expect_theme);
+                    return 2;
+                }
+                if (desk_theme_effective() != want_theme) {
+                    fprintf(stderr, "EXPECT FAIL: theme=%s want %s\n",
+                            desk_theme_name(desk_theme_effective()), expect_theme);
+                    fails++;
+                }
+            }
             med_snapshot_t ms;
             device_model_med_snapshot(&ms);
             if (expect_med_overlay >= 0) {

@@ -30,6 +30,7 @@
 #include "desk_settings.h"
 #include "desk_shell.h"
 #include "desk_sync.h"
+#include "desk_theme.h"
 #include "screen_pwr.h"
 #include "sys/keyd.h"
 #include "sys/keyd_gpio.h"
@@ -162,6 +163,8 @@ static void msg_pump(lv_timer_t *timer)
                 if (op >= 1u && op <= 5u) {
                     (void)med_service_post_action(&act);
                 }
+            } else if (msg.code == 7) {
+                (void)desk_theme_set((desk_theme_id_t)msg.value); // P1 仿真/调试换肤
             } else {
                 printf("ui msg: DEBUG code=%d value=%d\n", (int)msg.code, (int)msg.value);
             }

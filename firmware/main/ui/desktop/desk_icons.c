@@ -3,6 +3,8 @@
 // 输出 ARGB8888 canvas（透明底 + 着色描边／填充）。描边宽度随尺寸等比（2px@24）。
 #include "desk_icons.h"
 
+#include "src/widgets/canvas/lv_canvas_private.h"
+
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
 #endif
@@ -506,6 +508,16 @@ static lv_draw_buf_t *icon_buf_new(desk_icon_t icon, uint16_t size, lv_color_t c
     return draw_buf; // 池满：仍返回可用缓冲（不覆盖，极端情况退化为原分配）
 }
 
+static void icon_canvas_delete_cb(lv_event_t *e)
+{
+    // LVGL 9.6 canvas 析构会把 draw_buf 字段地址交给图片缓存；先在 DELETE 事件中
+    // 解除引用，避免 lv_obj_clean/lv_obj_delete 间接触发无效图片源。池内缓冲继续静态复用。
+    lv_canvas_t *canvas = lv_event_get_current_target(e);
+    if (canvas != NULL) {
+        canvas->draw_buf = NULL;
+    }
+}
+
 lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv_color_t color)
 {
     lv_draw_buf_t *draw_buf = icon_buf_lookup(icon, size, color);
@@ -521,7 +533,47 @@ lv_obj_t *desk_icon_create(lv_obj_t *parent, desk_icon_t icon, uint16_t size, lv
     lv_obj_set_style_pad_all(canvas, 0, 0);
     lv_obj_set_scrollable(canvas, false);
     lv_obj_set_clickable(canvas, false);
+    lv_obj_add_event_cb(canvas, icon_canvas_delete_cb, LV_EVENT_DELETE, NULL);
     return canvas;
+}
+
+void desk_icon_recolor(lv_obj_t *canvas, lv_color_t color)
+{
+    if (canvas == NULL) {
+        return;
+    }
+    lv_draw_buf_t *buf = lv_canvas_get_draw_buf(canvas);
+    if (buf == NULL || buf->header.cf != LV_COLOR_FORMAT_ARGB8888 || buf->data == NULL) {
+        return;
+    }
+    for (uint32_t i = 0; i < buf->data_size; i += 4u) {
+        buf->data[i] = color.blue;
+        buf->data[i + 1u] = color.green;
+        buf->data[i + 2u] = color.red;
+    }
+    for (uint8_t i = 0; i < ICON_BUF_POOL; i++) {
+        if (s_icon_bufs[i].used && s_icon_bufs[i].buf == buf) {
+            s_icon_bufs[i].color = color;
+        }
+    }
+    lv_obj_invalidate(canvas);
+}
+
+void desk_icon_update(lv_obj_t *canvas, desk_icon_t icon, uint16_t size, lv_color_t color)
+{
+    if (canvas == NULL) {
+        return;
+    }
+    lv_draw_buf_t *buf = icon_buf_lookup(icon, size, color);
+    if (buf == NULL) {
+        buf = icon_buf_new(icon, size, color);
+    }
+    if (buf == NULL) {
+        return;
+    }
+    lv_canvas_set_draw_buf(canvas, buf);
+    lv_obj_set_size(canvas, size, size);
+    lv_obj_invalidate(canvas);
 }
 
 lv_obj_t *desk_symbol_create(lv_obj_t *parent, const char *symbol, const lv_font_t *font,

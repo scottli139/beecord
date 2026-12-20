@@ -78,6 +78,15 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.6 2.16 外观主题 P1 技术试验（2026-12-20）
+
+- 范围：暖瓷／石墨仅覆盖主页／设置页及共享导航；未迁移页面和独立录音屏统一回退经典外观，未开放正式外观设置入口或 Studio 远程选择。
+- `make -C firmware/test_host test`：553 checks、字体门禁与 Ogg 对拍全部通过。
+- `make -C firmware/sim scenes`：62 张真实固件 C 页面＋LVGL 帧已逐张读图；`make -C firmware/sim flows` 全部通过，日志无 LVGL 图片源错误或断言失败。主题启动、未迁移页经典回退、独立录音屏经典回退、跨页换肤与 100 次连续切换均通过，末次对象树计数 **229/229**。
+- `make -C firmware/sim BOARD=watch clean all flows`：2.06 构建与按键／触控操作流通过；抽帧复核现有手表外观未改变。
+- 双板串行目标构建通过：2.16 固件 **2.114 MiB**，4 MiB 槽余量 **1.886 MiB**；相对既有诊断镜像增加 **70.3 KiB**，新增 `ui_font_cjk16` 对象约 **70.8 KiB**，三套主题描述合计 **288 字节**。2.06 固件 **1.683 MiB**，与既有镜像差 **−48 字节**。
+- 附加 AddressSanitizer 构建在 SDL 初始化阶段阻塞，已停止，未计入通过证据；普通构建、对象树计数和完整操作流均通过。P1 仅有宿主仿真与目标构建结果，未进行新固件实机烧录、AMOLED 功耗或长期稳定性验收。
+
 ### 2.5 0.5.4 正式发布与生产升级验收（2026-12-20）
 
 - 发布标签 `v0.5.4` 对应提交 `bb9d68c`，包含 Studio UI 设计令牌与共享组件收敛（`a6c052d`）和 `DSInlineProgress` 原生进度无障碍值修复；Studio 为 0.5.4 / build 17，双板固件保持 0.5.2 / build 614。

@@ -12,6 +12,7 @@
 #include "desk_metrics.h"
 #include "desk_overlay.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "screen_pwr.h"
 #include "theme.h"
 #include "ui_format.h"
@@ -488,6 +489,7 @@ void desk_rec_show(bool show)
             lv_screen_load(s_prev_screen);
         }
     }
+    desk_shell_refresh_theme();
     board_display_unlock();
 }
 

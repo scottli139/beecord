@@ -11,6 +11,7 @@
 #include "desk_metrics.h"
 #include "desk_overlay.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "fw_version.h"
 #include "theme.h"
 #include "ui_toast.h"
@@ -23,6 +24,7 @@
 
 static lv_obj_t *s_head_meta;
 static lv_obj_t *s_values[7];
+static lv_obj_t *s_labels[7];
 static lv_obj_t *s_rows[7];
 
 typedef enum {
@@ -81,8 +83,8 @@ static lv_obj_t *setting_row_create(lv_obj_t *parent, setting_row_id_t id, const
 {
     lv_obj_t *row = lv_obj_create(parent);
     s_rows[id] = row;
-    lv_obj_set_size(row, LV_PCT(100), DESK_SETTING_ROW_H);
-    lv_obj_set_style_bg_color(row, UI_COLOR_CARD, 0);
+    lv_obj_set_size(row, LV_PCT(100), desk_theme_setting_row_height());
+    lv_obj_set_style_bg_color(row, D_CARD, 0);
     lv_obj_set_style_radius(row, 11, 0); // 原型 .setting-row r11
     lv_obj_set_style_border_width(row, 0, 0);
     lv_obj_set_style_pad_hor(row, 13, 0);
@@ -99,11 +101,12 @@ static lv_obj_t *setting_row_create(lv_obj_t *parent, setting_row_id_t id, const
                             (void *)(intptr_t)id);
     }
     lv_obj_t *label = lv_label_create(row);
-    ui_theme_apply_text(label, FONT_BODY, UI_COLOR_TEXT_PRIMARY);
+    s_labels[id] = label;
+    ui_theme_apply_text(label, FONT_BODY, D_TEXT);
     lv_label_set_text(label, name);
     lv_obj_t *value = lv_label_create(row);
     s_values[id] = value;
-    ui_theme_apply_text(value, FONT_CALLOUT, UI_COLOR_TEXT_SECONDARY);
+    ui_theme_apply_text(value, FONT_CALLOUT, D_TEXT2);
     lv_obj_set_width(value, 0);
     lv_obj_set_flex_grow(value, 1);
     lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
@@ -134,6 +137,36 @@ void desk_settings_create(lv_obj_t *page)
     setting_row_create(list, ROW_FORMAT, "格式化存储卡", true);
     setting_row_create(list, ROW_TIME_STATUS, "对时状态", false);
     setting_row_create(list, ROW_ABOUT, "关于", true);
+}
+
+void desk_settings_apply_theme(void)
+{
+    if (s_head_meta == NULL) {
+        return;
+    }
+    const bool modern = desk_theme_is_modern();
+    lv_obj_t *head = lv_obj_get_parent(s_head_meta);
+    lv_obj_set_height(head, desk_theme_page_head_height());
+    lv_obj_t *left = lv_obj_get_child(head, 0);
+    if (left != NULL) {
+        lv_obj_t *title = lv_obj_get_child(left, 0);
+        if (title != NULL) {
+            ui_theme_apply_text(title, modern ? FONT_PAGE_TITLE : FONT_TITLE, D_TEXT);
+        }
+    }
+    ui_theme_apply_text(s_head_meta, modern ? FONT_CALLOUT : FONT_CAPTION, D_TEXT2);
+    for (uint8_t i = 0; i < (uint8_t)ROW_COUNT; i++) {
+        lv_obj_t *row = s_rows[i];
+        lv_obj_set_height(row, desk_theme_setting_row_height());
+        lv_obj_set_style_bg_color(row, D_CARD, 0);
+        lv_obj_set_style_border_color(row, D_LINE, 0);
+        lv_obj_set_style_border_width(row, D_CARD_BORDER ? 1 : 0, 0);
+        ui_theme_apply_text(s_labels[i], modern ? FONT_DESK_BODY : FONT_BODY, D_TEXT);
+        ui_theme_apply_text(s_values[i], modern ? FONT_SUBTITLE : FONT_CALLOUT, D_TEXT2);
+    }
+    device_snapshot_t snapshot;
+    device_model_snapshot(&snapshot);
+    desk_settings_render(&snapshot);
 }
 
 void desk_settings_render(const device_snapshot_t *snapshot)

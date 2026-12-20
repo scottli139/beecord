@@ -51,10 +51,12 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/desktop/desk_sync.c $(FW)/ui/desktop/desk_settings.c \
            $(FW)/ui/desktop/desk_rec.c $(FW)/ui/desktop/desk_overlay.c \
            $(FW)/ui/desktop/desk_model.c $(FW)/ui/desktop/desk_icons.c \
+           $(FW)/ui/desktop/desk_theme.c \
            $(FW)/ui/fonts/ui_font_cjk10.c $(FW)/ui/fonts/ui_font_cjk11.c \
            $(FW)/ui/fonts/ui_font_cjk12.c $(FW)/ui/fonts/ui_font_cjk13.c \
            $(FW)/ui/fonts/ui_font_cjk13b.c $(FW)/ui/fonts/ui_font_cjk14.c \
-           $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk18b.c \
+           $(FW)/ui/fonts/ui_font_cjk15b.c $(FW)/ui/fonts/ui_font_cjk16.c \
+           $(FW)/ui/fonts/ui_font_cjk18b.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
            $(FW)/ui/fonts/ui_font_med13.c \
@@ -78,6 +80,13 @@ CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
 LVGL_CFLAGS := -std=c11 -O1 -w \
            -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
            -I. -I$(LVGL) $(SDL_CFLAGS)
+
+# 可选内存诊断：make SANITIZE=1 clean all；普通构建与 CI 默认不启用。
+SANITIZE ?= 0
+ifeq ($(SANITIZE),1)
+CFLAGS += -fsanitize=address -fno-omit-frame-pointer
+LVGL_CFLAGS += -fsanitize=address -fno-omit-frame-pointer
+endif
 
 # 头文件依赖跟踪（-MMD -MP）：头文件变更后增量构建自动重编受影响对象，
 # 避免沿用旧页面；lv_conf.h 变更经 LVGL 对象的 .d 同样触发重编
@@ -166,6 +175,21 @@ flows: $(BIN)
 		--expect-med-page sync --shot $(SHOTS)/flows/nav-sync.bmp
 	$(BIN) --scene home --ptr tap@200:416,436 --frames-ms 800 \
 		--expect-med-page settings --shot $(SHOTS)/flows/nav-settings.bmp
+	# P1 双主题：启动外观、未迁移页经典回退、调试换肤、跨页状态保持与连续切换。
+	$(BIN) --scene home --theme porcelain --frames-ms 800 --expect-theme porcelain \
+		--shot $(SHOTS)/flows/theme-home-porcelain.bmp
+	$(BIN) --scene settings --theme graphite --frames-ms 800 --expect-theme graphite \
+		--shot $(SHOTS)/flows/theme-settings-graphite.bmp
+	$(BIN) --scene list --theme porcelain --frames-ms 800 --expect-theme classic \
+		--shot $(SHOTS)/flows/theme-list-classic.bmp
+	$(BIN) --scene rec-stop --theme porcelain --frames-ms 800 --expect-theme classic \
+		--shot $(SHOTS)/flows/theme-rec-stop-classic.bmp
+	$(BIN) --scene home --theme porcelain --act 200:7:2 --ptr tap@400:416,436 --frames-ms 800 \
+		--expect-theme graphite --expect-med-page settings --shot $(SHOTS)/flows/theme-switch-settings.bmp
+	$(BIN) --scene settings --theme graphite --act 200:7:1 --ptr tap@400:64,436 --frames-ms 800 \
+		--expect-theme porcelain --expect-med-page home --shot $(SHOTS)/flows/theme-switch-home.bmp
+	$(BIN) --scene home --theme porcelain --theme-cycles 100 --frames-ms 800 --expect-theme porcelain \
+		--shot $(SHOTS)/flows/theme-cycles-100.bmp
 	$(BIN) --scene list --act 200:2:300 --add-file-at 600 --frames-ms 1500 \
 		--expect-files 25 --shot $(SHOTS)/flows/list-refresh-during-scroll.bmp
 	$(BIN) --scene settings --act 200:3:4 --act 400:4:1 --frames-ms 3000 \

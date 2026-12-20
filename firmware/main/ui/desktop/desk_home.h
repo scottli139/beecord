@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 void desk_home_create(lv_obj_t *page);
+void desk_home_apply_theme(void);
 void desk_home_render(const device_snapshot_t *snapshot);
 void desk_home_set_power(uint8_t pct, bool charging); // pct=0xFF 未知
 

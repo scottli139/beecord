@@ -9,6 +9,7 @@
 #   main/ui/fonts/ui_font_cjk13b.c   思源黑体 CN Bold    13px（bodyStrong：卡片/告警标题，代 600）
 #   main/ui/fonts/ui_font_cjk14.c    思源黑体 CN Regular 14px（subtitle：表盘日期/次按钮）
 #   main/ui/fonts/ui_font_cjk15b.c   思源黑体 CN Bold    15px（title：页面标题/小件值，代 600）
+#   main/ui/fonts/ui_font_cjk16.c    思源黑体 CN Regular 16px（2.16 桌面正文，§3B）
 #   main/ui/fonts/ui_font_cjk18b.c   思源黑体 CN Bold    18px（2.16 桌面页面/浮层标题，§3A）
 #   main/ui/fonts/ui_font_brand25.c  思源黑体 CN Bold    25px（关于页品牌字，"Becord" 子集）
 #   main/ui/fonts/ui_font_num56.c    Montserrat Light  56px（timer：录音计时，数字+冒号+连字符）
@@ -83,7 +84,8 @@ conv "$VENDOR/$SHANS_REG"   13 ui_font_cjk13  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  13 ui_font_cjk13b "$CHARS"
 conv "$VENDOR/$SHANS_REG"   14 ui_font_cjk14  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  15 ui_font_cjk15b "$CHARS"
-# 2.16 桌面：页面/浮层标题 18/600（ux-desktop §6、DESIGN_SYSTEM §3A）
+# 2.16 桌面：正文 16/400（§3B）、页面/浮层标题 18/600（§3A）
+conv "$VENDOR/$SHANS_REG"   16 ui_font_cjk16  "$CHARS"
 conv "$VENDOR/$SHANS_BOLD"  18 ui_font_cjk18b "$CHARS"
 # 关于页品牌字 "Beecord"：仅所需字母子集，体积可忽略
 conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
@@ -112,4 +114,4 @@ PY
 
 echo ">> 完成，产物："
 ls -l "$OUT_DIR"/ui_font_*.c
-echo ">> 总体积: $(du -ck "$OUT_DIR"/ui_font_*.c | tail -1 | cut -f1) KB（目标 <200KB）"
+echo ">> C 源文本总体积: $(du -ck "$OUT_DIR"/ui_font_*.c | tail -1 | cut -f1) KB（仅清单参考；发布预算以目标 bin 与分区槽余量为准）"

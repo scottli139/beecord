@@ -79,6 +79,7 @@ extern const lv_font_t ui_font_cjk13;  // 思源黑体 CN 13/400（body）
 extern const lv_font_t ui_font_cjk13b; // 思源黑体 CN 13/700（bodyStrong；代设计 600 档）
 extern const lv_font_t ui_font_cjk14;  // 思源黑体 CN 14/400（subtitle：日期/次按钮）
 extern const lv_font_t ui_font_cjk15b; // 思源黑体 CN 15/700（title；代设计 600 档）
+extern const lv_font_t ui_font_cjk16;  // 思源黑体 CN 16/400（桌面正文，§3B）
 extern const lv_font_t ui_font_cjk18b; // 思源黑体 CN 18/700（桌面页面标题/浮层标题，§3A）
 extern const lv_font_t ui_font_brand25; // 思源黑体 CN Bold 25（关于页品牌字，仅 "Becord" 子集）
 extern const lv_font_t ui_font_num56;  // Montserrat Light 56（timer）
@@ -93,6 +94,7 @@ extern const lv_font_t ui_font_med13;
 #define FONT_BODY_STRONG (&ui_font_cjk13b)
 #define FONT_SUBTITLE (&ui_font_cjk14)
 #define FONT_TITLE (&ui_font_cjk15b)
+#define FONT_DESK_BODY (&ui_font_cjk16)   // 桌面正文 16/400（§3B）
 #define FONT_PAGE_TITLE (&ui_font_cjk18b) // 桌面主按钮/浮层标题；普通页头用 FONT_TITLE
 #define FONT_BRAND (&ui_font_brand25)     // 关于页品牌字
 #define FONT_TIMER (&ui_font_num56)

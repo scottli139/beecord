@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "sdkconfig.h"
 
+#define BOARD_UI_FORM_DESK 1
 #define BOARD_NAME "ESP32-S3-Touch-AMOLED-2.16"
 #define BOARD_MODEL_SHORT "2.16"
 #define BOARD_LCD_H_RES 480

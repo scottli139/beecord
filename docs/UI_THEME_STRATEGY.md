@@ -6,6 +6,7 @@
 > 现行规范仍以 [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)、[`ux-design.md`](ux-design.md)、
 > [`ux-device.md`](ux-device.md) 为准；测试要求仍以 [`TESTING.md`](TESTING.md) 为准。
 > 后续若要实施本文任一内容，须先形成独立方案；涉及视觉或布局变化时，仍须遵守原型先行和截图验收。
+> 2026-12-20 进展：2.16 暖瓷／石墨原型已获用户确认，规范见 `DESIGN_SYSTEM.md` §3B；主页／设置页 P1 技术试验已完成，第二主题刷新、经典回退、状态保持和资源预算均通过；完整主题能力及本文其他候选方向仍未获批。
 
 ## 1. 记录目的
 
