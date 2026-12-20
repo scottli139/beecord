@@ -511,9 +511,7 @@ void desk_rec_apply_theme(void)
     ui_theme_apply_text(s_hint, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
     bars_render(s_failed || st == BUZZ_REC_STATE_PAUSED);
     marks_render();
-    device_snapshot_t snapshot;
-    device_model_snapshot(&snapshot);
-    desk_rec_render(&snapshot);
+    desk_rec_render(desk_shell_device_snapshot());
 }
 
 static void failed_render(void)

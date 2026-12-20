@@ -145,9 +145,7 @@ void desk_widgets_apply_theme(void)
     ui_theme_apply_text(s_desc, modern ? FONT_MED_PLAN_LARGE : FONT_MED_PLAN, D_TEXT2);
     ui_theme_apply_text(s_foot, modern ? FONT_BODY : FONT_CAPTION, D_TEXT2);
     s_hash = 0u;
-    med_snapshot_t snapshot;
-    device_model_med_snapshot(&snapshot);
-    desk_widgets_render(&snapshot);
+    desk_widgets_render(desk_shell_med_snapshot());
 }
 
 void desk_widgets_render(const med_snapshot_t *snap)

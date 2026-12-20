@@ -1476,16 +1476,13 @@ void desk_med_apply_theme(void)
     }
     const int32_t scroll_y = s_med.content != NULL ? lv_obj_get_scroll_y(s_med.content) : 0;
     s_med.force_rebuild = true;
-    med_snapshot_t snapshot;
-    device_model_med_snapshot(&snapshot);
-    desk_med_render(&snapshot);
+    const med_snapshot_t *snapshot = desk_shell_med_snapshot();
+    desk_med_render(snapshot);
     if (s_med.content != NULL) {
         lv_obj_scroll_to_y(s_med.content, scroll_y, LV_ANIM_OFF);
     }
-    device_snapshot_t main_snapshot;
-    device_model_snapshot(&main_snapshot);
     s_ov_hash = 0u;
-    desk_med_overlay_render(&snapshot, &main_snapshot);
+    desk_med_overlay_render(snapshot, desk_shell_device_snapshot());
 }
 
 void desk_med_render(const med_snapshot_t *snap)

@@ -66,6 +66,7 @@ typedef enum {
     BUZZ_CMDS_ITEM_SETTING,
     BUZZ_CMDS_ITEM_FORMAT,
     BUZZ_CMDS_ITEM_BLE,
+    BUZZ_CMDS_ITEM_THEME,
 } buzz_cmds_item_kind_t;
 
 typedef struct {
@@ -390,6 +391,18 @@ static void model_note_file_deleted(const char *id, const buzz_file_delete_resul
     device_model_recount(&s_model_build);
     device_model_publish(&s_model_build);
     refresh_model(false); // 只补容量与公共状态，不做全卡扫描
+}
+
+static void handle_local_theme(uint8_t theme)
+{
+    if (theme != 1u && theme != 2u) {
+        return;
+    }
+    settings_set_u8(SETTINGS_THEME, theme);
+    const bool save_ok = settings_last_save_ok();
+    refresh_model(false);
+    publish_notice(save_ok ? DEVICE_NOTICE_THEME_SAVE_OK
+                           : DEVICE_NOTICE_THEME_SAVE_FAILED);
 }
 
 static void handle_local_setting(buzz_local_setting_t setting)
@@ -1127,6 +1140,14 @@ esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting)
     return post_local_item(BUZZ_CMDS_ITEM_SETTING, (uint8_t)setting);
 }
 
+esp_err_t buzz_cmds_set_theme(uint8_t theme)
+{
+    if (theme != 1u && theme != 2u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return post_local_item(BUZZ_CMDS_ITEM_THEME, theme);
+}
+
 esp_err_t buzz_cmds_format_action(buzz_format_action_t action)
 {
     if (action > BUZZ_FORMAT_CONFIRM) {
@@ -1187,6 +1208,8 @@ static void buzz_cmds_task(void *arg)
                 refresh_model(true);
             } else if (item.kind == BUZZ_CMDS_ITEM_SETTING) {
                 handle_local_setting((buzz_local_setting_t)item.data[0]);
+            } else if (item.kind == BUZZ_CMDS_ITEM_THEME) {
+                handle_local_theme(item.data[0]);
             } else if (item.kind == BUZZ_CMDS_ITEM_FORMAT) {
                 handle_local_format((buzz_format_action_t)item.data[0]);
             } else if (item.kind == BUZZ_CMDS_ITEM_BLE) {

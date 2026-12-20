@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 
+#include "buzz_cmds.h"
 #include "desk_icons.h"
 #include "desk_metrics.h"
 #include "desk_shell.h"
@@ -45,10 +46,11 @@ static void appearance_back_clicked(lv_event_t *e)
 static void appearance_card_clicked(lv_event_t *e)
 {
     const desk_theme_id_t id = (desk_theme_id_t)(intptr_t)lv_event_get_user_data(e);
-    const bool save_ok = desk_theme_apply_and_save(id);
-    if (save_ok) {
-        ui_toast_show(id == DESK_THEME_GRAPHITE ? "已应用 石墨" : "已应用 暖瓷", false);
-    } else {
+    if (!desk_theme_set(id)) {
+        return;
+    }
+    // NVS 写入交给 buzz_cmds 服务任务（LVGL 任务栈在 PSRAM，不能直接写 Flash）。
+    if (buzz_cmds_set_theme((uint8_t)id) != ESP_OK) {
         ui_toast_show("已应用，保存失败，重启后可能恢复", true);
     }
 }

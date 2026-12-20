@@ -42,6 +42,9 @@ typedef enum {
 
 esp_err_t buzz_cmds_request_refresh(void);
 esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting);
+// 2.16 外观主题持久化请求（1=暖瓷 2=石墨）：异步经服务任务写 NVS，结果以
+// DEVICE_NOTICE_THEME_SAVE_OK / _FAILED 通知 UI；LVGL 任务栈在 PSRAM，禁止直接写 Flash。
+esp_err_t buzz_cmds_set_theme(uint8_t theme);
 esp_err_t buzz_cmds_format_action(buzz_format_action_t action);
 // 请求开启/关闭射频；异步在 buzz 服务任务执行，下载中拒绝关闭并反馈。
 esp_err_t buzz_cmds_set_ble(bool enabled);

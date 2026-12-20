@@ -34,6 +34,14 @@ void desk_shell_navigate(desk_page_t page);
 void desk_shell_refresh_theme(void); // 集中应用当前页有效主题并保留业务状态
 desk_page_t desk_shell_current(void);
 
+// UI 共享只读快照（静态 PSRAM 缓冲）：供页面换肤/点击回读模型，避免在任务栈上
+// 拷贝 6KB device_snapshot_t / 2KB med_snapshot_t。仅限持有 board_display_lock
+// 的 UI 上下文立即使用，不得保存返回指针跨事件周期。
+const device_snapshot_t *desk_shell_device_snapshot(void);
+#ifdef BEECORD_HAS_MED
+const med_snapshot_t *desk_shell_med_snapshot(void);
+#endif
+
 // 电源状态（UI_MSG_SRC_PWR 写入；各页面 render 读取）
 void desk_shell_set_power(uint8_t pct, bool charging); // pct=0xFF 未知
 uint8_t desk_shell_power_pct(void);

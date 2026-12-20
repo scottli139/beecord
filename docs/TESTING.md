@@ -81,7 +81,8 @@ cd firmware/test_host && make test
 ### 2.8 2.16 外观主题 P3 设置与持久化（2026-12-20）
 
 - 范围：设置首行“外观”（显示当前主题并进入外观二级页）；外观页用 LVGL 绘制暖瓷／石墨色板卡片、选中描边与勾选标记（不保存预览位图）；
-  点击即应用并写入 NVS（`SETTINGS_THEME`，`bee_cfg/theme`，1=暖瓷默认／2=石墨）；失败 toast「已应用，保存失败，重启后可能恢复」；
+  点击即时应用运行态，持久化经 `buzz_cmds` 服务任务写入 NVS（`SETTINGS_THEME`，`bee_cfg/theme`，1=暖瓷默认／2=石墨），
+  结果以 `DEVICE_NOTICE_THEME_SAVE_OK / DEVICE_NOTICE_THEME_SAVE_FAILED` 通知 UI；失败 toast「已应用，保存失败，重启后可能恢复」；
   启动在 UI 创建前加载持久化主题，缺失／非法回退暖瓷。`ui_toast` 文本缓冲 48→64 字节，容纳 16 汉字失败文案；字体词表补 25 个字符。
 - `make -C firmware/sim themes`：暖瓷／石墨各 **64 张**，共 **128 张**真实固件 C 页面＋LVGL 帧（新增 `appearance`、`appearance-save-failed`）；
   新增外观场景、保存失败、设置页与外观行双主题逐张读图核对，其余既有场景回归；日志无 LVGL 图片源错误或断言失败。
@@ -90,10 +91,22 @@ cd firmware/test_host && make test
   100 次连续切换后对象树计数 **257/257**（较 P2 的 230 增加外观常驻页面对象）。
 - `make -C firmware/test_host test`：全部套件通过，端到端 **553 checks, 0 failed**；`test_settings` 覆盖主题默认值、合法值 1/2、classic/越域拒绝与重启往返；
   字体门禁通过（**437** 个 UI 中文字符、数字占位符与等宽居中）及 Ogg 对拍／反向验证通过。
-- `make -C firmware/sim BOARD=watch clean all flows`：2.06 构建与 10 条按键／触控操作流通过；2.06 无外观入口，仅共享字体与设置表产生镜像增量。
-- 双板串行目标构建通过。2.16／IDF 5.5.6：`beecord-amoled-2.16.bin` **2,807,216 字节（`0x2ad5b0`）**，4 MiB 槽余量 **1,387,088 字节（`0x152a50`）**；较 P2 增加 **29,024 字节（`0x7160`）**。
-  2.06／IDF 5.4.4：`beecord-amoled-2.06.bin` **1,784,176 字节（`0x1b3970`）**，4 MiB 槽余量 **2,410,128 字节（`0x24c690`）**；较 P2 增加 **19,664 字节（`0x4cd0`）**。
-- 证据边界：P3 仅有宿主仿真与目标构建结果，未进行新固件实机烧录、AMOLED 功耗或长期稳定性验收；Studio 远程选择未开放。
+- `make -C firmware/sim BOARD=watch clean all flows`：2.06 构建与 10 条按键／触控操作流通过；2.06 无外观入口，仅共享字体、设置表与通知枚举产生镜像增量。
+- 双板串行目标构建通过。2.16／IDF 5.5.6：`beecord-amoled-2.16.bin` **2,807,376 字节（`0x2ad650`）**，4 MiB 槽余量 **1,386,928 字节（`0x1529b0`）**；较 P2 增加 **29,184 字节（`0x7200`）**。
+  2.06／IDF 5.4.4：`beecord-amoled-2.06.bin` **1,784,400 字节（`0x1b3a50`）**，4 MiB 槽余量 **2,409,904 字节（`0x24c5b0`）**；较 P2 增加 **19,888 字节（`0x4db0`）**。
+- **实机验证（2026-12-20，2.16）**：
+  - 测试前备份 NVS／otadata／分区表／factory 到 `~/beecord-artifacts/*-2.16-20261220-pre-p3*`；用本地生产 RSA 密钥构建签名 P3 镜像，
+    仅写 `factory` 槽（0x10000）并清空 `otadata`；bootloader、A/B 分区表、NVS 保持，启动为 `factory / 0.5.5 / 615 / board=2.16`，
+    用药计划 v17、4 条事件、设置与录音保持。首启偶发一次 RTC 读取失败（既有共享 I²C 问题，随后恢复，不归因于本阶段）。
+  - **实机缺陷 1（P2 遗留）**：`*_apply_theme()` 在栈上拷贝 6.3KB `device_snapshot_t`（`desk_med_apply_theme` 另加 2KB `med_snapshot_t`），
+    导致 `task main` 栈溢出（3584B，随后表现为日志锁内存损坏／异常）。修复：`desk_shell_device_snapshot()` / `desk_shell_med_snapshot()`
+    使用桌面外壳静态 PSRAM 共享快照替代所有桌面页大栈副本；2.16 主任务栈 3584→8192。修复后启动至 `UI up`，`tasks` 显示 lvgl 栈高水位 9232/16384B。
+  - **实机缺陷 2**：点击外观卡片触发 PANIC（`assert failed: esp_task_stack_is_sane_cache_disabled()`）——LVGL 任务栈位于 PSRAM，
+    不可直接执行 NVS/Flash 写。修复：新增 `buzz_cmds_set_theme()`，持久化在 `buzz_cmds` 服务任务执行并发布主题保存通知，UI 显示结果 toast。
+  - 修复后实机抓帧：设置页及外观页暖瓷渲染正常（`build/verify-p3-2.16/`，文档图 `images/2.16/p3-live-*.png`）；
+    用户点击「石墨」后出现 toast、界面即时切为石墨且选中态更新；复位／重连后启动日志 `theme=2`，设置行显示 `石墨 ›`、外观页选中石墨，确认 NVS 持久化恢复。
+  - 验证后写回原 factory／otadata／NVS 备份并确认设备恢复 `ota_1 / 0.5.5/615`（用药计划 v17、4 条事件、设置与存储保持）。
+- 证据边界：AMOLED 功耗与长期稳定性仍未验收；实机未注入 NVS 写失败（失败提示由宿主／仿真覆盖）；Studio 远程选择未开放。
 
 ### 2.7 2.16 外观主题 P2 全页面迁移（2026-12-20）
 

@@ -41,10 +41,9 @@ static lv_obj_t *s_transfer_bar;
 static void ble_toggle_clicked(lv_event_t *e)
 {
     (void)e;
-    device_snapshot_t snap;
-    device_model_snapshot(&snap);
-    const bool enable = snap.ble_state == BUZZ_BLE_STATE_OFF ||
-                        snap.ble_state == BUZZ_BLE_STATE_ERROR;
+    const device_snapshot_t *snap = desk_shell_device_snapshot();
+    const bool enable = snap->ble_state == BUZZ_BLE_STATE_OFF ||
+                        snap->ble_state == BUZZ_BLE_STATE_ERROR;
     if (buzz_cmds_set_ble(enable) != ESP_OK) {
         ui_toast_show("操作繁忙，请重试", true);
     }
@@ -289,9 +288,7 @@ void desk_sync_apply_theme(void)
     ui_theme_apply_text(s_transfer_file, modern ? FONT_CALLOUT : FONT_TINY, D_TEXT2);
     lv_obj_set_style_bg_color(s_transfer_bar, D_CARD2, 0);
     lv_obj_set_style_bg_color(s_transfer_bar, D_SYNC, LV_PART_INDICATOR);
-    device_snapshot_t snapshot;
-    device_model_snapshot(&snapshot);
-    desk_sync_render(&snapshot);
+    desk_sync_render(desk_shell_device_snapshot());
 }
 
 void desk_sync_render(const device_snapshot_t *snapshot)

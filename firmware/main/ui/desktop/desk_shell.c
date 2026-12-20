@@ -19,6 +19,18 @@
 #include "theme.h"
 #include "ui_toast.h"
 
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define DESK_SHELL_EXT_RAM EXT_RAM_BSS_ATTR
+#else
+#define DESK_SHELL_EXT_RAM
+#endif
+
+static DESK_SHELL_EXT_RAM device_snapshot_t s_ui_device_snapshot;
+#ifdef BEECORD_HAS_MED
+static DESK_SHELL_EXT_RAM med_snapshot_t s_ui_med_snapshot;
+#endif
+
 static lv_obj_t *s_screen;
 static lv_obj_t *s_container;
 static lv_obj_t *s_pages[DESK_PAGE_COUNT];
@@ -238,6 +250,20 @@ desk_page_t desk_shell_current(void)
 {
     return s_current;
 }
+
+const device_snapshot_t *desk_shell_device_snapshot(void)
+{
+    device_model_snapshot(&s_ui_device_snapshot);
+    return &s_ui_device_snapshot;
+}
+
+#ifdef BEECORD_HAS_MED
+const med_snapshot_t *desk_shell_med_snapshot(void)
+{
+    device_model_med_snapshot(&s_ui_med_snapshot);
+    return &s_ui_med_snapshot;
+}
+#endif
 
 void desk_shell_set_power(uint8_t pct, bool charging)
 {

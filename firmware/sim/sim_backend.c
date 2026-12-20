@@ -1086,6 +1086,21 @@ uint8_t sim_backend_saved_theme(void)
 {
     return s_theme_persisted;
 }
+
+esp_err_t buzz_cmds_set_theme(uint8_t theme)
+{
+    settings_set_u8(SETTINGS_THEME, theme);
+    const bool save_ok = settings_last_save_ok();
+    sim_backend_notice(save_ok ? DEVICE_NOTICE_THEME_SAVE_OK
+                               : DEVICE_NOTICE_THEME_SAVE_FAILED);
+    return ESP_OK;
+}
+#else
+esp_err_t buzz_cmds_set_theme(uint8_t theme)
+{
+    (void)theme;
+    return ESP_ERR_INVALID_ARG;
+}
 #endif
 
 void sim_backend_set_ota(fw_update_state_t state, uint32_t offset)

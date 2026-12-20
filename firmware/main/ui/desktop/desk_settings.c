@@ -60,15 +60,14 @@ static void setting_row_clicked(lv_event_t *e)
         (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_BLE_MODE);
         break;
     case ROW_FORMAT: {
-        device_snapshot_t snap;
-        device_model_snapshot(&snap);
+        const device_snapshot_t *snap = desk_shell_device_snapshot();
         const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
-                          snap.transfer_state != DEVICE_TRANSFER_IDLE;
+                          snap->transfer_state != DEVICE_TRANSFER_IDLE;
         if (busy) {
             ui_toast_show("录音或同步中，暂不可格式化", true);
             return;
         }
-        if (snap.storage_state != DEVICE_STORAGE_MOUNTED) {
+        if (snap->storage_state != DEVICE_STORAGE_MOUNTED) {
             ui_toast_show("无可用存储卡，无法格式化", true);
             return;
         }
@@ -161,9 +160,7 @@ void desk_settings_apply_theme(void)
         ui_theme_apply_text(s_labels[i], modern ? FONT_DESK_BODY : FONT_BODY, D_TEXT);
         ui_theme_apply_text(s_values[i], modern ? FONT_SUBTITLE : FONT_CALLOUT, D_TEXT2);
     }
-    device_snapshot_t snapshot;
-    device_model_snapshot(&snapshot);
-    desk_settings_render(&snapshot);
+    desk_settings_render(desk_shell_device_snapshot());
 }
 
 void desk_settings_render(const device_snapshot_t *snapshot)

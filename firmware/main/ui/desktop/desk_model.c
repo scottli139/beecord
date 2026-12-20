@@ -14,6 +14,7 @@
 #include "desk_rec.h"
 #include "desk_widgets.h"
 #include "desk_shell.h"
+#include "desk_theme.h"
 #include "lvgl.h"
 #include "ota_overlay.h"
 #include "ui_toast.h"
@@ -48,6 +49,14 @@ static void handle_notice(const device_snapshot_t *snapshot)
         break;
     case DEVICE_NOTICE_BLE_BUSY:
         ui_toast_show("同步中，完成后才能关闭", true);
+        break;
+    case DEVICE_NOTICE_THEME_SAVE_OK:
+        ui_toast_show(desk_theme_current() == DESK_THEME_GRAPHITE ? "已应用 石墨"
+                                                                   : "已应用 暖瓷",
+                      false);
+        break;
+    case DEVICE_NOTICE_THEME_SAVE_FAILED:
+        ui_toast_show("已应用，保存失败，重启后可能恢复", true);
         break;
     default:
         break;

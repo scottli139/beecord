@@ -15,3 +15,7 @@ CONFIG_LV_FONT_MONTSERRAT_20=y
 
 # 实机审计：tasks 命令输出 LVGL 等任务的栈水位。
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+
+# 2.16 桌面 ui_init 在 app_main 主任务创建全部页面；默认 3584B 在 P3 外观页加入后
+# 发生主任务栈溢出（2026-12-20 实机），提高主任务栈并留出余量。
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

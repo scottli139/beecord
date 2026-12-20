@@ -100,18 +100,6 @@ void desk_theme_load_saved(void)
     (void)desk_theme_set(id);
 }
 
-bool desk_theme_apply_and_save(desk_theme_id_t id)
-{
-    if (id != DESK_THEME_PORCELAIN && id != DESK_THEME_GRAPHITE) {
-        return false; // classic 仅开发对照，不可经外观入口选择/持久化
-    }
-    if (!desk_theme_set(id)) {
-        return false;
-    }
-    settings_set_u8(SETTINGS_THEME, (uint8_t)id);
-    return settings_last_save_ok();
-}
-
 bool desk_theme_from_name(const char *name, desk_theme_id_t *out)
 {
     if (name == NULL || out == NULL) {

@@ -193,10 +193,9 @@ static void record_btn_clicked(lv_event_t *e)
         desk_rec_show(true); // 录音中：回到会话页（查看/暂停/标记）
         return;
     }
-    device_snapshot_t snap;
-    device_model_snapshot(&snap);
-    if (snap.storage_state != DEVICE_STORAGE_MOUNTED) {
-        ui_toast_show(snap.storage_state == DEVICE_STORAGE_UNAVAILABLE
+    const device_snapshot_t *snap = desk_shell_device_snapshot();
+    if (snap->storage_state != DEVICE_STORAGE_MOUNTED) {
+        ui_toast_show(snap->storage_state == DEVICE_STORAGE_UNAVAILABLE
                           ? "无存储卡，无法开始录音"
                           : "请先检查存储卡",
                       true);
@@ -539,9 +538,7 @@ void desk_home_apply_theme(void)
     lv_obj_set_style_bg_color(s_batt_nub, D_TEXT2, 0);
     home_icons_update();
 
-    device_snapshot_t snapshot;
-    device_model_snapshot(&snapshot);
-    desk_home_render(&snapshot);
+    desk_home_render(desk_shell_device_snapshot());
 }
 
 void desk_home_render(const device_snapshot_t *snapshot)

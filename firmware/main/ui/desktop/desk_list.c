@@ -337,9 +337,7 @@ void desk_list_apply_theme(void)
     if (empty_visible) {
         s_list_signature = UINT32_MAX;
         s_list_storage = DEVICE_STORAGE_UNKNOWN;
-        device_snapshot_t snapshot;
-        device_model_snapshot(&snapshot);
-        desk_list_render(&snapshot);
+        desk_list_render(desk_shell_device_snapshot());
     } else {
         s_first_visible = UINT16_MAX;
         list_visible_update();

@@ -41,6 +41,8 @@ typedef enum {
     DEVICE_NOTICE_FORMAT_FAILED,
     DEVICE_NOTICE_BUSY,
     DEVICE_NOTICE_BLE_BUSY,
+    DEVICE_NOTICE_THEME_SAVE_OK,     // 2.16 外观主题已由服务任务写入 NVS
+    DEVICE_NOTICE_THEME_SAVE_FAILED, // 2.16 外观主题写 NVS 失败（运行态已切换）
 } device_notice_t;
 
 typedef enum {
