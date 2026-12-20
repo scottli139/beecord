@@ -500,24 +500,34 @@ final class FirmwareUpdateServiceTests: XCTestCase {
         _ = try await engine.apply()
         await client.disconnect()
 
-        var confirmed = false
+        try await Task.sleep(for: .seconds(8))
+        var connected = false
         for attempt in 0..<45 {
             do {
                 try await client.connect()
+                connected = true
+                break
             } catch {
                 print("LIVE_ONLINE reconnect attempt \(attempt + 1): \(error.localizedDescription)")
                 try await Task.sleep(for: .seconds(1))
-                continue
             }
+        }
+        XCTAssertTrue(connected)
+
+        var confirmed = false
+        for _ in 0..<45 {
             do {
                 confirmed = try await engine.confirm()
                 if confirmed { break }
             } catch let error as BuzzLinkError where error == .disconnected {
+                await client.disconnect()
+                try await Task.sleep(for: .seconds(1))
+                try await client.connect()
                 continue
             }
             try await Task.sleep(for: .seconds(1))
         }
-        XCTAssertTrue(confirmed)
+        XCTAssertTrue(confirmed, "首启健康检查应在 45 秒内通过")
         let status = try await client.getFirmwareStatus()
         let expectedSlot = original.ota?.activeSlot == "ota_0" ? "ota_1" : "ota_0"
         XCTAssertEqual(status.fwBuild, candidate.build)
