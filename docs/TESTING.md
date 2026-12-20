@@ -106,7 +106,14 @@ cd firmware/test_host && make test
   - 修复后实机抓帧：设置页及外观页暖瓷渲染正常（`build/verify-p3-2.16/`，文档图 `images/2.16/p3-live-*.png`）；
     用户点击「石墨」后出现 toast、界面即时切为石墨且选中态更新；复位／重连后启动日志 `theme=2`，设置行显示 `石墨 ›`、外观页选中石墨，确认 NVS 持久化恢复。
   - 验证后写回原 factory／otadata／NVS 备份并确认设备恢复 `ota_1 / 0.5.5/615`（用药计划 v17、4 条事件、设置与存储保持）。
-- 证据边界：AMOLED 功耗与长期稳定性仍未验收；实机未注入 NVS 写失败（失败提示由宿主／仿真覆盖）；Studio 远程选择未开放。
+  - **30 分钟稳定性冒烟（2026-12-20，2.16；按用户指示保留 P3 测试固件）**：重新写入签名 P3 镜像至 `factory` 并清空 `otadata`，
+    单串口会话每 20s 保屏、每 40s 轮换 桌面→设置→外观页、每 5min 采样 `heap`／`tasks`；30.0 分钟无 PANIC／WDT／断言／栈溢出／重启
+    （`crash=false`，`reset_banners=0`）。内部 RAM free 43,564～43,576 B（结束 43,292 B，min 42,828 B），PSRAM free 8,195,244 B 恒定，
+    LVGL 栈高水位 9,152～9,232 B（16KB 栈）。期间既有共享 I²C／PMIC 异常复现：RTC 读取失败 2 次（启动 `ESP_ERR_INVALID_STATE`、
+    43s `ESP_ERR_TIMEOUT`）、PMIC 采样失败 7 次（STATUS1/STATUS2/PERCENT/VBAT）、PWR IRQ 读取失败 1 次，均自行恢复且未重启，不归因于 P3。
+    证据：`build/verify-p3-2.16/soak/soak.log`、`soak-summary.json`。冒烟后按用户指示保留 P3 factory 镜像与当前 NVS，
+    未恢复 0.5.5（原备份仍在 `~/beecord-artifacts/`）。
+- 证据边界：30 分钟冒烟不等同长期稳定性验收；AMOLED 功耗未测（需外接功耗仪）；实机未注入 NVS 写失败（失败提示由宿主／仿真覆盖）；Studio 远程选择未开放。
 
 ### 2.7 2.16 外观主题 P2 全页面迁移（2026-12-20）
 
