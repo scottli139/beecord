@@ -609,3 +609,13 @@ BLE_LIVE_FIRMWARE_DEVICE_NAME='BCD-目标设备' \
 - 真实 PWR 长按关机、短按开机后，首条记录为 `POWERON`、`pmicOff=0x01`、`pmicOn=0x01`；
   随后导出产生的 USB 复位独立成条。最终默认镜像实机复核 `diag crash` 只返回用法，
   BLE 进入 discoverable 后可正常关闭，录音保持 idle，core dump 测试数据保持已清除状态。
+
+
+### 2026-12-20 v0.5.5 固件发布与生产 OTA 验收
+
+- 发布源码：`64c085c`（诊断功能）与 `4837b94`（0.5.5 / build 615 发布准备）。最终 mac-test run `50588867734`、双板构建 run `50588867807` 均通过；生产 RSA 签名、独立 Ed25519 清单验签、双板清单校验和 7 项资产 SHA-256 均通过。
+- 镜像 run `50591144954` 使用 `firmware_only=true` 完成受保护 ModelScope 上传；自有 `/dl/` 与 ModelScope 的 7 项资产均完成匿名完整下载和逐字节复核。生产 stable 与 GitHub latest 清单一致，Appcast 保持 0.5.4。
+- 2.16 与 2.06 的本地签名 BLE OTA 分别用 359.392s、302.680s 完成且零失败。2.16 本地 INFO 为 `0.5.5 / 615 / ota_1 / idle`，用药计划 v17 与 4 条事件保留。
+- 首轮生产线上测试暴露测试实现问题：`pendingVerify` 时连接仍有效，下一轮却重复 `connect()`，导致 `confirmed` 无法再次执行。修复提交 `650154b` 将重连与首启确认分开，完整 SwiftPM 407 项通过（12 项环境跳过），后续 mac-test run `50592954188` 全绿。随后生产线上 OTA 复验用 **362.348s** 完成且零失败，确认 `0.5.5 / 615 / ota_1`。
+- 最终独立 INFO 为 `0.5.5 / 615 / ota_1 / idle`，存储总容量与剩余空间不变，用药计划 v17 与 4 条事件保留，录音保持 idle；`diag history` 可读取本次 SW 启动与后续 USB 复位记录。证据在本机 `build/verify-v0.5.5/production-ota-retest-2.16.log`、`retest-final-info.log` 与 `retest-final-serial.log`。
+- 固件专用 tag 触发的 `studio-release` run `50591846850` 已取消，没有生成新的 App 资产或修改 Appcast。

@@ -1,9 +1,9 @@
 # Beecord 发布镜像
 
-> 当前状态：**v0.5.4 / Studio build 17 与双板固件 0.5.2 / build 614 已发布并完成生产升级验收（2026-12-20）**。
-> 生产 `channels/appcast.xml` 已切换到 v0.5.4，`channels/stable.json` 保持 v0.5.2 固件字节。10 项资产由受保护的
-> `modelscope-mirror.yml` 工作流直传 ModelScope，并已通过 `beecord.beeuc.com/dl/` 与 ModelScope 的完整下载和逐字节复核。
-> 生产 Studio Sparkle 升级已完成，双板固件保持 0.5.2 / build 614；长期硬件稳定性限制单列。方案见
+> 当前状态：**双板固件 v0.5.5 / build 615 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
+> 生产 `channels/stable.json*` 已切换到 0.5.5；`channels/appcast.xml` 保持 v0.5.4。7 项固件资产由受保护的
+> `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/` 与 ModelScope 的完整下载、
+> SHA-256 和逐字节复核。最终 mac-test、双板构建、双板本地签名 OTA 与 2.16 生产 Studio 线上 OTA 均已通过。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -28,6 +28,13 @@
   DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
+
+- v0.5.5（双板固件构建 615，Studio 保持 0.5.4 / build 17）已发布：新增持久化启动／电源历史、诊断导出与 Flash core dump；
+  Release 仅含 7 项固件资产，不含新的 Studio 安装包。最终 mac-test run `50588867734`、双板构建 run `50588867807` 均通过，
+  镜像 run `50591144954` 使用新增 `firmware_only=true` 流程完成下载、元数据与摘要校验后直传 ModelScope `v0.5.5/`。
+  自有 `/dl/` 与 ModelScope 的 7 项资产均完成完整下载、`SHA256SUMS.txt` 和逐字节复核；生产 stable 已切换为本次清单，
+  Appcast 保持 0.5.4。2.16 与 2.06 的本地签名 BLE OTA 分别用 359.392s、302.680s 完成且零失败；2.16 生产 Studio 线上
+  OTA 复验用 362.348s 完成并确认 `0.5.5 / 615 / ota_1 / idle`，用药计划与事件保留。
 
 - v0.5.4（App 构建 17，固件保持 0.5.2 / build 614）已发布：Studio 统一 UI 设计系统令牌与共享组件，关于页与系统关于弹窗显示官网地址；Release 的 10 项资产中固件 BIN、`firmware-manifest.json` / `.sig` 与 v0.5.2 同字节。
   镜像工作流 run `50514336997` 在 GitHub runner 完成全量下载、元数据与摘要校验后直传 ModelScope `v0.5.4/`；本机从 `/dl/` 完整下载 10 项并通过 `SHA256SUMS.txt`。生产 appcast 已切换（SHA-256 `7b400bfa…d8f3`），`channels/stable.json*` 保持 0.5.2 原始字节；生产 Studio 已完成 0.5.3 → 0.5.4 Sparkle 升级。

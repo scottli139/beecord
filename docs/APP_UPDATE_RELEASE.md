@@ -1,8 +1,17 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**v0.5.4 / build 17 已发布并完成生产升级验收（2026-12-20）；设备固件保持 0.5.2 / build 614**。
+> 状态：**双板固件 v0.5.5 / build 615 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
+
+v0.5.5 固件执行记录：
+- 诊断功能源码提交 `64c085c`，发布准备提交 `4837b94`（tag `v0.5.5`）。双板固件为 `0.5.5 / build 615`，新增 `docs/releases/v0.5.5.md` 并更新 CHANGELOG；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。
+- 最终 mac-test run `50588867734` 与双板固件构建 run `50588867807` 均通过；诊断功能宿主 CI run `50588693261` 通过。双板生产 RSA 签名、独立 Ed25519 清单验签、`validate_firmware_manifest.py` 和 7 项资产 `SHA256SUMS.txt` 均通过。
+- Release 只包含双板 OTA／USB 镜像、清单／签名和校验文件共 7 项资产。镜像 run `50591144954` 使用新增 `firmware_only=true` 流程完成 GitHub 下载、元数据与摘要校验后直传 ModelScope `v0.5.5/`；自有 `/dl/` 与 ModelScope 均完成匿名完整下载和逐字节复核。
+- 生产 `channels/stable.json*` 已切换到本次清单（SHA-256 `49926d0c…ece9` / `685427c7…9f34`），旧渠道备份在 `build/channel-backup-pre-v0.5.5/`；`channels/appcast.xml` 保持 v0.5.4（SHA-256 `7b400bfa…d8f3`）。
+- 2.16 与 2.06 的本地签名 BLE OTA 分别用 359.392s、302.680s 完成且零失败；2.16 本地首启 INFO 为 `0.5.5 / 615 / ota_1 / idle`，用药计划 v17 与 4 条事件保留。
+- 固件专用 tag 触发的 `studio-release` run `50591846850` 已取消，未生成新的 App 资产或修改 Appcast。线上测试重连／首启确认逻辑修复提交为 `650154b`，完整 SwiftPM 407 项通过（12 项环境跳过），后续 mac-test run `50592954188` 全绿。
+- 生产 Studio 线上更新链复验通过：2.16 从 `0.5.2 / build 614` 升到 `0.5.5 / build 615`，耗时 362.348s；最终 INFO 为 `ota_1 / idle`，存储总容量不变、用药计划 v17 与 4 条事件保留，录音保持 idle，启动诊断历史可读。证据在 `build/verify-v0.5.5/production-ota-retest-2.16.log` 与 `retest-final-*`。
 
 v0.5.4 执行记录：
 - 修复 Studio UI 设计系统硬编码并统一复用共享组件（源码提交 `a6c052d`），修复 `DSInlineProgress` 原生进度无障碍值（`bb9d68c`）；最终发布源码提交 `bb9d68c`（tag `v0.5.4`）。Studio 为 `0.5.4 / build 17`，设备固件保持 `0.5.2 / build 614`，新增 `docs/releases/v0.5.4.md` 并更新 CHANGELOG。
