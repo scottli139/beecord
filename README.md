@@ -31,6 +31,8 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
 间歇异常及长期稳定性仍未关闭，不将首启健康检查通过等同于长期硬件验收完成。
 
+**项目价值**：单个仓库贯通固件、BuzzLink 协议、Beecord Studio 与本地转写，可脱离硬件用 BuzzLinkSim 与 LVGL 宿主仿真器开发测试；发布链路包含签名与公证、Ed25519 签名清单、带首启健康检查与回滚的 A/B 升级；实现状态（已实现／硬件预览／计划中）与实机验收如实记录；Apache-2.0 许可可复用。
+
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
 - [隐私与数据控制](#privacy-and-data-control)
@@ -47,6 +49,16 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 - **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection. A separate SDL2-based simulator runs the actual 2.16 LVGL desktop pages and captures 480×480 frame buffers.
 - **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
 - **Stay on top of medication** — on the 2.16 desktop terminal, scheduled reminders and one-tap taken / skipped / snooze records help you remember a dose and confirm whether you have already taken it (2.16 only; not a medical device).
+
+## What makes Beecord more than a demo
+
+Beecord is a complete, inspectable recorder stack — device firmware, BLE protocol, desktop app, and local transcription — that you can run, study, test without hardware, and fork.
+
+- **End-to-end reference implementation** — one repository covers audio capture, Ogg Opus encoding and muxing, BuzzLink sync, the SwiftUI desktop client, and local transcription. Every layer is documented and open to inspect or reuse.
+- **Engineering practice you can inspect** — signed and notarized macOS builds, Ed25519-signed appcast and firmware manifests, Studio-assisted signed A/B firmware updates with first-boot health checks and rollback, and CI gates. See [release mirrors](docs/RELEASE_MIRRORS.md), [firmware OTA](docs/FIRMWARE_OTA_PLAN.md), and [testing](docs/TESTING.md).
+- **Develop and test without the board** — BuzzLink publishes frame-level test vectors with CRCs replayed by both firmware and Swift tests; BuzzLinkSim provides loopback transport and fault injection; an SDL2 host simulator renders the real 2.16 LVGL pages. See the [BuzzLink specification](docs/BUZZLINK.md) and [host simulator](firmware/sim/README.md).
+- **Local-first as a design constraint** — recordings, transcripts, and medication data stay on your devices; cloud transcription requires per-upload confirmation; API keys live in the macOS Keychain; devices never fetch updates on their own. The limits are stated too: current BLE sync does not use encryption.
+- **Honest status and open reuse** — implemented, hardware-preview, and planned work are tracked separately (AI summaries are not implemented yet), and acceptance records cite what was actually verified. Apache-2.0 with commercial use welcome; usable as a reference or starting point for your own local-first recorder. See [commercial use considerations](docs/COMMERCIAL.md).
 
 ## What works today
 
