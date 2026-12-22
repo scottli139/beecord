@@ -373,7 +373,9 @@ void desk_rec_create(void)
 
     s_format_label = lv_label_create(body);
     ui_theme_apply_text(s_format_label, FONT_CAPTION, D_TEXT2);
-    lv_obj_set_style_margin_top(s_format_label, 3, 0);
+    // 原型 .rec-format margin-top 3 外加 .rec-time line-height 66 行框下留白（实机原型视觉间距 14px）；
+    // LVGL 大数字 label 紧贴字形无 CSS 行框余量，margin_top=12 补偿后实测视觉间距同为 14px
+    lv_obj_set_style_margin_top(s_format_label, 12, 0);
     lv_label_set_text(s_format_label, "Ogg Opus · 16 kHz · 单声道 · 标准 44kbps");
 
     // 电平历史带（28 根 w7 r4，垂直居中）

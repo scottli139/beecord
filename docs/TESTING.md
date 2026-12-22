@@ -112,6 +112,13 @@ cd firmware/test_host && make test
 - **附注（非本改动缺陷）**：测试早期用 `ui snapusb` 经串口导出 921KB base64 时，快照在 LVGL 任务内连续 `printf`
   导致 IDLE 任务看门狗（5s，配置只告警不重启）周期告警并把 `Backtrace:` 文本插进 base64 流（addr2line 证实为
   `task_wdt_timeout_handling`／`lv_refr` 快照渲染帧）；改用 `ui snap` 存 SD 卡后零告警、文件字节无损。
+- **补充：录音会话页计时与格式说明间距对齐原型（build 622）**：用户反馈录音时 `12:47` 大字号计时与下方
+  “Ogg Opus…”提示间距过近。原型 CSS `.rec-format` 虽写 `margin-top:3px`，但 `.rec-time` 带 `line-height:66px`
+  行框下留白，Chrome headless 渲染暖瓷原型实测两行实际像素间隙为 **14px**（计时字形底 y=160、提示顶 y=175），
+  而 LVGL `FONT_TIMER` label 紧贴字形无行框余量，原 `margin_top=3` 在仿真图中实测间隙仅 **5px**（y=147→153）。
+  将 `desk_rec.c` 的 `s_format_label` `margin_top` 改为 **12**，仿真 `rec` 场景改后实测提示顶移至 y=162、
+  实际像素间隙 **14px**，与原型一致；`rec` 与 `rec-paused` 两张渲染图均经 `ReadMediaFile` 读图确认下方电平带／
+  按钮／提示无重叠无裁切。`sim flows`、全量 `test_host test`、2.16 目标构建通过。
 - **尚未完成／边界**：纯电池 30 分钟 VBAT 放电功耗 A/B 对照尚未做（验收时电量仅约 24%，需充高后由用户配合拔 USB
   测试模式 0 与模式 2 的压降／续航差）；模式参数不持久化（重启固定回模式 2，若需长期默认关闭可后续改配置项）；
   数小时以上连续熄屏、OTA／下载中熄屏、mode 1 深睡长期循环未做长测；CPU 240MHz 与部分外设静态供电仍在，本模式
