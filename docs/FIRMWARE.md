@@ -276,7 +276,9 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   - `pm minfreq <80|160>` 仅设 RAM 目标值（bit2 门禁关闭期间不改变运行 `esp_pm_configure`）；`pm mode 0` 仍可作无重启硬回退恢复 LVGL 与麦常开。
 - **构建与刷机状态（重要边界）**：build 639（`FW_VERSION "0.5.9"` / `FW_BUILD 639`）已通过宿主 38 套件与先 2.06 后 2.16 串行签名构建；
   2.16 BIN（`0x2d1000` 字节）SHA-256 `47bc71f021ee1b1621eb3801a4eec661beb9e91e1c664331fd969e2fa38182c6`，2.06 BIN SHA-256 `0796b0fcc981cad380278a32221e1b03892a5b06e674de5f17c6107d58e0995d`。
-  **build 639 尚未刷入 2.16**：2.16 当前仍运行 build 638（BIN SHA `7cb163559181e45862bd86843e1faf890654456d6ea8766a6d7811165db41e4e`），已自动回退到 `mode 1`（`cfgLS=0`），需用户物理断电/重启一次恢复 USB Serial/JTAG 后再刷 639 实机验证或回刷已验证的归档 build 637（BIN SHA `4b5d4ffb91a243e7823b3fa56283fabd2e47fa11fca1d996c4678e55af54f628`）。详见 [TESTING.md](TESTING.md) §2.25。
+  **build 639 已于 2026-12-23 早晨刷入 2.16 `ota_0` 并通过上机验收**：用户物理断电重上电恢复 USB Serial/JTAG 与清零 `medmute` 后刷入（`Hash of data verified`，启动 `fw=0.5.9/639 board=2.16`）。
+  实测 `cap=0x03`、各档 `effMask≤0x03` 且 `cfgLS=0`、`pm autotest` 拒绝执行、10s 窗口 `esp_light_sleep_start` 调用增量 0；熄屏 3.93s 进入 `LP_PREP`（LVGL 暂停 + 空闲关麦），`txQuiesce` 与 `idleClose` 1:1、两把 `i2s_driver` `APB_FREQ_MAX` 锁 `count=[0,0]`；切档不误重开麦、`mode 0` 硬回退 0.30s 恢复、`pm ping` 3/3 通过；关麦态 `rec toggle` 3/3 起停成功且测试文件全删净；连续 3 次唤醒后 `ui snapusb` 均完整解码 691,254 B 且读图无花屏；窗口内零新增复位、轨 `drift=0`、`saveErrors=0`、设置复原、`medmute=0`、默认 `pm mode 1` 静置。详见 [TESTING.md](TESTING.md) §2.25.8。
+  2.06 设备未刷（仍跑原固件），共享 `keyd`/`buzz_audio` 改动在 2.06 上仅做编译与宿主测试验证。归档基线 build 637（BIN SHA `4b5d4ffb91a243e7823b3fa56283fabd2e47fa11fca1d996c4678e55af54f628`）仍保留在 `build/fw-history/b637/` 可随时回刷。
 
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 
