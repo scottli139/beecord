@@ -22,6 +22,9 @@ void ui_toast_show(const char *text, bool err);
 // 初始化（建对象挂 layer_top；ui_init 内调用）
 void ui_toast_init(void);
 
+// toast 当前是否可见（未隐藏）；用于熄屏 LVGL 暂停前判断自动隐藏定时器是否仍需运行
+bool ui_toast_is_visible(void);
+
 #ifdef BOARD_UI_FORM_DESK
 void ui_toast_apply_desk_theme(void); // 懒创建前后均可调用；仅更新桌面语义样式
 #endif

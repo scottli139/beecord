@@ -78,6 +78,31 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.22 P0 纯逻辑电源策略 FSM 与 `pm` 观测骨架（build 635 内部诊断版，P0）（2026-12-23）
+
+- **范围**：`sys/lpm_policy.c/.h` 纯逻辑 FSM + `sys/lpm_service.c/.h` 胶水 + REPL `pm`（`status`/`summary`/`mode`/`mask`/`clearfuse`）+
+  4 个只读输入查询（`ui_rec_is_cue_wait`、`ui_toast_is_visible`、`screen_pwr_is_overlay_active`、`screen_pwr_is_lvgl_off_paused`）。
+  **P0 `LPM_CAP_EXECUTABLE_MASK=0`、`LPM_BOOT_DEFAULT_MODE=0`、`PM_ENABLE` 未开**：所有 `pm` 操作只改 RAM 请求值与纯计算输出，不驱动任何省电动作。
+- **宿主测试**：新增 `test_lpm_policy`（67 项断言，含空指针安全用例）：覆盖 `mode 0/1/2` 预设与 `cap` 裁剪（P0 cap=0 时全部裁为 0、P1a cap=bit0 时 `mode 1` 得 bit0）、
+  `pm mask` 自定义掩码、`mode 0` 硬回退清熔断、四态（`ACTIVE`/`BUSY`/`LP_PREP`/`LP_TICKLESS`）真值矩阵与锁输出（亮屏与 `S_BUSY` 持 `cpuMax`+`noLS`，
+  熄屏 `LP` 释放；`busy` 五类触发源逐一验证）、`P2` 位需编译 `pm_tickless_compiled` 才进 `LP_TICKLESS`、麦空闲 3s 冷却计时边界（2999ms 不许、3000ms 允许）、
+  提示音 `beep_busy` 打扰后重新计满 3s、熄→亮→熄重新计满 3s、连续 3 次开麦失败熔断与单次成功清零连续失败计数、清熔断后重新计时。
+  `make -C firmware/test_host test` **38 套件全部通过**（`ogg_check` 正反校验与字体检查通过）；sim 桌面与手表均 `-Wall -Wextra -Werror` 编译链接通过。
+- **双板串行构建（先 2.06 后 2.16）**：均签名构建通过。
+  - 2.06：BIN `0x1d1000` 字节，SHA-256 `f1d5031d84810dc30d906f46920109e190156aa27fa072f8d80f4245be95d420`（只编译验证，未刷 2.06）；
+  - 2.16：BIN `0x2c1000` 字节，SHA-256 `238f3c583e86b40810eb5e8b3e6e9478ed272c6aa76c92323b15883cf799fe28`；已刷 `ota_0`（`0x410000`，`Hash of data verified`），
+    `diag history` 确认 `slot=ota_0 fw=0.5.9/635`。
+- **2.16 实机验收**：
+  - 开机默认 `pm`：`reqMode=0 effMask=0x00 cap=0x00 state=ACTIVE pmCompiled=0`，`micOpen=1`、`micCloseAllow=0`、`lvglPauseWant=0`；
+  - 依次执行 `pm mode 1`（`reqMode=1 effMask=0x00`）、`pm mode 2`（`reqMode=2 effMask=0x00`）、`pm mask 3`（原始值=P1 预设故 `reqMode=1`）、
+    `pm mask 5`（`reqMode=custom`）后查 `am`：`mic: hwOpen=1 ... create=1/0fail open=1/0fail close=0`（`close` 始终为 0，麦从未被关），证明 P0 确实零副作用；
+  - 非法参数 `pm mode 3`、`pm mask 0xZZ` 均打印用法并返回错误码 `0x1`，状态不受影响；
+  - 输入联动：`screen off` 后 `pm` 显示 `state=LP_PREP`、`in: scrOff=1`、期望锁 `cpuMax=0 noLS=0`；`screen on` 后恢复 `state=ACTIVE`、`scrOff=0`、`cpuMax=1 noLS=1`；
+  - RAM 不持久化验证：先设 `pm mode 2`，干净关闭串口再重开（产生一次预期 `reset=11(USB)`），重启后 `pm` 恢复 `reqMode=0 effMask=0x00`。
+  - 健康与设置还原：`pwr rails` `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`，`diag power` `saveOk=1 saveErrors=0 rejected=0`；
+    `diag history` 当前窗口内 `0.5.9/635` 的 3 次启动全部为预期 `reset=11(USB)`（1 次 esptool 刷机硬复位 + 2 次串口会话打开），窗口内 `PANIC`/Brownout/WDT 计数 0；
+    `settings` 保持 `mic_gain 33.0`、`beep on`、`screen_off 30s`、`last save ok`，`ble` 保持 `on-demand / off / running: no`。
+
 ### 2.21 音频初始化去硬断言与句柄单例生命周期（build 634 内部诊断版，PR0）（2026-12-23）
 
 - **动机**：① 633 刷机首启实锤 `es7210_open` 瞬时 I²C NACK → `es7210_codec_new` 返回 `NULL` → BSP `BSP_NULL_CHECK` 硬 `assert` → 整机 `PANIC`；

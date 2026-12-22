@@ -164,6 +164,24 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 - **诊断 REPL `am`（两板均可用，不持久化任何配置）**：`am [status]` 打印麦/扬声器上述计数与内部堆余量/最小水位；
   `am miccycle <1..2000>` 在录音空闲且无固件忙时执行 N 次麦 close→open 循环压测（每轮复查录音仍空闲否则中止，结束兜底确保麦打开并打印统计）。
 
+## 熄屏电源策略 FSM 与 `pm` 观测骨架（build 635 P0 内部诊断版，非公开发布）
+
+- **P0 纯观测不改功耗**：本阶段引入纯逻辑状态机 `main/sys/lpm_policy.c`（零 ESP 依赖，宿主单测）与设备胶水 `main/sys/lpm_service.c`，
+  但编译可执行能力掩码 `LPM_CAP_EXECUTABLE_MASK = 0`、启动默认档位 `LPM_BOOT_DEFAULT_MODE = 0`（且 `CONFIG_PM_ENABLE` 仍未开启）。
+  因此 `pm` 的任何切换都只改 RAM 中的请求记录与策略计算值，**不触碰 LVGL、不关麦、不改 CPU 频率、不写 NVS**。
+- **状态与输出语义**：逻辑状态按输入分组为 `ACTIVE`（亮屏非忙）/ `BUSY`（录音含暂停、起录 `CUE_WAIT`、BLE 窗口运行或连接、OTA、浮层活动任一成立）/
+  `LP_PREP`（熄屏非忙）/ `LP_TICKLESS`（需 `mask` 含 bit2 且编译开了 `PM_ENABLE` + `TICKLESS_IDLE` 才进入，P0 永不进入）。
+  输出含 `lvglPauseWant`、`micCloseAllow`（含 3s 冷却计时与提示音/起录避让）、`cpuMax`/`noLS` 期望锁状态、`tickless`；另有连续 3 次开麦失败熔断簿记与 `clearfuse`。
+- **REPL `pm` 命令（全部 RAM 态、不持久化，重启回默认 `reqMode=0`）**：
+  - `pm` / `pm status`：打印 `reqMode`（最近请求的档位 `0/1/2` 或 `custom`）、`effMask`（经 `cap` 裁剪后的实际策略掩码）、`cap`（本固件允许执行位）、
+    逻辑 `state`、`pmCompiled`，以及 `out`/`in` 各布尔量、熔断状态与麦/扬声器 create/open/close/fail 计数；
+  - `pm summary`：单行简版摘要；`pm mode <0|1|2>`：设预设请求档（`0`=0x00 全关硬回退、`1`=P1 位、`2`=P1+P2 位，实际 `effMask` 再与 `cap` 相与）；
+  - `pm mask <hex>`：设自定义原始位掩码（bit0 LVGL 暂停 / bit1 熄屏关麦 / bit2 轻睡，`reqMode` 按原始值是否等于预设显示 `0/1/2/custom`）；
+  - `pm clearfuse`：清除空闲关麦熔断簿记（P1b 起有实际作用）。
+- **只读输入查询接口**：`ui_rec_is_cue_wait()`（`rec_intent` `CUE_WAIT` 状态）、`ui_toast_is_visible()`（持 LVGL 锁读隐藏位）、
+  `screen_pwr_is_overlay_active()`（持 LVGL 锁汇总 toast、`ui_ota_overlay_is_visible` 与桌面 `desk_overlay_is_blocking`）、
+  `screen_pwr_is_lvgl_off_paused()`（P0 恒 false，P1a 由暂停实现维护）。sim 桌面/手表均 `-Werror` 编译通过。
+
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 
 - **事故背景（18:36 欠压掉电锁死）**：设备插着 USB 充电（VBUS≈4.95V、VBAT≈3.87V、CC 充电态）、BLE 高速连续同步多个录音

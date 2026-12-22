@@ -13,14 +13,20 @@
 #include "esp_check.h"
 #include "esp_log.h"
 
+#include "ota_overlay.h"
 #include "theme.h"
 #include "ui_task.h"
+#include "ui_toast.h"
+#ifdef BOARD_UI_FORM_DESK
+#include "desktop/desk_overlay.h"
+#endif
 
 static const char *TAG = "screen_pwr";
 
 static lv_obj_t *s_black;    // 熄屏黑层（z60：最后创建，位于指示点之上）
 static lv_indev_t *s_indev;
 static bool s_off;
+static bool s_lvgl_off_paused;
 static bool s_lp_active;     // 当前熄屏是否已启用底层低功耗路径
 static uint8_t s_lp_kind;    // 当前生效的低功耗类型（1=deep standby, 2=display off）
 static bool s_lp_fused;      // 出错熔断：本启动内退回纯黑层
@@ -132,6 +138,22 @@ bool screen_pwr_set_on(bool on)
 bool screen_pwr_is_off(void)
 {
     return s_off;
+}
+
+bool screen_pwr_is_lvgl_off_paused(void)
+{
+    return s_lvgl_off_paused;
+}
+
+bool screen_pwr_is_overlay_active(void)
+{
+    board_display_lock(0);
+    bool active = ui_toast_is_visible() || ui_ota_overlay_is_visible();
+#ifdef BOARD_UI_FORM_DESK
+    active = active || desk_overlay_is_blocking();
+#endif
+    board_display_unlock();
+    return active;
 }
 
 bool screen_pwr_set_sleep_mode(uint8_t mode)

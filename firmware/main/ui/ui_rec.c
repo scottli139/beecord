@@ -422,3 +422,8 @@ esp_err_t ui_rec_init(void)
     ESP_LOGI(TAG, "rec control up (async beep task + intent fsm)");
     return ESP_OK;
 }
+
+bool ui_rec_is_cue_wait(void)
+{
+    return s_intent.state == REC_INTENT_CUE_WAIT;
+}

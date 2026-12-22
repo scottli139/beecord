@@ -72,6 +72,17 @@ void ui_toast_init(void)
     ESP_LOGI(TAG, "toast up (lazy)");
 }
 
+bool ui_toast_is_visible(void)
+{
+    if (s_toast == NULL) {
+        return false;
+    }
+    board_display_lock(0);
+    const bool vis = !lv_obj_is_hidden(s_toast);
+    board_display_unlock();
+    return vis;
+}
+
 #ifdef BOARD_UI_FORM_DESK
 void ui_toast_apply_desk_theme(void)
 {

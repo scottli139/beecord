@@ -41,6 +41,7 @@
 #include "sys/rtc.h"
 #include "sys/rtc_pcf.h"
 #include "sys/beep_play.h"
+#include "sys/lpm_service.h"
 #include "sys/settings.h"
 #include "ui/device_model.h"
 #include "ui/ui_rec.h"
@@ -422,6 +423,53 @@ static int cmd_am(int argc, char **argv)
     }
     printf("Usage:\n  am [status]            麦/扬声器句柄计数与内部堆\n"
            "  am miccycle <1..2000>  空闲态麦 close/open 循环压力测试\n");
+    return 1;
+}
+
+static int cmd_pm(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        lpm_service_print_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "summary") == 0) {
+        lpm_service_print_summary();
+        return 0;
+    }
+    if (strcmp(argv[1], "mode") == 0 && argc == 3) {
+        char *end = NULL;
+        const long mode = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\0' || mode < 0 || mode > 2) {
+            printf("用法: pm mode <0|1|2>（纯内存，不持久化）\n");
+            return 1;
+        }
+        if (lpm_service_set_mode((uint8_t)mode) != ESP_OK) {
+            printf("pm mode 设置失败\n");
+            return 1;
+        }
+        lpm_service_print_summary();
+        return 0;
+    }
+    if (strcmp(argv[1], "mask") == 0 && argc == 3) {
+        char *end = NULL;
+        const unsigned long raw = strtoul(argv[2], &end, 0);
+        if (end == argv[2] || *end != '\0' || raw > 0xfffffffful) {
+            printf("用法: pm mask <0x0..0x7>（纯内存，不持久化）\n");
+            return 1;
+        }
+        (void)lpm_service_set_mask((uint32_t)raw);
+        lpm_service_print_summary();
+        return 0;
+    }
+    if (strcmp(argv[1], "clearfuse") == 0) {
+        lpm_service_clear_mic_fuse();
+        lpm_service_print_summary();
+        return 0;
+    }
+    printf("Usage:\n  pm [status]           电源策略状态与计数\n"
+           "  pm mode <0|1|2>       RAM 档位（0 硬回退 / 1 P1 / 2 P1+P2；受本固件 cap 限制）\n"
+           "  pm mask <hex>         RAM 位掩码（bit0 LVGL 暂停 / bit1 关麦 / bit2 轻睡）\n"
+           "  pm clearfuse          清除空闲关麦失败熔断\n");
     return 1;
 }
 
@@ -1327,6 +1375,13 @@ esp_err_t console_cmd_start_repl(void)
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ble_cmd), TAG, "register ble failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&heap_cmd), TAG, "register heap failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&am_cmd), TAG, "register am failed");
+    const esp_console_cmd_t pm_cmd = {
+        .command = "pm",
+        .help = "熄屏电源策略状态与 RAM 档位（不持久化）",
+        .hint = "[status|mode <0|1|2>|mask <hex>|clearfuse]",
+        .func = &cmd_pm,
+    };
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&pm_cmd), TAG, "register pm failed");
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&tasks_cmd), TAG, "register tasks failed");
 #endif

@@ -35,6 +35,9 @@ esp_err_t ui_rec_request_stop_low_battery(void);
 void ui_rec_set_recovered(const char *file);
 bool ui_rec_take_recovered(char *out_file, size_t cap);
 
+// 起录提示音等待窗口（rec_intent 处于 CUE_WAIT）只读查询，供电源策略避免关麦窗口竞态
+bool ui_rec_is_cue_wait(void);
+
 #ifdef __cplusplus
 }
 #endif

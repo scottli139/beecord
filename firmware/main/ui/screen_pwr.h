@@ -25,6 +25,11 @@ esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev);
 bool screen_pwr_set_on(bool on);
 bool screen_pwr_is_off(void);
 
+// 当前是否有覆盖在黑层之上或依赖 LVGL 定时器的浮层/toast/警告处于可见活动态（只读）
+bool screen_pwr_is_overlay_active(void);
+// 熄屏 LVGL worker 是否已被事件化暂停（P1a 置位，P0 恒 false）
+bool screen_pwr_is_lvgl_off_paused(void);
+
 // M5.4：无操作熄屏超时设置（0=永不熄屏；持久化由 settings 负责，本函数只生效）
 void screen_pwr_set_timeout_ms(uint32_t ms);
 
