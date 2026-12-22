@@ -34,6 +34,7 @@
 #include "ota/buzz_fw.h"
 #include "storage/file_index.h"
 #include "rec_meta_esp.h"
+#include "sys/diag_esp.h"
 #include "sys/diag_history.h"
 #include "sys/keyd_gpio.h"
 #include "sys/power_axp.h"
@@ -548,8 +549,35 @@ static int cmd_pwr(int argc, char **argv)
                    raw[6], raw[7], raw[8]);
             return ret == ESP_OK ? 0 : 1;
         }
+        if (strcmp(argv[1], "detail") == 0) {
+            diag_power_sample_t sample;
+            const esp_err_t ret = power_axp_diag_sample(&sample);
+            diag_esp_fill_power_sample(&sample);
+            printf("rc=%s sampleErr=%ld VBAT=%umV VBUS=%umV VSYS=%umV PCT=%u flags=0x%04X\n",
+                   esp_err_to_name(ret), (long)sample.sample_err, (unsigned)sample.vbat_mv,
+                   (unsigned)sample.vbus_mv, (unsigned)sample.vsys_mv,
+                   (unsigned)sample.battery_pct, (unsigned)sample.flags);
+            printf("ADC=%02X DIE_RAW=%u TS_RAW=%u ESP_CDEC=%d IRQ_EN=%02X%02X%02X IRQ_STS=%02X%02X%02X\n",
+                   (unsigned)sample.adc_ctrl, (unsigned)sample.die_raw, (unsigned)sample.ts_raw,
+                   (int)sample.esp_temp_cdec, sample.irq_enable[0], sample.irq_enable[1],
+                   sample.irq_enable[2], sample.irq_status[0], sample.irq_status[1],
+                   sample.irq_status[2]);
+            printf("ADC_RAW=%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X ADC_ERR=0x%lX\n",
+                   sample.adc_raw[0], sample.adc_raw[1], sample.adc_raw[2], sample.adc_raw[3],
+                   sample.adc_raw[4], sample.adc_raw[5], sample.adc_raw[6], sample.adc_raw[7],
+                   sample.adc_raw[8], sample.adc_raw[9], (unsigned long)sample.adc_error_mask);
+            printf("STATUS=%02X%02X ADC_VALID=0x%02X ADC_DEBUG=%u VBUS_GOOD=%u\n",
+                   sample.status[0], sample.status[1], (unsigned)sample.adc_valid_mask,
+                   (unsigned)sample.adc_debug,
+                   (sample.flags & DIAG_POWER_FLAG_VBUS_GOOD) != 0u ? 1 : 0);
+            printf("PROTECTION=%02X%02X%02X DCDC=%02X%02X%02X%02X%02X%02X%02X\n",
+                   sample.protection[0], sample.protection[1], sample.protection[2],
+                   sample.dcdc[0], sample.dcdc[1], sample.dcdc[2], sample.dcdc[3],
+                   sample.dcdc[4], sample.dcdc[5], sample.dcdc[6]);
+            return ret == ESP_OK ? 0 : 1;
+        }
         if (strcmp(argv[1], "irq") != 0) {
-            printf("Usage: pwr [irq|raw|keyon]\n");
+            printf("Usage: pwr [irq|raw|detail|keyon]\n");
             return 1;
         }
         uint8_t enable[3] = { 0 };
@@ -848,7 +876,15 @@ static int cmd_diag(int argc, char **argv)
         return diag_history_print(false);
     }
     if (strcmp(argv[1], "export") == 0) {
-        return diag_history_print(true);
+        const int history_rc = diag_history_print(true);
+        const int power_rc = diag_esp_print_power(true);
+        return history_rc == 0 ? power_rc : history_rc;
+    }
+    if (strcmp(argv[1], "power") == 0) {
+        return diag_esp_print_power(false);
+    }
+    if (strcmp(argv[1], "flush") == 0) {
+        return diag_esp_flush_power() == 0 ? 0 : 1;
     }
 #if defined(BEECORD_DIAG_TEST_COMMANDS)
     if (strcmp(argv[1], "coredump") == 0 && argc >= 3 && strcmp(argv[2], "erase") == 0) {
@@ -891,7 +927,9 @@ static int cmd_diag(int argc, char **argv)
     }
 #endif
     printf("Usage:\n  diag history             查看启动历史\n"
-           "  diag export              导出 JSONL\n"
+           "  diag power               查看轮换窗口与事故电源快照\n"
+           "  diag export              导出启动与电源 JSONL\n"
+           "  diag flush               主动保存当前电源现场\n"
            "  diag coredump            查看崩溃转储摘要\n"
            "  diag coredump base64     导出崩溃转储\n");
     return 1;
@@ -1081,8 +1119,8 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t pwr_cmd = {
         .command = "pwr",
-        .help = "电源状态查询；pwr irq/raw 只读，pwr keyon 验证 PWR 中断使能写入",
-        .hint = NULL,
+        .help = "电源状态查询；pwr irq/raw/detail 只读，pwr keyon 验证 PWR 中断使能写入",
+        .hint = "[irq|raw|detail|keyon]",
         .func = &cmd_pwr,
     };
     const esp_console_cmd_t reclvl_cmd = {
@@ -1111,8 +1149,8 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t diag_cmd = {
         .command = "diag",
-        .help = "启动历史与崩溃转储查询/导出",
-        .hint = "[history|export|coredump [base64]]",
+        .help = "启动/电源现场与崩溃转储查询/导出；flush 主动保存电源现场",
+        .hint = "[history|power|export|flush|coredump [base64]]",
         .func = &cmd_diag,
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&rec_cmd), TAG, "register rec failed");

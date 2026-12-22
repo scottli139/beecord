@@ -2,7 +2,7 @@
 // 复用板级共享 I2C handle（board_i2c_get_handle）——不重建总线，
 // 避免影响触控/codec。1Hz 轮询：读电量 → power 纯逻辑平滑/阈值 → UI 消息队列；
 // 2.16 另轮询 AXP PKEY_SHORT_IRQ 并转为 PWR 单击，独立于电池采样成败。
-// 读取失败降级（跳过本次 + 限频日志），绝不 abort。
+// 每 30 秒采集并保存完整电源/温度/IRQ 现场；诊断保留 4 个轮换窗口和 1 个事故快照。
 #pragma once
 
 #ifdef __cplusplus
@@ -11,6 +11,7 @@ extern "C" {
 
 #include "esp_err.h"
 
+#include "sys/diag_power.h"
 #include "sys/power.h"
 
 // 初始化 I2C 设备 + 创建 1Hz 轮询任务（power 实例模块内静态持有）。
@@ -31,6 +32,13 @@ esp_err_t power_axp_raw_debug_read(uint8_t out[9]);
 
 // 依次读 PWROFF(0x21)、PWRON(0x20) 来源寄存器，不写寄存器。
 esp_err_t power_axp_power_source_debug_read(uint8_t *on, uint8_t *off);
+
+// 电源现场采样：STATUS + ADC 原始值/逐通道有效位 + DCDC/保护配置 + IRQ 使能/状态。
+esp_err_t power_axp_diag_sample(diag_power_sample_t *out);
+
+// 启动时保存的保护/DCDC/温度/IRQ 配置；寄存器缺失填 0xFF，错误按位记录。
+esp_err_t power_axp_get_boot_config(diag_pmic_config_t *out);
+esp_err_t power_axp_config_diag_read(diag_pmic_config_t *out);
 
 #ifdef __cplusplus
 }

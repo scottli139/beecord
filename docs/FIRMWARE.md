@@ -114,8 +114,24 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   记录包含启动序号、ESP 复位原因、AXP2101 `PWRON/PWROFF`、RTC 本地时间与 OS、
   最近可信 UTC 时刻、固件版本／构建号／启动槽、板型、电池电压／百分比／充电态及各读取错误码。
   存储格式带版本、逐条 CRC32 和持久化序号；坏记录单独隔离，16 条满后覆盖最老记录。
-- REPL `diag history` 直接查看历史，`diag export` 输出 JSONL。打开 USB 串口会产生一次
-  `USB_UART_CHIP_RESET`，此前记录仍保留，因此导出结果中会多出一条当次 USB 复位记录。
+- 电源现场使用 NVS `bee_diag:pwr_a..pwr_d` 保存 4 个轮换启动窗口，`pwr_inc` 独立保存事故快照。
+  每个窗口最多 12 个样本，诊断阶段每 30 秒采样并落盘；充放电／电量／有效电压／温度／录音／BLE／IRQ／
+  STATUS／DCDC／保护配置／错误变化也会触发保存。`diag flush` 可显式保存当前窗口。
+  `ESP_RST_POWERON` 后先把最近一个旧窗口复制到 `pwr_inc`，再创建当前窗口；USB 复位不会覆盖事故快照。
+  事故快照保留的是最后一次已成功落盘的现场，突然断电后的 RAM 数据无法追加。格式 v3 带逐窗口／逐条
+  CRC32、样本序号和保存原因，可读取既有 v2 窗口，事故封存时升级为 v3；写失败保留原事故快照并标错。
+- 每个电源样本包含 RTC 本地时间与运行时长、VBAT／VBUS／VSYS、全部 ADC 原始字节、逐通道有效位、
+  ADC 调试通道选择、PMIC 芯片温度／TS、ESP32-S3 独立温度、STATUS1/2 原始值、VBUS 在位状态、
+  AXP 读写错误、IRQ 使能／状态、录音状态、BLE／存储／熄屏状态和内部堆余量。每 30 秒同时保存
+  `0x22..0x24`（关机／DCDC 欠压保护）与 `0x80..0x86`（DCDC 开关和电压）；保留位异常、通道未启用、
+  超量程及运行中 VSYS／芯片温度零值均标记无效，原始值仍保留。
+  启动配置保存 `0x20..0x27`（PWRON／PWROFF／保护）、`0x80..0x86`、`0x50..0x57`（电池温度阈值）、
+  IRQ 和初始化前状态。PWRON／PWROFF 为只读寄存器，只快照不写入；ADC 打开 VBAT／VBUS／VSYS／
+  PMIC 温度位并读回校验，TS 测量位保持原值，不改保护阈值或 DCDC 输出；PWR 初始化只清 PWR 对应 IRQ 位。
+  TS 只有在电池热敏电阻与测量链实际可用时才能解释为电池温度。
+- REPL `diag history` 查看启动历史，`diag power` 查看电源窗口，`diag export` 输出全部 JSONL，
+  `pwr detail` 即时读取完整电源／温度通道。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
+  导出结果因此多出一条当次 USB 复位记录和对应的新轮换窗口；独立事故快照不参与轮换。
 - 崩溃转储使用既有 64 KB `coredump` 分区，格式为 ELF + CRC32；保留崩溃任务及最多 12 个
   其他任务，使用 1792 B 独立内部 RAM 转储栈。`diag coredump` 查看摘要，
   `diag coredump base64` 导出。任务看门狗仍沿用只告警配置，不把告警改为自动重启。
@@ -128,10 +144,11 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
     firmware/build/<构建目录>/beecord-amoled-<板型>.elf
   ```
 
-  输出包括 `boot-history.jsonl`、`coredump-summary.txt`，有有效转储时另有 `coredump.elf`。
-  ELF 必须与产生该转储的固件匹配。
+  输出包括 `boot-history.jsonl`（启动、电源窗口及逐样本 JSONL）、`power-detail.txt`、
+  `coredump-summary.txt`，有有效转储时另有 `coredump.elf`。ELF 必须与产生该转储的固件匹配。
 - `BEECORD_DIAG_TEST_COMMANDS=ON` 仅用于故障注入构建，额外开放 `diag clear`、`diag fill`、
-  `diag crash` 和 `diag coredump erase`；默认 `OFF` 的镜像只有只读诊断命令。
+  `diag crash` 和 `diag coredump erase`；默认 `OFF` 不开放故障注入或历史清除，
+  `diag flush` 仅保存当前电源现场。
 
 ## 目录结构
 

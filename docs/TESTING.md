@@ -78,6 +78,55 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.13 异常断电事故快照与 PMIC 有效性诊断（2026-12-22）
+
+- 电源诊断升级为 **4 个轮换窗口 + 1 个独立事故快照**：`pwr_a..pwr_d` 轮换，`ESP_RST_POWERON`
+  后先将最近旧窗口复制到 `pwr_inc`，再创建当前窗口；USB 复位不触发事故封存。格式 v3 可读取既有 v2
+  窗口，封存旧窗口时升级为 v3；事故写入失败保留上一份快照。诊断阶段由每 5 分钟改为每 30 秒落盘。
+- 运行样本新增 STATUS1/2、VBUS good、ADC 调试通道、逐通道有效位、`0x22..0x24` 保护配置和
+  `0x80..0x86` DCDC 配置，配置变化参与事件保存。保留位、通道开关、量程和运行中零值参与有效性判定；
+  VBAT 高位按数据手册改为 6 位。PWRON／PWROFF 经数据手册确认为只读，只保存快照，不做软件清零或写入。
+- `test_diag_power` **168 checks** 通过，覆盖四窗口淘汰、POWERON 事故封存、后续 USB 启动不覆盖、
+  事故写失败保留旧快照、v2 读取与 v3 封存、ADC 饱和／零值／保留位及无效通道不误报电压事件。
+  `make -C firmware/test_host test` 全量通过，`git diff --check` 通过。
+- 双板签名构建通过：2.16 `build/diag-power-2.16`，BIN `0x2c1000` 字节，SHA-256
+  `78ad00e26f4e616b6964f61423d0098931ffaa8176ac07ca50e4364c6fec873a`；2.06
+  `build/diag-power-2.06`，BIN `0x1c1000` 字节，SHA-256
+  `a339816c705d6b20befa163eb4777e39ccf5bfedd0573b5a4055e343f9bf1ad5`。
+- 2.16 已写入 `ota_0`，保持 0.5.8/build 618、NVS、录音和启动历史。两轮导出确认 v2 boot 75/76
+  与 v3 boot 77/78 可共存，`rejected=0`；boot 78 在运行 3/32/62/92 秒留下 4 条样本，随后 boot 79
+  USB 复位后旧窗口仍完整，`saveOk=true`。`pwr detail` 可读 `STATUS=3832`、`PROTECTION=063F00`，
+  DCDC 成功时读到 `7F001228466400`，总线失败时保存 `FF` 与错误码。core dump 为空。
+- 当前 `adcCtrl=0xFF`、ADC debug=3，故逐通道有效位为 0；VSYS／PMIC 温度继续标为无效，不解释为零值测量。
+  事故封存的真实 POWERON 路径尚未人工触发，本轮实机验证覆盖的是 v2 迁移、30 秒落盘和 USB 跨启动恢复。
+- 实机证据：`build/verify-diag-power-v3-20261222-100019/first/` 与 `second/`。此前异常断电的原始 NVS
+  恢复记录保存在 `build/diag-incident-20261222-091115/`。
+
+### 2.12 双窗口掉电现场与温度诊断（2026-12-22）
+
+- 新增 `diag_power` 硬件无关双窗口格式：NVS `bee_diag:pwr_a/pwr_b` 分别保存当前／上一启动窗口，
+  每窗口 12 个样本，带启动序号、样本序号、保存原因和逐窗口／逐条 CRC32。每 30 秒采样，首样本及
+  每 5 分钟保存；电源／温度／状态／错误变化触发限频 30 秒的事件保存，主动 `diag flush` 可立即落盘。
+- 启动保存 PMIC `0x20..0x27`、`0x80..0x86`、`0x50..0x57`、IRQ 与初始化前状态；运行样本含 RTC、
+  VBAT／VBUS／VSYS、全部 ADC 原始字节、PMIC 温度／TS、ESP32-S3 独立温度、录音／BLE／熄屏／存储和
+  内部堆。`diag power`、`diag export`、`pwr detail` 均已接入，`diag_export.py` 同步导出上述内容。
+- ADC 映射按数据手册详细寄存器表修正为 `VBAT(34/35) → TS(36/37) → VBUS(38/39) →
+  VSYS(3A/3B) → PMIC 温度(3C/3D)`；无效通道显式输出 `null`。ESP 温度量程采用芯片驱动支持的
+  −10～80℃，避免超出可选量程导致初始化失败；TS 测量使能保持原值，避免改变无热敏电阻板卡的充电行为。
+  PWR 初始化只清自身 IRQ 位，保留其他电源事件。
+- `make -C firmware/test_host test` 全量通过；新增 `test_diag_power` **97 checks** 覆盖双窗口重启恢复、
+  环绕、周期／事件／主动保存、写失败及 CRC 隔离。2.16／IDF 5.5.6 与 2.06／IDF 5.4.4 签名 OTA 构建通过；
+  签名镜像分别为 `0x2c1000`、`0x1c1000` 字节。
+- 当前 2.16 已部署基于 0.5.8/build 618 的该诊断镜像至 `ota_0`，NVS、录音和启动历史保留。实机两轮独立
+  导出确认 boot 68/69 双窗口均恢复、`rejected=0`、JSONL 全量可解析；VBAT≈4157mV、VBUS≈5072mV、
+  ESP 温度 41℃。另一次 35 秒同会话验证第二样本、主动落盘和录音 idle；随后导出确认上一窗口 boot 70
+  的 2 个样本完整保留且当前窗口独立，未见 PANIC／重启，core dump 为空。
+- **新暴露的硬件诊断事实**：VSYS 与 PMIC 温度 ADC 持续读零，TS 原始值为 16371（饱和无效），ADC 控制
+  运行中曾读到 `0xFF`；部分启动的 DCDC／温度配置读取出现 `ESP_ERR_INVALID_STATE`。这些通道现在均保留
+  原始值／错误码，不能标记为有效测量。当前只验证了 USB 复位下的跨启动恢复，尚未人工制造低温欠压断电。
+- 实机证据：`build/verify-diag-power-20261221/verified/`、`final-export/`、`final-second/`、
+  `final-35s.log`、`boot-and-flush.log`。
+
 ### 2.11 2.16 列表清空后导航崩溃修复与 v0.5.8 发布（2026-12-20）
 
 - 现象与定位：0.5.7 在 2.16 上运行期间再次 PANIC（`diag history` reset=4，boot seq 43）。core dump：`task=lvgl`，`desk_list_apply_theme()`（`desk_list.c:323`）→ `lv_obj_set_height()` → `lv_obj_set_style_height()` → `lv_obj_send_event(LV_EVENT_STYLE_CHANGED)` → `lv_event_send()` 崩溃；调用来自底部导航 `nav_clicked → desk_shell_navigate(DESK_PAGE_HOME) → desk_shell_refresh_theme()`。根因：`desk_list_render()` 在空列表／存储不可用／格式化分支执行 `lv_obj_clean(s_box)` 销毁全部行对象，但 `s_rows[]` 缓存仍保留已释放的 LVGL 对象指针；之后任意导航触发主题刷新时访问悬空行对象（PSRAM 堆复用后表现为事件列表损坏）。

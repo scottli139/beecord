@@ -58,9 +58,12 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 以及 `ui page home|list|widgets|med|sync|settings|about|appearance|rec` 跳页与 `ui snap`／`ui snapusb` 抓帧。
 用药功能说明见 [docs/FIRMWARE.md](../docs/FIRMWARE.md) 与 [docs/MEDICATION_PLAN.md](../docs/MEDICATION_PLAN.md)。
 
-双板均提供 `diag history`、`diag export` 和 `diag coredump`，分别用于查看启动历史、导出
-JSONL、查询或导出 Flash 崩溃转储。使用 `tools/diag_export.py` 可在同一串口会话生成完整
-诊断文件，详见 [启动历史与崩溃诊断](../docs/FIRMWARE.md#启动历史与崩溃诊断)。
+双板均提供 `diag history`、`diag power`、`diag export`、`diag flush` 和 `diag coredump`，
+分别用于查看启动历史、4 个轮换窗口及独立事故快照、导出 JSONL、主动保存电源现场和查询／导出
+Flash 崩溃转储。诊断阶段每 30 秒落盘；`pwr detail` 即时读取 STATUS、VBAT／VBUS／VSYS、
+逐通道有效位、DCDC／欠压保护配置、芯片／TS ADC 与 IRQ。
+使用 `tools/diag_export.py` 可在同一串口会话生成完整诊断文件，详见
+[启动历史与崩溃诊断](../docs/FIRMWARE.md#启动历史与崩溃诊断)。
 
 每块板使用独立 `-B` 目录，sdkconfig 默认落在该目录内。已配置的目录会绑定板型，
 直接换板会报错，须另建目录，避免沿用旧 Flash 与分区配置。

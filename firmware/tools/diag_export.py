@@ -75,6 +75,9 @@ def main():
         history_path = args.output_dir / "boot-history.jsonl"
         history_path.write_text("\n".join(records) + "\n", encoding="utf-8")
 
+        detail = run_cmd(ser, "pwr detail", args.timeout)
+        (args.output_dir / "power-detail.txt").write_text(detail + "\n", encoding="utf-8")
+
         summary = run_cmd(ser, "diag coredump", args.timeout)
         (args.output_dir / "coredump-summary.txt").write_text(summary + "\n", encoding="utf-8")
 
@@ -85,7 +88,12 @@ def main():
             core_path = args.output_dir / "coredump.elf"
             core_path.write_bytes(data)
 
-        print(f"启动历史：{history_path}（{len(records)} 条 JSON 记录）")
+        boot_count = sum(json.loads(line).get("type") == "boot" for line in records)
+        windows = [json.loads(line) for line in records if json.loads(line).get("type") == "powerWindow"]
+        incident_count = sum(bool(window.get("incident")) for window in windows)
+        power_count = sum(json.loads(line).get("type") == "powerSample" for line in records)
+        print(f"诊断历史：{history_path}（{boot_count} 次启动，{len(windows)} 个电源窗口，"
+              f"{incident_count} 个事故快照，{power_count} 条电源样本）")
         if core_path is not None:
             print(f"崩溃转储：{core_path}（{core_path.stat().st_size} 字节）")
         else:
