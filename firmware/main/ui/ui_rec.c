@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include "audio/buzz_recorder.h"
+#ifdef ESP_PLATFORM
+#include "audio/buzz_audio.h"
+#endif
 #include "storage/buzz_sdcard.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -153,6 +156,12 @@ static void beep_task(void *arg)
         if (req.kind == 0u) {
             (void)beep_play((beep_event_t)req.evt);
         } else {
+#ifdef ESP_PLATFORM
+            // P1b：起录提示音播放前预热开麦（扬声器未开无共享 I2S 冲突，复用“先开麦后播音”已验证顺序）。
+            // 幂等接口已开时微秒级返回；失败留给 buzz_recorder_start 内 acquire 做有限重试与收尾。
+            esp_codec_dev_handle_t pre_mic = NULL;
+            (void)buzz_audio_open_mic(&pre_mic);
+#endif
             if (beep_is_enabled()) {
                 (void)beep_play(BEEP_EVT_REC_START);
             }

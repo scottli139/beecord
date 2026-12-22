@@ -78,6 +78,72 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.24 P1b 熄屏空闲麦下电与无损重开（build 637 内部诊断版，P1b）（2026-12-23）
+
+- **范围与实现要点**（完整行为说明见 [FIRMWARE.md](FIRMWARE.md)「熄屏空闲麦下电与无损重开」节）：
+  - `buzz_audio`：`s_mic_hold_cnt` 起录占用引用计数 + `mic_acquire_for_start`/`release_after_start`（`acquire` 失败自动回滚 `hold`）、`buzz_audio_policy_mic_sync(allow)`
+    电平幂等执行器（关麦要求 `hw_open && hold_cnt==0 && !beep_is_busy()` 全在 `s_mic_mux` 内复查；`allow=false` 只把 `wasIdleClosed` 的麦恢复打开）、
+    连续失败轮次 `consec_round_fails` 与清除接口、实际硬件 open 耗时 `last_open_hw_ms`/`max_open_hw_ms`（`esp_timer_get_time` 测量）、48 条麦事件时间线环；
+  - `buzz_recorder_start` 投递 `REC_CMD_START` 前 `acquire`、所有返回路径 `release`（覆盖 UI 与 `rec start` 两条起录路径）；`beep_task` `req.kind==1` 在 `beep_play`
+    **之前**调幂等 `buzz_audio_open_mic` 预热（`#ifdef ESP_PLATFORM` 隔离，sim 不链接此符号）；
+  - `lpm_service`：2.16 `exec_cap_mask()` 开放 bit0+bit1（`0x03`），bit2 未开放仍裁为 0；默认 RAM 档 `mode 1`（2.16 开机默认 `effMask=0x03`）；策略熔断以硬件 `consec_round_fails`
+    为单一事实源同步；刷新 `background_tick`（1s 开头，纯策略+LVGL 允许位）与执行器 `mic_actuator_tick`（`power_poll_task` 末尾、PMIC 采样落盘之后）分离，切换后补 60ms 总线静置；
+    2.16 `POLL_TASK_STACK` 6144B（2.06 保持 4096B）；
+  - 诊断与命令：`pm` 新增 `micLp:` 行、`am i2c` 双事件环时间线、`pm clearfuse`、`settings beep [on|off]`；`FW_BUILD` 升至 `637`。
+- **宿主与 sim 门禁**：`test_audio_lifecycle` 扩充覆盖 `policy_mic_sync` 关/开与恢复语义、`hold_cnt` 大于 0 时禁止关麦、`hold` 下限保护、失败 `acquire` 回滚 `hold=0`、
+  连续 3 轮失败 `consec_round_fails` 依次 1/2/3 且 `hold=0`、清除熔断恢复开麦、假时钟模拟 110ms open + 3ms 设增益精确断言 `lastOpenMs == 113` 且幂等命中已开不刷新；
+  `make -C firmware/test_host test` **38 套件全部通过**（`ogg_check` 正反与字体检查通过）；sim 桌面/手表 `-Werror` 构建与 `flows` 均 PASS。
+- **最终提交对应 BIN 与构建（先 2.06 后 2.16 串行签名构建）**：
+  - 2.16 BIN `0x2c1000` 字节，SHA-256 `4b5d4ffb91a243e7823b3fa56283fabd2e47fa11fca1d996c4678e55af54f628`（已刷 `ota_0` `0x410000` 并归档 `build/fw-history/b637/`；
+    正式 50 次矩阵前用脚本校验过全部 `main/`/`boards/` 源文件 mtime 均不晚于该 BIN mtime，`newer=[]`，确保测试跑的就是该源码构建产物）；
+  - 2.06 BIN `0x1d1000` 字节，SHA-256 `a55d5e83dfce3254c78261957334f711b9de2cc0fb77347470591d9e150b3a1b`（只编译验证，未刷 2.06；2.06 `cap=0`）。
+- **2.16 实机验收（最终矩阵全部在上述 `4b5d4ffb...` BIN 上测得）**：
+  - **基础行为与计时**：开机默认 `reqMode=1 effMask=0x03 cap=0x03`；亮屏静置 3.5s 麦保持开且 `idleClose` 增量 0；熄屏后 **3.758s** 自动关麦且同时 `lvglPaused=1`（LVGL 暂停与关麦同时生效）、
+    `wasIdleClosed=1`；关麦态下普通 `ui_msg`（`ui scroll 0`）不误开麦；亮屏后 **0.344s** 自动恢复开麦（`wasIdleClosed` 清 0）。开测前核对原始 SD 快照 `missing=0 / size_changed=0`。
+  - **`pm mode 0` 硬回退**：切到 `mode 0` 后熄屏等 4.2s，麦保持开、`idleClose` 增量 **0**、LVGL `pauseCnt` 增量 **0**；再跑 10 次 `rec start`/`rec stop` **10/10 成功**且 `idleClose` 增量仍为 0、
+    `lastOpenMs` 数值不变（未发生重开）。
+  - **最终 50 次起停矩阵（`pm mode 1`，每轮先 `screen off` 并等 `LP_PREP` 无浮层空闲态，交替长空闲关麦与 0.4s 短间隔）**：
+
+    | 组 | 起停成功 | 开始前已关麦（关→隔数秒→重开） | 开始前仍开（<3s 短间隔快起停） | 关麦轮设备内 `lastOpenMs` | 录音中麦状态 |
+    |---|---|---|---|---|---|
+    | Final GA（`beep on`） | **25 / 25** | 13 次 | 12 次 | 29～32ms（**均值 30.15ms**） | 全部 `micOpen=1` |
+    | Final GB（`beep off`） | **25 / 25** | 13 次 | 12 次 | 29～31ms | 全部 `micOpen=1` |
+    | **合计** | **50 / 50** | **26 次** | **24 次** | 27～32ms 典型 | 0 次录音中误关 |
+
+    两组各自结束时：`idleClose` 与 `idleReopen` 一一对应相等、`idleCloseErr=0`、`hold=0`、`consecFail=0`、`fused=0`（`maxOpenMs` 含早期首次开上限 45ms）；
+    每组跑完即通过 BLE `FILE_DELETE` 删除本组 25 个测试 `.OGG`，均返回 `status:ok` 且 `sd_restored_exact=True`（SD 逐文件大小与原始快照完全一致）。
+  - **非默认增益保持**：`gain 27` 后在确认麦已自动关闭（`closed_before=True`）下做 3 次 `rec start`/`rec stop`：3 次起停全成功，重开后 `gain_db` 均为 **27.0**（未回默认 33dB），
+    `lastOpenMs` 为 27/28/29ms；测后恢复 `gain 33`（`settings` 确认 `mic_gain 33.0 dB`）。
+  - **用户真实起录路径 `rec toggle`（走 `ui_rec` `CUE_WAIT` → 预热 → 提示音 → `buzz_recorder_start`）**：
+    - `pm mode 1` 下**每次都先确认麦已被策略空闲关闭**再发 `rec toggle`：`beep on` 4 次 + `beep off` 3 次 = **7/7 全部正常进入录音（观测到 `state=1`）并正常停止回到 `state=0`**；
+      对照 `pm mode 0`（麦常开）`beep on` 4 次也 4/4 成功（测试脚本已修正为先观测到 `state=1` 再发停止、再等回到 `state=0` 并确认 `starting=0`，杜绝异步轮询竞态）；
+    - 设备日志时间戳顺序核验：4 次 `beep on` 关麦预热全部满足 **`mic ready`（预热完成）≤ 起录提示音 `beep done` ≤ `recording started`**（4/4 顺序正确），预热在提示音前完成；
+      `beep done → recording started` 间隔 P1b 为 `300/300/450/420ms`（均值 **367.5ms**），对照 `pm mode 0` 麦常开基线为 `570/550/430/430ms`（均值 **495.0ms**）——提示音播完后的起录阶段没有因关麦重开而变慢
+      （重开已在提示音前完成；该段差值主要是 SD `check_can_start` 空间查询与建文件握手的正常波动）。`beep off` 关麦时 `mic ready` 到 `recording started` 为 290/420/300ms（含同样的 SD 建文件路径），实测重开本身仅 ~30ms。
+  - **熔断与栈/健康指标**：`pm clearfuse` 后 `fused=0 consecFail=0 consecRoundFail=0`（硬件持续 I²C 故障注入未在实机上强造以免冲击 PMIC 总线，3 轮熔断与策略阻断逻辑已在宿主故障注入中覆盖）；
+    `power` 任务 6144B 栈实测最小剩余 **3576～3612B**（约 58% 空闲，余量充足）；最终 `pwr rails` 为 `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`，`diag power` 为 `saveOk=1 saveErrors=0 rejected=0`；
+    `diag history` 近期 `0.5.9/637` 启动全部为预期 `reset=11(USB)`（串口会话打开），窗口内 `PANIC` 计数 **0**。
+  - **SD/设置零残留与静置收尾**：所有各轮产生的测试 `.OGG` 及边车全部通过 BLE 直接 `FILE_DELETE` 清除；收尾 SD 根目录 `ls` 与原始测试前快照 **62 项逐文件大小完全相等（0 缺失、0 多余）**，
+    `model` 索引计数恢复 **28**（用户原有 28 个录音，未动一个）；`settings` 为 `mic_gain 33.0 / beep on / screen_off 30s / last save ok`，`ble` 为 `on-demand / state: off / running: no`；
+    设备留在默认 `pm mode 1` 熄屏冷却后的**完整低功耗静置态**：实测 `state=LP_PREP scrOff=1 lvglPaused=1 micOpen=0 wasIdleClosed=1`，`idleClose=1/0err`，`gateTO=0`。
+  - **共享 I²C 瞬态误报排查（诚实深挖过程与结论）**：测试中曾看到 `I2C_DIAG`（`firstErr/recoverOk/resyncFail`）和偶发 `rtc I2C timeout` 增长，未放过而是做了控制实验：
+    1. **纯静默 60s 窗口对照（窗口内主机完全不发串口命令）**：`pm mode 0` 麦常开与 `pm mode 1` 麦已空闲关闭+LVGL 暂停，两组 60s 的 `d_i2c` **都是 `[0, 0, 0]`**
+       （约 400+ 笔后台 I²C 事务 0 错误），`pmic err=0` 不变、`sampleErr=0`——证明 **P1b 熄屏关麦稳态本身完全不引起 I²C 错误**；
+    2. **NVS 写+轮询无麦开关对照**：`pm mode 0` 下每 ~1.5s 交替 `settings beep` NVS 写并读 `pm`/`reclvl`，`d_i2c` 也是 **`[0,0,0]`**——排除 NVS 写与脚本轮询本身；
+    3. **同毫秒时钟双环时间线实证（新增 `am i2c`）**：跑 6 个策略关开周期（`d_i2c=[9,6,3]`）拉取 `micev` 与 `i2cev` 按 `esp_timer` ms 合并排序——所有 `CLOSE_B→CLOSE_E` 仅 **3ms**、
+       `OPEN_B→OPEN_OK` 仅 **23～29ms**，**这些麦开关区间内部没有任何一笔 PMIC 失败**；所有 `PMIC_READ_FAIL`（`err=0x107 ESP_ERR_TIMEOUT` 或 `0x103 ESP_ERR_INVALID_STATE`）都发生在麦
+       **完全静止的间隔**里（距最近一次开关 1～4.5s，甚至发生在窗口第一次关麦前 1s 麦还开着时、以及最后一次开麦后 4.5s 麦一直开着脚本仅读 `pwr detail` 时）；
+    4. **同负载 `pm mode 0`（零麦关开）对照 `pm mode 1`**：两组跑相同节奏的 10 次 `rec`+轮询循环，`pm mode 0`（`idleClose_delta=0`，麦全程未动）同样出现 `d_i2c=[3,3,0]`（3 次首读失败、3 次全部恢复成功），
+       `pm mode 1` 为 `[5,2,3]`（小样本同量级随机波动，两组末尾 `sampleErr` 均回到 0、轨 `drift=0 fixOk=0`、`saveErrors=0`、0 panic/复位）。
+    - **结论**：这些瞬时 `TIMEOUT/INVALID_STATE` 是 **2.16 既有的高负载下共享 I²C 间歇异常**（`AGENTS.md`/`FIRMWARE.md` 早已登记未关闭），与麦关开无时间相关性、非 P1b 回归；
+      既有的丢弃失败样本/20ms 退避/`0x03` 探活重试/轨守护与 `clock_fail` 计数容错全部正常兜住（从未把坏值写入轨配置、从未误触发 ADC 修复写、从未因此复位）。曾尝试把麦执行器移到 tick 末尾并加 60ms 静置做 A/B，
+      错误率无显著变化（`[26,7,18]`→`[25,9,16]`，因根因不在本任务紧邻读），该清晰的“策略刷新在前、麦执行器在末尾”拆分作为结构整理保留；`am i2c` 时间线环作为长期诊断工具保留供后续总线根因治理使用。
+  - **顺带发现的既有 `list` 大库延迟现象（与本阶段改动无关，留档供后续评估）**：`file_index.c` 的 `index_list` 每次 `LIST` 请求都全量 `s_io.listdir` 重扫目录并 `qsort` 重建索引（无缓存）。
+    当测试累积到 **123 个录音**（28 原始 + 95 测试未清理）时，单次 `LIST` 的 `0x11` 响应分片在请求后 **~8.9s** 才发出（设备日志与主机按帧时间戳确认），超过 `buzzlink_cli.py` 写死的
+    `COMMAND_TIMEOUT_S = 5.0s`——导致官方未改动的 `buzzlink_cli.py list` 也在 5s 报超时，而响应随后到达（后续排队的 `PING`/`INFO_GET` 均正常响应，`buzz_cmds` 任务健康，`ble off` 队列项也正常执行）。
+    不是 P1b 引入（`buzz_cmds`/`file_index`/BLE 代码本阶段未改；录音数回到 28 时 list 正常在超时内返回）。若未来桌面库长期积累上百录音，Studio 同步建索引可能面临同类超时，建议后续把文件索引改为增量维护/缓存而非每次全量扫盘排序（本次不夹带无关重构）。
+  - **留待用户晨起人工确认**：关麦重开后的实际录音音质/电平试听、起录提示音是否有爆音或音色变化、物理 KEY3/PWR 按键在麦已空闲关闭时按键起录的实际手感，以及 2.16 既有 I²C 长稳问题继续跟踪。
+
 ### 2.23 P1a 熄屏 LVGL worker 事件化暂停（build 636 内部诊断版，P1a）（2026-12-23）
 
 - **范围**：板级 `board_display_lvgl_pause_*` 三钩子（2.16 接 `esp_lv_adapter_pause(0)`/`resume()`，2.06 与 sim 返回 `false` 空实现）；`screen_pwr` `s_lvgl_gate` 互斥 +

@@ -47,7 +47,11 @@ static const char *TAG = "power";
 
 #define POLL_PERIOD_MS 1000u
 #define POLL_TASK_PRIO 1 // 电源轮询：低于 UI(3)/按键(2)，1Hz 足够
+#ifdef BOARD_UI_FORM_DESK
+#define POLL_TASK_STACK 6144u // 2.16 P1b 在 1s 电源任务内执行空闲麦 close/open（codec/I2S/I2C 调用链），留足内部 SRAM 栈余量
+#else
 #define POLL_TASK_STACK 4096u // 与 RTC 同为 I2C + ESP 日志调用链，预留栈保护余量
+#endif
 #define PWR_KEY_POLL_PERIOD_MS 100u
 #define PWR_KEY_TASK_PRIO 2u
 #define PWR_KEY_TASK_STACK 3072u
@@ -90,6 +94,40 @@ static esp_err_t read_regs_raw(uint8_t reg, uint8_t *buf, uint32_t len)
     return i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100));
 }
 
+// I2C 失败时间线环形插桩（只读诊断，st:1=首读失败 2=探活失败/ID不符 3=重试失败；err 存 esp_err_t 或 ID 不符标记）
+#define PWR_I2C_EV_CAP 48u
+static volatile uint32_t s_pwr_i2c_ev_t[PWR_I2C_EV_CAP];
+static volatile int32_t s_pwr_i2c_ev_err[PWR_I2C_EV_CAP];
+static volatile uint32_t s_pwr_i2c_ev_seq[PWR_I2C_EV_CAP];
+static volatile uint8_t s_pwr_i2c_ev_st[PWR_I2C_EV_CAP];
+static uint32_t s_pwr_i2c_ev_next;
+
+static void pwr_i2c_ev_push(uint8_t stage, int32_t err)
+{
+    const uint32_t n = __atomic_fetch_add(&s_pwr_i2c_ev_next, 1u, __ATOMIC_RELAXED);
+    const uint32_t slot = n % PWR_I2C_EV_CAP;
+    s_pwr_i2c_ev_st[slot] = stage;
+    s_pwr_i2c_ev_err[slot] = err;
+    s_pwr_i2c_ev_t[slot] = (uint32_t)(esp_timer_get_time() / 1000LL);
+    s_pwr_i2c_ev_seq[slot] = n + 1u;
+}
+
+void power_axp_dump_i2c_events(void)
+{
+    const uint32_t total = __atomic_load_n(&s_pwr_i2c_ev_next, __ATOMIC_RELAXED);
+    const uint32_t start = total > PWR_I2C_EV_CAP ? total - PWR_I2C_EV_CAP : 0u;
+    for (uint32_t n = start; n < total; n++) {
+        for (uint32_t k = 0; k < PWR_I2C_EV_CAP; k++) {
+            if (s_pwr_i2c_ev_seq[k] == n + 1u) {
+                printf("i2cev seq=%lu t=%lums st=%u err=0x%lx\n",
+                       (unsigned long)(n + 1u), (unsigned long)s_pwr_i2c_ev_t[k],
+                       (unsigned)s_pwr_i2c_ev_st[k], (unsigned long)(uint32_t)s_pwr_i2c_ev_err[k]);
+                break;
+            }
+        }
+    }
+}
+
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
     const esp_err_t ret = read_regs_raw(reg, buf, len);
@@ -97,18 +135,23 @@ static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
         return ESP_OK;
     }
     __atomic_add_fetch(&s_i2c_err_count, 1u, __ATOMIC_RELAXED);
+    pwr_i2c_ev_push(1u, (int32_t)ret);
     // NACK/超时后 IDF 仅复位主机侧 FSM（clear_bus=false），从机寄存器指针可能错位；
     // 100Hz tick 下 3ms 会被 pdMS_TO_TICKS 取整成 0 tick，必须给足 20ms（2 tick）真实退避，
     // 再读固定芯片 ID(0x03==0x4A) 验证地址/指针/ACK 对齐，成功后才重试一次原读。
     vTaskDelay(pdMS_TO_TICKS(20));
     uint8_t chip_id = 0;
-    if (read_regs_raw(0x03u, &chip_id, 1) != ESP_OK || chip_id != 0x4Au) {
+    const esp_err_t probe_rc = read_regs_raw(0x03u, &chip_id, 1);
+    if (probe_rc != ESP_OK || chip_id != 0x4Au) {
         __atomic_add_fetch(&s_i2c_resync_fail_count, 1u, __ATOMIC_RELAXED);
+        pwr_i2c_ev_push(2u, probe_rc != ESP_OK ? (int32_t)probe_rc : (int32_t)(0x10000u | chip_id));
         return ret;
     }
     const esp_err_t retry = read_regs_raw(reg, buf, len);
     if (retry == ESP_OK) {
         __atomic_add_fetch(&s_i2c_recover_count, 1u, __ATOMIC_RELAXED);
+    } else {
+        pwr_i2c_ev_push(3u, (int32_t)retry);
     }
     return retry;
 }
@@ -963,7 +1006,7 @@ static void power_poll_task(void *arg)
             const bool rails_ok = dcdc_rails_guard_impl(true, false);
             s_next_rail_check_s = rail_now_s + (rails_ok ? 10u : 30u);
         }
-        // 复用既有 1s 节拍刷新电源策略输入（不做额外周期任务/额外 I2C）
+        // 复用既有 1s 节拍刷新纯策略与 LVGL 允许位（不含麦 I2C 事务，不新建周期任务）
         lpm_service_background_tick();
         const esp_err_t sample_ret = sample_once();
         s_last_sample_err = sample_ret;
@@ -1029,6 +1072,11 @@ static void power_poll_task(void *arg)
                 s_key_irq_ready = false;
                 ESP_LOGW(TAG, "PWR IRQ enable lost (%02X), schedule reconfig", sample.irq_enable[1]);
             }
+        }
+        // 麦空闲关/开的 ES7210 I2C 序列放在本轮 PMIC 采样/守护/落盘完成之后执行，避免 ES7210
+        // 电源/时钟切换窗口紧贴本任务下一笔 PMIC 读；发生切换后给共享总线 60ms 静置恢复窗口。
+        if (lpm_service_mic_actuator_tick()) {
+            vTaskDelay(pdMS_TO_TICKS(60));
         }
     }
 }

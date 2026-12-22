@@ -52,6 +52,7 @@ int power_axp_dcdc_rails_cmd(bool do_fix);
 
 // 只读诊断：读取任意 PMIC 寄存器（不写寄存器）。
 esp_err_t power_axp_debug_read_regs(uint8_t reg, uint8_t *buf, uint32_t len);
+void power_axp_dump_i2c_events(void);
 
 // TF 卡电源曲线记录（纯电池拔 USB 压测用）：1Hz 写 /sdcard/PL_<name>.CSV 并每秒 fflush 到 SD，
 // 不依赖 NVS 也不禁用 flash cache；后台独立低优先级任务（内部 SRAM 栈）执行，可用 pwr slog stop 提前停止。

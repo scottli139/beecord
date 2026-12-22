@@ -4,6 +4,7 @@
 // M5.3：暂停期读块照常读但丢弃（mic 链路保温、计时冻结）；电平经 rec_meter；
 // 每 5s 经 rec_journal_save 落盘 journal（断电恢复依赖）；写满（ENOSPC）单独事件。
 #include "buzz_recorder.h"
+#include "buzz_audio.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -720,17 +721,28 @@ esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
     if (fmt != BUZZ_REC_FMT_OGG && fmt != BUZZ_REC_FMT_WAV) {
         return ESP_ERR_INVALID_ARG;
     }
+    // P1b：投递 REC_CMD_START 前统一 acquire 麦克风（覆盖 UI 与 REPL rec start 所有调用方）。
+    // 持 s_mic_mux 内同步重开麦并计 hold，释放 hold 在收到开工 ack 之后（s_state 已先于 ack 置 RECORDING），
+    // 与后台空闲关麦 policy_mic_sync 严格互斥无 TOCTOU 窗口。
+    const esp_err_t mic_ret = buzz_audio_mic_acquire_for_start();
+    if (mic_ret != ESP_OK) {
+        ESP_LOGE(TAG, "mic acquire before start failed: %s", esp_err_to_name(mic_ret));
+        return mic_ret;
+    }
     // 清掉可能残留的过期应答（如上次会话读失败中止时无人收取的收尾应答），
     // 避免把旧 ack 误当本次 start 的开工应答
     xQueueReset(s_ack_q);
     rec_cmd_t cmd = { .type = REC_CMD_START, .fmt = fmt };
     if (xQueueSend(s_cmd_q, &cmd, 0) != pdTRUE) {
+        buzz_audio_mic_release_after_start();
         return ESP_ERR_INVALID_STATE;
     }
     rec_ack_t ack;
     if (xQueueReceive(s_ack_q, &ack, pdMS_TO_TICKS(REC_CMD_TIMEOUT_MS)) != pdTRUE) {
+        buzz_audio_mic_release_after_start();
         return ESP_ERR_TIMEOUT;
     }
+    buzz_audio_mic_release_after_start();
     if (ack.err != ESP_OK) {
         ESP_LOGE(TAG, "start failed: %s", ack.message);
     }

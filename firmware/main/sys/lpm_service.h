@@ -29,8 +29,11 @@ esp_err_t lpm_service_set_mode(uint8_t mode);
 esp_err_t lpm_service_set_mask(uint32_t raw_mask);
 void lpm_service_clear_mic_fuse(void);
 
-// 后台周期驱动点（P1b 起由既有电源 1s 任务调用；P0 只刷新计数不执行关麦）。
+// 后台策略刷新（电源 1s 任务开头调用；只更新策略与 LVGL 允许位，不做麦 I2C 事务）。
 void lpm_service_background_tick(void);
+// 后台麦执行器（电源 1s 任务末尾、PMIC 采样完成之后调用）；返回 true 表示本轮发生了麦关/开切换，
+// 调用方据此给共享总线留一段静置恢复窗口再读 PMIC。
+bool lpm_service_mic_actuator_tick(void);
 
 // 诊断：熄屏暂停态下做 N 次 kick→worker 唤醒→处理→再暂停往返计时并打印 min/mean/P95/max（恢复原屏幕状态）。
 esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds);

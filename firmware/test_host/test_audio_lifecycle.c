@@ -50,6 +50,12 @@ static size_t s_spk_total_samples;
 static size_t s_spk_zero_samples;
 static long s_spk_first_nonzero_idx;
 static uint32_t s_heap_caps_malloc_calls;
+static int64_t s_fake_now_us;
+
+int64_t esp_timer_get_time(void)
+{
+    return s_fake_now_us;
+}
 
 static void mock_reset_fails(void)
 {
@@ -86,6 +92,7 @@ int esp_codec_dev_open(esp_codec_dev_handle_t handle, esp_codec_dev_sample_info_
 {
     if (handle == &s_fake_mic_obj) {
         s_mic_esp_open_calls++;
+        s_fake_now_us += 110000; // 模拟 ES7210 open 序列耗时 110ms
         CHECK(fs != NULL && fs->sample_rate == 16000 && fs->channel == 2 &&
               fs->bits_per_sample == 16);
         if (s_mic_open_fail_left > 0) {
@@ -150,6 +157,7 @@ int esp_codec_dev_set_in_gain(esp_codec_dev_handle_t codec, float db_value)
         return -9;
     }
     s_mic_hw_gain = db_value;
+    s_fake_now_us += 3000; // 模拟设增益耗时 3ms
     return ESP_CODEC_DEV_OK;
 }
 
@@ -430,6 +438,104 @@ static void test_spk_failure_cleanup_and_busy_clear(void)
     CHECK(s_heap_caps_malloc_calls == 1); // PCM 缓冲也只分配一次
 }
 
+static void test_mic_hold_policy_sync_and_fuse_counters(void)
+{
+    esp_codec_dev_handle_t h = NULL;
+    CHECK_EQ_INT(buzz_audio_open_mic(&h), ESP_OK);
+    buzz_audio_diag_t d;
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.hold_cnt, 0);
+
+    // 允许空闲关麦且无占用：关闭并标记 wasIdleClosed
+    CHECK(buzz_audio_policy_mic_sync(true));
+    buzz_audio_get_diag(&d);
+    CHECK(!d.hw_open && d.was_idle_closed);
+    CHECK_EQ_INT(d.idle_close_errs, 0);
+
+    // 起录 acquire：同步重开麦、清 wasIdleClosed、计 hold 与 idleReopen，保持记忆增益
+    CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_OK);
+    buzz_audio_get_diag(&d);
+    CHECK(d.hw_open && !d.was_idle_closed);
+    CHECK_EQ_INT(d.hold_cnt, 1);
+    CHECK(s_mic_hw_gain > 26.9f && s_mic_hw_gain < 27.1f);
+
+    // hold 期间 policy_mic_sync(true) 绝不关麦
+    CHECK(!buzz_audio_policy_mic_sync(true));
+    CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_OK);
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.hold_cnt, 2);
+    CHECK(!buzz_audio_policy_mic_sync(true));
+    buzz_audio_get_diag(&d);
+    CHECK(d.hw_open);
+    CHECK_EQ_INT(d.hold_cnt, 2);
+
+    // release 配对递减且下限保护不为负
+    buzz_audio_mic_release_after_start();
+    buzz_audio_mic_release_after_start();
+    buzz_audio_mic_release_after_start();
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.hold_cnt, 0);
+
+    // 再关麦，随后 allow=false（如亮屏/mode 0）自动把被策略关闭的麦恢复打开
+    CHECK(buzz_audio_policy_mic_sync(true));
+    buzz_audio_get_diag(&d);
+    CHECK(!d.hw_open && d.was_idle_closed);
+    CHECK(buzz_audio_policy_mic_sync(false));
+    buzz_audio_get_diag(&d);
+    CHECK(d.hw_open && !d.was_idle_closed);
+    // 已开且非 idle-closed 时 allow=false 不重复 open
+    const uint32_t open_calls_before = d.open_calls;
+    CHECK(!buzz_audio_policy_mic_sync(false));
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.open_calls, open_calls_before);
+
+    // acquire 开麦彻底失败：自动回滚本次 hold（hold_cnt 不泄漏）
+    CHECK_EQ_INT(buzz_audio_close_mic(h), ESP_OK);
+    buzz_audio_get_diag(&d);
+    const uint32_t round_fails0 = d.open_round_fails_total;
+    s_mic_open_fail_left = 10;
+    CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_FAIL);
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.hold_cnt, 0);
+    CHECK(!d.hw_open && !s_mic_opened && !s_mic_enabled);
+    CHECK_EQ_INT(d.open_round_fails_total, round_fails0 + 1u);
+    CHECK_EQ_INT(d.consec_round_fails, 1u);
+    s_mic_open_fail_left = 0;
+    CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_OK);
+    buzz_audio_mic_release_after_start();
+    buzz_audio_get_diag(&d);
+    CHECK(d.hw_open && d.consec_round_fails == 0u);
+
+    // 连续 3 轮（每轮内部 3 次尝试，中间无成功开麦）彻底失败 → consec_round_fails 依次 1/2/3，hold 始终回滚为 0
+    for (int round = 1; round <= 3; round++) {
+        CHECK_EQ_INT(buzz_audio_close_mic(h), ESP_OK);
+        s_mic_open_fail_left = 10;
+        CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_FAIL);
+        s_mic_open_fail_left = 0;
+        buzz_audio_get_diag(&d);
+        CHECK_EQ_INT(d.consec_round_fails, (uint8_t)round);
+        CHECK_EQ_INT(d.hold_cnt, 0);
+    }
+    // allow=false 不会自动打开“非策略关闭”的失败态麦
+    CHECK(!buzz_audio_policy_mic_sync(false));
+    buzz_audio_clear_mic_consec_fails();
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.consec_round_fails, 0u);
+    CHECK_EQ_INT(buzz_audio_open_mic(&h), ESP_OK);
+    buzz_audio_get_diag(&d);
+    CHECK(d.hw_open && d.consec_round_fails == 0u && d.hold_cnt == 0);
+
+    // 实际硬件 open 耗时统计：模拟 110ms open + 3ms set_in_gain → 精确 113ms；幂等命中已开时不更新该值
+    CHECK_EQ_INT(buzz_audio_close_mic(h), ESP_OK);
+    CHECK_EQ_INT(buzz_audio_open_mic(&h), ESP_OK);
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.last_open_hw_ms, 113u);
+    CHECK(d.max_open_hw_ms >= 113u);
+    CHECK_EQ_INT(buzz_audio_open_mic(&h), ESP_OK); // 已开幂等直接返回
+    buzz_audio_get_diag(&d);
+    CHECK_EQ_INT(d.last_open_hw_ms, 113u);
+}
+
 static void test_mutex_take_give_balanced(void)
 {
     CHECK_EQ_INT(test_rtos_sem_take_count(), test_rtos_sem_give_count());
@@ -442,6 +548,7 @@ int main(void)
     RUN_TEST(test_mic_open_partial_failure_rollback_and_retry);
     RUN_TEST(test_spk_singleton_and_pcm_envelope);
     RUN_TEST(test_spk_failure_cleanup_and_busy_clear);
+    RUN_TEST(test_mic_hold_policy_sync_and_fuse_counters);
     RUN_TEST(test_mutex_take_give_balanced);
     return test_report();
 }

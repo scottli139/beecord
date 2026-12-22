@@ -209,6 +209,41 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
     通过无锁 seqlock 槽（最近 8 个 `resume` 序号槽）按精确 `resume` 序号配对读取 `wakeUs`，与外部自然 1Hz kick 重叠的轮次不计样本并稍后重试，轮间留 60ms 静置；
     输出 `done`、重叠重试数 `mergedRetry`、失败/超时数 `failOrTimeout`、熄屏丢失数 `scrOffLost` 与 `resume-to-pump ms`（min/mean/p50/p95/max）。
 
+## 熄屏空闲麦下电与无损重开（build 637 P1b 内部诊断版，非公开发布）
+
+- **默认与范围（仅 2.16）**：2.16 可执行能力 `cap` 为 `LPM_MASK_LVGL_PAUSE | LPM_MASK_MIC_IDLE_CLOSE`（`0x03`），默认 RAM 档仍为 `pm mode 1`，
+  故 **2.16 默认 `effMask=0x03`**（熄屏 LVGL worker 事件化暂停 + 熄屏空闲 3s 麦下电同时生效；自 build 637 起 2.16 `pm mode 1` 的有效掩码由 `0x01` 变为 `0x03`）。
+  bit2（P2 轻睡）未开放（`cap` 不含 bit2，`pm mask`/`pm mode 2` 会被裁掉 bit2）。2.06 的 `exec_cap_mask()` 为 `0`、默认有效掩码为 `0`，麦与 LVGL 均保持原行为。
+- **关麦条件与执行器（电平幂等，经 `s_mic_mux` 串行）**：
+  - `lpm_policy` 的 `mic_allow_idle_close` 为真需同时满足：熄屏非忙（`LP_PREP` 或 `LP_TICKLESS`，无 BLE 窗口/OTA/浮层活动）、`recorder_idle`（暂停态不算闲）、
+    非 `CUE_WAIT` 起录中、`!beep_busy()`、**连续满足上述空闲条件满 3s 冷却**、未熔断、且策略 `mask` bit1 开启。`beep_busy` 或打扰消除后重新计满 3s；
+  - `buzz_audio_policy_mic_sync(allow_idle_close)`（`buzz_audio.c` 内持 `s_mic_mux` 复查）：
+    - `allow=true`：仅当麦当前开、`s_mic_hold_cnt == 0` 且 `!beep_is_busy()` 时执行 `esp_codec_dev_close`（`es7210_stop` 关 ADC/MIC 偏置/时钟 + I²S RX 关断），
+      常驻实例指针保留不变，置 `s_mic_was_idle_closed = true`；close 异常时记错误计数并保守尝试重开恢复；
+    - `allow=false`（亮屏、进入 `S_BUSY`、`pm mode 0`、清 bit1 或熔断后）：**只把“被策略空闲关闭的麦”（`wasIdleClosed=true` 且仍关着）恢复 `open`**，不干预其它关闭原因；开麦成功即清 `wasIdleClosed` 并恢复记忆增益。
+  - 执行时机：`power_axp` `power_poll_task` 每 1s 开头先跑纯刷新 `lpm_service_background_tick()`（更新策略与 LVGL 允许位，不做麦 I²C），
+    在本轮 PMIC 采样、轨守护、NVS 落盘与 UI 消息投递**全部完成之后**于循环末尾调用 `lpm_service_mic_actuator_tick()` 执行麦状态同步；
+    若本轮发生了关/开切换则给共享总线补 `60ms` 静置恢复窗口再进入下一轮（避免本任务 ES7210 I²C 序列紧贴自身下一拍 PMIC 读取）。
+    2.16 的 `POLL_TASK_STACK` 由 4096 提至 **6144B** 以容纳 codec/I²S/I²C 调用栈（2.06 保持 4096B 不变；实测 `power` 任务栈最小剩余约 3.5KB）。
+- **重开双保险与 `hold` 防竞态（保证任何起录路径不读已关的麦）**：
+  - 新增起录占用引用计数 `s_mic_hold_cnt` 与互斥锁 `s_mic_mux` 配对：`buzz_audio_mic_acquire_for_start()` 在同一锁内 `hold_cnt++` 并同步确保开麦成功
+    （关着则走 PR0 的 `close` 回滚 + 20ms×3 限次重开 + 恢复 `s_mic_gain_db`），失败自动回滚 `hold_cnt` 不泄漏；`release` 递减且有 0 下限保护。
+  - **`buzz_recorder_start`（`buzz_recorder.c`）在投递 `REC_CMD_START` 之前调用 `acquire`**（UI `exec_start_rec` 与 REPL `rec start` 仅有的两条起录路径全部覆盖），
+    收到开工 ack 后（采集任务在发 ack 前已置 `s_state=RECORDING`）调 `release`；入队失败/超时/失败分支均先 `release` 再返回错误，所有路径 `hold` 归零配对。
+  - **`beep_task` 起录提示音预热**（`ui_rec.c` `req.kind==1` 分支，`#ifdef ESP_PLATFORM` 保护、sim 不编译此调用）：在 `beep_play` **之前**先调幂等 `buzz_audio_open_mic(&pre_mic)`
+    （此时扬声器未开无共享 I²S `set_fmt` 冲突；预热后紧接起录提示音播放，保持开机已验证的“麦先开 2ch → 提示音后开 1ch”顺序），播完发 `CUE_DONE`，
+    `exec_start_rec` 内 `buzz_recorder_start` 的 `acquire` 命中已开快路径不重复重开。预热约 30ms，远小于 `rec_intent` 的 4s `CUE_TIMEOUT`；`beep` 关闭档也在同点预热。
+- **熔断与可观测性**：
+  - `buzz_audio` 记录 `consec_round_fails`（连续失败的 `mic_open_hw_locked` 轮次数，每轮内部最多 3 次尝试；任意一轮开麦成功或已开健康即清零）；
+    `lpm_service` 每次刷新以它为单一事实源同步 `s_policy.mic_consec_fail` 与 `mic_idle_fused`（阈值 `LPM_MIC_FAIL_FUSE_THRESHOLD = 3`）：达到 3 轮连续失败即熔断空闲关麦
+    （策略 `mic_allow_idle_close` 恒 false，不再自动关麦），可用 REPL `pm clearfuse` 清除（同时清硬件计数与策略熔断并重新起 3s 冷却）。`pm mode 0` 也自动清熔断。
+  - `buzz_audio_diag_t` 新增 `hold_cnt`、`wasIdleClosed`、`idleClose`/`idleCloseErr`、`idleReopen`、`roundFailTot`、`consecRoundFail` 以及**设备内精确开麦耗时**
+    `lastOpenMs`/`maxOpenMs`（用 `esp_timer_get_time()` 测量实际执行 `mic_open_hw_locked` 的硬件 open 流程耗时，幂等命中已开不刷新）；`pm status` 以 `micLp:` 行输出全部字段。
+  - 新增诊断时间线 `am i2c`：同时输出 `buzz_audio` 最近 48 条麦硬件会话事件（`CLOSE_B/CLOSE_E/OPEN_B/OPEN_OK/OPEN_FAIL` 毫秒时间戳）与 `power_axp` 最近 48 条 `read_regs`
+    失败事件（精确毫秒、阶段 `st=1` 首读失败 / `2` 探活失败或 ID 不符 / `3` 重试失败、原始 `esp_err_t` 错误码或 ID 不符值），两组共用 `esp_timer` 时钟可合并排序还原总线现场，帮助排查 2.16 既有间歇 I²C 异常。
+  - 新增 REPL `settings beep [on|off]`：无参数或仅 `beep` 查询运行态与 NVS 态；`on|off` 与 `buzz_cmds` 设置更新同路径（`settings_set_u8` 持久化 + `beep_set_enabled` 立即生效）。
+  - `pm clearfuse` 可用；`pm mode 0` 立即把已暂停 LVGL worker 恢复运行并把被策略关闭的麦立即重开恢复常开（实测生效无延迟）。
+
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 
 - **事故背景（18:36 欠压掉电锁死）**：设备插着 USB 充电（VBUS≈4.95V、VBAT≈3.87V、CC 充电态）、BLE 高速连续同步多个录音

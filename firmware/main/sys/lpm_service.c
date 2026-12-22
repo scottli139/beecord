@@ -118,10 +118,27 @@ static void policy_unlock(void)
     }
 }
 
-// 本阶段可执行能力位由板级运行时支持位决定：2.16 支持 bit0（LVGL 暂停），2.06 cap=0 完全不动。
+// 可执行能力位：bit0 LVGL 暂停看板支持位；bit1 熄屏空闲关麦只在 2.16 桌面板开放（2.06 保持麦常开不动）；
+// bit2 P2 轻睡本阶段未开放（cap 不含 bit2，即使 mask 设 P2 也裁掉）。
 static uint32_t exec_cap_mask(void)
 {
-    return board_display_lvgl_pause_supported() ? LPM_MASK_LVGL_PAUSE : 0u;
+    uint32_t cap = 0u;
+    if (board_display_lvgl_pause_supported()) {
+        cap |= LPM_MASK_LVGL_PAUSE;
+    }
+#ifdef BOARD_UI_FORM_DESK
+    cap |= LPM_MASK_MIC_IDLE_CLOSE;
+#endif
+    return cap;
+}
+
+// 在持 s_mux 内调用：将 buzz_audio 权威连续开麦失败轮次同步到策略熔断字段（单一事实源，避免重复计数）。
+static void sync_mic_fuse_locked(void)
+{
+    buzz_audio_diag_t md;
+    buzz_audio_get_diag(&md);
+    s_policy.mic_consec_fail = md.consec_round_fails;
+    s_policy.mic_idle_fused = (md.consec_round_fails >= LPM_MIC_FAIL_FUSE_THRESHOLD);
 }
 
 // 单向同步纯策略允许位给 screen_pwr（s_mux 持有期间调用；screen_pwr 不反向调用 lpm_service，锁图无环）。
@@ -139,6 +156,7 @@ void lpm_service_init(void)
         s_policy_inited = true;
     }
     collect_inputs(&s_last_in);
+    sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     apply_policy_side_effects_locked(&s_last_out);
     policy_unlock();
@@ -150,6 +168,7 @@ lpm_policy_out_t lpm_service_refresh(void)
     lpm_service_init();
     policy_lock();
     collect_inputs(&s_last_in);
+    sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     out = s_last_out;
     apply_policy_side_effects_locked(&s_last_out);
@@ -195,6 +214,14 @@ void lpm_service_print_status(void)
            (unsigned long)ld.pumpTailCalls, (unsigned long)ld.earlyAllowOffCnt,
            (unsigned long)ld.gateTimeoutCnt);
     printf("micIdle: fused=%d consecFail=%u\n", (int)fused, (unsigned)consec_fail);
+    buzz_audio_diag_t md0;
+    buzz_audio_get_diag(&md0);
+    printf("micLp: hold=%lu wasIdleClosed=%d idleClose=%lu/%luerr idleReopen=%lu roundFailTot=%lu consecRoundFail=%u lastOpenMs=%lu maxOpenMs=%lu\n",
+           (unsigned long)md0.hold_cnt, (int)md0.was_idle_closed,
+           (unsigned long)md0.idle_close_calls, (unsigned long)md0.idle_close_errs,
+           (unsigned long)md0.idle_reopens, (unsigned long)md0.open_round_fails_total,
+           (unsigned)md0.consec_round_fails, (unsigned long)md0.last_open_hw_ms,
+           (unsigned long)md0.max_open_hw_ms);
     printf("audio: ");
     buzz_audio_diag_t md;
     beep_play_diag_t sd;
@@ -217,9 +244,12 @@ esp_err_t lpm_service_set_mode(uint8_t mode)
     const uint32_t eff_mask = s_policy.mask;
     s_req_mode = (int)mode;
     collect_inputs(&s_last_in);
+    sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     apply_policy_side_effects_locked(&s_last_out);
+    const bool mic_allow_close = s_last_out.mic_allow_idle_close;
     policy_unlock();
+    (void)buzz_audio_policy_mic_sync(mic_allow_close); // 档位切换后立即同步（如 mode 0 立刻恢复麦常开）
     ESP_LOGI(TAG, "pm mode set to %u (RAM only, effective mask=0x%" PRIx32 ")", (unsigned)mode, eff_mask);
     return ESP_OK;
 }
@@ -231,9 +261,12 @@ esp_err_t lpm_service_set_mask(uint32_t raw_mask)
     const uint32_t eff = lpm_policy_set_mask(&s_policy, raw_mask, exec_cap_mask());
     s_req_mode = raw_preset_label(raw_mask);
     collect_inputs(&s_last_in);
+    sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     apply_policy_side_effects_locked(&s_last_out);
+    const bool mic_allow_close = s_last_out.mic_allow_idle_close;
     policy_unlock();
+    (void)buzz_audio_policy_mic_sync(mic_allow_close);
     ESP_LOGI(TAG, "pm mask set raw=0x%" PRIx32 " effective=0x%" PRIx32 " (RAM only)",
              raw_mask, eff);
     return ESP_OK;
@@ -242,6 +275,7 @@ esp_err_t lpm_service_set_mask(uint32_t raw_mask)
 void lpm_service_clear_mic_fuse(void)
 {
     lpm_service_init();
+    buzz_audio_clear_mic_consec_fails();
     policy_lock();
     lpm_policy_clear_fuse(&s_policy);
     collect_inputs(&s_last_in);
@@ -253,6 +287,12 @@ void lpm_service_clear_mic_fuse(void)
 void lpm_service_background_tick(void)
 {
     (void)lpm_service_refresh();
+}
+
+bool lpm_service_mic_actuator_tick(void)
+{
+    const lpm_policy_out_t out = lpm_service_refresh();
+    return buzz_audio_policy_mic_sync(out.mic_allow_idle_close);
 }
 
 esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds)

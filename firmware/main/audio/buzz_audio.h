@@ -47,6 +47,18 @@ esp_err_t buzz_audio_deinit_mic(esp_codec_dev_handle_t handle);
 // 超范围返回 ESP_ERR_INVALID_ARG。
 esp_err_t buzz_audio_set_in_gain(float db);
 
+// 起录占用引用计数（P1b）：与 close/open 共用同一 s_mic_mux，消灭空闲关麦与起录投递命令之间的 TOCTOU 窗口。
+// acquire 成功则 hold_cnt+1（若麦关着则同步重开成功才返回）；失败自动回滚本次 hold 并返回错误码。
+esp_err_t buzz_audio_mic_acquire_for_start(void);
+void buzz_audio_mic_release_after_start(void);
+
+// 策略麦状态同步执行器（由 lpm_service 在策略锁外周期/档位变更时调用）：
+// allow_idle_close=true 时仅在麦开、hold_cnt==0 且无提示音占用(beep_is_busy==false)时执行 close（实例保留）；
+// allow_idle_close=false 时若麦正处于“被策略空闲关闭”状态则恢复 open。返回 true 表示本次发生了关或开切换。
+bool buzz_audio_policy_mic_sync(bool allow_idle_close);
+
+void buzz_audio_clear_mic_consec_fails(void);
+
 typedef struct {
     bool hw_open;
     float gain_db;
@@ -55,9 +67,19 @@ typedef struct {
     uint32_t open_calls;
     uint32_t open_failures;
     uint32_t close_calls;
+    uint32_t hold_cnt;
+    bool was_idle_closed;
+    uint32_t idle_close_calls;
+    uint32_t idle_close_errs;
+    uint32_t idle_reopens;
+    uint32_t open_round_fails_total;
+    uint8_t consec_round_fails;
+    uint32_t last_open_hw_ms; // 最近一次实际执行硬件 open 流程耗时（含增益恢复；幂等命中已开不计）
+    uint32_t max_open_hw_ms;  // 本次启动内实际 open 流程最大耗时
 } buzz_audio_diag_t;
 
 void buzz_audio_get_diag(buzz_audio_diag_t *out);
+void buzz_audio_dump_mic_events(void);
 
 #ifdef __cplusplus
 }

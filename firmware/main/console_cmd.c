@@ -42,6 +42,7 @@
 #include "sys/rtc_pcf.h"
 #include "sys/beep_play.h"
 #include "sys/lpm_service.h"
+#include "sys/beep.h"
 #include "sys/settings.h"
 #include "ui/device_model.h"
 #include "ui/screen_pwr.h"
@@ -386,6 +387,11 @@ static int cmd_am(int argc, char **argv)
         print_am_status();
         return 0;
     }
+    if (strcmp(argv[1], "i2c") == 0) {
+        buzz_audio_dump_mic_events();
+        power_axp_dump_i2c_events();
+        return 0;
+    }
     if (strcmp(argv[1], "miccycle") == 0 && argc == 3) {
         char *end = NULL;
         const long n = strtol(argv[2], &end, 10);
@@ -629,8 +635,28 @@ static int cmd_quality(int argc, char **argv)
 // 并发有卡死前科，M5_PLAN §9 登记，不接应用）
 static int cmd_settings(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (argc >= 2 && strcmp(argv[1], "beep") == 0) {
+        if (argc == 2) {
+            printf("beep runtime=%s nv=%s\n",
+                   beep_is_enabled() ? "on" : "off",
+                   settings_get_u8(SETTINGS_BEEP_ENABLED) != 0u ? "on" : "off");
+            return 0;
+        }
+        bool on = false;
+        if (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "1") == 0) {
+            on = true;
+        } else if (strcmp(argv[2], "off") == 0 || strcmp(argv[2], "0") == 0) {
+            on = false;
+        } else {
+            printf("用法: settings beep [on|off]\n");
+            return 1;
+        }
+        // 与 buzz_cmds 设置更新路径一致：持久化 NVS + 立即生效运行时开关
+        settings_set_u8(SETTINGS_BEEP_ENABLED, on ? 1u : 0u);
+        beep_set_enabled(on);
+        printf("beep 已设为 %s saveOk=%d\n", on ? "on" : "off", (int)settings_last_save_ok());
+        return 0;
+    }
     printf("rec_quality : %u（0 标准44k / 1 省空间24k）\n",
            (unsigned)settings_get_u8(SETTINGS_REC_QUALITY));
     printf("mic_gain    : %.1f dB\n", (double)settings_get_float(SETTINGS_MIC_GAIN_DB));
@@ -1342,8 +1368,8 @@ esp_err_t console_cmd_start_repl(void)
     };
     const esp_console_cmd_t settings_cmd = {
         .command = "settings",
-        .help = "设置项总览（NVS 持久化：质量/增益/提示音/亮度/熄屏时间）",
-        .hint = NULL,
+        .help = "设置项总览（NVS 持久化：质量/增益/提示音/亮度/熄屏时间）；settings beep [on|off] 查改提示音",
+        .hint = "[beep [on|off]]",
         .func = &cmd_settings,
     };
     const esp_console_cmd_t rtc_cmd = {
