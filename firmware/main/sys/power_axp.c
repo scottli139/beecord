@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "board.h"
 #include "driver/i2c_master.h"
@@ -30,6 +31,10 @@
 
 #include "ui/ui_task.h"
 #include "ui/ui_toast.h"
+#include "ui/screen_pwr.h"
+#ifdef BEECORD_HAS_MED
+#include "med/med_service.h"
+#endif
 
 static const char *TAG = "power";
 
@@ -612,6 +617,155 @@ int power_axp_mon_stop(void)
     s_mon_stop_req = true;
     printf("mon stop requested\n");
     return 0;
+}
+
+static TaskHandle_t s_pslog_task_handle;
+static volatile bool s_pslog_stop_req;
+static FILE *s_pslog_file;
+static uint32_t s_pslog_lines;
+static uint32_t s_pslog_duration_ms;
+static char s_pslog_name[24];
+static bool s_slog_prev_med_suppress;
+
+#ifdef BEECORD_HAS_MED
+static bool slog_med_suppress_get(void)
+{
+    return med_service_diag_suppressed();
+}
+static void slog_med_suppress_set(bool on)
+{
+    med_service_diag_set_suppress(on);
+}
+#else
+static bool slog_med_suppress_get(void)
+{
+    return false;
+}
+static void slog_med_suppress_set(bool on)
+{
+    (void)on;
+}
+#endif
+
+static void pwr_slog_task(void *arg)
+{
+    (void)arg;
+    FILE *f = s_pslog_file;
+    const uint32_t duration_ms = s_pslog_duration_ms;
+    if (f != NULL) {
+        fprintf(f, "t_ms,up_ms,st1,st2,vbat_mv,vbus_mv,vsys_mv,reg34,scr_off,err\n");
+        fflush(f);
+        (void)fsync(fileno(f));
+    }
+    const int64_t start_us = esp_timer_get_time();
+    const TickType_t step_ticks = pdMS_TO_TICKS(1000u) > 0u ? pdMS_TO_TICKS(1000u) : 1u;
+    TickType_t next_wake = xTaskGetTickCount();
+    while (f != NULL && !s_pslog_stop_req &&
+           (uint32_t)((esp_timer_get_time() - start_us) / 1000LL) < duration_ms) {
+        uint8_t adc[10] = { 0 };
+        uint8_t st[2] = { 0xFFu, 0xFFu };
+        const esp_err_t r_adc = read_regs(0x34, adc, sizeof(adc));
+        const esp_err_t r_st = read_regs(0x00, st, sizeof(st));
+        const unsigned err_mask = (r_adc != ESP_OK ? 1u : 0u) | (r_st != ESP_OK ? 2u : 0u);
+        const uint32_t vbat = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[0] & 0x3Fu) << 8) | adc[1]) : 0u;
+        const uint32_t vbus = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[4] & 0x3Fu) << 8) | adc[5]) : 0u;
+        const uint32_t vsys = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[6] & 0x3Fu) << 8) | adc[7]) : 0u;
+        const uint32_t t_ms = (uint32_t)((esp_timer_get_time() - start_us) / 1000LL);
+        const uint32_t up_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+        fprintf(f, "%" PRIu32 ",%" PRIu32 ",%02X,%02X,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%02X,%u,%u\n",
+                t_ms, up_ms, st[0], st[1], vbat, vbus, vsys, adc[0],
+                (unsigned)(screen_pwr_is_off() ? 1u : 0u), err_mask);
+        fflush(f);
+        (void)fsync(fileno(f));
+        s_pslog_lines++;
+        vTaskDelayUntil(&next_wake, step_ticks);
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    slog_med_suppress_set(s_slog_prev_med_suppress);
+    s_pslog_file = NULL;
+    printf("PSLOG_DONE name=%s lines=%lu\n", s_pslog_name, (unsigned long)s_pslog_lines);
+    fflush(stdout);
+    s_pslog_task_handle = NULL;
+    vTaskDelete(NULL);
+}
+
+int power_axp_pslog_start(const char *name, uint32_t duration_s)
+{
+    if (name == NULL) {
+        return 1;
+    }
+    const size_t len = strlen(name);
+    if (len == 0u || len >= sizeof(s_pslog_name)) {
+        printf("slog name length must be 1..%u\n", (unsigned)(sizeof(s_pslog_name) - 1u));
+        return 1;
+    }
+    for (size_t i = 0; i < len; ++i) {
+        const char c = name[i];
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!ok) {
+            printf("slog name only allows [A-Za-z0-9_-]\n");
+            return 1;
+        }
+    }
+    if (duration_s < 10u || duration_s > 1200u) {
+        printf("slog duration must be 10..1200 s\n");
+        return 1;
+    }
+    if (s_pslog_task_handle != NULL) {
+        printf("slog already running\n");
+        return 1;
+    }
+    char path[80];
+    snprintf(path, sizeof(path), "%s/PL_%s.CSV", BOARD_SD_MOUNT_POINT, name);
+    FILE *f = fopen(path, "w");
+    if (f == NULL) {
+        printf("slog fopen failed: %s (TF card mounted?)\n", path);
+        return 1;
+    }
+    s_pslog_file = f;
+    s_pslog_duration_ms = duration_s * 1000u;
+    s_pslog_lines = 0u;
+    s_pslog_stop_req = false;
+    memset(s_pslog_name, 0, sizeof(s_pslog_name));
+    memcpy(s_pslog_name, name, len);
+    s_slog_prev_med_suppress = slog_med_suppress_get();
+    slog_med_suppress_set(true);
+    // 栈在内部 SRAM（xTaskCreate 默认），写 FATFS/SDMMC 不关闭内部 SPI flash cache
+    if (xTaskCreate(pwr_slog_task, "pwr_slog", 6144u, NULL, tskIDLE_PRIORITY + 1u,
+                    &s_pslog_task_handle) != pdPASS) {
+        slog_med_suppress_set(s_slog_prev_med_suppress);
+        fclose(f);
+        s_pslog_file = NULL;
+        s_pslog_task_handle = NULL;
+        printf("slog task create failed\n");
+        return 1;
+    }
+    printf("slog started file=%s period=1s duration=%lu s med_suppress=1(RAM)\n", path,
+           (unsigned long)duration_s);
+    return 0;
+}
+
+int power_axp_pslog_stop(void)
+{
+    if (s_pslog_task_handle == NULL) {
+        printf("slog not running\n");
+        return 1;
+    }
+    s_pslog_stop_req = true;
+    printf("slog stop requested\n");
+    return 0;
+}
+
+void power_axp_pslog_status(void)
+{
+    printf("slog running=%d lines=%lu name=%s\n", s_pslog_task_handle != NULL ? 1 : 0,
+           (unsigned long)s_pslog_lines, s_pslog_name);
 }
 
 int power_axp_key_trace(uint32_t duration_ms)

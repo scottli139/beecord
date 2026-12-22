@@ -1471,6 +1471,18 @@ int med_service_handle_command(uint8_t req_type, const uint8_t *payload, uint32_
     return n;
 }
 
+static volatile bool s_diag_suppress;
+
+void med_service_diag_set_suppress(bool suppress)
+{
+    s_diag_suppress = suppress;
+}
+
+bool med_service_diag_suppressed(void)
+{
+    return s_diag_suppress;
+}
+
 void med_service_get_status(med_service_status_t *out)
 {
     if (out == NULL) {
@@ -1575,7 +1587,9 @@ static void target_publish(void *ctx, const med_snapshot_t *snap)
 static void target_play_beep(void *ctx)
 {
     (void)ctx;
-    (void)beep_play(BEEP_EVT_MEDICATION);
+    if (!med_service_diag_suppressed()) {
+        (void)beep_play(BEEP_EVT_MEDICATION);
+    }
 }
 
 static const med_service_hooks_t s_target_hooks = {

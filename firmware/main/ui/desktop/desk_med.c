@@ -1772,7 +1772,7 @@ void desk_med_overlay_render(const med_snapshot_t *snap, const device_snapshot_t
 
     const int ps = desk_med_prompt_slot(snap);
     const bool blocked = overlay_blocked(main_snap);
-    const bool visible = ps >= 0 && !blocked;
+    const bool visible = ps >= 0 && !blocked && !med_service_diag_suppressed();
     bool prompt_event = false;
     if (visible) {
         const uint8_t prompt_count = snap->slots[ps].prompt_count;

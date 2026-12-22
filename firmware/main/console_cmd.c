@@ -642,8 +642,32 @@ static int cmd_pwr(int argc, char **argv)
             const bool do_fix = argc >= 3 && strcmp(argv[2], "fix") == 0;
             return power_axp_dcdc_rails_cmd(do_fix);
         }
+#ifdef BEECORD_HAS_MED
+        if (strcmp(argv[1], "medmute") == 0) {
+            if (argc >= 3 && (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "off") == 0)) {
+                med_service_diag_set_suppress(strcmp(argv[2], "on") == 0);
+            }
+            printf("medmute=%d (RAM only)\n", med_service_diag_suppressed() ? 1 : 0);
+            return 0;
+        }
+#endif
+        if (strcmp(argv[1], "slog") == 0) {
+            if (argc >= 3 && strcmp(argv[2], "stop") == 0) {
+                return power_axp_pslog_stop();
+            }
+            if (argc < 3 || strcmp(argv[2], "status") == 0) {
+                power_axp_pslog_status();
+                return 0;
+            }
+            const long dur_s = argc >= 4 ? strtol(argv[3], NULL, 10) : 900;
+            if (dur_s < 10 || dur_s > 1200) {
+                printf("Usage: pwr slog <name A-Za-z0-9_> [duration_s 10..1200] | pwr slog stop\n");
+                return 1;
+            }
+            return power_axp_pslog_start(argv[2], (uint32_t)dur_s);
+        }
         if (strcmp(argv[1], "irq") != 0) {
-            printf("Usage: pwr [irq|raw|detail|keyon|keytrace [ms]|reg <hex> [n]|mon [ms] [s]|mon stop|rails [fix]]\n");
+            printf("Usage: pwr [irq|raw|detail|keyon|keytrace [ms]|reg <hex> [n]|mon [ms] [s]|mon stop|rails [fix]|slog ...]\n");
             return 1;
         }
         uint8_t enable[3] = { 0 };

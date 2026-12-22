@@ -1272,3 +1272,14 @@ void sim_backend_init(void)
     s_transfer_timer = lv_timer_create(transfer_step, SIM_TRANSFER_STEP_MS, NULL);
     lv_timer_pause(s_transfer_timer);
 }
+
+
+bool med_service_diag_suppressed(void)
+{
+    return false;
+}
+
+void med_service_diag_set_suppress(bool suppress)
+{
+    (void)suppress;
+}

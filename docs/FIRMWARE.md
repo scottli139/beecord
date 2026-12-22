@@ -178,6 +178,21 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
     `PMON <t_ms> <vbat_mv> <vbus_mv> <vsys_mv> <st1> <st2> <reg34> <err>` 到 USB 控制台，**不阻塞 REPL、不写寄存器、不落 flash**，
     可随时用 `pwr mon stop` 提前停止，结束输出 `PMON_SUM` 最小电压与 I²C 统计。串口直吐可在设备掉电瞬间保留最后电压轨迹；
   - `pwr rails`（只读检查并打印漂移/修复计数）与 `pwr rails fix`（立即执行一次带确认的守护恢复；在 console 任务内部 SRAM 栈执行）。
+- **TF 卡 1Hz 电源曲线记录 `pwr slog` 与内存提醒抑制（build 630～632，仅 2.16 提醒联动）**：
+  - `pwr slog <name> [duration_s 10..1200]` / `pwr slog stop` / `pwr slog`（查状态）：在内部 SRAM 栈低优先级任务里以 **1Hz** 写
+    `/sdcard/PL_<name>.CSV`（`name` 仅允许 `[A-Za-z0-9_-]` 1..23 字符，防路径穿越），列：
+    `t_ms,up_ms,st1,st2,vbat_mv,vbus_mv,vsys_mv,reg34,scr_off,err`（`st1` bit5 为 `VBUS good` 位，用于精确切分纯电池段；
+    `scr_off` 为 `screen_pwr_is_off()`；`err` 记录 ADC/STATUS 读错误位）。结束或停止打印 `PSLOG_DONE`。
+    **每行必须 `fflush(f)` 后紧跟 `fsync(fileno(f))`**：FatFs 仅在 `f_sync`（`fflush` 不会触发）时把目录项文件大小与首簇链写回磁盘；
+    只调 `fflush` 时若中途 USB 复位／掉电（未执行 `f_close`），磁盘目录项仍为 `size=0`，`get` 读回 0 字节（实机踩坑验证；
+    加 `fsync` 后专门做过记录途中硬复位不 `f_close` 测试，成功读回中断前全部行）。
+  - 写 SD 走 FATFS/SDMMC，不关闭内部 SPI flash cache、不依赖 NVS 容量与 12 样本环形窗口；跑完插回 USB 后用 REPL
+    `get PL_<name>.CSV`（base64）导出完整曲线。纯电池段筛选条件为 `st1 & 0x20 == 0`（`VBUS good=0`，对应 `st1≈0x18`、
+    `st2≈0x55` 放电态），个别 `err!=0` 读失败行在统计斜率时剔除而不切碎时间段。
+  - **提醒抗干扰（仅 RAM、零持久化）**：`pwr slog` 启动时自动把 `med_service_diag_set_suppress(true)` 置位，并在任务结束
+    （含提前 `stop`）时恢复原值；重启同样清零。置位期间 `desk_med` 不显示提醒浮层、不调用 `screen_pwr_set_on(true)` 亮屏，
+    `med_service` 不播提醒提示音，**完全不改变提醒状态机、次数、计划或事件/NVS 记录**。另提供 `pwr medmute [on|off]`（仅 2.16
+    `BEECORD_HAS_MED` 编译）供手动查看/开关；宿主 `med_service.c` 内聚实现符号，`sim_backend.c` 补空桩，2.06 经宏守卫无依赖。
 - **压测期串口监听要点**：macOS 打开 `/dev/cu.usbmodem*` 会产生一次 `USB_UART_CHIP_RESET`（DTR/RTS 由系统默认拉高），
   因此监听必须**一次打开、长开不重开**；若用于掉电重连场景，守护脚本应在端口消失重枚举后先等 **≥10s** 让首次 `POWERON`
   完成启动落盘（实测 `diag_esp_record_boot` 在约 4.6s 才写记录，等 4s 时开串口在 4.51s 触发 USB 复位，恰在落盘前 0.1s 把首次
@@ -240,8 +255,8 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   `lowvolt` 和 `repair`；启动记录的 `batteryValid` 同样要求 `0x34` 高两位为零。
   `tools/diag_export.py` 导出完成后自动打印最近 `POWERON` 启动来源、事故快照末段样本及当前最新样本摘要。
 - REPL `diag history` 查看启动历史，`diag power` 查看电源窗口，`diag export` 输出全部 JSONL，
-  `pwr detail` 即时读取完整电源／温度通道与 `I2C_DIAG` 统计，另有只读的 `pwr reg`、`pwr mon` 与
-  `pwr rails [fix]`（见上节）。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
+  `pwr detail` 即时读取完整电源／温度通道与 `I2C_DIAG` 统计，另有只读的 `pwr reg`、`pwr mon`、`pwr rails [fix]`、
+  写 TF 卡的 `pwr slog` 与 RAM 提醒抑制的 `pwr medmute`（见上节）。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
   导出结果因此多出一条当次 USB 复位记录和对应的新轮换窗口；独立事故快照不参与轮换。
 - 崩溃转储使用既有 64 KB `coredump` 分区，格式为 ELF + CRC32；保留崩溃任务及最多 12 个
   其他任务，使用 1792 B 独立内部 RAM 转储栈。`diag coredump` 查看摘要，

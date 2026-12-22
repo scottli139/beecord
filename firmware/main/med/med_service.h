@@ -110,6 +110,11 @@ void med_service_get_status(med_service_status_t *out);
 // 录音停止后一次性"有待处理的用药提醒"标志消费/清除
 void med_service_clear_alert_pending(void);
 
+// 仅 RAM 诊断抑制提醒亮屏/浮层显示与提醒提示音（不改状态机/次数/计划/事件/NVS），
+// 默认 false、重启失效；pwr slog 记录期间自动开启并在停止时恢复原值。
+void med_service_diag_set_suppress(bool suppress);
+bool med_service_diag_suppressed(void);
+
 #ifdef __cplusplus
 }
 #endif
