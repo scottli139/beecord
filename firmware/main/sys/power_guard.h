@@ -46,6 +46,7 @@ typedef struct {
     uint32_t next_repair_uptime_s;
     uint16_t last_diag_vbat_mv;
     uint8_t invalid_streak;
+    uint8_t vbat_h_bad_streak;
     uint8_t repair_fails;
     uint8_t vlow_count;
     uint8_t vlow_release_count;
@@ -69,6 +70,13 @@ bool power_guard_adc_ctrl_bad(uint8_t adc_ctrl);
 bool power_guard_vbat_h_bad(uint8_t reg34);
 bool power_guard_ts_h_bad(uint8_t reg36);
 bool power_guard_values_valid(uint8_t reg34, uint16_t vbat_mv, uint8_t raw_pct);
+
+// AXP2101 DCDC 配置基线（0x80..0x85 共 6 字节）：0x80=0x0F（DCDC1~4 使能、非强制 CCM）、
+// 0x81=0x00（默认 Auto PWM/PFM）、0x82..0x85 = 3.3V/0.9V/1.2V/1.8V。
+// 该域为 PMIC System Reset 域，总线错写后跨 SoC 热复位残留，需要守护纠偏。
+#define POWER_GUARD_DCDC_CFG_LEN 6u
+void power_guard_dcdc_cfg_expected(uint8_t out[POWER_GUARD_DCDC_CFG_LEN]);
+bool power_guard_dcdc_cfg_bad(const uint8_t cfg[POWER_GUARD_DCDC_CFG_LEN]);
 
 bool power_guard_request_repair(power_guard_t *g, uint32_t now_s);
 void power_guard_note_repair_result(power_guard_t *g, uint32_t now_s, bool ok);

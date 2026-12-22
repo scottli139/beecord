@@ -110,6 +110,27 @@ bool power_guard_values_valid(uint8_t reg34, uint16_t vbat_mv, uint8_t raw_pct)
            raw_pct <= 100u;
 }
 
+void power_guard_dcdc_cfg_expected(uint8_t out[POWER_GUARD_DCDC_CFG_LEN])
+{
+    static const uint8_t k_expected[POWER_GUARD_DCDC_CFG_LEN] = {
+        0x0Fu, 0x00u, 0x12u, 0x28u, 0x46u, 0x64u,
+    };
+    if (out != NULL) {
+        memcpy(out, k_expected, sizeof(k_expected));
+    }
+}
+
+bool power_guard_dcdc_cfg_bad(const uint8_t cfg[POWER_GUARD_DCDC_CFG_LEN])
+{
+    static const uint8_t k_expected[POWER_GUARD_DCDC_CFG_LEN] = {
+        0x0Fu, 0x00u, 0x12u, 0x28u, 0x46u, 0x64u,
+    };
+    if (cfg == NULL) {
+        return true;
+    }
+    return memcmp(cfg, k_expected, sizeof(k_expected)) != 0;
+}
+
 static bool repair_cooldown_begin(power_guard_t *g, uint32_t now_s)
 {
     if (time_reached(now_s, g->next_repair_uptime_s)) {
@@ -202,10 +223,15 @@ void power_guard_feed(power_guard_t *g, uint32_t now_s, bool sample_ok, uint8_t 
 
     bool repair_due = false;
     if (vbat_h_bad) {
-        if (repair_cooldown_begin(g, now_s)) {
+        if (g->vbat_h_bad_streak < 255u) {
+            g->vbat_h_bad_streak++;
+        }
+        if (g->vbat_h_bad_streak >= 2u && repair_cooldown_begin(g, now_s)) {
             out->actions |= POWER_GUARD_ACT_REPAIR_ADC;
         }
         repair_due = true;
+    } else {
+        g->vbat_h_bad_streak = 0u;
     }
 
     uint8_t ui_events = POWER_EVT_NONE;

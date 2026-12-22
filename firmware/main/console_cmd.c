@@ -574,14 +574,76 @@ static int cmd_pwr(int argc, char **argv)
                    sample.protection[0], sample.protection[1], sample.protection[2],
                    sample.dcdc[0], sample.dcdc[1], sample.dcdc[2], sample.dcdc[3],
                    sample.dcdc[4], sample.dcdc[5], sample.dcdc[6]);
+            uint32_t i2c_diag[3] = { 0 };
+            power_axp_get_i2c_diag(i2c_diag);
+            printf("I2C_DIAG firstErr=%lu recoverOk=%lu resyncFail=%lu\n",
+                   (unsigned long)i2c_diag[0], (unsigned long)i2c_diag[1],
+                   (unsigned long)i2c_diag[2]);
             return ret == ESP_OK ? 0 : 1;
         }
         if (strcmp(argv[1], "keytrace") == 0) {
             const uint32_t ms = argc >= 3 ? (uint32_t)strtoul(argv[2], NULL, 10) : 20000u;
             return power_axp_key_trace(ms);
         }
+        if (strcmp(argv[1], "reg") == 0) {
+            if (argc < 3) {
+                printf("Usage: pwr reg <hex_addr> [count 1..32]\n");
+                return 1;
+            }
+            char *end = NULL;
+            const unsigned long addr_l = strtoul(argv[2], &end, 16);
+            if (end == argv[2] || *end != '\0' || addr_l > 0xFFu) {
+                printf("invalid hex addr: %s\n", argv[2]);
+                return 1;
+            }
+            const long count_l = argc >= 4 ? strtol(argv[3], NULL, 10) : 1;
+            if (count_l < 1 || count_l > 32) {
+                printf("count must be 1..32\n");
+                return 1;
+            }
+            uint8_t one[32] = { 0 };
+            uint8_t blk[32] = { 0 };
+            unsigned one_errs = 0;
+            for (long i = 0; i < count_l; ++i) {
+                const esp_err_t r = power_axp_debug_read_regs(
+                    (uint8_t)(addr_l + (unsigned long)i), &one[i], 1);
+                if (r != ESP_OK) {
+                    one[i] = 0xFFu;
+                    one_errs++;
+                }
+            }
+            const esp_err_t rblk = power_axp_debug_read_regs(
+                (uint8_t)addr_l, blk, (uint32_t)count_l);
+            printf("ONE 0x%02lX (%u errs):", addr_l, one_errs);
+            for (long i = 0; i < count_l; ++i) {
+                printf(" %02X", one[i]);
+            }
+            printf("\nBLK 0x%02lX (%s):", addr_l, rblk == ESP_OK ? "ok" : esp_err_to_name(rblk));
+            for (long i = 0; i < count_l; ++i) {
+                printf(" %02X", blk[i]);
+            }
+            printf("\n");
+            return (one_errs == 0u && rblk == ESP_OK) ? 0 : 1;
+        }
+        if (strcmp(argv[1], "mon") == 0) {
+            if (argc >= 3 && strcmp(argv[2], "stop") == 0) {
+                return power_axp_mon_stop();
+            }
+            const long period_ms = argc >= 3 ? strtol(argv[2], NULL, 10) : 50;
+            const long duration_s = argc >= 4 ? strtol(argv[3], NULL, 10) : 60;
+            if (period_ms < 5 || period_ms > 1000 || duration_s < 1 || duration_s > 300) {
+                printf("Usage: pwr mon [period_ms 5..1000] [duration_s 1..300] | pwr mon stop\n");
+                return 1;
+            }
+            return power_axp_mon_start((uint32_t)period_ms,
+                                       (uint32_t)(duration_s * 1000L));
+        }
+        if (strcmp(argv[1], "rails") == 0) {
+            const bool do_fix = argc >= 3 && strcmp(argv[2], "fix") == 0;
+            return power_axp_dcdc_rails_cmd(do_fix);
+        }
         if (strcmp(argv[1], "irq") != 0) {
-            printf("Usage: pwr [irq|raw|detail|keyon|keytrace [ms]]\n");
+            printf("Usage: pwr [irq|raw|detail|keyon|keytrace [ms]|reg <hex> [n]|mon [ms] [s]|mon stop|rails [fix]]\n");
             return 1;
         }
         uint8_t enable[3] = { 0 };

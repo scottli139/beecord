@@ -393,18 +393,12 @@ void diag_power_init(const diag_power_store_t *store, void *ctx)
     }
 }
 
-bool diag_power_should_capture_incident(bool is_poweron_reset, bool pmic_off_valid,
-                                        uint8_t pmic_off)
+bool diag_power_should_capture_incident(bool is_poweron_reset,
+                                        bool expected_manual_poweroff)
 {
-    if (!is_poweron_reset) {
-        return false;
-    }
-    // 纯按键长按 OFFLEVEL 关机（仅 bit0）后重新按键开机属人为正常开关机，不覆盖事故快照；
-    // 欠压/过压/过温/软件关机/复合位/读取失败等一律照常封存。
-    if (pmic_off_valid && pmic_off == 0x01u) {
-        return false;
-    }
-    return true;
+    // 仅靠 PMIC 0x21（POR 域历史位）无法区分人为关机：BOD／瞬态欠压掉电不会刷新该寄存器，
+    // 可能残留人为关机的 0x01。改为仅凭固件在长按关机流程中写入的一次性 NVS 预期标记判定。
+    return is_poweron_reset && !expected_manual_poweroff;
 }
 
 int diag_power_capture_poweron(uint32_t new_boot_seq)

@@ -657,14 +657,13 @@ static void test_record_reason_forces_immediate_persist(void)
 
 static void test_should_capture_incident_skips_manual_pwr_off(void)
 {
-    CHECK(!diag_power_should_capture_incident(false, true, 0x01));
-    CHECK(!diag_power_should_capture_incident(true, true, 0x01));
-    CHECK(diag_power_should_capture_incident(true, true, 0x20));
-    CHECK(diag_power_should_capture_incident(true, true, 0x80));
-    CHECK(diag_power_should_capture_incident(true, true, 0x21));
-    CHECK(diag_power_should_capture_incident(true, true, 0x03));
-    CHECK(diag_power_should_capture_incident(true, true, 0x00));
-    CHECK(diag_power_should_capture_incident(true, false, 0x01));
+    // 非 POWERON（USB 复位等）不封存
+    CHECK(!diag_power_should_capture_incident(false, false));
+    CHECK(!diag_power_should_capture_incident(false, true));
+    // 一次性预期人为关机标记存在：跳过覆盖
+    CHECK(!diag_power_should_capture_incident(true, true));
+    // 无预期标记的一切 POWERON（含 BOD／欠压残留旧 pmicOff 的情况）一律封存事故快照
+    CHECK(diag_power_should_capture_incident(true, false));
 }
 
 static void test_adc_debug_unknown_and_flush_reason(void)

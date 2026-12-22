@@ -63,6 +63,8 @@ static bool s_key_irq_ready;
 static volatile bool s_key_trace_active;
 static pwr_key_fsm_t s_key_fsm;
 static volatile bool s_flush_requested;
+static volatile bool s_exp_pwroff_pending;
+static volatile bool s_exp_pwroff_val;
 static TaskHandle_t s_power_task_handle;
 static bool s_battery_present;
 static esp_err_t s_last_sample_err = ESP_ERR_INVALID_STATE;
@@ -72,10 +74,37 @@ static bool s_boot_config_valid;
 // 寄存器读：先写 reg 地址再读（新驱动单 API 完成 restart）
 static esp_err_t sample_once(void);
 
-static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
+static uint32_t s_i2c_err_count;
+static uint32_t s_i2c_recover_count;
+static uint32_t s_i2c_resync_fail_count;
+
+static esp_err_t read_regs_raw(uint8_t reg, uint8_t *buf, uint32_t len)
 {
     ESP_RETURN_ON_FALSE(s_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "axp device not ready");
     return i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100));
+}
+
+static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
+{
+    const esp_err_t ret = read_regs_raw(reg, buf, len);
+    if (ret == ESP_OK) {
+        return ESP_OK;
+    }
+    __atomic_add_fetch(&s_i2c_err_count, 1u, __ATOMIC_RELAXED);
+    // NACK/超时后 IDF 仅复位主机侧 FSM（clear_bus=false），从机寄存器指针可能错位；
+    // 100Hz tick 下 3ms 会被 pdMS_TO_TICKS 取整成 0 tick，必须给足 20ms（2 tick）真实退避，
+    // 再读固定芯片 ID(0x03==0x4A) 验证地址/指针/ACK 对齐，成功后才重试一次原读。
+    vTaskDelay(pdMS_TO_TICKS(20));
+    uint8_t chip_id = 0;
+    if (read_regs_raw(0x03u, &chip_id, 1) != ESP_OK || chip_id != 0x4Au) {
+        __atomic_add_fetch(&s_i2c_resync_fail_count, 1u, __ATOMIC_RELAXED);
+        return ret;
+    }
+    const esp_err_t retry = read_regs_raw(reg, buf, len);
+    if (retry == ESP_OK) {
+        __atomic_add_fetch(&s_i2c_recover_count, 1u, __ATOMIC_RELAXED);
+    }
+    return retry;
 }
 
 static esp_err_t write_reg(uint8_t reg, uint8_t value)
@@ -130,6 +159,8 @@ static void read_diag_group(uint8_t reg, void *out, uint32_t len, uint8_t bit,
             *first_err = ret;
         }
     }
+    // 组间留 1 tick（100Hz 下 10ms）STOP→START 间隔，避免背靠背读写诱发 PMIC 首起 NACK
+    vTaskDelay(pdMS_TO_TICKS(10));
 }
 
 esp_err_t power_axp_config_diag_read(diag_pmic_config_t *out)
@@ -165,95 +196,105 @@ esp_err_t power_axp_get_boot_config(diag_pmic_config_t *out)
 // 修复 ADC 测量配置：0x30 通道使能（清调试高位/多余 GPADC，保留 TS 位），
 // 0x34 bit7:6 与 0x36 bit6（ch_dbg_en 调试复用位）。绝不触碰 DCDC/LDO 开关或保护阈值。
 // 各寄存器独立尝试并读回校验；任一读写失败记入 out_ok_all=false。
+// ADC 自修复采用 fail-fast：任一寄存器读取或写入/读回校验失败立即返回，绝不在异常总线上继续写后续寄存器。
 static esp_err_t repair_adc_config(bool *out_ok_all, bool *out_wrote_any)
 {
-    bool ok_all = true;
     bool wrote_any = false;
-    esp_err_t first_err = ESP_OK;
+    esp_err_t err = ESP_OK;
 
     uint8_t reg30 = 0;
-    esp_err_t ret = read_regs(0x30, &reg30, 1);
-    if (ret != ESP_OK) {
-        ok_all = false;
-        if (first_err == ESP_OK) {
-            first_err = ret;
-        }
-    } else if (power_guard_adc_ctrl_bad(reg30)) {
+    if (read_regs(0x30, &reg30, 1) != ESP_OK) {
+        err = ESP_ERR_INVALID_STATE;
+        goto fail;
+    }
+    if (power_guard_adc_ctrl_bad(reg30)) {
         const uint8_t target = power_guard_adc_ctrl_target(reg30);
-        ret = write_reg(0x30, target);
         uint8_t back = 0;
-        const esp_err_t rback = read_regs(0x30, &back, 1);
-        if (ret == ESP_OK && rback == ESP_OK && !power_guard_adc_ctrl_bad(back)) {
-            wrote_any = true;
-        } else {
-            ok_all = false;
-            if (first_err == ESP_OK) {
-                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
-            }
+        if (write_reg(0x30, target) != ESP_OK || read_regs(0x30, &back, 1) != ESP_OK ||
+            power_guard_adc_ctrl_bad(back)) {
+            err = ESP_ERR_INVALID_RESPONSE;
+            goto fail;
         }
+        wrote_any = true;
     }
 
     uint8_t reg34 = 0;
-    ret = read_regs(REG_VBAT_H, &reg34, 1);
-    if (ret != ESP_OK) {
-        ok_all = false;
-        if (first_err == ESP_OK) {
-            first_err = ret;
-        }
-    } else if (power_guard_vbat_h_bad(reg34)) {
-        ret = write_reg(REG_VBAT_H, (uint8_t)(reg34 & 0x3Fu));
+    if (read_regs(REG_VBAT_H, &reg34, 1) != ESP_OK) {
+        err = ESP_ERR_INVALID_STATE;
+        goto fail;
+    }
+    if (power_guard_vbat_h_bad(reg34)) {
         uint8_t back = 0;
-        const esp_err_t rback = read_regs(REG_VBAT_H, &back, 1);
-        if (ret == ESP_OK && rback == ESP_OK && !power_guard_vbat_h_bad(back)) {
-            wrote_any = true;
-        } else {
-            ok_all = false;
-            if (first_err == ESP_OK) {
-                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
-            }
+        if (write_reg(REG_VBAT_H, (uint8_t)(reg34 & 0x3Fu)) != ESP_OK ||
+            read_regs(REG_VBAT_H, &back, 1) != ESP_OK || power_guard_vbat_h_bad(back)) {
+            err = ESP_ERR_INVALID_RESPONSE;
+            goto fail;
         }
+        wrote_any = true;
     }
 
     uint8_t reg36 = 0;
-    ret = read_regs(0x36, &reg36, 1);
-    if (ret != ESP_OK) {
-        ok_all = false;
-        if (first_err == ESP_OK) {
-            first_err = ret;
-        }
-    } else if (power_guard_ts_h_bad(reg36)) {
-        ret = write_reg(0x36, (uint8_t)(reg36 & 0xBFu));
+    if (read_regs(0x36, &reg36, 1) != ESP_OK) {
+        err = ESP_ERR_INVALID_STATE;
+        goto fail;
+    }
+    if (power_guard_ts_h_bad(reg36)) {
         uint8_t back = 0;
-        const esp_err_t rback = read_regs(0x36, &back, 1);
-        if (ret == ESP_OK && rback == ESP_OK && !power_guard_ts_h_bad(back)) {
-            wrote_any = true;
-        } else {
-            ok_all = false;
-            if (first_err == ESP_OK) {
-                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
-            }
+        if (write_reg(0x36, (uint8_t)(reg36 & 0xBFu)) != ESP_OK ||
+            read_regs(0x36, &back, 1) != ESP_OK || power_guard_ts_h_bad(back)) {
+            err = ESP_ERR_INVALID_RESPONSE;
+            goto fail;
         }
+        wrote_any = true;
     }
 
     if (out_ok_all != NULL) {
-        *out_ok_all = ok_all;
+        *out_ok_all = true;
     }
     if (out_wrote_any != NULL) {
         *out_wrote_any = wrote_any;
     }
-    return first_err;
+    return ESP_OK;
+
+fail:
+    if (out_ok_all != NULL) {
+        *out_ok_all = false;
+    }
+    if (out_wrote_any != NULL) {
+        *out_wrote_any = wrote_any;
+    }
+    return err;
+}
+
+// 紧挨着重读 0x30/0x34/0x36 三项调试位：全部读成功且仍有异常才允许进入修复写。
+static bool adc_cfg_still_bad_confirmed(void)
+{
+    uint8_t c30 = 0, c34 = 0, c36 = 0;
+    if (read_regs(0x30, &c30, 1) != ESP_OK || read_regs(REG_VBAT_H, &c34, 1) != ESP_OK ||
+        read_regs(0x36, &c36, 1) != ESP_OK) {
+        return false;
+    }
+    return power_guard_adc_ctrl_bad(c30) || power_guard_vbat_h_bad(c34) ||
+           power_guard_ts_h_bad(c36);
 }
 
 // 完整执行一次带前后现场取证的 ADC 自恢复；返回是否实际写入了寄存器。
 static bool do_adc_repair(const diag_power_sample_t *pre_sample, uint32_t now_s)
 {
+    if (!adc_cfg_still_bad_confirmed()) {
+        ESP_LOGW(TAG, "PMIC ADC repair skipped: unconfirmed by immediate re-read");
+        power_guard_note_repair_result(&s_guard, now_s, true);
+        return false;
+    }
+
     diag_power_sample_t before;
     if (pre_sample != NULL) {
         before = *pre_sample;
     } else {
         (void)power_axp_diag_sample(&before);
     }
-    (void)diag_esp_record_power_reason(&before, DIAG_POWER_SAVE_REPAIR, true);
+    // before 仅追加到 RAM 环形窗口，由 after 一次性 persist 落盘，减少异常期 NVS flash 写入。
+    (void)diag_esp_record_power_reason(&before, DIAG_POWER_SAVE_REPAIR, false);
 
     bool ok_all = false;
     bool wrote_any = false;
@@ -366,6 +407,213 @@ esp_err_t power_axp_key_debug_enable(void)
 
 // 只读按键中断原始序列采样：采样期间暂停后台 PWR IRQ 清除与按键消息投递，
 // 按 50ms 间隔读 0x49 并输出全部原始点，用于核实 PMIC 长/短按状态位真实时序。
+esp_err_t power_axp_debug_read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
+{
+    if (buf == NULL || len == 0u || len > 32u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return read_regs(reg, buf, len);
+}
+
+static uint32_t s_rail_drift_events;
+static uint32_t s_rail_fix_ok;
+static uint32_t s_rail_fix_fail;
+static uint32_t s_next_rail_check_s;
+
+// DCDC 配置守护：读 0x80..0x85 与干净基线比对；发现差异须隔 20ms 二次读值完全一致且 STATUS1 正常
+// 才认定为真实漂移（排除 I2C 读毛刺/指针错位）。恢复时只写差异项并逐项读回校验、任一步失败即停。
+static bool dcdc_rails_guard_impl(bool do_fix, bool verbose)
+{
+    uint8_t cur[POWER_GUARD_DCDC_CFG_LEN] = { 0 };
+    if (read_regs(0x80, cur, sizeof(cur)) != ESP_OK) {
+        if (verbose) {
+            printf("rails read 0x80..0x85 failed\n");
+        }
+        return false;
+    }
+    if (!power_guard_dcdc_cfg_bad(cur)) {
+        if (verbose) {
+            printf("rails OK: 0x80..85=%02X%02X%02X%02X%02X%02X drift=%lu fixOk=%lu fixFail=%lu\n",
+                   cur[0], cur[1], cur[2], cur[3], cur[4], cur[5],
+                   (unsigned long)__atomic_load_n(&s_rail_drift_events, __ATOMIC_RELAXED),
+                   (unsigned long)__atomic_load_n(&s_rail_fix_ok, __ATOMIC_RELAXED),
+                   (unsigned long)__atomic_load_n(&s_rail_fix_fail, __ATOMIC_RELAXED));
+        }
+        return true;
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(20));
+    uint8_t cfm[POWER_GUARD_DCDC_CFG_LEN] = { 0 };
+    uint8_t st1 = 0;
+    if (read_regs(0x80, cfm, sizeof(cfm)) != ESP_OK ||
+        memcmp(cur, cfm, sizeof(cur)) != 0 || power_guard_dcdc_cfg_bad(cfm) == false ||
+        read_regs(REG_STATUS1, &st1, 1) != ESP_OK || (st1 & 0x90u) != 0x10u) {
+        ESP_LOGW(TAG, "PMIC DCDC cfg mismatch unconfirmed or STATUS1 bad, skip writes");
+        if (verbose) {
+            printf("rails drift UNCONFIRMED, no writes\n");
+        }
+        return false;
+    }
+
+    __atomic_add_fetch(&s_rail_drift_events, 1u, __ATOMIC_RELAXED);
+    uint8_t exp[POWER_GUARD_DCDC_CFG_LEN];
+    power_guard_dcdc_cfg_expected(exp);
+    ESP_LOGW(TAG, "PMIC DCDC cfg drift %02X%02X%02X%02X%02X%02X -> expected %02X%02X%02X%02X%02X%02X (fix=%d)",
+             cfm[0], cfm[1], cfm[2], cfm[3], cfm[4], cfm[5],
+             exp[0], exp[1], exp[2], exp[3], exp[4], exp[5], (int)do_fix);
+    if (verbose) {
+        printf("rails DRIFT: %02X %02X %02X %02X %02X %02X\n", cfm[0], cfm[1], cfm[2],
+               cfm[3], cfm[4], cfm[5]);
+    }
+    if (!do_fix) {
+        if (verbose) {
+            printf("rails read-only, fix not requested\n");
+        }
+        return false;
+    }
+
+    bool ok = true;
+    for (size_t i = 0; i < POWER_GUARD_DCDC_CFG_LEN; ++i) {
+        if (cfm[i] == exp[i]) {
+            continue;
+        }
+        const uint8_t reg = (uint8_t)(0x80u + i);
+        uint8_t back = 0xFFu;
+        if (write_reg(reg, exp[i]) != ESP_OK || read_regs(reg, &back, 1) != ESP_OK ||
+            back != exp[i]) {
+            ok = false;
+            break;
+        }
+    }
+    if (ok) {
+        __atomic_add_fetch(&s_rail_fix_ok, 1u, __ATOMIC_RELAXED);
+    } else {
+        __atomic_add_fetch(&s_rail_fix_fail, 1u, __ATOMIC_RELAXED);
+    }
+    ESP_LOGW(TAG, "PMIC DCDC cfg restore ok=%d", (int)ok);
+
+    // 由内部 SRAM 栈任务调用（启动 power_axp_start / power_poll_task / console），落一条现场留证。
+    diag_power_sample_t sample;
+    (void)power_axp_diag_sample(&sample);
+    (void)diag_esp_record_power_reason(&sample, DIAG_POWER_SAVE_STATE, true);
+
+    if (verbose) {
+        uint8_t after[POWER_GUARD_DCDC_CFG_LEN] = { 0 };
+        if (read_regs(0x80, after, sizeof(after)) == ESP_OK) {
+            printf("rails AFTER: %02X %02X %02X %02X %02X %02X ok=%d\n", after[0], after[1],
+                   after[2], after[3], after[4], after[5], (int)ok);
+        }
+    }
+    return ok;
+}
+
+int power_axp_dcdc_rails_cmd(bool do_fix)
+{
+    return dcdc_rails_guard_impl(do_fix, true) ? 0 : 1;
+}
+
+void power_axp_get_i2c_diag(uint32_t out[3])
+{
+    if (out == NULL) {
+        return;
+    }
+    out[0] = __atomic_load_n(&s_i2c_err_count, __ATOMIC_RELAXED);
+    out[1] = __atomic_load_n(&s_i2c_recover_count, __ATOMIC_RELAXED);
+    out[2] = __atomic_load_n(&s_i2c_resync_fail_count, __ATOMIC_RELAXED);
+}
+
+static TaskHandle_t s_mon_task_handle;
+static volatile bool s_mon_stop_req;
+static uint32_t s_mon_period_ms;
+static uint32_t s_mon_duration_ms;
+
+static void pwr_mon_task(void *arg)
+{
+    (void)arg;
+    const uint32_t period_ms = s_mon_period_ms;
+    const uint32_t duration_ms = s_mon_duration_ms;
+    printf("# PMON t_ms vbat_mv vbus_mv vsys_mv st1 st2 reg34 err\n");
+    fflush(stdout);
+    const int64_t start_us = esp_timer_get_time();
+    const TickType_t step_ticks = pdMS_TO_TICKS(period_ms) > 0u ? pdMS_TO_TICKS(period_ms) : 1u;
+    TickType_t next_wake = xTaskGetTickCount();
+    uint32_t min_vbat = UINT32_MAX, min_vbus = UINT32_MAX, min_vsys = UINT32_MAX;
+    uint32_t n = 0, errs = 0;
+    while (!s_mon_stop_req &&
+           (uint32_t)((esp_timer_get_time() - start_us) / 1000LL) < duration_ms) {
+        uint8_t adc[10] = { 0 };
+        uint8_t st[2] = { 0xFFu, 0xFFu };
+        const esp_err_t r_adc = read_regs(0x34, adc, sizeof(adc));
+        const esp_err_t r_st = read_regs(0x00, st, sizeof(st));
+        const unsigned err_mask = (r_adc != ESP_OK ? 1u : 0u) | (r_st != ESP_OK ? 2u : 0u);
+        const uint32_t vbat = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[0] & 0x3Fu) << 8) | adc[1]) : 0u;
+        const uint32_t vbus = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[4] & 0x3Fu) << 8) | adc[5]) : 0u;
+        const uint32_t vsys = r_adc == ESP_OK ?
+            (uint32_t)(((uint16_t)(adc[6] & 0x3Fu) << 8) | adc[7]) : 0u;
+        if (r_adc == ESP_OK) {
+            if (vbat < min_vbat) min_vbat = vbat;
+            if (vbus < min_vbus) min_vbus = vbus;
+            if (vsys < min_vsys) min_vsys = vsys;
+        } else {
+            errs++;
+        }
+        const uint32_t t_ms = (uint32_t)((esp_timer_get_time() - start_us) / 1000LL);
+        printf("PMON %" PRIu32 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %02X %02X %02X %u\n",
+               t_ms, vbat, vbus, vsys, st[0], st[1], adc[0], err_mask);
+        fflush(stdout);
+        n++;
+        vTaskDelayUntil(&next_wake, step_ticks);
+    }
+    printf("PMON_SUM n=%" PRIu32 " errs=%" PRIu32 " min_vbat=%" PRIu32 " min_vbus=%" PRIu32
+           " min_vsys=%" PRIu32 " i2cErr=%lu rec=%lu resyncFail=%lu\n",
+           n, errs, n == errs ? 0u : min_vbat, n == errs ? 0u : min_vbus,
+           n == errs ? 0u : min_vsys,
+           (unsigned long)__atomic_load_n(&s_i2c_err_count, __ATOMIC_RELAXED),
+           (unsigned long)__atomic_load_n(&s_i2c_recover_count, __ATOMIC_RELAXED),
+           (unsigned long)__atomic_load_n(&s_i2c_resync_fail_count, __ATOMIC_RELAXED));
+    fflush(stdout);
+    s_mon_task_handle = NULL;
+    vTaskDelete(NULL);
+}
+
+int power_axp_mon_start(uint32_t period_ms, uint32_t duration_ms)
+{
+    if (period_ms < 5u || period_ms > 1000u || duration_ms < 100u || duration_ms > 300000u) {
+        printf("mon range: period 5..1000 ms, duration 0.1..300 s\n");
+        return 1;
+    }
+    if (s_mon_task_handle != NULL) {
+        printf("mon already running\n");
+        return 1;
+    }
+    s_mon_stop_req = false;
+    s_mon_period_ms = period_ms;
+    s_mon_duration_ms = duration_ms;
+    // 栈在内部 SRAM（xTaskCreate 默认），低优先级避免抢占 UI/按键/音频
+    if (xTaskCreate(pwr_mon_task, "pwr_mon", 4096u, NULL, tskIDLE_PRIORITY + 1u,
+                    &s_mon_task_handle) != pdPASS) {
+        s_mon_task_handle = NULL;
+        printf("mon task create failed\n");
+        return 1;
+    }
+    printf("mon started period=%lu ms duration=%lu s (stop: pwr mon stop)\n",
+           (unsigned long)period_ms, (unsigned long)(duration_ms / 1000u));
+    return 0;
+}
+
+int power_axp_mon_stop(void)
+{
+    if (s_mon_task_handle == NULL) {
+        printf("mon not running\n");
+        return 1;
+    }
+    s_mon_stop_req = true;
+    printf("mon stop requested\n");
+    return 0;
+}
+
 int power_axp_key_trace(uint32_t duration_ms)
 {
     if (duration_ms < 2000u || duration_ms > 30000u) {
@@ -512,8 +760,11 @@ static esp_err_t sample_once(void)
     uint8_t pct = 0;
 
     ESP_RETURN_ON_ERROR(read_regs(REG_STATUS1, &st1, 1), TAG, "read STATUS1");
+    vTaskDelay(pdMS_TO_TICKS(10));
     ESP_RETURN_ON_ERROR(read_regs(REG_STATUS2, &st2, 1), TAG, "read STATUS2");
+    vTaskDelay(pdMS_TO_TICKS(10));
     ESP_RETURN_ON_ERROR(read_regs(REG_VBAT_H, vbat, 2), TAG, "read VBAT");
+    vTaskDelay(pdMS_TO_TICKS(10));
     ESP_RETURN_ON_ERROR(read_regs(REG_PERCENT, &pct, 1), TAG, "read PERCENT");
 
     s_battery_present = (st1 & 0x08u) != 0u;
@@ -538,10 +789,24 @@ static void power_poll_task(void *arg)
     for (;;) {
         // 通知等待超时即 1Hz 周期；收到 flush 请求立即唤醒提前处理
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(POLL_PERIOD_MS));
+        if (s_exp_pwroff_pending) {
+            const bool val = s_exp_pwroff_val;
+            s_exp_pwroff_pending = false;
+            const esp_err_t er = diag_esp_set_expected_poweroff(val);
+            if (er != ESP_OK) {
+                ESP_LOGW(TAG, "set expected poweroff (%d) failed: %s", (int)val,
+                         esp_err_to_name(er));
+            }
+        }
         if (s_flush_requested) {
             s_flush_requested = false;
             // 本任务栈位于内部 SRAM（非 LVGL PSRAM 栈），可安全执行 NVS 写入
             (void)diag_esp_flush_power();
+        }
+        const uint32_t rail_now_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
+        if (rail_now_s >= s_next_rail_check_s) {
+            const bool rails_ok = dcdc_rails_guard_impl(true, false);
+            s_next_rail_check_s = rail_now_s + (rails_ok ? 10u : 30u);
         }
         const esp_err_t sample_ret = sample_once();
         s_last_sample_err = sample_ret;
@@ -591,8 +856,7 @@ static void power_poll_task(void *arg)
 
         bool did_repair = false;
         if (need_repair) {
-            (void)do_adc_repair(have_sample ? &sample : NULL, now_s);
-            did_repair = true;
+            did_repair = do_adc_repair(have_sample ? &sample : NULL, now_s);
         }
 
         if (!did_repair && have_sample) {
@@ -627,6 +891,8 @@ esp_err_t power_axp_start(void)
     s_key_irq_ready = false;
     s_battery_present = false;
     s_last_sample_err = ESP_ERR_INVALID_STATE;
+    // 启动先检查 DCDC 配置是否被此前总线错写漂移（System Reset 域跨热复位残留），必要时先恢复 3.3V 基线。
+    (void)dcdc_rails_guard_impl(true, false);
     const esp_err_t config_ret = power_axp_config_diag_read(&s_boot_config);
     s_boot_config_valid = true;
     if (config_ret != ESP_OK) {
@@ -681,6 +947,15 @@ esp_err_t power_axp_start(void)
 void power_axp_request_power_flush(void)
 {
     s_flush_requested = true;
+    if (s_power_task_handle != NULL) {
+        xTaskNotifyGive(s_power_task_handle);
+    }
+}
+
+void power_axp_request_expected_poweroff(bool expected)
+{
+    s_exp_pwroff_val = expected;
+    s_exp_pwroff_pending = true;
     if (s_power_task_handle != NULL) {
         xTaskNotifyGive(s_power_task_handle);
     }

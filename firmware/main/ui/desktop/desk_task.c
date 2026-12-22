@@ -100,10 +100,12 @@ static void handle_key_msg(const ui_msg_t *msg)
             desk_shell_navigate(DESK_PAGE_HOME);
             lv_display_trigger_activity(lv_display_get_default());
         } else if (ev == KEYD_EVENT_LONG_PRESS_4_5S) {
-            // 异步请电源任务（内部 RAM 栈）落盘，LVGL PSRAM 栈不可直写 NVS
+            // 先记预期关机标记再落盘（均由电源任务内部 RAM 栈写 NVS）；松手取消会清除标记
+            power_axp_request_expected_poweroff(true);
             power_axp_request_power_flush();
             desk_overlay_show_power();
         } else if (ev == KEYD_EVENT_WARN_CANCEL) {
+            power_axp_request_expected_poweroff(false);
             desk_overlay_hide_power();
         }
         break;

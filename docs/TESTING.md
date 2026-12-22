@@ -78,6 +78,67 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.17 2.16 DCDC 电压轨被 I²C 错写拉低与欠压锁死根因治理（build 624～627 内部诊断版）（2026-12-22）
+
+- **18:36 欠压掉电与漏封存复盘**（原始导出 `build/bod-incident-20261222-184200/`，串口日志 `build/key3-fix-serial.log`）：
+  - 插 USB 充电（VBUS≈4.95V、VBAT≈3.87V、约 37% 电量、CC 充电态）下 Studio 连续下载 12 个 OGG 后，屏幕于 uptime≈284.2s
+    进入模式 2（`disp_on_off`），≈284.7s 下载 `REC_6a8683502b554e69_6A86.OGG`（558878B）并发密集 notify 时出现
+    `E BOD: Brownout detector was triggered`，bootloader 打印到分区表即中断，USB 串口消失，整板黑屏约 5.5 分钟；
+    短按 PWR、拔插 USB 后短按均不亮，最后“长按 PWR 10～15s 松开再短按（约 2 次）”于 18:41:41 以 `POWERON` 恢复开机。
+    用户全程未动 USB 线。
+  - 旧规则因 `pmicOff`（POR 域）残留 `0x01` 跳过覆盖 `pwr_inc`，导致 BOD 前 30s 未进独立事故槽；同时上一窗口留住了
+    boot 128 `up=225s` 的两条 `repair` 样本（`0x34` 读到 `0xCF` 调试位后触发旧版立即修复写），以及 `ch_dbg_en` 自恢复真实生效的证据。
+- **根因链三项实锤与假设验证**：
+  1. **人为关机判定改为一次性 NVS `pwroff_exp`**（build 624）：`diag_power_should_capture_incident` 简化为
+     `is_poweron && !expected_manual_poweroff`；2.5s 警告与松手取消均经 `power_axp_request_expected_poweroff` 交电源任务
+     （内部 SRAM 栈）异步写/清 NVS，启动消费清零。宿主测试 `test_should_capture_incident_skips_manual_pwr_off` 已改为新签名断言。
+  2. **I²C 指针错位把 DCDC1 从 3.3V 写成 3.1V**：干净冷启动 `0x80..0x85=0F0012284664`（`0x82=0x12`），一次串口打开触发
+     `USB_UART_CHIP_RESET` 后下一启动变为 `7F6810284664`（`0x82=0x10`=3.1V）且跨热复位保持；同次启动读 `0x50` 返回
+     `10 28 46 64 00 00 00`（`0x82` 起的内容）且返回码成功。原理图确认 DCDC1=`VCC3V3` 同时供 ESP32 `VDD3P3` 与 LCD 排线 11/15 脚。
+     另查实 18:36 当次 DCDC1 仍为 `0x12`（3.3V），故 3.1V 是后续异步复位+总线异常引入的退化态，而原始 18:36 还涉及电源保护卡点
+     （PMIC DCDC1 UVP 2.805V/60µs 先于 SoC BOD level 7≈2.44V 动作并整板锁电）。
+  3. **IDF 5.5.6 错误路径级联**：NACK 返回 259 且日志为 DEBUG 静默；`fsm_rst=1` 不清中断位/不发 STOP；NACK 分支双 `trans_start`
+     后关中断 mask，残留中断在下一笔 `enable_intr_mask` 时触发又被 `xQueueReset` 清掉队列事件，造成持锁空等约 100ms 后失败——
+     解释了成簇 `firstErr`、~80～100ms 总线停顿与 RTC `ESP_ERR_TIMEOUT` 连带超时。另发现 `pdMS_TO_TICKS(3)` 在 100Hz tick 下等于
+     **0 tick**，导致 build 626 初版 3ms 探活退避形同虚设（build 626 实测 60s 内 `i2cErr=7`、`resyncFail=5`）。
+- **实现（build 625～627，均未公开发布）**：
+  - build 625：只读 `pwr reg <hex> [n]`（`ONE` 逐字节与 `BLK` 块读对照）、`pwr mon` 电压流；
+  - build 626：DCDC 基线守护（`power_guard_dcdc_cfg_*`，启动+周期 10s，二次 20ms 一致读 + `STATUS1` 校验确认后只写差异项并读回，
+    失败即停、落一条 `state` 现场，内部 SRAM 栈任务执行）；ADC 自修复改连续 2 拍确认 + 写前即时三寄存器复核 + `repair_adc_config`
+    fail-fast + `before` 不单独写 NVS；触控 SCL 400k→100kHz（仅 2.16）；后台独立任务版 `pwr mon` / `pwr mon stop` 不阻塞 REPL；
+  - build 627：PMIC 读失败后 **20ms（2 tick）** 真实退避 + `0x03==0x4A` 探活校验 + 原读单次重试（写接口不自动重试）；`sample_once`
+    与 `read_diag_group` 读间隔加 10ms；`rtc_pcf` I²C 超时 100→300ms；`pwr detail` 增加 `I2C_DIAG` 统计行。
+- **离线测试与构建**：`make -C firmware/test_host test` 全量 **36 个测试套件 0 失败**（`test_power_guard` 新增 DCDC 基线用例并更新
+  连续 2 拍确认契约，`test_diag_power` 适配新签名）。双板串行构建（先 2.06 验证共享代码编译、后 2.16 保留其 `managed_components`）
+  均通过，内部诊断版 `0.5.9 / build 627`：2.16 BIN `0x2c1000` 字节，SHA-256
+  `a4b6ed5fb3fd906684e21d6be02016c27ffff75c2a9940da8499ff35615034c3`；2.06 BIN `0x1d1000` 字节，SHA-256
+  `ef63e0396a9adaf279fcc8a5db923d741d94ded384f4a55e0ddb974dc77e0d87`（2.06 未刷机）。2.16 只写应用槽 `ota_0`（`0x410000`），
+  保留 NVS、录音与 otadata。压测辅助脚本与日志位于本地 `build/bod-ab-20261222/` 与 `build/*.py`（不入库）。
+- **实机压测结果（2.16 刷入 build 627，`ota_0`；电池已充至约 84～94%）**：
+  - **轨守护自动恢复验证**：刷入前 `0x82=0x10`（3.1V），刷入启动后 `pwr detail` 显示 `DCDC=0F001228466400`、`pwr rails` 为
+    `rails OK: 0x80..85=0F0012284664 drift=0`；后续守护进程打开串口产生 `USB_UART_CHIP_RESET`（boot 137）后仍保持 `0F0012284664`。
+  - **静置 45s 基线**：5 次完整 `diag_sample` 全部 `sampleErr=0`、`adcErr=0x0`（对比此前频繁多组 `FF` 失败明显改善）；
+    `I2C_DIAG` 的 `firstErr` 仅 +2（3→5）；仍有个别时刻 `0x49` 与 RTC 同时瞬时失败（如 uptime 34.2s，在模式 2 熄屏后约 1.4s），
+    初始 NACK 根因未完全归零，列为继续观察项。
+  - **A 组（模式 2，每轮熄屏确认 `off=1` 后 0.5s 立即下载目标大文件，轮间亮屏，3 轮）**：3/3 下载成功且 CRC 三方一致
+    （`crc16=20321`，55～61KB/s），零 `BOD`、零 `rst:` 重启、零轨漂移；1429 个有效 `PMON` 样本最小 VBAT/VBUS/VSYS 为
+    **4105 / 5053 / 4340 mV**，`st1/st2` 全程恒为 `38/32`（未进 VINDPM、未限流），`reg34` 调试位 0 次异常。
+  - **B 组（模式 0 纯黑覆盖层，同 A 时序 3 轮）**：3/3 CRC 一致通过，零重启零漂移；有效样本最小 VBAT/VBUS/VSYS 为
+    **4113 / 5054 / 4348 mV**。A、B 两组在压测全程均稳定，未观察到模式 2 特有的欠压跌落。
+  - **C 组（模式 2 全程熄屏不亮屏、连续 8 轮批下载，总时长约 190s，贴近 Studio 连续多文件同步）**：8/8 全部下载成功且 CRC 一致
+    （纯传输段约 9.2～9.8s/轮，55～60KB/s），约 3700 个有效 `PMON` 样本最小 VBAT/VBUS/VSYS 为 **4116 / 5041 / 4348 mV**，
+    零 BOD、零重启、零轨漂移。`pwr mon` 以 50ms 高频轮询叠加 BLE/SD 负载期间底层 `firstErr` 增加较多（大量经探活+重试恢复），
+    但最终结果全部成功、`pwr detail` 收尾 `sampleErr=0 ADC_ERR=0x0`、`rails OK`。
+  - **Studio 真实自动同步复测**：压测结束后重开 Beecord Studio，自动连上设备（参数与 18:36 一致：`itvl=15ms`、协商 `MTU=247`、
+    DLE `251B/2120us`）并连续自动下载 **8 个 OGG 文件全部完成**（54～59KB/s，`sync marked` 正常落标记），该会话窗口内
+    `buzz_dl` 完成 8/8，**0 条固件 warning/error 日志、0 BOD、0 重启、0 轨漂移**，同步后 `pwr detail` `VBAT=4122mV/94%`、`sampleErr=0`。
+- **尚待确认／边界说明**：
+  - 2.16 触控 100kHz 手感与点击精度待用户实滑确认；`pwroff_exp` 在“2.5s 警告后松手取消不残留”“人为长按 6s 关机再开机不覆盖
+    `pwr_inc`”两条实机流程待专项验证（代码逻辑已审，宿主规则单测已过）。
+  - BOD 等级与 PMIC `0x23`/`0x81` 欠压去抖阈值本轮刻意未改；若后续纯电池低电量或更重负载下仍复现深跌，再单独出方案评审
+    （如把 BOD 调到约 2.98V 让 SoC 在 PMIC UVP 之前复位自愈，或增加 UVP 去抖，须用户明确同意）。
+  - `pwr mon` 在 `vTaskDelayUntil` 后的时间戳仍受总线事务耗时与 `fflush` 影响，分析电压应以有效样本值与 `err` 列为准。
+
 ### 2.16 录音启停意图幂等与异步提示音修复（KEY3 停不了／补按重开）（2026-12-22）
 
 - **问题现象**：用户反馈按 KEY3 不能停止录音（一下一下短按、未出现“已暂停”），TF 卡上多出连续多个分段录音，

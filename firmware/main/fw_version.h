@@ -2,4 +2,4 @@
 #pragma once
 
 #define FW_VERSION "0.5.9"
-#define FW_BUILD 623u
+#define FW_BUILD 627u

@@ -58,7 +58,7 @@ static void test_dirty_samples_not_fed_to_smooth_or_low_logic(void)
     const float ema_before = g.power.ema;
     for (uint32_t t = 4; t <= 15; ++t) {
         out = feed(&g, t, true, 0xD0, 4157, 100, false);
-        CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) != 0u || t > 4);
+        CHECK_EQ_INT((out.actions & POWER_GUARD_ACT_REPAIR_ADC) != 0u, (t % 5u == 0u));
         CHECK((out.ui_events & POWER_EVT_LOW_OFF) == 0u);
         CHECK((out.ui_events & POWER_EVT_LOW_ON) == 0u);
     }
@@ -180,10 +180,16 @@ static void test_repair_cooldown_and_backoff(void)
 {
     power_guard_t g;
     power_guard_init(&g);
-    // 1Hz 检测到 ch_dbg_en 异常：首拍触发 REPAIR_ADC，5s 冷却内不重复发动作
-    power_guard_out_t out = feed(&g, 10, true, 0xD0, 4157, 100, false);
-    CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) != 0u);
+    // 1Hz 连续 2 拍 ch_dbg_en 异常才触发 REPAIR_ADC，单拍偶发毛刺不触发，5s 冷却内不重复
+    power_guard_out_t out = feed(&g, 9, true, 0xD0, 4157, 100, false);
+    CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) == 0u);
+    out = feed(&g, 9, true, 0x0D, 3900, 50, false); // 恢复正常即清零连续异常计数
+    CHECK_EQ_INT(g.vbat_h_bad_streak, 0);
+    out = feed(&g, 10, true, 0xD0, 4157, 100, false);
+    CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) == 0u);
     out = feed(&g, 11, true, 0xD0, 4157, 100, false);
+    CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) != 0u);
+    out = feed(&g, 12, true, 0xD0, 4157, 100, false);
     CHECK((out.actions & POWER_GUARD_ACT_REPAIR_ADC) == 0u);
     power_guard_note_repair_result(&g, 11, false);
     CHECK_EQ_INT(g.repair_fails, 1);
@@ -202,6 +208,27 @@ static void test_repair_cooldown_and_backoff(void)
     CHECK_EQ_INT(g.repair_fails, 0);
     CHECK(!power_guard_request_repair(&g, 55));
     CHECK(power_guard_request_repair(&g, 58));
+}
+
+static void test_dcdc_cfg_baseline_guard(void)
+{
+    uint8_t cfg[POWER_GUARD_DCDC_CFG_LEN];
+    power_guard_dcdc_cfg_expected(cfg);
+    CHECK_EQ_INT(cfg[0], 0x0F);
+    CHECK_EQ_INT(cfg[1], 0x00);
+    CHECK_EQ_INT(cfg[2], 0x12);
+    CHECK_EQ_INT(cfg[3], 0x28);
+    CHECK_EQ_INT(cfg[4], 0x46);
+    CHECK_EQ_INT(cfg[5], 0x64);
+    CHECK(!power_guard_dcdc_cfg_bad(cfg));
+    uint8_t bad[POWER_GUARD_DCDC_CFG_LEN];
+    memcpy(bad, cfg, sizeof(bad));
+    bad[2] = 0x10u; // 实测总线错写把 DCDC1 从 3.3V(0x12) 改成 3.1V(0x10)
+    CHECK(power_guard_dcdc_cfg_bad(bad));
+    memcpy(bad, cfg, sizeof(bad));
+    bad[0] = 0x7Fu; // 实测错写同时把 0x80 改成 0x7F
+    CHECK(power_guard_dcdc_cfg_bad(bad));
+    CHECK(power_guard_dcdc_cfg_bad(NULL));
 }
 
 static uint8_t step_key(pwr_key_fsm_t *fsm, bool ok, uint8_t irq, int64_t now_ms, uint8_t *clear)
@@ -291,6 +318,7 @@ int main(void)
     RUN_TEST(test_vlow_force_save_debounce_under_5s);
     RUN_TEST(test_low_track_period_and_band_cross);
     RUN_TEST(test_repair_cooldown_and_backoff);
+    RUN_TEST(test_dcdc_cfg_baseline_guard);
     RUN_TEST(test_key_fsm_measured_replay);
     RUN_TEST(test_key_fsm_long_warn_25s_cancel_and_next_press_reset);
     RUN_TEST(test_key_fsm_edge_compensation_and_read_error);

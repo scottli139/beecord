@@ -132,6 +132,56 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 - **2.06 与仿真边界**：2.06（`esp_lvgl_port` 架构）与宿主仿真器对应接口返回 `false`／`ESP_ERR_NOT_SUPPORTED`，
   `screen_pwr` 只走原纯黑层路径（模式 1/2 不可设）。2.06 后续参考 2.16 效果单独适配。
 
+## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
+
+- **事故背景（18:36 欠压掉电锁死）**：设备插着 USB 充电（VBUS≈4.95V、VBAT≈3.87V、CC 充电态）、BLE 高速连续同步多个录音
+  （DLE 251B、MTU 247）时，在熄屏进入模式 2（`disp_on_off`）约 0.5s 后开始下载大文件时打印 `E BOD: Brownout detector
+  was triggered`，随后整板彻底掉电黑屏约 5 分半；期间短按 PWR、拔插 USB 均不能唤醒，最终靠“长按 PWR 10～15s 松开再短按”
+  恢复 `POWERON` 开机（证据 `build/bod-incident-20261222-184200/`）。BOD 后 `pmicOff`（`0x21`）仍为旧的 `0x01`，
+  旧规则因此漏封存 `pwr_inc`，已由 `pwroff_exp` 标记修复（见下节）。
+- **DCDC1 被错写拉低的实锤**：干净冷启动（boot 132）时 `0x80..0x86` 为 `0F 00 12 28 46 64 00`（DCDC1=`0x12`=3.3V），
+  在一次串口打开引发的 `USB_UART_CHIP_RESET` 后的下一启动中变为 `7F 68 10 28 46 64 00`（`0x80=0x7F`、`0x81=0x68`、
+  **`0x82=0x10` 即 DCDC1 被改为 3.1V**），且跨后续热复位一直保持（`0x82` 等属 PMIC System Reset 域，只由 PMIC 断电／POR 恢复
+  EFUSE 默认）。同次启动读 `0x50` 却返回 `0x82` 起的数据（`10 28 46 64...`）并返回成功码，直接证明 I²C 从机地址指针／读写
+  状态与主机错位后把后续字节写进了 PMIC 配置寄存器。官方原理图确认 **DCDC1 = `VCC3V3`**，同时给 ESP32 `VDD3P3`（经磁珠到
+  `P3V3`）与 AMOLED 排线 11、15 脚供电；3.1V 运行会把 3.3V 轨裕量削去 200mV。18:36 事故当次 DCDC1 尚为 3.3V，说明 3.3V 下
+  的电源瞬态与总线错写是两个并存风险点。
+- **保护阈值“卡点”放大锁死**：当前固件 BOD 为 `CONFIG_ESP_BROWNOUT_DET_LVL=7`（ESP32-S3 约 **2.44V**），而 AXP2101 DCDC1
+  的 85% 欠压关机阈值在 3.3V 设定下为 **2.805V**（去抖 `0x81[1:0]=00` 为最短 60µs，`0x23=0x3F` 开启 UVP/OVP）。一旦 3.3V 轨深跌，
+  PMIC DCDC UVP 会抢在 SoC BOD 自愈重启之前触发并关掉全部电源轨锁存；VBUS 保持连接或短拔插不会触发 VBUS 低→高自动上电。
+  **build 627 未改 BOD 等级、`0x23` 保护开关或充电参数**，待守护与总线修复后的压测数据再单独评审是否调整。
+- **IDF 5.5.6 I²C 错误路径放大机制（应用层缓解，不改动工具链）**：
+  - NACK 在驱动内返回 `ESP_ERR_INVALID_STATE(259)`，而 NACK 日志是 `ESP_LOGD`，INFO 级别下完全静默；
+  - 出错恢复 `s_i2c_hw_fsm_reset(bus, false)` 在 S3 上只写 `fsm_rst=1`，不清中断状态位、不发 STOP／不清从机状态即释放锁；
+    NACK 分支还会重复调用两次 `trans_start`，在 731 行关中断 mask 后可能遗留挂起中断，下一笔事务 715 行打开中断时立即触发，
+    随后 `s_i2c_send_commands` 的 `xQueueReset` 又抹掉对应队列事件，导致在持 `bus_lock_mux` 状态下空等满超时（~100ms）才失败——
+    表现为成簇的 `259` 失败、~80～100ms 总线停顿，以及 1Hz RTC 被连带拖出 `ESP_ERR_TIMEOUT`。
+  - **应用层对策（build 627）**：
+    - PMIC 读失败后做 **20ms 真实退避**（注意 100Hz FreeRTOS tick 下 `pdMS_TO_TICKS(3)` 会被取整成 **0 tick**，不能用 3ms 当延时），
+      再读芯片 ID 寄存器 `0x03` 并校验值必须为 `0x4A`（确认地址/指针/ACK 对齐），成功后才重试一次原读；仍失败直接返回错误并计数，
+      **写寄存器接口 `write_reg` 不做自动重试**；
+    - `sample_once` 的 4 次基础读与 `read_diag_group` 各组之间插入 10ms（1 tick）STOP→START 间隔，消除零间隔背靠背突发；
+    - `rtc_pcf` 的 I²C 超时由 100ms 放宽到 **300ms**（仅 5.5.6 上不调用 `i2c_master_bus_reset` 的行为不变），容忍个别恢复占用；
+    - 2.16 触控 `BOARD_TOUCH_SCL_SPEED_HZ` 由 BSP 默认 400kHz 改为 **100kHz**（与 PMIC/RTC/Codec 同速，消除每次触控与电源
+      轮询之间切换总线时钟分频；2.06 触控配置不变）。
+- **DCDC 基线守护（build 626 起）**：纯逻辑在 `power_guard`（`power_guard_dcdc_cfg_expected`／`power_guard_dcdc_cfg_bad`），
+  基线为 `0x80..0x85 = {0x0F, 0x00, 0x12, 0x28, 0x46, 0x64}`（DCDC1～4 使能、DCDC1～4 电压 3.3/0.9/1.2/1.8V）。
+  在 `power_axp_start` 启动快照前执行一次，并在 `power_poll_task`（内部 SRAM 栈）每 10s 检查（修复未成功时退避到 30s）。
+  发现字节不符时不立即写：隔 20ms 重读须与首次完全一致、仍不符，且 `STATUS1` 满足 `(st1 & 0x90) == 0x10`，才按基线只写差异项、
+  逐项读回校验、任一步失败即停；每次确认漂移并尝试恢复时落一条 `saveReason=state` 现场留证并打 `ESP_LOGW` 计数（`drift/fixOk/fixFail`）。
+  实机验证：曾在 3.1V 异常态下刷入后启动自动恢复 `0x82=0x12`（3.3V），后续多次 USB 热复位与压测中保持 `0F0012284664`。
+- **新增只读诊断 REPL 命令（build 625～627）**：
+  - `pwr reg <hex_addr> [count 1..32]`：只读对照输出逐字节单读（`ONE`）与块读（`BLK`）结果；
+  - `pwr detail`：在原有多行输出末尾追加 `I2C_DIAG firstErr=<首次失败> recoverOk=<探活后重试成功> resyncFail=<探活/ID校验失败>`；
+  - `pwr mon [period_ms 5..1000] [duration_s 1..300]` / `pwr mon stop`：后台独立低优先级任务（栈 4096 内部 SRAM）直吐
+    `PMON <t_ms> <vbat_mv> <vbus_mv> <vsys_mv> <st1> <st2> <reg34> <err>` 到 USB 控制台，**不阻塞 REPL、不写寄存器、不落 flash**，
+    可随时用 `pwr mon stop` 提前停止，结束输出 `PMON_SUM` 最小电压与 I²C 统计。串口直吐可在设备掉电瞬间保留最后电压轨迹；
+  - `pwr rails`（只读检查并打印漂移/修复计数）与 `pwr rails fix`（立即执行一次带确认的守护恢复；在 console 任务内部 SRAM 栈执行）。
+- **压测期串口监听要点**：macOS 打开 `/dev/cu.usbmodem*` 会产生一次 `USB_UART_CHIP_RESET`（DTR/RTS 由系统默认拉高），
+  因此监听必须**一次打开、长开不重开**；若用于掉电重连场景，守护脚本应在端口消失重枚举后先等约 4s 让首次 `POWERON` 完成事故
+  封存再打开，并容忍 `Device not configured`/`SerialException` 循环重试；主机写日志文件应长开句柄，避免每读一块就开关文件在
+  外置盘上产生几十毫秒停顿反压 USB 读取（本地参考脚本在 `build/` 下，不入库）。
+
 ## 启动历史与崩溃诊断
 
 - 每次启动在 RTC／PMIC 就绪后向 NVS `bee_diag:boots` 追加一条记录，保留最近 16 次。
@@ -150,9 +200,11 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   请求电源轮询任务（内部 SRAM 栈）立即执行 `diag flush`；警告后松手投递 `KEYD_EVENT_WARN_CANCEL` 立即收起
   警告层不关机。**LVGL 任务栈位于 PSRAM（`0x3c...`），禁止在 LVGL 任务上下文直接调用 `diag_esp_flush_power()`
   或 NVS 写入**——Flash 写关 Cache 会触发 `esp_task_stack_is_sane_cache_disabled()` 断言 panic（已实机 core dump
-  证实并修复为异步请求）。`ESP_RST_POWERON` 后先把最近一个旧窗口复制到 `pwr_inc`（但 `pmicOff`
-  读取成功且恰为 `0x01`，即上次为纯 PWR 键拉低至 OFFLEVEL 的人为正常长按关机时跳过，不覆盖事故快照），
-  再创建当前窗口；USB 复位不会覆盖事故快照。事故快照保留的是最后一次已成功落盘的现场，
+  证实并修复为异步请求）。`ESP_RST_POWERON` 后先把最近一个旧窗口复制到 `pwr_inc`（自内部诊断版 build 624
+  起，是否人为正常关机改由一次性 NVS 标记 `bee_diag:pwroff_exp` 判定：2.5s 长按警告由电源任务异步写入 1，
+  警告后松手取消写 0，启动消费后清零；`pmicOff` 属 POR 域，欠压／BOD 掉电后会残留旧人为关机的 `0x01`，
+  不能再作为跳过依据），仅在 `is_poweron && !expected_manual_poweroff` 时封存事故快照，再创建当前窗口；
+  USB 复位不会覆盖事故快照。事故快照保留的是最后一次已成功落盘的现场，
   突然断电后的 RAM 数据无法追加。格式 v3 带逐窗口／逐条 CRC32、样本序号和保存原因，可读取既有 v2 窗口，
   事故封存时升级为 v3；写失败保留原事故快照并标错。
 - 每个电源样本包含 RTC 本地时间与运行时长、VBAT／VBUS／VSYS、全部 ADC 原始字节、逐通道有效位、
@@ -161,16 +213,19 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   （关机／DCDC 欠压保护）与 `0x80..0x86`（DCDC 开关和电压）；保留位异常、调试复用位 `ch_dbg_en` 非零、
   通道未启用、超量程及运行中 VSYS／芯片温度零值均标记无效，原始值仍保留。
   启动配置保存启动瞬间原始 `0x20..0x27`、`0x80..0x86`、`0x50..0x57`、IRQ 和初始化前 `adc_ctrl`
-  （固件不在内存快照中覆盖启动原值）。PWRON／PWROFF 为只读寄存器，只快照不写入；不改保护阈值、充电参数或
-  DCDC／LDO 输出开关；PWR 初始化只清 PWR 对应 IRQ 位。
+  （固件不在内存快照中覆盖启动原值）。PWRON／PWROFF 为只读寄存器，只快照不写入；不改保护阈值（`0x22..0x24`）
+  或充电参数；除 ADC 配置自修复、PWR IRQ 配置/清位外，另有下述 DCDC 基线守护在确认漂移时恢复 `0x80..0x85`；
+  PWR 初始化只清 PWR 对应 IRQ 位。
   TS 只有在电池热敏电阻与测量链实际可用时才能解释为电池温度。
 - **ADC 测量配置自恢复与读数守卫**（内部诊断版 `0.5.9 / build 619` 起，非公开发布版本）：
   AXP2101 `0x34` bit7:6 与 `0x36` bit6 是 ADC 调试复用位 `ch_dbg_en`，非零会把 ADC 输入复用锁在调试档，
   造成 VBAT／电量读数冻结（实机曾因此恒显 4157mV／100%，而真实电池仅剩约 3%）。固件在启动时、1Hz 轮询
   读取 `0x34` 时及周期诊断采样时检查 `0x30`（目标 `0x1D | (原值 & 0x02)`，保留 TS 位）和 `ch_dbg_en` 位，
-  发现异常即写入清除并读回校验（只写 `0x30`、`0x34`、`0x36`，不动电源轨和保护配置），失败按 5 秒（前三次）
-  后 30 秒退避。修复前后各立即落盘一条 `saveReason=repair` 样本，修复后样本带 `ADC_REPAIRED` 标志
-  （`flags` bit13，`0x2000`）。1Hz 基础采样遇到调试位非零、电压越界（<2600 或 >4600mV）或百分比 >100 时，
+  发现异常后须先经确认（build 626 起：1Hz 路径要求连续 2 拍 `0x34` 调试位异常，所有路径进入写前都立即重读
+  `0x30/0x34/0x36` 复核仍异常且全部读成功），再写 `0x30`、`0x34`、`0x36` 并逐项读回校验，**任一步失败立即中止
+  后续寄存器写入**（不动 DCDC 电压和保护配置），失败按 5 秒（前三次）后 30 秒退避。修复前后样本均追加到 RAM 窗口，
+  仅修复后样本以 `force_save` 一次性落盘（`saveReason=repair`，build 626 起由两次 NVS 写降为一次），修复后样本带
+  `ADC_REPAIRED` 标志（`flags` bit13，`0x2000`）。1Hz 基础采样遇到调试位非零、电压越界（<2600 或 >4600mV）或百分比 >100 时，
   不把该值喂给 EMA 平滑或 `<10%` 低电状态机；I²C 读取失败仍保持上次显示，芯片连续返回不可信值满 3 拍才将
   UI 电量置为未知（`--`）。逐通道有效位中的 VBAT／TS 同步要求 `0x34` bit7:6、`0x36` bit6 为零。
 - **3.45V 电压低电保护兜底**：电量计百分比未按电池建模时可能失真，除原 `<10%`（连续 3 拍）低电判定外，
@@ -183,7 +238,8 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   `lowvolt` 和 `repair`；启动记录的 `batteryValid` 同样要求 `0x34` 高两位为零。
   `tools/diag_export.py` 导出完成后自动打印最近 `POWERON` 启动来源、事故快照末段样本及当前最新样本摘要。
 - REPL `diag history` 查看启动历史，`diag power` 查看电源窗口，`diag export` 输出全部 JSONL，
-  `pwr detail` 即时读取完整电源／温度通道。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
+  `pwr detail` 即时读取完整电源／温度通道与 `I2C_DIAG` 统计，另有只读的 `pwr reg`、`pwr mon` 与
+  `pwr rails [fix]`（见上节）。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
   导出结果因此多出一条当次 USB 复位记录和对应的新轮换窗口；独立事故快照不参与轮换。
 - 崩溃转储使用既有 64 KB `coredump` 分区，格式为 ELF + CRC32；保留崩溃任务及最多 12 个
   其他任务，使用 1792 B 独立内部 RAM 转储栈。`diag coredump` 查看摘要，
@@ -515,19 +571,18 @@ WAV 格式保留并存（`rec start wav`）。
 - `rtc_pcf` 复用同一总线，PCF85063 存本地日历。TIME_SET 将 UTC epoch 与 Mac 当前
   UTC 偏移换算后写入，STOP 后任何失败都尽力恢复起振，成功起振再读回对拍（±1s）。
   独立 1Hz 时钟任务维护快照，LVGL 只读快照，避免在渲染任务里阻塞 I2C。RTC 读写遇到
-  `ESP_ERR_TIMEOUT` 时调用公开 `i2c_master_bus_reset()` 并记录复位次数；本次仍返回失败，
-  不改变日历可信判定，等下一次真实读取确认恢复。该路径尝试解除 IDF 5.4 NACK 后无界
-  bus_busy 循环所持的总线锁，不是通过重新对时掩盖异常。本地受控注入已验证直接触控读取和
-  后台 LVGL 读取均能触发该恢复并继续工作；恢复期其他共享设备仍可能瞬时失败，且自然无效
-  日历问题不因该结论关闭。
+  `ESP_ERR_TIMEOUT` 时本次返回失败，不改变日历可信判定，等下一次真实读取确认恢复：
+  在 2.06（IDF 5.4）会额外调用公开 `i2c_master_bus_reset()` 尝试解除无界 bus_busy 循环
+  （该公开接口不取 `bus_lock_mux`）；在 2.16（IDF 5.5.6）不调用 bus_reset（避免破坏在途事务），
+  仅记录 `"I2C timeout; IDF driver owns recovery"` 交由驱动处理，I²C 超时参数自 build 627 起为
+  300ms（原 100ms，减少共享总线短暂拥塞/恢复占用导致的时钟读失败）。自然无效日历问题仍单独跟踪。
 
 ### 显示、触控与按键容错
 
-- `ui/touch_io` 是 FT5x06 专用的有界 I2C 适配层。IDF 通用 esp_lcd I2C 适配在
-  5.4.x 中对传输使用 `-1` 永久等待；本项目触控 API 调用改为 100ms 超时。但 IDF 5.4
-  内部的 NACK 后 `while (i2c_ll_is_bus_busy())` 没有软件超时，API 参数覆盖不到该循环；
-  由上述 RTC 路径发起恢复尝试。5.5.6 已在上游驱动中加入有界等待和 FSM 复位，但默认
-  构建仍保持 5.4.x，不因存在上游修复就静默升级。
+- 各板触控使用各自 `boards/<board>/board/touch_io.c` 有界 I2C 适配层（2.06 为 FT5x06，2.16 为 CST9217），
+  I2C API 超时均为 100ms，避免 IDF 通用适配的 `-1` 永久等待。2.06（IDF 5.4）的 NACK 后无界 `bus_busy`
+  循环由上述 RTC bus_reset 路径尝试恢复；2.16（IDF 5.5.6）由驱动在持锁事务内做有界等待与 FSM 复位，
+  自 build 626 起 2.16 触控 SCL 设为 100kHz 与 PMIC/RTC/Codec 同速，降低共享总线并发错位风险。
 - `ui_init` 先创建消息队列和按键轮询，再初始化显示/触控。触控初始化或 indev 创建失败只记录
   告警并进入无触控模式；熄屏管理接受空 indev，PWR 亮熄屏与 BOOT 录音热键不依赖触控。
 - 触控运行期读错误继续由原生 indev 回调计数、限频告警并保留上次状态，不 abort。

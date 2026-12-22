@@ -120,8 +120,8 @@ typedef struct {
 void diag_power_init(const diag_power_store_t *store, void *ctx);
 uint8_t diag_power_adc_valid_mask(const diag_power_sample_t *sample);
 int diag_power_capture_poweron(uint32_t new_boot_seq);
-bool diag_power_should_capture_incident(bool is_poweron_reset, bool pmic_off_valid,
-                                        uint8_t pmic_off);
+bool diag_power_should_capture_incident(bool is_poweron_reset,
+                                        bool expected_manual_poweroff);
 int diag_power_start(uint32_t boot_seq, const diag_pmic_config_t *config);
 int diag_power_record(const diag_power_sample_t *sample, bool force_save);
 int diag_power_record_reason(const diag_power_sample_t *sample, uint8_t save_reason,

@@ -236,14 +236,22 @@ esp_err_t diag_esp_record_boot(void)
     }
     const int rc = diag_history_append(&record);
     const uint32_t seq = diag_history_next_seq() - 1u;
+    // 读取并消费一次性预期关机标记（PWR 长按警告写入，松手取消会清除；BOD 等残留 0x21 不影响判定）
+    bool expected_off = false;
+    if (s_h != 0) {
+        uint8_t exp_u8 = 0;
+        if (nvs_get_u8(s_h, "pwroff_exp", &exp_u8) == ESP_OK && exp_u8 != 0u) {
+            expected_off = true;
+            if (nvs_set_u8(s_h, "pwroff_exp", 0u) == ESP_OK) {
+                (void)nvs_commit(s_h);
+            }
+        }
+    }
     int capture_rc = 0;
-    if (diag_power_should_capture_incident(record.reset_reason == ESP_RST_POWERON,
-                                           (record.flags & DIAG_FLAG_PMIC_VALID) != 0u,
-                                           record.pmic_off)) {
+    if (diag_power_should_capture_incident(record.reset_reason == ESP_RST_POWERON, expected_off)) {
         capture_rc = diag_power_capture_poweron(seq);
     } else if (record.reset_reason == ESP_RST_POWERON) {
-        ESP_LOGI(TAG, "manual PWR off pmic_off=0x%02X, keep prior incident snapshot",
-                 (unsigned)record.pmic_off);
+        ESP_LOGI(TAG, "expected manual PWR off flag, keep prior incident snapshot");
     }
     const int power_rc = diag_power_start(seq, &config);
     diag_unlock();
@@ -391,6 +399,22 @@ int diag_esp_record_power_reason(diag_power_sample_t *sample, uint8_t save_reaso
                  rc, (unsigned long)info.boot_seq, (unsigned long)seq);
     }
     return rc;
+}
+
+esp_err_t diag_esp_set_expected_poweroff(bool expected)
+{
+    if (!diag_lock()) {
+        return ESP_ERR_TIMEOUT;
+    }
+    esp_err_t ret = ESP_ERR_INVALID_STATE;
+    if (s_h != 0) {
+        ret = nvs_set_u8(s_h, "pwroff_exp", expected ? 1u : 0u);
+        if (ret == ESP_OK) {
+            ret = nvs_commit(s_h);
+        }
+    }
+    diag_unlock();
+    return ret;
 }
 
 int diag_esp_flush_power(void)

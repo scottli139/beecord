@@ -76,14 +76,14 @@ static esp_err_t recover_shared_bus_after_timeout(esp_err_t ret)
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
     return recover_shared_bus_after_timeout(
-        i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(100)));
+        i2c_master_transmit_receive(s_dev, &reg, 1, buf, len, pdMS_TO_TICKS(300)));
 }
 
 static esp_err_t write_reg(uint8_t reg, uint8_t val)
 {
     const uint8_t tx[2] = { reg, val };
     return recover_shared_bus_after_timeout(
-        i2c_master_transmit(s_dev, tx, sizeof(tx), pdMS_TO_TICKS(100)));
+        i2c_master_transmit(s_dev, tx, sizeof(tx), pdMS_TO_TICKS(300)));
 }
 
 esp_err_t rtc_pcf_init(void)
@@ -161,7 +161,7 @@ static esp_err_t write_time_regs(const rtc_datetime_t *local)
     t[6] = rtc_bin2bcd(local->month);
     t[7] = rtc_bin2bcd((uint8_t)(local->year - 2000u));
     return recover_shared_bus_after_timeout(
-        i2c_master_transmit(s_dev, t, sizeof(t), pdMS_TO_TICKS(100)));
+        i2c_master_transmit(s_dev, t, sizeof(t), pdMS_TO_TICKS(300)));
 }
 
 esp_err_t rtc_pcf_write(const rtc_datetime_t *local)
