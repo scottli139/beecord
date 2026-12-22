@@ -50,7 +50,16 @@ static size_t s_spk_total_samples;
 static size_t s_spk_zero_samples;
 static long s_spk_first_nonzero_idx;
 static uint32_t s_heap_caps_malloc_calls;
+static int s_tx_enabled_sim = 1; // 模拟 BSP 开机即开 TX、set_fs/播音会重开 TX 的硬件状态
+static int s_quiesce_calls_sim;
 static int64_t s_fake_now_us;
+
+esp_err_t board_audio_quiesce_idle_tx(void)
+{
+    s_quiesce_calls_sim++;
+    s_tx_enabled_sim = 0;
+    return ESP_OK;
+}
 
 int64_t esp_timer_get_time(void)
 {
@@ -104,6 +113,7 @@ int esp_codec_dev_open(esp_codec_dev_handle_t handle, esp_codec_dev_sample_info_
         }
         s_mic_opened = 1;
         s_mic_enabled = 1;
+        s_tx_enabled_sim = 1; // mic set_fs 会顺带把 TX 重新 enable
         return ESP_CODEC_DEV_OK;
     }
     if (handle == &s_fake_spk_obj) {
@@ -120,6 +130,7 @@ int esp_codec_dev_open(esp_codec_dev_handle_t handle, esp_codec_dev_sample_info_
         s_spk_opened = 1;
         s_spk_enabled = 1;
         s_spk_pa = 1;
+        s_tx_enabled_sim = 1; // speaker open 也会 enable TX
         return ESP_CODEC_DEV_OK;
     }
     return ESP_CODEC_DEV_DRV_ERR;
@@ -446,25 +457,36 @@ static void test_mic_hold_policy_sync_and_fuse_counters(void)
     buzz_audio_get_diag(&d);
     CHECK_EQ_INT(d.hold_cnt, 0);
 
-    // 允许空闲关麦且无占用：关闭并标记 wasIdleClosed
-    CHECK(buzz_audio_policy_mic_sync(true));
+    // 允许空闲关麦且无占用：关闭并标记 wasIdleClosed，同时调用 TX 静默关闭残留 TX 通道释放 PM 锁
+    CHECK(s_tx_enabled_sim == 1);
+    const uint32_t qz0 = d.idle_tx_quiesce_ok;
+    CHECK(buzz_audio_policy_mic_sync(true, false));
     buzz_audio_get_diag(&d);
     CHECK(!d.hw_open && d.was_idle_closed);
     CHECK_EQ_INT(d.idle_close_errs, 0);
+    CHECK(s_tx_enabled_sim == 0); // TX 已被空闲静默关闭
+    CHECK_EQ_INT(d.idle_tx_quiesce_ok, qz0 + 1u);
 
-    // 起录 acquire：同步重开麦、清 wasIdleClosed、计 hold 与 idleReopen，保持记忆增益
+    // 麦已空闲关闭时播提示音会重新使能 TX；随后 policy_mic_sync(true, ...) 幂等自清理 TX（返回 false 因为麦本就关着，但 TX 被重新静默）
+    CHECK_EQ_INT(beep_play(BEEP_EVT_REC_START), ESP_OK);
+    CHECK(s_tx_enabled_sim == 1);
+    CHECK(!buzz_audio_policy_mic_sync(true, false));
+    CHECK(s_tx_enabled_sim == 0);
+
+    // 起录 acquire：同步重开麦、清 wasIdleClosed、计 hold 与 idleReopen，保持记忆增益并重新使能 TX
     CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_OK);
     buzz_audio_get_diag(&d);
     CHECK(d.hw_open && !d.was_idle_closed);
+    CHECK(s_tx_enabled_sim == 1); // 重开麦重新使能 TX
     CHECK_EQ_INT(d.hold_cnt, 1);
     CHECK(s_mic_hw_gain > 26.9f && s_mic_hw_gain < 27.1f);
 
-    // hold 期间 policy_mic_sync(true) 绝不关麦
-    CHECK(!buzz_audio_policy_mic_sync(true));
+    // hold 期间 policy_mic_sync(true, ...) 绝不关麦
+    CHECK(!buzz_audio_policy_mic_sync(true, false));
     CHECK_EQ_INT(buzz_audio_mic_acquire_for_start(), ESP_OK);
     buzz_audio_get_diag(&d);
     CHECK_EQ_INT(d.hold_cnt, 2);
-    CHECK(!buzz_audio_policy_mic_sync(true));
+    CHECK(!buzz_audio_policy_mic_sync(true, false));
     buzz_audio_get_diag(&d);
     CHECK(d.hw_open);
     CHECK_EQ_INT(d.hold_cnt, 2);
@@ -476,16 +498,19 @@ static void test_mic_hold_policy_sync_and_fuse_counters(void)
     buzz_audio_get_diag(&d);
     CHECK_EQ_INT(d.hold_cnt, 0);
 
-    // 再关麦，随后 allow=false（如亮屏/mode 0）自动把被策略关闭的麦恢复打开
-    CHECK(buzz_audio_policy_mic_sync(true));
+    // 再关麦：allow=false 且 reopen=false（切档冷却/熄屏占用窗口）保持关闭不重开；reopen=true（亮屏/mode 0）恢复打开
+    CHECK(buzz_audio_policy_mic_sync(true, false));
     buzz_audio_get_diag(&d);
     CHECK(!d.hw_open && d.was_idle_closed);
-    CHECK(buzz_audio_policy_mic_sync(false));
+    CHECK(!buzz_audio_policy_mic_sync(false, false));
+    buzz_audio_get_diag(&d);
+    CHECK(!d.hw_open && d.was_idle_closed);
+    CHECK(buzz_audio_policy_mic_sync(false, true));
     buzz_audio_get_diag(&d);
     CHECK(d.hw_open && !d.was_idle_closed);
     // 已开且非 idle-closed 时 allow=false 不重复 open
     const uint32_t open_calls_before = d.open_calls;
-    CHECK(!buzz_audio_policy_mic_sync(false));
+    CHECK(!buzz_audio_policy_mic_sync(false, true));
     buzz_audio_get_diag(&d);
     CHECK_EQ_INT(d.open_calls, open_calls_before);
 
@@ -517,7 +542,7 @@ static void test_mic_hold_policy_sync_and_fuse_counters(void)
         CHECK_EQ_INT(d.hold_cnt, 0);
     }
     // allow=false 不会自动打开“非策略关闭”的失败态麦
-    CHECK(!buzz_audio_policy_mic_sync(false));
+    CHECK(!buzz_audio_policy_mic_sync(false, true));
     buzz_audio_clear_mic_consec_fails();
     buzz_audio_get_diag(&d);
     CHECK_EQ_INT(d.consec_round_fails, 0u);

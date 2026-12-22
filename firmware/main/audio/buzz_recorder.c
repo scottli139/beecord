@@ -5,6 +5,7 @@
 // 每 5s 经 rec_journal_save 落盘 journal（断电恢复依赖）；写满（ENOSPC）单独事件。
 #include "buzz_recorder.h"
 #include "buzz_audio.h"
+#include "sys/lpm_service.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -729,6 +730,9 @@ esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
         ESP_LOGE(TAG, "mic acquire before start failed: %s", esp_err_to_name(mic_ret));
         return mic_ret;
     }
+    // P2：投递 REC_CMD_START 前立即刷新 PM 策略。此时 s_mic_hold_cnt>0 使策略进入 S_BUSY，
+    // 同步持 CPU_FREQ_MAX + NO_LIGHT_SLEEP 双锁并关闭 light_sleep 配置，消除起录前睡眠窗口。
+    (void)lpm_service_refresh();
     // 清掉可能残留的过期应答（如上次会话读失败中止时无人收取的收尾应答），
     // 避免把旧 ack 误当本次 start 的开工应答
     xQueueReset(s_ack_q);

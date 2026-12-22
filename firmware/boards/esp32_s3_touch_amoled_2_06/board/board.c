@@ -48,6 +48,12 @@ esp_codec_dev_handle_t board_audio_codec_speaker_init(void)
     return bsp_audio_codec_speaker_init();
 }
 
+// 2.06 本阶段不做空闲关麦，保持原 I2S 状态不变
+esp_err_t board_audio_quiesce_idle_tx(void)
+{
+    return ESP_OK;
+}
+
 bool board_display_lock(uint32_t timeout_ms)
 {
     return bsp_display_lock(timeout_ms);

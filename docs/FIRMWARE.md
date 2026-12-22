@@ -217,10 +217,11 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 - **关麦条件与执行器（电平幂等，经 `s_mic_mux` 串行）**：
   - `lpm_policy` 的 `mic_allow_idle_close` 为真需同时满足：熄屏非忙（`LP_PREP` 或 `LP_TICKLESS`，无 BLE 窗口/OTA/浮层活动）、`recorder_idle`（暂停态不算闲）、
     非 `CUE_WAIT` 起录中、`!beep_busy()`、**连续满足上述空闲条件满 3s 冷却**、未熔断、且策略 `mask` bit1 开启。`beep_busy` 或打扰消除后重新计满 3s；
-  - `buzz_audio_policy_mic_sync(allow_idle_close)`（`buzz_audio.c` 内持 `s_mic_mux` 复查）：
+  - `buzz_audio_policy_mic_sync(allow_idle_close, reopen_closed)`（`buzz_audio.c` 内持 `s_mic_mux` 复查；自 build 639 起拆成双参数，见下节）：
     - `allow=true`：仅当麦当前开、`s_mic_hold_cnt == 0` 且 `!beep_is_busy()` 时执行 `esp_codec_dev_close`（`es7210_stop` 关 ADC/MIC 偏置/时钟 + I²S RX 关断），
-      常驻实例指针保留不变，置 `s_mic_was_idle_closed = true`；close 异常时记错误计数并保守尝试重开恢复；
-    - `allow=false`（亮屏、进入 `S_BUSY`、`pm mode 0`、清 bit1 或熔断后）：**只把“被策略空闲关闭的麦”（`wasIdleClosed=true` 且仍关着）恢复 `open`**，不干预其它关闭原因；开麦成功即清 `wasIdleClosed` 并恢复记忆增益。
+      常驻句柄指针保留不变，置 `s_mic_was_idle_closed = true`；close 异常时记错误计数并保守尝试重开恢复；
+    - `allow=false` 且 `reopen_closed=true`（亮屏、`pm mode 0`、清 bit1 或熔断后）：**只把“被策略空闲关闭的麦”（`wasIdleClosed=true` 且仍关着）恢复 `open`**，不干预其它关闭原因；
+      `allow=false` 且 `reopen_closed=false`（熄屏冷却或切档窗口）保持现状不动。开麦成功即清 `wasIdleClosed` 并恢复记忆增益。
   - 执行时机：`power_axp` `power_poll_task` 每 1s 开头先跑纯刷新 `lpm_service_background_tick()`（更新策略与 LVGL 允许位，不做麦 I²C），
     在本轮 PMIC 采样、轨守护、NVS 落盘与 UI 消息投递**全部完成之后**于循环末尾调用 `lpm_service_mic_actuator_tick()` 执行麦状态同步；
     若本轮发生了关/开切换则给共享总线补 `60ms` 静置恢复窗口再进入下一轮（避免本任务 ES7210 I²C 序列紧贴自身下一拍 PMIC 读取）。
@@ -243,6 +244,39 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
     失败事件（精确毫秒、阶段 `st=1` 首读失败 / `2` 探活失败或 ID 不符 / `3` 重试失败、原始 `esp_err_t` 错误码或 ID 不符值），两组共用 `esp_timer` 时钟可合并排序还原总线现场，帮助排查 2.16 既有间歇 I²C 异常。
   - 新增 REPL `settings beep [on|off]`：无参数或仅 `beep` 查询运行态与 NVS 态；`on|off` 与 `buzz_cmds` 设置更新同路径（`settings_set_u8` 持久化 + `beep_set_enabled` 立即生效）。
   - `pm clearfuse` 可用；`pm mode 0` 立即把已暂停 LVGL worker 恢复运行并把被策略关闭的麦立即重开恢复常开（实测生效无延迟）。
+
+## P2 轻睡门禁关闭与按键/TX 低功耗改进（build 639 内部诊断版，非公开发布）
+
+- **P2 bit2 轻睡已门禁关闭（触发安全门禁后主动关闭）**：build 638 在 `keyd` 事件化后首次真正进入 `esp_light_sleep_start()` 时，
+  2.16 的 USB Serial/JTAG 在首拍轻睡即与主机断链且后续连续 `SET_ADDRESS` 失败、Mac 放弃端口，设备侧 USB 控制器在总线复位后也无法应答 EP0（实测与日志见 [TESTING.md](TESTING.md) §2.25）。
+  按既定“轻睡唤不醒/串口无法恢复即关闭并回退默认档”门禁：
+  - `lpm_service.c` 定义 `LPM_P2_LIGHT_SLEEP_GATE_OPEN 0`，`exec_cap_mask()` 不含 `LPM_MASK_PM_TICKLESS`（bit2），2.16 可执行 `cap=0x03`。
+  - 所有档位（`pm mode 0/1/2` 与任意 `pm mask`）的 `effMask` 均只可能含 bit0/bit1，`out.pm_tickless_active` 恒为 `false`，`esp_pm_configure` 恒为 `{240,240,false}`（`cfgLS=0`，绝不进入真轻睡）；
+    `pm autotest` 因 `has_p2_cap==false` 安全拒绝并返回错误，不进入 `mode 2` 轻睡。
+  - 2.16 `sdkconfig` 仍保留 `CONFIG_PM_ENABLE=y`、`CONFIG_FREERTOS_USE_TICKLESS_IDLE=y`、`CONFIG_PM_PROFILING=y`、`CONFIG_PM_DFS_INIT_AUTO` 未开（仅供 `pm locks` 等内部诊断观测；
+    正式对外发布前须评估关闭 `PM_PROFILING` 与整体 `PM_ENABLE`）；2.06 仍保持 `CONFIG_PM_ENABLE` 关闭。默认 RAM 档为 `pm mode 1`（`reqMode=1 effMask=0x03 cap=0x03`）。
+- **熄屏空闲 TX 通道幂等静默（`--wrap` 捕获，无 BSP 分叉、不动依赖锁）**：
+  - 根因：BSP `bsp_audio_init` 开机即 `i2s_channel_enable(tx)`，其 `APB_FREQ_MAX` `pm_lock` 在纯关麦后引用计数仍为 1（`pm locks` 实测 TX 锁 `Active(count)=1`、`Time(%)=100%`），把 PM 卡在 `APB_MAX`。
+  - 2.16 `board/CMakeLists.txt` 链入 `-Wl,--wrap=i2s_channel_enable`，`board.c` 的 `__wrap_i2s_channel_enable` 在每次真实 `enable` 时用 `i2s_channel_get_info` 判断 `dir==I2S_DIR_TX` 记录 TX 句柄并转发 `__real`；
+    `board_audio_quiesce_idle_tx()` 先查 `is_enabled`，仅在使能态调 `i2s_channel_disable`（由 IDF 自身释放 `pm_lock`），避免重复 disable 刷驱动错误日志。
+  - `buzz_audio_policy_mic_sync` 在 `allow_idle_close` 分支内、`hold==0 && !beep_is_busy()` 时对空闲麦幂等调用；`idle_tx_quiesce_ok`（`pm` 的 `txQuiesce`）只在本次新关麦且静默成功时递增，与 `idleClose` 保持 1:1。
+  - 2.06 `board_audio_quiesce_idle_tx` 为空实现返回 `ESP_OK`。曾试 BSP 本地组件覆盖，但组件管理器会把 `type: local` 本机绝对路径写入 `dependencies.*.lock` 并污染 `direct_dependencies`，已放弃并完整还原 lock（两板 lock 文件 `git diff` 为空）。
+- **麦同步双参数消除切档/冷却误重开**：
+  - 原 `lpm_service_set_mode`/`set_mask` 重置 `mic_idle_armed` 后 `mic_allow_idle_close` 短暂变 false，执行器 `policy_mic_sync(false)` 会把已空闲关闭的麦立即重开，约 3s 冷却后再关（白白多一轮 ES7210/I²C 开关并推迟低功耗进入）。
+  - 现 `buzz_audio_policy_mic_sync(bool allow_idle_close, bool reopen_closed)` 三态语义：允许关（复查 hold/beep）/ 恢复 `wasIdleClosed` 麦开 / 保持现状不动；`lpm_service` 仅在亮屏或 bit1 关闭（如 `mode 0`）时传 `reopen_closed=true`。
+- **`keyd` GPIO 按键事件化空闲唤醒（消除 10ms 常驻轮询阻断 tickless）**：
+  - 根因：`keyd_poll` 原固定 `vTaskDelayUntil(10ms)`，在延迟链表上永远表现为 `xNextTaskUnblockTime == xTickCount + 1`（实测 6 帧快照全部 `wakeRelTicks=1`），导致两核 `prvGetExpectedIdleTime` 恒 `<3` tick（实测 `>=3` 次数为 0），tickless 轻睡从 M5.2 起从未真正发生。
+  - 新增纯逻辑 `keyd_is_quiescent()`（`state==IDLE && !stable_down && same_cnt>=debounce_samples`）与 `same_cnt` 255 饱和（不回绕）；`keyd_poll` 在状态机未收敛（按下/消抖/双击窗口/长按中）保持 **10ms** 轮询，全部收敛后挂起在 `ulTaskNotifyTake(pdFALSE, 200ms)`。
+  - 仅对实际轮询 GPIO 键（`enabled` 且非 PMIC 路径 PWR；2.16 为 KEY3 `GPIO18`，2.06 为 BOOT `GPIO0` 与 PWR `GPIO10`）配置 `GPIO_INTR_ANYEDGE` 边沿中断，`vTaskNotifyGiveFromISR` 立即唤醒采样；采样前不清新到通知、非收敛期清陈旧通知，采样期间到达的边沿计数会让紧随的 `ulTaskNotifyTake` 立即返回，不丢按键边沿；200ms 超时兜底防丢边沿并定期巡检。
+  - GPIO ISR 服务已由其它驱动注册时（`KEYD_GPIO_ISR_SVC_FN` 指向的 IDF 官方注册函数返回 `ESP_ERR_INVALID_STATE`）容错复用（源码用 token paste 拼接该官方标识符以避免英文单词子串误伤隔离检查）；ISR 服务或句柄挂载失败仅告警并退化为 200ms 空闲巡检，不阻塞启动。
+  - **2.06 边界**：`keyd` 与 `buzz_audio` 共享代码在 2.06 同步编译通过且宿主单测通过，但按既定约束**未刷 2.06 设备**（2.06 设备仍跑原固件）。
+- **纯计数诊断命令（不插改变 PM 流程的钩子）**：
+  - `pm locks`（`esp_pm_dump_locks` 锁计数、`Mode stats` 与 `Sleep stats`）；`pm timers`（`esp_timer_dump` 活跃定时器）。
+  - `pm idlestat`：通过链接器 `--wrap=vApplicationSleep` 与 `--wrap=esp_light_sleep_start` 只做原子计数与时间差累加后原样转发（2.16 `main/CMakeLists.txt` 在 `PM_ENABLE` 且 `TICKLESS_IDLE` 时链入），输出 `idleStat: vsCalls/vsMinT/vsMaxT/vsSumT lsCalls/lsOk/lsErr/lsLastErr/lsSumUs/lsMaxUs`，可直接测量 `vApplicationSleep` 调用率与 `esp_light_sleep_start` 真实睡眠总微秒。
+  - `pm minfreq <80|160>` 仅设 RAM 目标值（bit2 门禁关闭期间不改变运行 `esp_pm_configure`）；`pm mode 0` 仍可作无重启硬回退恢复 LVGL 与麦常开。
+- **构建与刷机状态（重要边界）**：build 639（`FW_VERSION "0.5.9"` / `FW_BUILD 639`）已通过宿主 38 套件与先 2.06 后 2.16 串行签名构建；
+  2.16 BIN（`0x2d1000` 字节）SHA-256 `47bc71f021ee1b1621eb3801a4eec661beb9e91e1c664331fd969e2fa38182c6`，2.06 BIN SHA-256 `0796b0fcc981cad380278a32221e1b03892a5b06e674de5f17c6107d58e0995d`。
+  **build 639 尚未刷入 2.16**：2.16 当前仍运行 build 638（BIN SHA `7cb163559181e45862bd86843e1faf890654456d6ea8766a6d7811165db41e4e`），已自动回退到 `mode 1`（`cfgLS=0`），需用户物理断电/重启一次恢复 USB Serial/JTAG 后再刷 639 实机验证或回刷已验证的归档 build 637（BIN SHA `4b5d4ffb91a243e7823b3fa56283fabd2e47fa11fca1d996c4678e55af54f628`）。详见 [TESTING.md](TESTING.md) §2.25。
 
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 

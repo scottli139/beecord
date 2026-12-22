@@ -20,6 +20,9 @@ i2c_master_bus_handle_t board_i2c_get_handle(void);
 const char *board_i2c_device_name(uint8_t addr);
 esp_codec_dev_handle_t board_audio_codec_microphone_init(void);
 esp_codec_dev_handle_t board_audio_codec_speaker_init(void);
+// 空闲关麦后静默残留 I²S TX 通道释放其 APB_FREQ_MAX PM 锁（2.16 P2 用；2.06 空操作返回 ESP_OK）。
+// 调用方须确保扬声器未播放且麦会话已关闭。
+esp_err_t board_audio_quiesce_idle_tx(void);
 
 esp_err_t board_sdcard_mount(bool format_if_mount_failed);
 esp_err_t board_sdcard_unmount(void);

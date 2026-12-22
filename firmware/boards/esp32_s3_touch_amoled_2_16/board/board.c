@@ -1,6 +1,7 @@
 #include "board.h"
 
 #include "bsp/esp32_s3_touch_amoled_2_16.h"
+#include "driver/i2s_common.h"
 #include "esp_lv_adapter.h"
 
 _Static_assert(BOARD_LCD_H_RES == BSP_LCD_H_RES, "unexpected display width");
@@ -47,6 +48,39 @@ esp_codec_dev_handle_t board_audio_codec_microphone_init(void)
 esp_codec_dev_handle_t board_audio_codec_speaker_init(void)
 {
     return bsp_audio_codec_speaker_init();
+}
+
+// BSP 在 bsp_audio_init 内直接持有文件静态 i2s_tx_chan 并开机 enable（i2s_channel_enable 持 APB_FREQ_MAX 锁），
+// 不对外导出句柄；用链接器 --wrap 捕获每次 enable 的 TX 句柄，避免本地覆盖 BSP 组件污染依赖锁。
+static i2s_chan_handle_t s_tx_chan_handle;
+
+esp_err_t __real_i2s_channel_enable(i2s_chan_handle_t handle);
+
+esp_err_t __wrap_i2s_channel_enable(i2s_chan_handle_t handle)
+{
+    if (handle != NULL) {
+        i2s_chan_info_t info = {0};
+        if (i2s_channel_get_info(handle, &info) == ESP_OK && info.dir == I2S_DIR_TX) {
+            s_tx_chan_handle = handle;
+        }
+    }
+    return __real_i2s_channel_enable(handle);
+}
+
+esp_err_t board_audio_quiesce_idle_tx(void)
+{
+    if (s_tx_chan_handle == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    i2s_chan_info_t info = {0};
+    if (i2s_channel_get_info(s_tx_chan_handle, &info) != ESP_OK) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!info.is_enabled) {
+        return ESP_OK;
+    }
+    const esp_err_t err = i2s_channel_disable(s_tx_chan_handle);
+    return (err == ESP_OK || err == ESP_ERR_INVALID_STATE) ? ESP_OK : err;
 }
 
 bool board_display_lock(uint32_t timeout_ms)

@@ -472,6 +472,42 @@ static int cmd_pm(int argc, char **argv)
         screen_pwr_dump_lvgl_lp_trace();
         return 0;
     }
+    if (strcmp(argv[1], "locks") == 0) {
+        lpm_service_dump_pm_locks();
+        return 0;
+    }
+    if (strcmp(argv[1], "timers") == 0) {
+        lpm_service_dump_timers();
+        return 0;
+    }
+    if (strcmp(argv[1], "idlestat") == 0) {
+        lpm_service_print_idle_stat();
+        return 0;
+    }
+    if (strcmp(argv[1], "minfreq") == 0 && argc == 3) {
+        char *end = NULL;
+        const long mhz = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\0' || lpm_service_set_min_freq((int)mhz) != ESP_OK) {
+            printf("用法: pm minfreq <80|160>（RAM 档，需 mode 2 才生效于轻睡配置）\n");
+            return 1;
+        }
+        lpm_service_print_summary();
+        return 0;
+    }
+    if (strcmp(argv[1], "autotest") == 0 && argc == 3) {
+        char *end = NULL;
+        const long sec = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\0' || sec < 5 || sec > 600) {
+            printf("用法: pm autotest <5..600>（设 mode 2 并到时自动回 mode 1，出错熔断提前回退）\n");
+            return 1;
+        }
+        if (lpm_service_start_p2_autotest((uint32_t)sec) != ESP_OK) {
+            printf("P2 autotest 启动失败（本固件 cap 未含 bit2 或参数非法）\n");
+            return 1;
+        }
+        lpm_service_print_summary();
+        return 0;
+    }
     if (strcmp(argv[1], "clearfuse") == 0) {
         lpm_service_clear_mic_fuse();
         lpm_service_print_summary();
@@ -493,10 +529,15 @@ static int cmd_pm(int argc, char **argv)
         return lpm_service_test_lvgl_kick((uint32_t)n) == ESP_OK ? 0 : 1;
     }
     printf("Usage:\n  pm [status]           电源策略状态与计数\n"
-           "  pm mode <0|1|2>       RAM 档位（0 硬回退 / 1 P1 / 2 P1+P2；受本固件 cap 限制）\n"
-           "  pm mask <hex>         RAM 位掩码（bit0 LVGL 暂停 / bit1 关麦 / bit2 轻睡）\n"
+           "  pm mode <0|1|2>       RAM 档位（0 硬回退 / 1 P1；mode 2 受 cap 门禁限制同 mode 1，不轻睡）\n"
+           "  pm mask <hex>         RAM 位掩码（bit0 LVGL 暂停 / bit1 关麦；bit2 轻睡已被门禁从 cap 关闭）\n"
            "  pm clearfuse          清除空闲关麦失败熔断\n"
-           "  pm ping [n]           熄屏暂停态 N 次唤醒-再暂停往返延迟测试\n");
+           "  pm ping [n]           熄屏暂停态 N 次唤醒-再暂停往返延迟测试\n"
+           "  pm locks              esp_pm_dump_locks 锁与 Mode/Sleep stats（需 PM_ENABLE）\n"
+           "  pm timers             esp_timer_dump 定时器周期/下次触发（排查轻睡唤醒源）\n"
+           "  pm idlestat           --wrap 统计 vApplicationSleep 与 esp_light_sleep_start 实测次数/时长\n"
+           "  pm minfreq <80|160>   P2 预留 min_freq_mhz RAM 目标（bit2 门禁关闭期间不改变运行频率配置）\n"
+           "  pm autotest <5..600>  P2 灰度窗口测试（bit2 门禁关闭期间安全拒绝、不进入 mode 2 轻睡）\n");
     return 1;
 }
 
@@ -1425,10 +1466,12 @@ esp_err_t console_cmd_start_repl(void)
     const esp_console_cmd_t pm_cmd = {
         .command = "pm",
         .help = "熄屏电源策略状态与 RAM 档位（不持久化）",
-        .hint = "[status|mode <0|1|2>|mask <hex>|clearfuse|ping [n]]",
+        .hint = "[status|mode|mask|clearfuse|ping|locks|minfreq|autotest]",
         .func = &cmd_pm,
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&pm_cmd), TAG, "register pm failed");
+    // 启动即按默认 RAM 档初始化策略与集中 PM 配置（P2 构建下默认 mode 1 显式保持 {240,240,false}）
+    lpm_service_init();
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&tasks_cmd), TAG, "register tasks failed");
 #endif

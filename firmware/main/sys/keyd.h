@@ -5,7 +5,8 @@
 //   单击 click / 双击 double_click（窗口内第二击）/ 长按 1.5s（mark）/
 //   长按 4.5s（关机警告，为 PWR ~6s 硬件断电预留软件告警窗口）；
 //   长按事件到阈值即发、不等松开；长按后松开不再产生 click。
-// 消抖沿用 M5.1 语义：调用者 10ms 采样，连续 N 次同电平判稳定（默认 2 次 = 20ms）。
+// 消抖沿用 M5.1 语义：活动期调用者 10ms 采样，连续 N 次同电平判稳定（默认 2 次 = 20ms）；
+// keyd_is_quiescent 为真表示无待收敛状态，调用方可停周期轮询改为电平边沿唤醒（唤醒后仍需连续消抖采样）。
 #pragma once
 
 #ifdef __cplusplus
@@ -63,6 +64,10 @@ void keyd_reset(keyd_t *key);
 // 调用方按固定周期（默认 10ms）调用；窗口/阈值判定在喂入时进行，
 // 因此事件延迟 ≤ 一个采样周期。
 keyd_event_t keyd_feed(keyd_t *key, bool pressed, uint32_t now_ms);
+
+// 状态机是否已收敛（稳定释放、消抖计数达标、无双击窗口/长按/消抖待定）：
+// 返回 true 时停止周期喂入不会改变任何待触发事件，仅原始电平变化需要再次喂入。
+bool keyd_is_quiescent(const keyd_t *key);
 
 #ifdef __cplusplus
 }

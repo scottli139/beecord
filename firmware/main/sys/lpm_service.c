@@ -3,11 +3,14 @@
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "sdkconfig.h"
 #include "board.h"
 #include "esp_log.h"
+#include "esp_pm.h"
+#include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -26,6 +29,77 @@ static const char *TAG = "lpm";
 static lpm_policy_t s_policy;
 static bool s_policy_inited;
 static int s_req_mode = -1;
+static int s_pm_min_freq_target = 160; // P2 允许轻睡档的 DFS min_freq_mhz（RAM，仅 80/160 可调）
+static uint64_t s_p2_autorevert_at_ms; // 非 0 表示 autotest 自动回 mode 1 的截止 esp_timer ms
+static uint32_t s_p2_err_base_cfg;
+static uint32_t s_p2_err_base_lock;
+static uint32_t s_pm_cfg_err_cnt;
+static uint32_t s_pm_lock_err_cnt;
+
+#if defined(CONFIG_PM_ENABLE) && defined(CONFIG_FREERTOS_USE_TICKLESS_IDLE)
+// 纯计数链接器包装（不插 idle/tick hook，不改变 esp_vApplicationIdleHook 任何分支）：
+// 直接统计 vApplicationSleep 进入次数与 xExpectedIdleTime 分布，以及真实 esp_light_sleep_start 调用次数、结果与睡眠 us。
+static volatile uint32_t s_vs_calls;
+static volatile uint32_t s_vs_idle_ticks_sum;
+static volatile uint32_t s_vs_idle_ticks_min = 0xFFFFFFFFu;
+static volatile uint32_t s_vs_idle_ticks_max;
+static volatile uint32_t s_ls_calls;
+static volatile uint32_t s_ls_ok;
+static volatile uint32_t s_ls_err;
+static volatile uint32_t s_ls_last_err;
+static volatile uint32_t s_ls_dt_us_sum;
+static volatile uint32_t s_ls_dt_us_max;
+
+void __real_vApplicationSleep(TickType_t xExpectedIdleTime);
+
+void __wrap_vApplicationSleep(TickType_t xExpectedIdleTime)
+{
+    const uint32_t t = (uint32_t)xExpectedIdleTime;
+    __atomic_fetch_add(&s_vs_calls, 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_vs_idle_ticks_sum, t, __ATOMIC_RELAXED);
+    uint32_t old_min = __atomic_load_n(&s_vs_idle_ticks_min, __ATOMIC_RELAXED);
+    while (t < old_min &&
+           !__atomic_compare_exchange_n(&s_vs_idle_ticks_min, &old_min, t, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+    }
+    uint32_t old_max = __atomic_load_n(&s_vs_idle_ticks_max, __ATOMIC_RELAXED);
+    while (t > old_max &&
+           !__atomic_compare_exchange_n(&s_vs_idle_ticks_max, &old_max, t, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+    }
+    __real_vApplicationSleep(xExpectedIdleTime);
+}
+
+esp_err_t __real_esp_light_sleep_start(void);
+
+esp_err_t __wrap_esp_light_sleep_start(void)
+{
+    const int64_t t0 = esp_timer_get_time();
+    const esp_err_t r = __real_esp_light_sleep_start();
+    const uint32_t dt = (uint32_t)(esp_timer_get_time() - t0);
+    __atomic_fetch_add(&s_ls_calls, 1u, __ATOMIC_RELAXED);
+    if (r == ESP_OK) {
+        __atomic_fetch_add(&s_ls_ok, 1u, __ATOMIC_RELAXED);
+    } else {
+        __atomic_fetch_add(&s_ls_err, 1u, __ATOMIC_RELAXED);
+        __atomic_store_n(&s_ls_last_err, (uint32_t)r, __ATOMIC_RELAXED);
+    }
+    __atomic_fetch_add(&s_ls_dt_us_sum, dt, __ATOMIC_RELAXED);
+    uint32_t old_max = __atomic_load_n(&s_ls_dt_us_max, __ATOMIC_RELAXED);
+    while (dt > old_max &&
+           !__atomic_compare_exchange_n(&s_ls_dt_us_max, &old_max, dt, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+    }
+    return r;
+}
+#endif
+
+// PM 锁与配置缓存字段（句柄/布尔未开 PM_ENABLE 时也声明便于统一打印，API 调用全部 #if 保护）
+static esp_pm_lock_handle_t s_pm_lock_cpu_max;
+static esp_pm_lock_handle_t s_pm_lock_no_ls;
+static bool s_pm_cpu_max_held;
+static bool s_pm_no_ls_held;
+static bool s_pm_cfg_known;
+static int s_pm_applied_max = 240;
+static int s_pm_applied_min = 240;
+static bool s_pm_applied_ls;
 static lpm_policy_in_t s_last_in;
 static lpm_policy_out_t s_last_out;
 static SemaphoreHandle_t s_mux;
@@ -83,7 +157,9 @@ static void collect_inputs(lpm_policy_in_t *in)
     in->now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     in->screen_off = screen_pwr_is_off();
     in->recorder_idle = (buzz_recorder_state() == BUZZ_REC_STATE_IDLE);
-    in->rec_starting = ui_rec_is_cue_wait();
+    // hold_cnt > 0 表示正处于 buzz_recorder_start 投递/等开工 ack 窗口：与 CUE_WAIT 一并视作 S_BUSY，
+    // 保证起录命令投递前已持双锁并关闭轻睡配置，释放 hold 时 recorder 已非 IDLE 无缝接续。
+    in->rec_starting = ui_rec_is_cue_wait() || (md.hold_cnt > 0u);
     in->ble_active = buzz_ble_is_running() || buzz_ble_is_connected();
     in->fw_busy = buzz_fw_busy();
     in->overlay_active = screen_pwr_is_overlay_active();
@@ -120,6 +196,13 @@ static void policy_unlock(void)
 
 // 可执行能力位：bit0 LVGL 暂停看板支持位；bit1 熄屏空闲关麦只在 2.16 桌面板开放（2.06 保持麦常开不动）；
 // bit2 P2 轻睡本阶段未开放（cap 不含 bit2，即使 mask 设 P2 也裁掉）。
+// P2 bit2 轻睡门禁（0=关闭）：build 638 实机验证 bit2 真轻睡（esp_light_sleep_start）在进入首拍即使
+// USB Serial/JTAG 链路丢失且 SET_ADDRESS 连续失败、总线复位也无法恢复 EP0，触发“轻睡后串口唤不醒”安全门禁。
+// 门禁关闭时 exec_cap_mask 不含 bit2：所有 pm mode 0/1/2 与 pm mask 的 effMask 均只含 bit0/bit1，
+// esp_pm_configure 恒为 {240,240,false}（cfgLS=false，绝不进真轻睡），pm autotest 安全拒绝（返回不支持）。
+// 仅在完成 USB Serial/JTAG 与轻睡共存的电源锁/唤醒架构并具备拔线纯电池测试条件后，才评审改为 1。
+#define LPM_P2_LIGHT_SLEEP_GATE_OPEN 0
+
 static uint32_t exec_cap_mask(void)
 {
     uint32_t cap = 0u;
@@ -128,6 +211,9 @@ static uint32_t exec_cap_mask(void)
     }
 #ifdef BOARD_UI_FORM_DESK
     cap |= LPM_MASK_MIC_IDLE_CLOSE;
+#endif
+#if CONFIG_PM_ENABLE && defined(BOARD_UI_FORM_DESK) && LPM_P2_LIGHT_SLEEP_GATE_OPEN
+    cap |= LPM_MASK_PM_TICKLESS;
 #endif
     return cap;
 }
@@ -141,10 +227,88 @@ static void sync_mic_fuse_locked(void)
     s_policy.mic_idle_fused = (md.consec_round_fails >= LPM_MIC_FAIL_FUSE_THRESHOLD);
 }
 
-// 单向同步纯策略允许位给 screen_pwr（s_mux 持有期间调用；screen_pwr 不反向调用 lpm_service，锁图无环）。
+#if CONFIG_PM_ENABLE
+static void pm_ensure_locks_locked(void)
+{
+    if (s_pm_lock_cpu_max == NULL) {
+        if (esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "lpm_cpu_max", &s_pm_lock_cpu_max) != ESP_OK) {
+            s_pm_lock_cpu_max = NULL;
+            s_pm_lock_err_cnt++;
+            ESP_LOGE(TAG, "create lpm_cpu_max PM lock failed");
+        }
+    }
+    if (s_pm_lock_no_ls == NULL) {
+        if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "lpm_no_ls", &s_pm_lock_no_ls) != ESP_OK) {
+            s_pm_lock_no_ls = NULL;
+            s_pm_lock_err_cnt++;
+            ESP_LOGE(TAG, "create lpm_no_ls PM lock failed");
+        }
+    }
+}
+
+static void pm_set_lock_held_locked(esp_pm_lock_handle_t h, bool *held, bool want)
+{
+    if (h == NULL || *held == want) {
+        return;
+    }
+    const esp_err_t r = want ? esp_pm_lock_acquire(h) : esp_pm_lock_release(h);
+    if (r == ESP_OK) {
+        *held = want;
+    } else {
+        s_pm_lock_err_cnt++;
+        ESP_LOGW(TAG, "PM lock %s failed: %s", want ? "acquire" : "release", esp_err_to_name(r));
+    }
+}
+#endif
+
+static void pm_apply_policy_pm_locked(const lpm_policy_out_t *out)
+{
+#if CONFIG_PM_ENABLE
+    pm_ensure_locks_locked();
+    // mode 0（mask==0）硬回退释放自有双锁；其余档按 FSM（亮屏/S_BUSY 持双锁，熄屏 LP 态释放）。
+    // bit2 当前被 LPM_P2_LIGHT_SLEEP_GATE_OPEN 门禁关闭，out->pm_tickless_active 恒为 false，ls_en 恒 false。
+    const bool want_cpu = (s_policy.mask != 0u) && out->hold_cpu_freq_max;
+    const bool want_nols = (s_policy.mask != 0u) && out->hold_no_light_sleep;
+    pm_set_lock_held_locked(s_pm_lock_cpu_max, &s_pm_cpu_max_held, want_cpu);
+    pm_set_lock_held_locked(s_pm_lock_no_ls, &s_pm_no_ls_held, want_nols);
+
+    int max_mhz = 240;
+    int min_mhz = 240;
+    bool ls_en = false;
+    if (out->pm_tickless_active && (s_policy.mask & LPM_MASK_PM_TICKLESS) != 0u) {
+        max_mhz = 240;
+        min_mhz = (s_pm_min_freq_target == 80) ? 80 : 160; // 保守 80/160 两档，避免过低 APB/PSRAM 分频
+        ls_en = true;
+    }
+    if (!s_pm_cfg_known || s_pm_applied_max != max_mhz || s_pm_applied_min != min_mhz ||
+        s_pm_applied_ls != ls_en) {
+        const esp_pm_config_t cfg = {
+            .max_freq_mhz = max_mhz,
+            .min_freq_mhz = min_mhz,
+            .light_sleep_enable = ls_en,
+        };
+        const esp_err_t r = esp_pm_configure(&cfg);
+        if (r == ESP_OK) {
+            s_pm_applied_max = max_mhz;
+            s_pm_applied_min = min_mhz;
+            s_pm_applied_ls = ls_en;
+            s_pm_cfg_known = true;
+        } else {
+            s_pm_cfg_err_cnt++;
+            ESP_LOGE(TAG, "esp_pm_configure(%d,%d,%d) failed: %s",
+                     max_mhz, min_mhz, (int)ls_en, esp_err_to_name(r));
+        }
+    }
+#else
+    (void)out;
+#endif
+}
+
+// 单向同步纯策略允许位与集中 PM 锁/显式 esp_pm_configure（s_mux 持有期间调用；被调方均不反向拿 s_mux，锁图无环）。
 static void apply_policy_side_effects_locked(const lpm_policy_out_t *out)
 {
     screen_pwr_set_lvgl_pause_allowed(out->want_lvgl_pause);
+    pm_apply_policy_pm_locked(out);
 }
 
 void lpm_service_init(void)
@@ -213,15 +377,37 @@ void lpm_service_print_status(void)
            (unsigned long)ld.kickCnt, (unsigned long)ld.lastWakeUs,
            (unsigned long)ld.pumpTailCalls, (unsigned long)ld.earlyAllowOffCnt,
            (unsigned long)ld.gateTimeoutCnt);
+    {
+        uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+        uint64_t due = s_p2_autorevert_at_ms;
+        unsigned left_s = 0u;
+        if (due > now_ms) {
+            left_s = (unsigned)((due - now_ms + 999u) / 1000u);
+        }
+#if CONFIG_PM_ENABLE
+        esp_pm_config_t live_cfg = {0, 0, false};
+        const esp_err_t gr = esp_pm_get_configuration(&live_cfg);
+        if (gr != ESP_OK) {
+            live_cfg.light_sleep_enable = false;
+        }
+        printf("pmP2: minFreqTarget=%d p2AutoLeftSec=%u cfgMax=%d cfgMin=%d cfgLS=%d cpuMaxHeld=%d noLSHeld=%d cfgErr=%lu lockErr=%lu\n",
+               s_pm_min_freq_target, left_s, live_cfg.max_freq_mhz, live_cfg.min_freq_mhz,
+               (int)live_cfg.light_sleep_enable, (int)s_pm_cpu_max_held, (int)s_pm_no_ls_held,
+               (unsigned long)s_pm_cfg_err_cnt, (unsigned long)s_pm_lock_err_cnt);
+#else
+        printf("pmP2: minFreqTarget=%d p2AutoLeftSec=%u cfgMax=-1 cfgMin=-1 cfgLS=-1 cpuMaxHeld=0 noLSHeld=0 cfgErr=0 lockErr=0\n",
+               s_pm_min_freq_target, left_s);
+#endif
+    }
     printf("micIdle: fused=%d consecFail=%u\n", (int)fused, (unsigned)consec_fail);
     buzz_audio_diag_t md0;
     buzz_audio_get_diag(&md0);
-    printf("micLp: hold=%lu wasIdleClosed=%d idleClose=%lu/%luerr idleReopen=%lu roundFailTot=%lu consecRoundFail=%u lastOpenMs=%lu maxOpenMs=%lu\n",
+    printf("micLp: hold=%lu wasIdleClosed=%d idleClose=%lu/%luerr idleReopen=%lu roundFailTot=%lu consecRoundFail=%u lastOpenMs=%lu maxOpenMs=%lu txQuiesce=%lu\n",
            (unsigned long)md0.hold_cnt, (int)md0.was_idle_closed,
            (unsigned long)md0.idle_close_calls, (unsigned long)md0.idle_close_errs,
            (unsigned long)md0.idle_reopens, (unsigned long)md0.open_round_fails_total,
            (unsigned)md0.consec_round_fails, (unsigned long)md0.last_open_hw_ms,
-           (unsigned long)md0.max_open_hw_ms);
+           (unsigned long)md0.max_open_hw_ms, (unsigned long)md0.idle_tx_quiesce_ok);
     printf("audio: ");
     buzz_audio_diag_t md;
     beep_play_diag_t sd;
@@ -233,6 +419,12 @@ void lpm_service_print_status(void)
            md.close_calls, (double)md.gain_db, sd.open_calls, sd.open_failures, sd.play_errors);
 }
 
+// 切档/冷却窗口内不强制重开已空闲关闭的麦：仅亮屏或 bit1（空闲关麦能力）被关闭时要求恢复麦开。
+static bool mic_reopen_required(const lpm_policy_out_t *out)
+{
+    return !screen_pwr_is_off() || (out->mask & LPM_MASK_MIC_IDLE_CLOSE) == 0u;
+}
+
 esp_err_t lpm_service_set_mode(uint8_t mode)
 {
     lpm_service_init();
@@ -242,14 +434,16 @@ esp_err_t lpm_service_set_mode(uint8_t mode)
         return ESP_ERR_INVALID_ARG;
     }
     const uint32_t eff_mask = s_policy.mask;
+    s_p2_autorevert_at_ms = 0u; // 手动切档取消 autotest 自动回退计时
     s_req_mode = (int)mode;
     collect_inputs(&s_last_in);
     sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     apply_policy_side_effects_locked(&s_last_out);
     const bool mic_allow_close = s_last_out.mic_allow_idle_close;
+    const bool mic_reopen = mic_reopen_required(&s_last_out);
     policy_unlock();
-    (void)buzz_audio_policy_mic_sync(mic_allow_close); // 档位切换后立即同步（如 mode 0 立刻恢复麦常开）
+    (void)buzz_audio_policy_mic_sync(mic_allow_close, mic_reopen); // 档位切换后立即同步（如 mode 0 立刻恢复麦常开）
     ESP_LOGI(TAG, "pm mode set to %u (RAM only, effective mask=0x%" PRIx32 ")", (unsigned)mode, eff_mask);
     return ESP_OK;
 }
@@ -259,14 +453,16 @@ esp_err_t lpm_service_set_mask(uint32_t raw_mask)
     lpm_service_init();
     policy_lock();
     const uint32_t eff = lpm_policy_set_mask(&s_policy, raw_mask, exec_cap_mask());
+    s_p2_autorevert_at_ms = 0u; // 手动设 mask 取消 autotest 计时
     s_req_mode = raw_preset_label(raw_mask);
     collect_inputs(&s_last_in);
     sync_mic_fuse_locked();
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
     apply_policy_side_effects_locked(&s_last_out);
     const bool mic_allow_close = s_last_out.mic_allow_idle_close;
+    const bool mic_reopen = mic_reopen_required(&s_last_out);
     policy_unlock();
-    (void)buzz_audio_policy_mic_sync(mic_allow_close);
+    (void)buzz_audio_policy_mic_sync(mic_allow_close, mic_reopen);
     ESP_LOGI(TAG, "pm mask set raw=0x%" PRIx32 " effective=0x%" PRIx32 " (RAM only)",
              raw_mask, eff);
     return ESP_OK;
@@ -286,13 +482,112 @@ void lpm_service_clear_mic_fuse(void)
 
 void lpm_service_background_tick(void)
 {
+    // 无人值守 P2 autotest 保险：到期自动回 pm mode 1，或 PM 配置/锁出错计数新增时提前熔断回 mode 1
+    bool revert_now = false;
+    policy_lock();
+    if (s_p2_autorevert_at_ms != 0u) {
+        const uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+        if (now_ms >= s_p2_autorevert_at_ms) {
+            s_p2_autorevert_at_ms = 0u;
+            revert_now = true;
+            ESP_LOGW(TAG, "P2 autotest expired -> auto revert to pm mode 1");
+        } else if (s_pm_cfg_err_cnt > s_p2_err_base_cfg || s_pm_lock_err_cnt > s_p2_err_base_lock) {
+            s_p2_autorevert_at_ms = 0u;
+            revert_now = true;
+            ESP_LOGE(TAG, "P2 PM config/lock error fuse tripped -> auto revert to pm mode 1");
+        }
+    }
+    policy_unlock();
+    if (revert_now) {
+        (void)lpm_service_set_mode(1u);
+        return;
+    }
     (void)lpm_service_refresh();
 }
 
 bool lpm_service_mic_actuator_tick(void)
 {
     const lpm_policy_out_t out = lpm_service_refresh();
-    return buzz_audio_policy_mic_sync(out.mic_allow_idle_close);
+    return buzz_audio_policy_mic_sync(out.mic_allow_idle_close, mic_reopen_required(&out));
+}
+
+void lpm_service_dump_timers(void)
+{
+    (void)esp_timer_dump(stdout);
+}
+
+void lpm_service_print_idle_stat(void)
+{
+#if defined(CONFIG_PM_ENABLE) && defined(CONFIG_FREERTOS_USE_TICKLESS_IDLE)
+    const uint32_t vc = __atomic_load_n(&s_vs_calls, __ATOMIC_RELAXED);
+    const uint32_t vs = __atomic_load_n(&s_vs_idle_ticks_sum, __ATOMIC_RELAXED);
+    const uint32_t vmin = __atomic_load_n(&s_vs_idle_ticks_min, __ATOMIC_RELAXED);
+    const uint32_t vmax = __atomic_load_n(&s_vs_idle_ticks_max, __ATOMIC_RELAXED);
+    const uint32_t lc = __atomic_load_n(&s_ls_calls, __ATOMIC_RELAXED);
+    const uint32_t lok = __atomic_load_n(&s_ls_ok, __ATOMIC_RELAXED);
+    const uint32_t lerr = __atomic_load_n(&s_ls_err, __ATOMIC_RELAXED);
+    const uint32_t llast = __atomic_load_n(&s_ls_last_err, __ATOMIC_RELAXED);
+    const uint32_t lsum = __atomic_load_n(&s_ls_dt_us_sum, __ATOMIC_RELAXED);
+    const uint32_t lmax = __atomic_load_n(&s_ls_dt_us_max, __ATOMIC_RELAXED);
+    printf("idleStat: vsCalls=%" PRIu32 " vsMinT=%" PRIu32 " vsMaxT=%" PRIu32 " vsSumT=%" PRIu32
+           " lsCalls=%" PRIu32 " lsOk=%" PRIu32 " lsErr=%" PRIu32 " lsLastErr=%" PRIu32
+           " lsSumUs=%" PRIu32 " lsMaxUs=%" PRIu32 "\n",
+           vc, vc > 0u ? vmin : 0u, vmax, vs, lc, lok, lerr, llast, lsum, lmax);
+#else
+    printf("idleStat: pm tickless not compiled\n");
+#endif
+}
+
+void lpm_service_dump_pm_locks(void)
+{
+#if CONFIG_PM_ENABLE
+    (void)esp_pm_dump_locks(stdout);
+#else
+    printf("esp_pm_dump_locks: CONFIG_PM_ENABLE not compiled\n");
+#endif
+}
+
+esp_err_t lpm_service_set_min_freq(int min_freq_mhz)
+{
+    if (min_freq_mhz != 80 && min_freq_mhz != 160) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lpm_service_init();
+    policy_lock();
+    s_pm_min_freq_target = min_freq_mhz;
+    collect_inputs(&s_last_in);
+    sync_mic_fuse_locked();
+    s_last_out = lpm_policy_step(&s_policy, &s_last_in);
+    apply_policy_side_effects_locked(&s_last_out);
+    policy_unlock();
+    ESP_LOGI(TAG, "pm min_freq target set to %d MHz (RAM only)", min_freq_mhz);
+    return ESP_OK;
+}
+
+esp_err_t lpm_service_start_p2_autotest(uint32_t seconds)
+{
+    if (seconds < 5u || seconds > 600u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lpm_service_init();
+    policy_lock();
+    const bool has_p2_cap = (exec_cap_mask() & LPM_MASK_PM_TICKLESS) != 0u;
+    policy_unlock();
+    if (!has_p2_cap) {
+        ESP_LOGE(TAG, "P2 not in executable cap (requires PM_ENABLE build and 2.16)");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    const esp_err_t r = lpm_service_set_mode(2u);
+    if (r != ESP_OK) {
+        return r;
+    }
+    policy_lock();
+    s_p2_err_base_cfg = s_pm_cfg_err_cnt;
+    s_p2_err_base_lock = s_pm_lock_err_cnt;
+    s_p2_autorevert_at_ms = (uint64_t)(esp_timer_get_time() / 1000LL) + (uint64_t)seconds * 1000ULL;
+    policy_unlock();
+    ESP_LOGI(TAG, "P2 autotest started for %" PRIu32 "s (auto back to pm mode 1; RAM only)", seconds);
+    return ESP_OK;
 }
 
 esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds)

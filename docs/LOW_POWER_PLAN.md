@@ -2,8 +2,10 @@
 
 - **状态**：评审路线已获用户批准（全按推荐）并分阶段推进：PR0 稳定性加固已在 build 634 落地验收（`TESTING.md` §2.21），
   P0 观测骨架已在 build 635 落地验收（`TESTING.md` §2.22），P1a（熄屏 LVGL worker 事件化暂停）已在 build 636 落地验收（`TESTING.md` §2.23）；
-  P1b（熄屏空闲 3s 麦下电与无损重开）已在 build 637 落地验收（`TESTING.md` §2.24，2.16 默认 `pm mode 1` 即 `effMask=0x03` 同时含 LVGL 暂停与空闲关麦）；
-  下一步仅余 P2（`PM_ENABLE`+DFS+Tickless 非默认 `pm mode 2` 灰度，默认保持 `pm mode 1`）与用户晨起人工验收项。日期：2026-12-23。
+  P1b（熄屏空闲 3s 麦下电与无损重开）已在 build 637 落地验收（`TESTING.md` §2.24，2.16 默认 `pm mode 1` 即 `effMask=0x03` 同时含 LVGL 暂停与空闲关麦）。
+  **P2（`PM_ENABLE`+DFS+Tickless 非默认 `pm mode 2` 轻睡）已触发安全门禁并关闭**（`TESTING.md` §2.25）：build 638 首次真正进入 `esp_light_sleep_start` 即造成 USB Serial/JTAG 断链且不可自恢复；
+  build 639 以 `LPM_P2_LIGHT_SLEEP_GATE_OPEN=0` 把 bit2 从可执行 `cap` 彻底关闭（全档位 `cfgLS=0`），同时保留 P1b 默认能力与三项已证安全的改进（TX 空闲幂等静默、切档不误重开空闲麦、`keyd` 事件化空闲唤醒）及纯计数诊断 `pm idlestat`/`pm timers`/`pm locks`。
+  build 639 已过宿主 38 套件与双板串行编译，但因 2.16 USB 串口尚待物理 SoC 复位恢复而**尚未刷机**。晨起人工验收与 USB 恢复后补刷验收见 `TESTING.md` §2.25。日期：2026-12-23。
 - **适用板型**：**2.16（ESP32-S3-Touch-AMOLED-2.16）先行**；2.06 本阶段不改产品代码，后续参考 2.16 结论单独评审适配。
 - **定位边界**：根 `AGENTS.md` 既定原则为“不做产品级低功耗”。本方案严格限定为**桌面摆件熄屏待机时的软件层底噪与唤醒节拍收敛**：
   - 砍麦克风/ES7210 ADC/I²S 空闲常开、砍熄屏 LVGL worker 周期空转、收敛 CPU 空闲降频与 tickless 轻睡；
@@ -295,9 +297,19 @@
    - 连续 3 次 `acquire` 开麦彻底失败（每次含内部 3 次重试）→ 置本次启动内 **`s_mic_idle_fused = true`**：后续不再自动空闲关麦（已开则保持开），`pm status` 显示熔断原因与计数，`pm mode 0` 清除策略禁用并立即尝试恢复麦 open（用户也可用 `pm` 子命令手动清除熔断重试）；绝不带病因无限重试冲击共享 I²C。
 5. **I²S TX 硬件与 `pm_lock` 残留的分支处置（由 P0 实测裁决，二选一写死，不留模糊）**：
    - **分支 A（若 `esp_pm_dump_locks` 实测关麦后 I²S 相关 `NO_LIGHT_SLEEP` 锁已释放、或 RX 已停且 TX 残留对 P2 轻睡无影响）**：直接用现成 `esp_codec_dev_close/open`，不改 BSP、不加覆盖。
-   - **分支 B（若 `esp_pm_dump_locks` 显示关麦后仍持有 I²S `NO_LIGHT_SLEEP` `pm_lock`——例如 §2.3 指出的“未播过提示音时 TX 硬件从未 disable、`pm_lock` 未释放”）**：在 `buzz_audio.c` 不直接摸内部指针的前提下，用最小本地组件覆盖（`firmware/components/waveshare__esp32_s3_touch_amoled_2_16/`，保留 LICENSE 与版本一致、README 记录唯一差异）**只新增一个小接口** `bsp_audio_set_idle_clock_gate(bool idle)`（或在 `board` 层封装）：关麦后调用它显式执行干净的 I²S 通道状态收尾（确保在 `!beep_is_busy()` 时把 TX/RX 硬件通道都 `i2s_channel_disable` 到 `READY` 态以释放双方 `pm_lock`，开麦前再按原格式 `enable`），并用 `esp_pm_dump_locks` 回归验证锁确实归零。**不在 `managed_components/` 手改源文件**（会被组件管理器覆盖）。
+   - **分支 B 实机裁决与实际落地（替代早期“本地覆盖 BSP 组件”设想）**：`pm locks` 实测关麦后 TX 的 `i2s_driver` `APB_FREQ_MAX` 锁 `Active(count)=1`、`Time(%)=100%`（RX 锁已能释放到 `count=0`），确需分支 B。
+     实际采用 **2.16 `board` 组件链接器 `--wrap=i2s_channel_enable`** 捕获 BSP 内部静态 TX 句柄（`board_audio_quiesce_idle_tx` 幂等 `i2s_channel_disable` 到 `READY` 释放锁，2.06 空实现），零 BSP 分叉、零 `managed_components` 手改、两板 lock 文件零改动。
+     放弃本地 BSP 组件覆盖的原因：IDF 组件管理器会把本地覆盖目录以 `type: local` 加本机绝对路径写进 `dependencies.esp32_s3_touch_amoled_2_16.lock` 并把传递依赖改写进 `direct_dependencies`，导致锁文件含机器相关绝对路径、换机漂移，不可入库（已完整还原 lock）。
 
 ### P2：开启自动 PM（DFS + Tickless 自动轻睡）灰度
+
+> **当前状态（2026-12-23）：已触发安全门禁并关闭，不在任何档位开启轻睡。**
+> - 排障先后实锤两个“不睡”前置原因：① TX `APB_FREQ_MAX` 锁 100% 常持（已由 `--wrap` TX 空闲静默解决，`i2s_driver` 双锁空闲 `count` 均归 0）；② `keyd_poll` 固定 10ms `vTaskDelayUntil` 使 `xExpectedIdleTime` 恒为 1 tick（已改为空闲 GPIO 边沿中断通知 + 200ms 兜底、非收敛期才 10ms 轮询）。
+> - 上述两项修复后（build 638，`keyd` 事件化首次消除了 10ms 延迟链表头），`pm autotest 35` 后约 1s CPU 首次真正进入 `esp_light_sleep_start`，**立即造成 USB Serial/JTAG 掉线且设备侧 USB 控制器无法被总线复位救回**（Mac 侧 `SET_ADDRESS` 连错 7 次后 `persistent enumeration failures`）。
+> - 按既定安全门禁（轻睡唤不醒 / 串口无法恢复即关闭并回退），build 639 设 `LPM_P2_LIGHT_SLEEP_GATE_OPEN=0`：`exec_cap_mask()` 不含 bit2，`pm mode 2`、`pm mask` 均无法开启 `cfgLS`，`esp_pm_configure` 恒 `{240,240,false}`，`pm autotest` 安全拒绝。
+> - **未来若重启 P2 轻睡评审的前置条件（缺一不可）**：① 为 USB Serial/JTAG 建立轻睡电源保护（评估 `CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION` 或显式在 USB 主机 SOF 存在期间持 `NO_LIGHT_SLEEP` 锁，使插 USB 时只做 DFS/关屏关麦、不进入真轻睡）；② 真轻睡驻留测试必须在**拔掉 USB 的纯电池态**由用户在场配合进行（`pm autotest` 到时自动回 `mode 1` 兜底），测完插回 USB 读取 `pm idlestat` 的 `lsCalls`/`lsSumUs` 真实睡眠计数；③ 禁止在调度器未挂起/中断未屏蔽的临界区外直接调用 `esp_light_sleep_start`（build 638 临时 `pm ls_once` 实测卡死触发 `reset=4(PANIC)`，该命令已永久删除）。
+>
+> 以下为评审通过时的原始 P2 设计（保留存档，其中 bit2 运行路径当前已被 `cap` 门禁屏蔽）：
 
 在 P1 数据与稳定性达标后进入 P2（独立提交）：
 
@@ -345,7 +357,8 @@
 | 关麦与起录竞争导致采集读失败中止 | `esp_codec_dev_read` 在 `input_opened=false` 时失败 | 起录失败或首段丢音频 | `s_mic_mux` + `s_mic_hold_cnt` + `buzz_recorder_start` 投递 `REC_CMD_START` 前 `acquire`；`hold` 释放晚于 `s_state=RECORDING` 生效（`buzz_recorder.c:411` 先于 `:424`） | 清 bit1 立即恢复麦常开 |
 | 提示音播放中开麦触发共享 I²S 槽位重配爆音 | `check_fs_compatible` `out_reconfig` 分支 | 提示音破音/时钟扰动 | 预热固定在 `beep_task` 播音前（扬声器未开、`!beep_is_busy()`）串行执行；正式开麦在 `buzz_recorder_start` 内（提示音已完成） | 清 bit1 |
 | 用户自定义麦克风增益被重开覆盖 | `buzz_audio.c` 原默认 33dB 硬编码路径 | 重开后录音电平变小/失真 | 缓存 `s_mic_gain_db`（`buzz_audio_set_in_gain` 同步更新），重开恢复 `s_mic_gain_db` 而非写死常量；测试设置非默认增益后触发关麦重开验证 `gain`/`reclvl` 一致 | — |
-| 关麦后 I²S TX 因 pending 逻辑未真停，轻睡被 `pm_lock` 挡住 | `bsp_audio_init` 初始 enable TX、`out_disable_pending` 初值 false | P1 省了模拟电但 P2 睡不下去 | P0 `esp_pm_dump_locks` 实测裁决分支 A/B；必要时最小覆盖 BSP 增加显式 idle 时钟门控接口释放 TX/RX 锁 | `pm mode 1` 只用 P1、不进 `pm mode 2` |
+| 关麦后 I²S TX 因 pending 逻辑未真停，轻睡被 `pm_lock` 挡住 | `bsp_audio_init` 初始 enable TX、`out_disable_pending` 初值 false | P1 省了模拟电但 P2 睡不下去 | `pm locks` 实测裁决分支 B；已用 `board` 级 `--wrap=i2s_channel_enable` 捕获 TX 句柄并在关麦空闲时幂等 `i2s_channel_disable` 释放 TX `APB_FREQ_MAX` 锁（实测锁 `count` 归 0） | `pm mode 1` 只用 P1；bit2 轻睡现由 `LPM_P2_LIGHT_SLEEP_GATE_OPEN=0` 全局关闭 |
+| 轻睡后 USB Serial/JTAG 掉线且设备侧 EP0 不可自恢复 | USB Serial/JTAG 外设未持有 `NO_LIGHT_SLEEP` 锁（`USJ_NO_AUTO_LS_ON_CONNECTION=n`）且驱动无轻睡恢复 | `mode 2` 真轻睡首拍主机断链，Mac `SET_ADDRESS` 连续失败后放弃端口，串口与 esptool 均失联 | **已触发安全门禁**：`exec_cap_mask()` 关闭 bit2，全档位 `cfgLS=0` | 需一次物理 SoC 复位恢复 USB；后续重启 P2 前须先做 USJ 轻睡保护并只在拔线纯电池态灰度 |
 | DFS 降频与 Octal PSRAM / 面板时序冲突 | PSRAM 80MHz、显示/SD 并发 | 花屏、卡顿、异常重启 | 亮屏恒持 `CPU_FREQ_MAX`；`min_freq_mhz` 先 160 后 80 分档测；`pm mode 2` 只做灰度可选档 | `pm mode 0` 运行时 `esp_pm_configure` 回 `{240,240,false}` 无需重启 |
 | 轻睡与 BLE/录音/OTA 时序冲突 | tickless/DFS 影响 tick 与射频调度 | 断连、丢帧、CRC 错、OTA 失败 | `S_BUSY`（录音/暂停/BLE 窗口/OTA/提醒）持双锁禁轻睡锁 240MHz；验收覆盖 BLE 吞吐与 CRC、50 次起停、OTA 回归 | `pm mode 0` |
 | 长稳内存泄漏或 TWDT 告警 | 句柄复用缺陷或 PM 与 IDLE 交互 | 长期可用性下降 | PR0 先修每次提示音 ≥4 对象泄漏；验收要求连续 200 次提示音 + 50 次起停后 `heap`/`internalMin` 无阶梯下降；24h TWDT 告警不高于基线 | 定位回退对应子项 |

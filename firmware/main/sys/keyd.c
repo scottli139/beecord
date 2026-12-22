@@ -49,7 +49,9 @@ keyd_event_t keyd_feed(keyd_t *key, bool pressed, uint32_t now_ms)
 
     // ---- 电平消抖：连续 N 次同值才翻转稳定电平 ----
     if (pressed == key->raw_prev) {
-        key->same_cnt++;
+        if (key->same_cnt < UINT8_MAX) {
+            key->same_cnt++;
+        }
     } else {
         key->raw_prev = pressed;
         key->same_cnt = 1;
@@ -111,4 +113,10 @@ keyd_event_t keyd_feed(keyd_t *key, bool pressed, uint32_t now_ms)
         break;
     }
     return KEYD_EVENT_NONE;
+}
+
+bool keyd_is_quiescent(const keyd_t *key)
+{
+    return key != NULL && key->state == KEYD_STATE_IDLE && !key->stable_down &&
+           key->same_cnt >= key->cfg.debounce_samples;
 }

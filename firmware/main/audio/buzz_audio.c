@@ -41,6 +41,7 @@ static uint32_t s_mic_open_round_fails_total;
 static uint8_t s_mic_consec_round_fails;
 static uint32_t s_mic_last_open_hw_ms;
 static uint32_t s_mic_max_open_hw_ms;
+static uint32_t s_mic_idle_tx_quiesce_ok;
 
 static void mic_note_open_hw_elapsed_locked(int64_t start_us)
 {
@@ -295,6 +296,7 @@ void buzz_audio_get_diag(buzz_audio_diag_t *out)
     out->consec_round_fails = s_mic_consec_round_fails;
     out->last_open_hw_ms = s_mic_last_open_hw_ms;
     out->max_open_hw_ms = s_mic_max_open_hw_ms;
+    out->idle_tx_quiesce_ok = s_mic_idle_tx_quiesce_ok;
     if (locked) {
         mic_unlock();
     }
@@ -329,27 +331,40 @@ void buzz_audio_mic_release_after_start(void)
     mic_unlock();
 }
 
-bool buzz_audio_policy_mic_sync(bool allow_idle_close)
+bool buzz_audio_policy_mic_sync(bool allow_idle_close, bool reopen_closed)
 {
     if (!mic_lock()) {
         return false;
     }
     if (allow_idle_close) {
-        if (!s_mic_hw_open || s_mic_hold_cnt != 0u || beep_is_busy()) {
+        if (s_mic_hold_cnt != 0u || beep_is_busy()) {
             mic_unlock();
             return false;
         }
-        s_mic_idle_close_calls++;
-        const int ret = mic_close_hw_locked();
-        if (ret == ESP_CODEC_DEV_OK) {
+        bool closed_now = false;
+        if (s_mic_hw_open) {
+            s_mic_idle_close_calls++;
+            const int ret = mic_close_hw_locked();
+            if (ret != ESP_CODEC_DEV_OK) {
+                s_mic_idle_close_errs++;
+                s_mic_was_idle_closed = false;
+                // close 返回异常时保守恢复打开，避免麦留在未知半关状态
+                (void)mic_open_hw_locked();
+                mic_unlock();
+                return false;
+            }
             s_mic_was_idle_closed = true;
-            mic_unlock();
-            return true;
+            closed_now = true;
         }
-        s_mic_idle_close_errs++;
-        s_mic_was_idle_closed = false;
-        // close 返回异常时保守恢复打开，避免麦留在未知半关状态
-        (void)mic_open_hw_locked();
+        // P2：只要麦确认空闲关闭且无提示音占用，幂等静默 TX（本来就关着时也清理被 BSP 预使能等留下的 TX 使能）；
+        // 幂等静默在已 disabled 通道上为纯状态检查无 I2C，计数只在本次新关麦时递增以保持与 idleClose 1:1。
+        if (!beep_is_busy() && board_audio_quiesce_idle_tx() == ESP_OK && closed_now) {
+            s_mic_idle_tx_quiesce_ok++;
+        }
+        mic_unlock();
+        return closed_now;
+    }
+    if (!reopen_closed) {
         mic_unlock();
         return false;
     }

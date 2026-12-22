@@ -146,4 +146,8 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     # v0.6 用药提醒（MED_* 协议常量/路由/独立入向重组器与 med/ 实现）：仅 2.16 构建启用；
     # 2.06 共享协议文件中的相关代码全部由该宏包住，保持行为与产物不变。
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_MED=1)
+    if(CONFIG_PM_ENABLE AND CONFIG_FREERTOS_USE_TICKLESS_IDLE)
+        target_link_libraries(${COMPONENT_LIB} INTERFACE
+            "-Wl,--wrap=vApplicationSleep" "-Wl,--wrap=esp_light_sleep_start")
+    endif()
 endif()

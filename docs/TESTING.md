@@ -78,6 +78,98 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.25 P2 PM/轻睡非默认灰度、安全门禁触发与门禁关闭（build 638 实测 → build 639 门禁关闭）（2026-12-23）
+
+- **结论一句话**：P2 框架（`PM_ENABLE`/`TICKLESS_IDLE`、集中 PM 锁、显式 `esp_pm_configure`、`pm mode 0/1/2` 运行时切换、`pm autotest` 无人值守回退）已实现；
+  灰度过程中实锤了“为何一直没轻睡”的两个独立根因（I²S TX `APB_FREQ_MAX` 锁常持、`keyd_poll` 10ms 周期延迟唤醒），并把它们与 P1b 改进一起保留；
+  但当根因解除后设备首次真正进入 `esp_light_sleep_start`，**立即触发既定安全门禁（USB Serial/JTAG 断链且设备侧 EP0 不可自恢复、串口彻底失联）**。
+  因此按批准预案 **P2 bit2 已门禁关闭**（build 639 `LPM_P2_LIGHT_SLEEP_GATE_OPEN=0`，`cap=0x03`，所有档位 `cfgLS=0` 恒不进轻睡）。
+  **build 639 已过宿主测试与双板串行编译、尚未刷入 2.16**（2.16 需用户物理 SoC 复位一次才能恢复 USB 串口；见下方“当前设备现场与晨起恢复步骤”）。
+
+#### 2.25.1 构建、版本与哈希边界
+
+- 构建命令（均隔离子 shell、`BEECORD_OTA=ON` 签名镜像，严格先 2.06 后 2.16 串行）：
+  - 2.06：`. ~/esp/esp-idf/export.sh` 后 `idf.py -B build/diag-power-2.06 -DBEECORD_BOARD=esp32_s3_touch_amoled_2_06 -DBEECORD_OTA=ON build`（`sdkconfig` 保持 `CONFIG_PM_ENABLE` 未开）。
+  - 2.16：`. build/hardware-probe-2.16/toolchains/idf-tools/activate_idf_880a203.sh` 后 `idf.py -B build/diag-power-2.16 -DBEECORD_BOARD=esp32_s3_touch_amoled_2_16 -DBEECORD_OTA=ON build`（`sdkconfig` 为 `CONFIG_PM_ENABLE=y`、`CONFIG_FREERTOS_USE_TICKLESS_IDLE=y`、`CONFIG_PM_PROFILING=y`、`CONFIG_PM_DFS_INIT_AUTO` 未开）。
+  - 全部阶段两个 `dependencies.*.lock` 与 `firmware/CMakeLists.txt` 保持 `git diff` 为空；每次刷机仅写 2.16 `ota_0`（`0x410000`），未刷 2.06 设备、未格式化 SD、未删用户文件。
+- 关键镜像 SHA-256（`FW_VERSION "0.5.9"`）：
+  - **build 637（最后完整矩阵验收通过的基线，归档可回刷）**：`beecord/build/fw-history/b637/beecord-amoled-2.16.bin` = `4b5d4ffb91a243e7823b3fa56283fabd2e47fa11fca1d996c4678e55af54f628`。
+  - **build 638 首次 `p2_verify` 版**（含 `--wrap` TX 静默与 `is_enabled` 防重复 disable）：`608a2e48958bd781d7ca7c53e0a19a8cbc194658f322d2cd86b9a09ef280db09`（2.06 同源码构建 BIN `89a83391211e5e9ffb4ed7b6abe35b34699f6ed0a237b5f56b94e2786f17d036`）。
+  - **build 638 最终刷入版（当前设备实际在跑）**：`7cb163559181e45862bd86843e1faf890654456d6ea8766a6d7811165db41e4e`（同源码 2.06 BIN `a4a54ac856ec76016f53b1cd2ef5aec1d41e17707348aa9572d29d91ac2c31e6`）——含 `--wrap` TX 静默、麦同步双参数、`keyd` 事件化空闲与纯计数 `pm idlestat`，不含已删除的 `ls_once`/地址探针。设备已由 `autotest` 自动回退到默认 `mode 1`。
+  - **build 639（P2 门禁关闭版，已归档但未刷机）**：`beecord/build/fw-history/b639/beecord-amoled-2.16.bin`（`0x2d1000` = 2,953,216 字节）= `47bc71f021ee1b1621eb3801a4eec661beb9e91e1c664331fd969e2fa38182c6`；2.06 BIN（未刷）= `0796b0fcc981cad380278a32221e1b03892a5b06e674de5f17c6107d58e0995d`。
+    该镜像与本地提交源码一致（文档提交不改 C 代码与 `sdkconfig`），宿主 `make -C firmware/test_host clean` 后 `make -C firmware/test_host test` **38 个测试程序全部通过**（含新增 `keyd_is_quiescent`/`same_cnt` 饱和与双参 `policy_mic_sync`/TX 静默单测）。
+
+#### 2.25.2 已通过的实机 P2 框架与 `mode 0/1` 安全验证（build 638 阶段实测）
+
+- **默认档不轻睡与自动回退保险**：
+  - 开 PM 未处理 TX 锁的首版实测：默认 `reqMode=1 effMask=0x03 cfgLS=0`（不开轻睡）；`pm autotest 35` 进 `LP_TICKLESS`（`cfgLS=1 cfgMin=160`）后 35s 自动回 `mode 1`（`cfgLS=0`），`boot_id` 242→242 零复位，轨 `drift=0 fixOk=0`、`saveErrors=0`、`I2C_DIAG` 增量全 0（结果存本机 `build/p2_stage_abc.json`）。
+  - `608a2e48...` 版 `p2_verify.py`（单串口会话、reader 线程收字节）通过项：默认 `mode 1 cap=0x07 effMask=0x03 cfgLS=0 cfgMin=240`；SD 起始 62 项与原始快照逐文件大小完全一致；
+    `idleClose` 与 `txQuiesce` 1:1（`1/1`）；空闲时两把 `i2s_driver` 锁 `count` 均为 0、`NO_LIGHT_SLEEP` 锁计数为 0；播 `beep t 1000 120 60` 后 `spk open=1/0f err=0`、播完 TX 再次释放（`i2s` `count=[0,0]`）。
+    （该脚本 `A_no_i2s_disable_error_spam` 单条判失败属**断言过严**：唯一一条 `E i2s_common ... channel has not been enabled yet` 出现在播音 `set_fmt` 内 `audio_codec_data_i2s.c:648` 固定的播前预 disable，不是我们的空闲静默发出——我们的 `board_audio_quiesce_idle_tx` 加 `is_enabled` 预检后自身 0 条 `i2s` 错误日志。）
+  - 同一轮还实测通过：
+    - `pm autotest 40` 到期自动回 `reqMode=1 effMask=0x03 cfgLS=0 cfgMin=240 cfgMax=240`（`autoLeftSec=0`），窗口前后 `boot` 计数无新增、无 `PANIC`、轨 `drift=0`、`saveErrors` 0→0；
+    - `pm minfreq 80` 对照后自动回退且恢复 `minfreq 160`（`minFreqTarget=160 cfgMin=240`）；
+    - 手动 `pm mode 2`（进 `LP_TICKLESS`）→ `pm mode 0` 立即 `cfgLS=0 cfgMin=240`、`lpm_cpu_max`/`lpm_no_ls` 自有锁全释放、亮屏后 `lvglPaused=0` 且 `micOpen=1` → 回 `pm mode 1`；
+    - `mode 2` 亮屏 `ACTIVE` 态集中持双锁（`cpuMaxHeld=1 noLSHeld=1`）且 `cfgLS=0`（亮屏不轻睡语义正确）。
+  - 该轮在 Stage E 首次 `ui snapusb` 处中断：**原因是测试脚本 25s 超时不足**（`691254` B BMP 的 Base64 约 921KB，在 115200bps USB 串口控制台约需 80s 输出），设备端并未花屏或异常；脚本超时前未执行任何 `rec start`，**P2 全程未产生任何测试录音文件，SD 保持原始 62 项未动**。
+
+#### 2.25.3 “为什么一直没真轻睡”根因链（逐层实锤）
+
+1. **第一层：TX `APB_FREQ_MAX` 锁 100% 常持，连 PM `SLEEP` 模式都进不去**。
+   - 早期开 PM 版 `pm locks`（`p2_stage_abc.json`）：`SLEEP time_us=0`、`light_sleep_counts:0 reject:0`；两个 `i2s_driver` 锁 `Total_count` 均为 3，但第一把 `count=0`（`Time=16.7s/48%`）、第二把 `count=1`（`Time=34.8s/100%`）。
+   - 源码闭环：`bsp_audio_init` 开机 `i2s_channel_enable` 使能 TX/RX 并各持 `APB_FREQ_MAX` 锁；ESP32-S3 未定义 `SOC_I2S_HW_VERSION_1`，关麦 `enable(IN,false)` 只 disable RX；`set_fs(IN)` 每次开麦把 TX disable 再 enable（所以两把锁 `Total_count` 同步增长），而 TX 引用计数从开机起始终回到 1 不释放。
+   - 处置：`board` 级 `--wrap=i2s_channel_enable` + `board_audio_quiesce_idle_tx`（`is_enabled` 预检）后，`pm locks` 实测空闲两把 `i2s_driver` 锁 `count` 全为 **0**。
+2. **第二层：BSP 覆盖放弃改 `--wrap`（仓库卫生）**。本地复制 BSP 加接口的覆盖虽能被 CMake 选中且 2.06 不受影响，但组件管理器把 `dependencies.esp32_s3_touch_amoled_2_16.lock` 写成 `type: local` 和本机绝对路径，并改写 `direct_dependencies`；故弃用覆盖、还原 lock，改用 `--wrap`（最终 ELF 确认含 `__wrap_i2s_channel_enable` 且 `2.06` ELF 无 wrap，上游 BSP 源文件纯净）。
+3. **第三层：`keyd_poll` 10ms `vTaskDelayUntil` 使 `xExpectedIdleTime` 恒为 1 tick，tickless 从未调用 `vApplicationSleep`**。
+   - TX 锁释放后 `pm locks` 出现 `SLEEP` 模式 `Time(us)` 增长（窗口占比实测 **79.24%**，一次 15.6s 窗口达 **89.1%**），但 `light_sleep_counts` 与 `reject_counts` **始终为 0**。
+   - 源码/反汇编确认：`Mode stats` 的 `SLEEP` 行只表示 PM 锁全释放、PM 模式切到 `PM_MODE_LIGHT_SLEEP`（CPU 频率档位降到 `min_freq`），可能处于 `esp_pm_impl_waiti` 的 `WAITI`，不等于进入 `esp_light_sleep_start()`；`Sleep stats` 计数器只在 `vApplicationSleep` 真调 `esp_light_sleep_start()` 时递增。ELF 反汇编确认 `prvIdleTask` 仅在 `xExpectedIdleTime >= 3` 时 `callx8`（字面池已指向 `__wrap_vApplicationSleep`），`pm idlestat` 实测 `vsCalls` 窗口增量为 **0**。
+   - 只读延迟链表遍历（`pm delayed` 临时诊断，测后已移除）6 帧快照实锤：**`keyd_poll` 每帧 `wakeVal == tick + 1`（`wakeRelTicks=1`）**；idle 探针（恒返回 `true`、不改 `can_go_idle`，测后已移除）10.6s 统计：两核 idle pass 约 134.6/104.5 Hz，排除 `uxTopReadyPriority!=0` 后 `dt < 3` 共 **2290** 次、`dt >= 3` 为 **0** 次。`keyd_gpio.c` `KEYD_POLL_MS=10` 就是永远把下一个任务唤醒截止卡在 10ms 内的源头。
+   - 其它周期任务周期（`delayed` 快照）：`pwr_key` 约 100ms 级、`rtc_clock`/`power`/`med`/`buzz_cmds` 均 1Hz（`wakeVal` 步进 +100 tick），LVGL 暂停后 `lvgl` 任务进入 `sus` 不在延迟链表；`esp_timer` 活跃链表为空（`pm timers` 0 行），`iot_button` 未链接进 ELF。
+4. **负面实验记录（均如实记录，错误方法已删除）**：
+   - **绕过 tickless 直接调 `esp_light_sleep_start`**：临时 REPL `pm ls_once 50` 在调度器未挂起、未持 PM `s_switch_lock` 临界区下直接调 `esp_light_sleep_start()`，命令只回显后设备无任何输出，约 10s 后看门狗自复位恢复启动；随后 `diag history` 出现 **`[254] reset=4(PANIC)`（`rtc=2026-12-23 03:13:34`，区别于前后的 `reset=11(USB)` 开串口/刷机复位）**，重启后 `ota_0` 正常启动、设置/轨/SD 完好。该方法已永久从代码和命令表删除。
+   - **idle 钩子返回 `false` 扰动 PM**：临时 `idleStat` 钩子返回 `false` 时，`freertos_hooks.c` 的 `esp_vApplicationIdleHook` 令 `can_go_idle=false` 直接提前返回，**跳过了 `esp_pm_impl_idle_hook()` 与 `esp_pm_impl_waiti()`**，导致 `rtos` 锁不释放、`SLEEP` 模式占比变 0%、idle 空转到约 30 万次/s。后改为返回 `true` 才确认原 PM 流程不变；最终提交连该临时钩子也已移除，只保留纯计数 `--wrap`。
+   - **切档误重开空闲麦**：原 `set_mode`/`set_mask` 重置 `mic_idle_armed` 后经 `policy_mic_sync(false)` 把已关麦重开再 3s 后关（表现为 `mode 2` 进入后约 5.3s 才开始无锁窗口）。双参数 `policy_mic_sync` 与 `mic_reopen_required` 修复后，`mode 1→mode 2` 实测 `idleReopen` 增量 **0**、`idleClose` 增量 **0**、`i2s` 锁立即 `[0,0]`。
+
+#### 2.25.4 触发 P2 安全门禁：`keyd` 事件化后首拍真轻睡使 USB Serial/JTAG 不可恢复断链
+
+- 前置状态（build 638 `7cb16355...`，单串口会话内）：`ble off`、用药提醒弹窗不受影响地仅关提示音（`pwr medmute on` 用于防测试窗口提示音打断）、默认 `pm mode 1`、`screen off`，成功进入 `LP_PREP`（`scrOff=1 lvglPaused=1 micOpen=0`，`cfgLS=0`），随后 `pm`/`keylvl`/`pm idlestat`/`pm locks` 均正常返回并稳定运行（含 10s `mode 1` 静置窗口）。
+- 随后执行 `pm autotest 35`（成功返回 `pm` summary）：`time.sleep(1.0)` 后紧接着的下一条 `pm` 在 20s 超时内**收到 0 字节**（串口彻底静默）。
+- macOS 内核 `com.apple.usb` 日志（`log show --predicate 'subsystem == "com.apple.usb"'`）给出精确断链时刻与原因：
+  - `03:32:21.673`：`AppleUSB20HubPort@01120000: AppleUSB20HubPort::resetAndCreateDevice: failed to address device, disabling port` 与 `terminateDevice: destroying 0x303a/1001/0101 (USB JTAG/serial debug unit): hardware connection lost`，同时 endpoint `0x82` 报 `transaction error`；
+  - `03:32:22.783` ～ `03:32:28.475`：Mac 在约 8 秒内自动重试 7 次 `createDevice`/`setAddress`，每次 `AppleUSBXHCICommandRing::setAddress: completed with result code 4`（USB 事务错误，设备对地址 0 的 `SET_ADDRESS` 不应答），每次 `failed to address device, disabling port`；
+  - `03:32:29.645`：`AppleUSB20HubPort@01120000: AppleUSBHostPort::disconnect: persistent enumeration failures`——Mac 正式放弃 port 2 并销毁 USB 设备节点（`/dev/cu.usbmodem11201` 消失；2.06 在 `/dev/cu.usbmodem11101`、同 hub `@01110000` 全程未受影响）。
+- 失败后主机侧恢复尝试（全部安全、不碰 2.06 与供电）：
+  - `ioreg` 与 `libusb` 读 VIA Labs `USB2.0 Hub`（`0x2109:0x2817`）标准 `GET_STATUS`：port 2 `wPortStatus=0x0103`（`conn=1`、`en=1`、`pwr=1`、`susp=0`）——设备物理连接与 D+ 上拉仍在，端口已使能，但 EP0 无应答；
+  - 对 hub **port 2** 单独发标准 `PORT_RESET`（多次）及 `CLEAR_FEATURE(PORT_ENABLE)` 后再 `PORT_RESET`，返回 0、port 状态仍 `0x0103`，Mac 未再创建 USB 设备；读取 hub 描述符确认 `wHubCharacteristics` bit0=1（ganged 电源切换），**明确不对 hub 端口做 `PORT_POWER` 断电以免误伤同组设备**，也未做任何物理拔线。
+  - BLE 侧恢复核查：设备 `ble` 事前已设为 `off`，6s bleak 扫描（周边共 9 台 BLE 设备）无任何 `BCD` 广播，无法经 BLE 下发重启或设置。
+- 结论：这是 **ESP32-S3 USB Serial/JTAG 控制台外设在无 `NO_LIGHT_SLEEP` 保护（`USJ_NO_AUTO_LS_ON_CONNECTION=n`）且驱动无轻睡恢复流程下进入 `esp_light_sleep_start` 的外设级失效**——正是 Goal 预定的“轻睡唤不醒/串口无法恢复”安全门禁事件。此后串口与 esptool 均无法连接 2.16，物理 SoC 复位前无法在无人值守条件下重刷或清除 RAM 标志，故未硬闯、如实记录。
+
+#### 2.25.5 当前 2.16 设备现场、安全评估与数据/设置核对
+
+- **SoC 运行状态安全（非变砖、非黑屏锁死）**：`autotest 35` 回退计时由 `power_poll_task` 1Hz 循环顶部的 `lpm_service_background_tick()` 检查（`power_axp.c:1010`），且每次 `esp_light_sleep_start` 有定时唤醒保底唤醒调度。门禁发生约 35s 后设备已自动切回默认 **`pm mode 1`**（`effMask=0x03`、`cfgLS=0`，熄屏 `LP_PREP`、LVGL 暂停、麦空闲关闭、不进入轻睡），至 03:36 已脱离轻睡约 3 分多钟。触摸、PWR（PMIC IRQ 100ms 轮询）、KEY3 按键路径与屏幕显示独立于 console REPL 任务，物理按 PWR/触摸可正常亮屏使用。
+- **NVS 设置与 SD/计划未受影响**：失败前已核对 `settings` 为 `mic_gain 33.0 dB`、`beep on`、`screen_off 30 s`、`last save: ok`；`ble` 为 `on-demand / state: off / running: no`；`diag power` `saveErrors=0`、`saveOk=1`；`pwr rails` 为 `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`；SD 为原始 62 项（28 个用户录音及边车等），P2 全程未录新文件、未删用户文件、未格式化。用药计划 `planVersion=17` 存于 NVS 未改动。
+- **唯一遗留 RAM 态（重启即清零）**：测试用 `pwr medmute on`（纯 RAM 静态变量 `s_diag_suppress`）在串口断线前未来得及关回。已读源码核实它**只包住 `target_play_beep` 的 `beep_play(BEEP_EVT_MEDICATION)`**（`med_service.c:1590`），即**仅把用药提醒提示音静音，屏幕提醒卡片/弹窗 `target_publish` 照常发布、打卡交互不受影响**；且不落 NVS，**一次 SoC 重启自动清零恢复提示音**。
+- **诊断记录中的历史 boot**：本机 `diag history` 中出现的 `reset=11(USB)` 均为 esptool 硬复位或打开串口预期复位；非预期复位仅两次，均已解释并处理：`[254]` 是临时 `ls_once` 错误直调轻睡接口导致的看门狗 panic（命令已删），以及 633 早期未关 `CONFIG_BSP_ERROR_CHECK` 时的 `es7210` assert（§2.20 已修复）。`keyd` 修复后至 `autotest` 前的 `mode 1` 运行期未见 panic/brownout。
+
+#### 2.25.6 晨起第一步恢复（用户物理操作）与随后自动接续
+
+- **为什么需要用户一次物理复位**：2.16 的 USB Serial/JTAG 外设需 SoC 复位重新初始化才能恢复 `/dev/cu.usbmodem*` 与 esptool；`medmute` 静音标志也只有重启才清零。Mac 侧 port reset / 禁用复位与 BLE 扫描均已试过无效（见 §2.25.4），无人值守下无法自行闭合这一步。
+- **请用户醒来后先做这一步（2.16，约半分钟）**：
+  1. **长按 PWR 10～15 秒松开，再短按 PWR 开机**（强制断电后重新开机，等价一次完整 SoC/PMIC 冷启动）。若该操作后屏幕仍不亮或电脑仍无 `usbmodem` 串口节点，再执行：**拔开电池 >10 秒 → 插回电池 → 插回 USB**，然后长按 PWR 10～15 秒松开、短按开机。
+  2. 这一步完成后：`medmute` RAM 标志自动清零（用药提示音恢复）、默认以 `pm mode 1`（`cfgLS=0`）启动、USB Serial/JTAG 重新枚举（串口路径若变为其它 `/dev/cu.usbmodem*`，agent 会先读应用头核对板型为 2.16 再操作，绝不碰 2.06）。
+  3. 完成后告诉 agent 一声“2.16 已重启插回 USB”，或直接让 agent 检查串口。
+- **agent 接续动作（已备好归档 BIN 与脚本，无需用户再操作电脑）**：
+  - 先用 esptool 读应用头/版本确认目标端口确为 2.16，并核对 `diag history` 最新复位原因（预期本次物理复位为 PMIC 断电类记录，非窗口内新 panic）与 SD/设置原值。
+  - **首选**：刷入门禁关闭版 **build 639**（`beecord/build/fw-history/b639/beecord-amoled-2.16.bin`，SHA `47bc71f0...`，与本地提交源码一致）到 `0x410000` 并实测验收：`cap=0x03`、`pm mode 1` 与手动 `pm mode 2`/`pm autotest` 验证 `cfgLS=0` 与拒绝逻辑、10s 窗口 `pm idlestat` 的 `lsCalls` 增量为 0（零真轻睡）、熄屏空闲 `i2s` 锁 `count` 为 0 与 `txQuiesce==idleClose`、开关麦/切档不误重开、KEY3/PWR 物理按键手感与录音起停、唤醒后 `ui snapusb`（超时设 ≥120s）读图检查、轨 `drift=0`、`saveErrors=0`、SD 仍精确 62 项、设置 `33.0dB / beep on / last save ok`、`medmute=0` 与 `ble off`。
+  - **备选回滚**：若希望立刻回到本轮已做全量 50 次矩阵验收的基线，或 build 639 上电/按键/`keyd` 出现任何异常，立即用同一命令回刷归档 **build 637**（`beecord/build/fw-history/b637/beecord-amoled-2.16.bin`，SHA `4b5d4ffb...`）并复验 `ota_0` 正常启动与上述设置/SD 原值。两镜像签名密钥/分区表与当前 2.16 一致（同一构建链 OTA 签名产物）。
+
+#### 2.25.7 留给用户在场配合的人工验收项（不伪造数据）
+
+1. **物理复位恢复与刷机确认**：§2.25.6 的 PWR 断电重启（必要时拔电池）与刷后开机确认（建 639 或回退 637 的验收由 agent 自动跑，用户只需确认开机画面正常）。
+2. **物理按键手感（`keyd` 事件化改动重点回归）**：2.16 的 **KEY3（GPIO18）** 单击开始/暂停/恢复录音、双击行为、长按行为（以现行 UX 映射为准），按下到提示音响应是否跟手；PMIC 路径 **PWR** 短按亮/熄屏、长按 2.5s 警告弹出与松手取消、约 6s 硬断电后开机计数 `pwr_inc` 不被 `pwroff_exp` 覆盖（此项不依赖本轮 `keyd` GPIO ISR，但需复核不受整机唤醒节奏影响）。2.06 的 BOOT/PWR 因共享 `keyd_gpio.c` 改动但本轮未刷 2.06，留待以后 2.06 单独刷机时重点回归。
+3. **提示音与重开后录音主观听感**：默认 `beep on` 下听起录/停止提示音有无爆音、音量音色变化；关麦空闲后再起录的提示音完整无截尾；录一段 30s 音频导出试听电平（增益已保持 33dB）。
+4. **外接电流表/功耗仪 mA 基线（P0 仪器项）**：串联电池回路测 `pm mode 0`（基线）与 `pm mode 1`（LVGL 暂停 + 3s 关麦 + TX 静默 + `keyd` 空闲事件化）的熄屏稳态平均 mA；`keyd` 事件化消除 100Hz 唤醒后 `mode 1` 自身也应较 637 进一步下降（实测后再填数字，本轮无仪器读数不编造 mA）。P2 bit2 轻睡 mA 因门禁关闭不在本轮测。
+
 ### 2.24 P1b 熄屏空闲麦下电与无损重开（build 637 内部诊断版，P1b）（2026-12-23）
 
 - **范围与实现要点**（完整行为说明见 [FIRMWARE.md](FIRMWARE.md)「熄屏空闲麦下电与无损重开」节）：

@@ -227,8 +227,60 @@ static void test_jitter_during_hold_does_not_retrigger(void)
     feed_expect_none(&s_boot, true, 100, &now);
 }
 
+static void test_quiescent_predicate_and_event_wake_replay(void)
+{
+    reset_all();
+    uint32_t now = 0;
+    CHECK(keyd_is_quiescent(NULL) == false);
+    CHECK(keyd_is_quiescent(&s_boot) == false); // 初始消抖未喂满
+    feed_expect_none(&s_boot, false, 2, &now);
+    CHECK(keyd_is_quiescent(&s_boot) == true);
+
+    // 边沿唤醒后第一次采样即判为非收敛，继续 10ms 采样完成消抖
+    now += 10u;
+    CHECK(keyd_feed(&s_boot, true, now) == KEYD_EVENT_NONE);
+    CHECK(keyd_is_quiescent(&s_boot) == false);
+    now += 10u;
+    CHECK(keyd_feed(&s_boot, true, now) == KEYD_EVENT_NONE);
+    CHECK(s_boot.stable_down == true && keyd_is_quiescent(&s_boot) == false);
+
+    // 长按到阈值即发，期间始终非收敛
+    feed_expect_none(&s_boot, true, (1500 / 10) - 1, &now);
+    CHECK(keyd_feed(&s_boot, true, now + 10u) == KEYD_EVENT_LONG_PRESS_1_5S);
+    now += 10u;
+    CHECK(keyd_is_quiescent(&s_boot) == false);
+    feed_expect_none(&s_boot, false, 2, &now);
+    CHECK(keyd_is_quiescent(&s_boot) == true); // 长按松手无 click、已收敛
+
+    // 普通单击释放后处于 WAIT_DBL，必须保持非收敛直到双击窗口到期发 CLICK
+    now += 10u;
+    (void)keyd_feed(&s_boot, true, now);
+    now += 10u;
+    (void)keyd_feed(&s_boot, true, now);
+    now += 10u;
+    (void)keyd_feed(&s_boot, false, now);
+    now += 10u;
+    (void)keyd_feed(&s_boot, false, now);
+    CHECK(keyd_is_quiescent(&s_boot) == false);
+    keyd_event_t ev = KEYD_EVENT_NONE;
+    for (int i = 0; i < 40 && !keyd_is_quiescent(&s_boot); i++) {
+        now += 10u;
+        ev = keyd_feed(&s_boot, false, now);
+    }
+    CHECK(ev == KEYD_EVENT_CLICK);
+    CHECK(keyd_is_quiescent(&s_boot) == true);
+
+    // same_cnt 饱和不回绕：长时空闲兜底喂入也不会假性掉到 0 而反复退出收敛
+    for (int i = 0; i < 400; i++) {
+        now += 200u;
+        CHECK(keyd_feed(&s_boot, false, now) == KEYD_EVENT_NONE);
+        CHECK(keyd_is_quiescent(&s_boot) == true);
+    }
+}
+
 int main(void)
 {
+    RUN_TEST(test_quiescent_predicate_and_event_wake_replay);
     RUN_TEST(test_debounce_jitter_under_20ms_no_event);
     RUN_TEST(test_debounce_stable_20ms_press_registers);
     RUN_TEST(test_single_click_emits_after_double_gap_expires);

@@ -28,6 +28,8 @@ void lpm_service_print_summary(void);
 esp_err_t lpm_service_set_mode(uint8_t mode);
 esp_err_t lpm_service_set_mask(uint32_t raw_mask);
 void lpm_service_clear_mic_fuse(void);
+void lpm_service_dump_timers(void);
+void lpm_service_print_idle_stat(void);
 
 // 后台策略刷新（电源 1s 任务开头调用；只更新策略与 LVGL 允许位，不做麦 I2C 事务）。
 void lpm_service_background_tick(void);
@@ -37,6 +39,11 @@ bool lpm_service_mic_actuator_tick(void);
 
 // 诊断：熄屏暂停态下做 N 次 kick→worker 唤醒→处理→再暂停往返计时并打印 min/mean/P95/max（恢复原屏幕状态）。
 esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds);
+
+// P2（仅在编译 PM_ENABLE 且 2.16 cap 含 bit2 时可进入）RAM 档位诊断与无人值守自动回退测试：
+void lpm_service_dump_pm_locks(void);              // esp_pm_dump_locks(stdout) 或提示未编译
+esp_err_t lpm_service_set_min_freq(int min_freq_mhz); // RAM 目标 min_freq_mhz（仅允许 80 或 160）
+esp_err_t lpm_service_start_p2_autotest(uint32_t seconds); // 设 mode 2 并武装 N 秒后自动回 mode 1（PM 配置/锁出错提前熔断回退）
 
 #ifdef __cplusplus
 }

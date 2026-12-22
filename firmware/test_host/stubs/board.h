@@ -16,6 +16,7 @@ extern "C" {
 
 esp_codec_dev_handle_t board_audio_codec_microphone_init(void);
 esp_codec_dev_handle_t board_audio_codec_speaker_init(void);
+esp_err_t board_audio_quiesce_idle_tx(void);
 
 // 测试挂载点：用例经 mkdir/rmdir 控制 opendir 成败（宿主真实 libc）
 #define BOARD_SD_MOUNT_POINT "/tmp/buzz_sdcard_format_test"

@@ -54,8 +54,10 @@ void buzz_audio_mic_release_after_start(void);
 
 // 策略麦状态同步执行器（由 lpm_service 在策略锁外周期/档位变更时调用）：
 // allow_idle_close=true 时仅在麦开、hold_cnt==0 且无提示音占用(beep_is_busy==false)时执行 close（实例保留）；
-// allow_idle_close=false 时若麦正处于“被策略空闲关闭”状态则恢复 open。返回 true 表示本次发生了关或开切换。
-bool buzz_audio_policy_mic_sync(bool allow_idle_close);
+// allow_idle_close=false 且 reopen_closed=true 时若麦正处于“被策略空闲关闭”状态则恢复 open；
+// allow_idle_close=false 且 reopen_closed=false 时不关也不开（用于熄屏冷却/切档重置窗口避免误重开空闲麦）。
+// 返回 true 表示本次发生了关或开切换。
+bool buzz_audio_policy_mic_sync(bool allow_idle_close, bool reopen_closed);
 
 void buzz_audio_clear_mic_consec_fails(void);
 
@@ -76,6 +78,7 @@ typedef struct {
     uint8_t consec_round_fails;
     uint32_t last_open_hw_ms; // 最近一次实际执行硬件 open 流程耗时（含增益恢复；幂等命中已开不计）
     uint32_t max_open_hw_ms;  // 本次启动内实际 open 流程最大耗时
+    uint32_t idle_tx_quiesce_ok; // 策略新空闲关麦时同步完成 TX 静默的次数（与 idleClose 对应；已关期周期幂等自清理不重复计数）
 } buzz_audio_diag_t;
 
 void buzz_audio_get_diag(buzz_audio_diag_t *out);
