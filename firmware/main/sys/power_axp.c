@@ -27,6 +27,7 @@
 #include "freertos/task.h"
 #include "keyd.h"
 #include "sys/diag_esp.h"
+#include "sys/lpm_service.h"
 #include "sys/power_guard.h"
 
 #include "ui/ui_task.h"
@@ -962,6 +963,8 @@ static void power_poll_task(void *arg)
             const bool rails_ok = dcdc_rails_guard_impl(true, false);
             s_next_rail_check_s = rail_now_s + (rails_ok ? 10u : 30u);
         }
+        // 复用既有 1s 节拍刷新电源策略输入（不做额外周期任务/额外 I2C）
+        lpm_service_background_tick();
         const esp_err_t sample_ret = sample_once();
         s_last_sample_err = sample_ret;
         if (sample_ret != ESP_OK) {

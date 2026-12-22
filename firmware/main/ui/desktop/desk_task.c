@@ -68,6 +68,8 @@ esp_err_t ui_msg_post(const ui_msg_t *msg)
         ESP_LOGW(TAG, "ui msg queue full, drop src=%d code=%d", (int)msg->src, (int)msg->code);
         return ESP_ERR_TIMEOUT;
     }
+    // 若熄屏 worker 已事件化暂停则立即唤醒处理；未暂停时为纯检查开销
+    screen_pwr_kick_lvgl();
     return ESP_OK;
 }
 
@@ -211,6 +213,8 @@ static void msg_pump(lv_timer_t *timer)
             break;
         }
     }
+    // 排空末尾：若熄屏且允许 LVGL 暂停且队列仍空，由 worker 自暂停（内部 gate 互斥与谓词复查）
+    screen_pwr_on_msg_pump_drained(s_msg_q);
 }
 
 // ---------- 导航（ui_task.h 公共 API 的桌面实现） ----------

@@ -59,6 +59,9 @@ typedef struct {
     bool pm_tickless_active;      // 处于 S_LP_TICKLESS（允许自动轻睡）
 } lpm_policy_out_t;
 
+bool lpm_policy_should_pause_lvgl(bool allow, bool screen_off, bool queue_empty,
+                                  bool overlay_active, bool already_paused);
+
 void lpm_policy_init(lpm_policy_t *s, uint8_t boot_mode, uint32_t cap_mask);
 bool lpm_policy_set_mode(lpm_policy_t *s, uint8_t mode, uint32_t cap_mask);
 uint32_t lpm_policy_set_mask(lpm_policy_t *s, uint32_t raw_mask, uint32_t cap_mask);

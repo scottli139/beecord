@@ -44,6 +44,7 @@
 #include "sys/lpm_service.h"
 #include "sys/settings.h"
 #include "ui/device_model.h"
+#include "ui/screen_pwr.h"
 #include "ui/ui_rec.h"
 #ifdef BEECORD_HAS_MED
 #include "med_service.h"
@@ -461,15 +462,35 @@ static int cmd_pm(int argc, char **argv)
         lpm_service_print_summary();
         return 0;
     }
+    if (strcmp(argv[1], "trace") == 0) {
+        screen_pwr_dump_lvgl_lp_trace();
+        return 0;
+    }
     if (strcmp(argv[1], "clearfuse") == 0) {
         lpm_service_clear_mic_fuse();
         lpm_service_print_summary();
         return 0;
     }
+    if (strcmp(argv[1], "ping") == 0) {
+        long n = 50;
+        if (argc == 3) {
+            char *end = NULL;
+            n = strtol(argv[2], &end, 10);
+            if (end == argv[2] || *end != '\0' || n < 1 || n > 500) {
+                printf("用法: pm ping [1..500]（需 pm mode 1 且 LVGL 暂停开启）\n");
+                return 1;
+            }
+        } else if (argc > 3) {
+            printf("用法: pm ping [1..500]\n");
+            return 1;
+        }
+        return lpm_service_test_lvgl_kick((uint32_t)n) == ESP_OK ? 0 : 1;
+    }
     printf("Usage:\n  pm [status]           电源策略状态与计数\n"
            "  pm mode <0|1|2>       RAM 档位（0 硬回退 / 1 P1 / 2 P1+P2；受本固件 cap 限制）\n"
            "  pm mask <hex>         RAM 位掩码（bit0 LVGL 暂停 / bit1 关麦 / bit2 轻睡）\n"
-           "  pm clearfuse          清除空闲关麦失败熔断\n");
+           "  pm clearfuse          清除空闲关麦失败熔断\n"
+           "  pm ping [n]           熄屏暂停态 N 次唤醒-再暂停往返延迟测试\n");
     return 1;
 }
 
@@ -1378,7 +1399,7 @@ esp_err_t console_cmd_start_repl(void)
     const esp_console_cmd_t pm_cmd = {
         .command = "pm",
         .help = "熄屏电源策略状态与 RAM 档位（不持久化）",
-        .hint = "[status|mode <0|1|2>|mask <hex>|clearfuse]",
+        .hint = "[status|mode <0|1|2>|mask <hex>|clearfuse|ping [n]]",
         .func = &cmd_pm,
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&pm_cmd), TAG, "register pm failed");

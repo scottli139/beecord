@@ -198,8 +198,23 @@ static void test_null_arguments_safe(void)
     CHECK(!o.want_lvgl_pause && !o.mic_allow_idle_close);
 }
 
+static void test_lvgl_pause_predicate_truth_table(void)
+{
+    // 穷举 5 个布尔输入共 32 种组合，真值与且仅与期望条件一致
+    for (int bits = 0; bits < 32; bits++) {
+        const bool allow = (bits & 1) != 0;
+        const bool off = (bits & 2) != 0;
+        const bool empty = (bits & 4) != 0;
+        const bool ovly = (bits & 8) != 0;
+        const bool paused = (bits & 16) != 0;
+        const bool expected = allow && off && empty && !ovly && !paused;
+        CHECK_EQ_INT(lpm_policy_should_pause_lvgl(allow, off, empty, ovly, paused), expected);
+    }
+}
+
 int main(void)
 {
+    RUN_TEST(test_lvgl_pause_predicate_truth_table);
     RUN_TEST(test_null_arguments_safe);
     RUN_TEST(test_mode_and_cap_mask_presets);
     RUN_TEST(test_state_matrix_and_locks);

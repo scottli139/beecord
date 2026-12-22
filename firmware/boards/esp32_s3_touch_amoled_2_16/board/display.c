@@ -75,6 +75,21 @@ bool board_display_low_power_supported(void)
     return s_panel != NULL && s_disp != NULL;
 }
 
+bool board_display_lvgl_pause_supported(void)
+{
+    return s_panel != NULL && s_disp != NULL;
+}
+
+bool board_display_lvgl_pause_from_worker(void)
+{
+    return esp_lv_adapter_pause(0) == ESP_OK;
+}
+
+bool board_display_lvgl_resume_worker(void)
+{
+    return esp_lv_adapter_resume() == ESP_OK;
+}
+
 // 以下原子封装均须调用方持有 board_display_lock()；dummy draw 开启期间 LVGL 不向面板发 SPI。
 esp_err_t board_display_dummy_draw_set(bool enable)
 {

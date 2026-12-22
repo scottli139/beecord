@@ -3,6 +3,7 @@
 #define FREERTOS_QUEUE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include "freertos/FreeRTOS.h"
 
@@ -15,6 +16,7 @@ typedef void *QueueHandle_t;
 QueueHandle_t xQueueCreate(size_t length, size_t item_size);
 BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t wait_ticks);
 BaseType_t xQueueReceive(QueueHandle_t queue, void *item, TickType_t wait_ticks);
+uint32_t uxQueueMessagesWaiting(QueueHandle_t queue);
 
 #ifdef __cplusplus
 }

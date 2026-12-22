@@ -41,6 +41,11 @@ bool board_display_low_power_supported(void);
 esp_err_t board_display_dummy_draw_set(bool enable);      // esp_lv_adapter_set_dummy_draw（切断/恢复 SPI 帧流）
 esp_err_t board_display_panel_sleep_set(bool sleep);      // esp_lcd_panel_disp_sleep（官方 Deep Standby 进出）
 esp_err_t board_display_panel_display_set(bool on);       // esp_lcd_panel_disp_on_off（0x29/0x28 显示开关）
+// LVGL worker 事件化暂停（P1a）：pause_from_worker 仅允许在 LVGL worker 任务上下文调用；
+// resume_worker 任意任务上下文可调用（重启 LVGL tick 并唤醒 worker）。不支持的板型返回 false/no-op。
+bool board_display_lvgl_pause_supported(void);
+bool board_display_lvgl_pause_from_worker(void);
+bool board_display_lvgl_resume_worker(void);
 
 #ifdef __cplusplus
 }

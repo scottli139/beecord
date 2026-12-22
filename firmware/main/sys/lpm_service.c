@@ -6,10 +6,12 @@
 #include <stdio.h>
 
 #include "sdkconfig.h"
+#include "board.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #include "audio/buzz_audio.h"
 #include "audio/buzz_recorder.h"
@@ -116,17 +118,23 @@ static void policy_unlock(void)
     }
 }
 
-// 供各阶段实现执行器同步（P0 纯观测不执行任何副作用）。
+// 本阶段可执行能力位由板级运行时支持位决定：2.16 支持 bit0（LVGL 暂停），2.06 cap=0 完全不动。
+static uint32_t exec_cap_mask(void)
+{
+    return board_display_lvgl_pause_supported() ? LPM_MASK_LVGL_PAUSE : 0u;
+}
+
+// 单向同步纯策略允许位给 screen_pwr（s_mux 持有期间调用；screen_pwr 不反向调用 lpm_service，锁图无环）。
 static void apply_policy_side_effects_locked(const lpm_policy_out_t *out)
 {
-    (void)out;
+    screen_pwr_set_lvgl_pause_allowed(out->want_lvgl_pause);
 }
 
 void lpm_service_init(void)
 {
     policy_lock();
     if (!s_policy_inited) {
-        lpm_policy_init(&s_policy, (uint8_t)LPM_BOOT_DEFAULT_MODE, LPM_CAP_EXECUTABLE_MASK);
+        lpm_policy_init(&s_policy, (uint8_t)LPM_BOOT_DEFAULT_MODE, exec_cap_mask());
         s_req_mode = (int)LPM_BOOT_DEFAULT_MODE;
         s_policy_inited = true;
     }
@@ -153,7 +161,7 @@ void lpm_service_print_summary(void)
 {
     lpm_policy_out_t out = lpm_service_refresh();
     printf("pm: reqMode=%s effMask=0x%02lx cap=0x%02lx state=%s tickless=%d\n",
-           mode_str(s_req_mode), (unsigned long)out.mask, (unsigned long)LPM_CAP_EXECUTABLE_MASK,
+           mode_str(s_req_mode), (unsigned long)out.mask, (unsigned long)exec_cap_mask(),
            state_name(out.state), (int)out.pm_tickless_active);
 }
 
@@ -168,7 +176,7 @@ void lpm_service_print_status(void)
     policy_unlock();
 
     printf("pm: reqMode=%s effMask=0x%02lx cap=0x%02lx state=%s pmCompiled=%d\n",
-           mode_str(s_req_mode), (unsigned long)out.mask, (unsigned long)LPM_CAP_EXECUTABLE_MASK,
+           mode_str(s_req_mode), (unsigned long)out.mask, (unsigned long)exec_cap_mask(),
            state_name(out.state), (int)in.pm_tickless_compiled);
     printf("out: lvglPauseWant=%d micCloseAllow=%d cpuMax=%d noLS=%d tickless=%d\n",
            (int)out.want_lvgl_pause, (int)out.mic_allow_idle_close,
@@ -178,6 +186,14 @@ void lpm_service_print_status(void)
            (int)in.screen_off, (int)in.lvgl_paused_now, (int)in.mic_hw_open_now,
            (int)in.recorder_idle, (int)in.rec_starting, (int)in.ble_active,
            (int)in.fw_busy, (int)in.overlay_active, (int)in.beep_busy);
+    screen_lvgl_lp_diag_t ld;
+    screen_pwr_get_lvgl_lp_diag(&ld);
+    printf("lvglLp: allow=%d paused=%d pauseCnt=%lu resumeCnt=%lu skipCnt=%lu kickCnt=%lu lastWakeUs=%lu pumpCalls=%lu earlyOff=%lu gateTO=%lu\n",
+           (int)ld.allowed, (int)ld.paused, (unsigned long)ld.pauseCnt,
+           (unsigned long)ld.resumeCnt, (unsigned long)ld.pauseSkipCnt,
+           (unsigned long)ld.kickCnt, (unsigned long)ld.lastWakeUs,
+           (unsigned long)ld.pumpTailCalls, (unsigned long)ld.earlyAllowOffCnt,
+           (unsigned long)ld.gateTimeoutCnt);
     printf("micIdle: fused=%d consecFail=%u\n", (int)fused, (unsigned)consec_fail);
     printf("audio: ");
     buzz_audio_diag_t md;
@@ -194,7 +210,7 @@ esp_err_t lpm_service_set_mode(uint8_t mode)
 {
     lpm_service_init();
     policy_lock();
-    if (!lpm_policy_set_mode(&s_policy, mode, LPM_CAP_EXECUTABLE_MASK)) {
+    if (!lpm_policy_set_mode(&s_policy, mode, exec_cap_mask())) {
         policy_unlock();
         return ESP_ERR_INVALID_ARG;
     }
@@ -212,7 +228,7 @@ esp_err_t lpm_service_set_mask(uint32_t raw_mask)
 {
     lpm_service_init();
     policy_lock();
-    const uint32_t eff = lpm_policy_set_mask(&s_policy, raw_mask, LPM_CAP_EXECUTABLE_MASK);
+    const uint32_t eff = lpm_policy_set_mask(&s_policy, raw_mask, exec_cap_mask());
     s_req_mode = raw_preset_label(raw_mask);
     collect_inputs(&s_last_in);
     s_last_out = lpm_policy_step(&s_policy, &s_last_in);
@@ -237,4 +253,115 @@ void lpm_service_clear_mic_fuse(void)
 void lpm_service_background_tick(void)
 {
     (void)lpm_service_refresh();
+}
+
+esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds)
+{
+    lpm_service_init();
+    policy_lock();
+    const bool bit0_on = (s_policy.mask & LPM_MASK_LVGL_PAUSE) != 0u;
+    policy_unlock();
+    if (!bit0_on || !board_display_lvgl_pause_supported() || rounds == 0u || rounds > 500u) {
+        ESP_LOGW(TAG, "kick test requires LVGL pause enabled (pm mode 1) and supported board");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    (void)lpm_service_refresh();
+    const bool was_off = screen_pwr_is_off();
+    if (!was_off) {
+        (void)screen_pwr_set_on(false);
+    }
+
+    uint32_t samples_us[500];
+    uint32_t done = 0u;
+    uint32_t attempts = 0u;
+    uint32_t merged = 0u;
+    uint32_t lost_or_timeouts = 0u;
+    uint32_t scr_off_lost = 0u;
+    screen_lvgl_lp_diag_t d_now;
+
+    // 进入测试前留 150ms 让 1Hz 电源消息与自然 kick 相位错开
+    vTaskDelay(pdMS_TO_TICKS(15));
+    while (done < rounds && attempts < rounds * 4u) {
+        attempts++;
+        // 等 worker 确实处于暂停态再静置 60ms（排除刚 resume 的残余相位）
+        const int64_t w0 = esp_timer_get_time();
+        bool paused_now = false;
+        while (esp_timer_get_time() - w0 < 600000LL) {
+            screen_pwr_get_lvgl_lp_diag(&d_now);
+            if (d_now.paused && screen_pwr_is_off()) {
+                paused_now = true;
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(2));
+        }
+        if (!paused_now) {
+            lost_or_timeouts++;
+            continue;
+        }
+        vTaskDelay(pdMS_TO_TICKS(6)); // 60ms 静置确认深度暂停
+
+        screen_pwr_get_lvgl_lp_diag(&d_now);
+        const uint32_t r0 = d_now.resumeCnt;
+        screen_pwr_kick_lvgl();
+        screen_pwr_get_lvgl_lp_diag(&d_now);
+        if (d_now.resumeCnt != r0 + 1u) {
+            // 与外部自然 kick 重叠（外部 kick 已先唤醒 worker），本轮不计样本、稍后重试
+            merged++;
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+        const uint32_t my_resume = r0 + 1u;
+        // 精确等待属于本次 resume 序号的 msg_pump 到达记录（seqlock 槽不受后续 kick 影响）
+        const int64_t t0 = esp_timer_get_time();
+        uint32_t wake_us = 0u;
+        bool got = false;
+        while (esp_timer_get_time() - t0 < 500000LL) {
+            if (screen_pwr_get_wake_latency_us(my_resume, &wake_us)) {
+                got = true;
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(1));
+        }
+        if (!got) {
+            lost_or_timeouts++;
+            continue;
+        }
+        samples_us[done++] = wake_us;
+        if (!screen_pwr_is_off()) {
+            scr_off_lost++;
+        }
+        vTaskDelay(pdMS_TO_TICKS(6)); // 轮间 60ms 间隔，不与下一轮或 1Hz kick 连发
+    }
+
+    if (!was_off) {
+        (void)screen_pwr_set_on(true);
+    }
+
+    for (uint32_t i = 1; i < done; i++) {
+        const uint32_t key = samples_us[i];
+        int32_t j = (int32_t)i - 1;
+        while (j >= 0 && samples_us[j] > key) {
+            samples_us[j + 1] = samples_us[j];
+            j--;
+        }
+        samples_us[j + 1] = key;
+    }
+    uint64_t sum = 0u;
+    for (uint32_t i = 0; i < done; i++) {
+        sum += samples_us[i];
+    }
+    const double mean_us = done > 0u ? (double)sum / (double)done : 0.0;
+    const uint32_t p95_idx = done > 0u ? ((done - 1u) * 95u) / 100u : 0u;
+    printf("kick-test n=%lu done=%lu mergedRetry=%lu failOrTimeout=%lu scrOffLost=%lu attempts=%lu\n",
+           (unsigned long)rounds, (unsigned long)done, (unsigned long)merged,
+           (unsigned long)lost_or_timeouts, (unsigned long)scr_off_lost,
+           (unsigned long)attempts);
+    if (done > 0u) {
+        printf("resume-to-pump ms: min=%.2f mean=%.2f p50=%.2f p95=%.2f max=%.2f\n",
+               (double)samples_us[0] / 1000.0, mean_us / 1000.0,
+               (double)samples_us[done / 2u] / 1000.0, (double)samples_us[p95_idx] / 1000.0,
+               (double)samples_us[done - 1u] / 1000.0);
+    }
+    return (done == rounds && lost_or_timeouts == 0u && scr_off_lost == 0u) ? ESP_OK : ESP_FAIL;
 }

@@ -2,6 +2,12 @@
 
 #include <stddef.h>
 
+bool lpm_policy_should_pause_lvgl(bool allow, bool screen_off, bool queue_empty,
+                                  bool overlay_active, bool already_paused)
+{
+    return allow && screen_off && queue_empty && !overlay_active && !already_paused;
+}
+
 void lpm_policy_clear_fuse(lpm_policy_t *s)
 {
     if (s == NULL) {

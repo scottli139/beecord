@@ -87,6 +87,21 @@ esp_err_t board_display_panel_display_set(bool on)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+bool board_display_lvgl_pause_supported(void)
+{
+    return false;
+}
+
+bool board_display_lvgl_pause_from_worker(void)
+{
+    return false;
+}
+
+bool board_display_lvgl_resume_worker(void)
+{
+    return false;
+}
+
 #include "sys/power_axp.h"
 
 void power_axp_request_power_flush(void)

@@ -3,6 +3,7 @@
 // 分离线程任务、毫秒延时。无线程优先级概念（宿主调度）。
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "esp_timer.h"
@@ -118,6 +119,66 @@ BaseType_t xQueueReceive(QueueHandle_t queue, void *item, TickType_t wait_ticks)
     pthread_cond_signal(&q->not_full);
     pthread_mutex_unlock(&q->mtx);
     return pdTRUE;
+}
+
+uint32_t uxQueueMessagesWaiting(QueueHandle_t queue)
+{
+    sim_queue_t *q = queue;
+    if (q == NULL) {
+        return 0u;
+    }
+    pthread_mutex_lock(&q->mtx);
+    const uint32_t n = (uint32_t)q->count;
+    pthread_mutex_unlock(&q->mtx);
+    return n;
+}
+
+typedef struct {
+    pthread_mutex_t mtx;
+} sim_mutex_t;
+
+SemaphoreHandle_t xSemaphoreCreateMutex(void)
+{
+    sim_mutex_t *m = calloc(1, sizeof(sim_mutex_t));
+    if (m == NULL) {
+        return NULL;
+    }
+    pthread_mutex_init(&m->mtx, NULL);
+    return m;
+}
+
+BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t ticks)
+{
+    sim_mutex_t *m = sem;
+    if (m == NULL) {
+        return pdFALSE;
+    }
+    if (ticks == 0u) {
+        return pthread_mutex_trylock(&m->mtx) == 0 ? pdTRUE : pdFALSE;
+    }
+    if (ticks == portMAX_DELAY) {
+        return pthread_mutex_lock(&m->mtx) == 0 ? pdTRUE : pdFALSE;
+    }
+    // macOS 无 pthread_mutex_timedlock：trylock + 短休眠限时等待
+    const int64_t deadline_us = esp_timer_get_time() + (int64_t)ticks * 1000LL;
+    for (;;) {
+        if (pthread_mutex_trylock(&m->mtx) == 0) {
+            return pdTRUE;
+        }
+        if (esp_timer_get_time() >= deadline_us) {
+            return pdFALSE;
+        }
+        usleep(200);
+    }
+}
+
+BaseType_t xSemaphoreGive(SemaphoreHandle_t sem)
+{
+    sim_mutex_t *m = sem;
+    if (m == NULL) {
+        return pdFALSE;
+    }
+    return pthread_mutex_unlock(&m->mtx) == 0 ? pdTRUE : pdFALSE;
 }
 
 typedef struct {

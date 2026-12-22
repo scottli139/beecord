@@ -71,3 +71,19 @@ esp_err_t board_display_panel_display_set(bool on)
     (void)on;
     return ESP_ERR_NOT_SUPPORTED;
 }
+
+// 2.06 本阶段不接 LVGL worker 事件化暂停（保持 esp_lvgl_port 原行为）
+bool board_display_lvgl_pause_supported(void)
+{
+    return false;
+}
+
+bool board_display_lvgl_pause_from_worker(void)
+{
+    return false;
+}
+
+bool board_display_lvgl_resume_worker(void)
+{
+    return false;
+}

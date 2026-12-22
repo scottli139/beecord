@@ -9,12 +9,9 @@
 
 #include "lpm_policy.h"
 
-// 本阶段固件允许实际执行的特性位与启动默认档位（P0 纯观测为 0 / mode 0）。
-#ifndef LPM_CAP_EXECUTABLE_MASK
-#define LPM_CAP_EXECUTABLE_MASK 0u
-#endif
+// 启动默认档位：P1 验证版默认 pm mode 1（实际生效位经板级可执行能力 cap 动态裁剪）。
 #ifndef LPM_BOOT_DEFAULT_MODE
-#define LPM_BOOT_DEFAULT_MODE 0u
+#define LPM_BOOT_DEFAULT_MODE 1u
 #endif
 
 #ifdef __cplusplus
@@ -23,7 +20,7 @@ extern "C" {
 
 void lpm_service_init(void);
 
-// 仅采集输入并刷新纯策略输出，不做 I2C/音频/LVGL 副作用（可在 pm 查询与 LVGL 上下文调用）。
+// 采集输入刷新策略并同步纯标志允许位（本阶段不做 I2C/关麦/频率副作用，可在 pm 查询调用）。
 lpm_policy_out_t lpm_service_refresh(void);
 void lpm_service_print_status(void);
 void lpm_service_print_summary(void);
@@ -34,6 +31,9 @@ void lpm_service_clear_mic_fuse(void);
 
 // 后台周期驱动点（P1b 起由既有电源 1s 任务调用；P0 只刷新计数不执行关麦）。
 void lpm_service_background_tick(void);
+
+// 诊断：熄屏暂停态下做 N 次 kick→worker 唤醒→处理→再暂停往返计时并打印 min/mean/P95/max（恢复原屏幕状态）。
+esp_err_t lpm_service_test_lvgl_kick(uint32_t rounds);
 
 #ifdef __cplusplus
 }

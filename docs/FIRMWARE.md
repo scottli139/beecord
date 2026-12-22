@@ -167,8 +167,8 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 ## 熄屏电源策略 FSM 与 `pm` 观测骨架（build 635 P0 内部诊断版，非公开发布）
 
 - **P0 纯观测不改功耗**：本阶段引入纯逻辑状态机 `main/sys/lpm_policy.c`（零 ESP 依赖，宿主单测）与设备胶水 `main/sys/lpm_service.c`，
-  但编译可执行能力掩码 `LPM_CAP_EXECUTABLE_MASK = 0`、启动默认档位 `LPM_BOOT_DEFAULT_MODE = 0`（且 `CONFIG_PM_ENABLE` 仍未开启）。
-  因此 `pm` 的任何切换都只改 RAM 中的请求记录与策略计算值，**不触碰 LVGL、不关麦、不改 CPU 频率、不写 NVS**。
+  P0（build 635）当时编译可执行能力为 `0`、启动默认档位为 `0`（且 `CONFIG_PM_ENABLE` 仍未开启），`pm` 切换只改 RAM 不写 NVS、不触碰外设。
+  自 build 636（见下一节）起 P1a 接入 bit0 LVGL 暂停执行器，2.16 默认 `pm mode 1`；写 NVS 仍从不发生。
 - **状态与输出语义**：逻辑状态按输入分组为 `ACTIVE`（亮屏非忙）/ `BUSY`（录音含暂停、起录 `CUE_WAIT`、BLE 窗口运行或连接、OTA、浮层活动任一成立）/
   `LP_PREP`（熄屏非忙）/ `LP_TICKLESS`（需 `mask` 含 bit2 且编译开了 `PM_ENABLE` + `TICKLESS_IDLE` 才进入，P0 永不进入）。
   输出含 `lvglPauseWant`、`micCloseAllow`（含 3s 冷却计时与提示音/起录避让）、`cpuMax`/`noLS` 期望锁状态、`tickless`；另有连续 3 次开麦失败熔断簿记与 `clearfuse`。
@@ -181,6 +181,33 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 - **只读输入查询接口**：`ui_rec_is_cue_wait()`（`rec_intent` `CUE_WAIT` 状态）、`ui_toast_is_visible()`（持 LVGL 锁读隐藏位）、
   `screen_pwr_is_overlay_active()`（持 LVGL 锁汇总 toast、`ui_ota_overlay_is_visible` 与桌面 `desk_overlay_is_blocking`）、
   `screen_pwr_is_lvgl_off_paused()`（P0 恒 false，P1a 由暂停实现维护）。sim 桌面/手表均 `-Werror` 编译通过。
+
+## 熄屏 LVGL worker 事件化暂停（build 636 P1a 内部诊断版，非公开发布）
+
+- **默认与适用范围**：P1a 在 2.16 上实现 build 级可执行能力 `cap` 动态检测（`board_display_lvgl_pause_supported()`，2.16 为 `0x01`，2.06 为 `0` 完全不接入），
+  默认启动档位改为 **`pm mode 1`**（RAM 态，不持久化，重启默认 `reqMode=1`、2.16 上 `effMask=0x01`）。bit1（空闲关麦）与 bit2（P2 轻睡）在 P1a 未接执行器，`cap` 自动裁掉。
+  2.06 虽然共享 `screen_pwr`/`lpm_service` 代码，但板级钩子 `board_display_lvgl_pause_supported()` 返回 `false`，worker 永不暂停、行为与基线一致。
+- **机制（只用适配器公开 `esp_lv_adapter_pause(0)` / `esp_lv_adapter_resume()`，`auto_sleep` 保持关闭）**：
+  - 板级钩子（`board.h` 新增 `board_display_lvgl_pause_supported` / `board_display_lvgl_pause_from_worker` / `board_display_lvgl_resume_worker`，
+    sim `sim_board.c` 与 2.06 返回 `false`）：暂停钩子内部调 `esp_lv_adapter_pause(0)`（在 worker 内非阻塞分支，同时停掉 LVGL 1ms tick `esp_timer`），恢复钩子调 `esp_lv_adapter_resume()`；
+  - `screen_pwr` 持有 `s_lvgl_gate` 互斥锁与本地标志 `s_lpm_lvgl_pause_allowed` / `s_lvgl_off_paused`（`s_off` 改 volatile 供跨任务无锁读）：
+    - **暂停唯一入口**：2.16 桌面 `desk_task.c` 的 `msg_pump` 排空循环末尾调 `screen_pwr_on_msg_pump_drained(s_msg_q)`——worker 上下文、屏幕熄屏流程已同步执行完之后；
+      锁外先算 `ovly`（持 LVGL 锁查 `ui_toast_is_visible`/`ui_ota_overlay_is_visible`/`desk_overlay_is_blocking`），再非阻塞拿 `s_lvgl_gate`，gate 内复查纯布尔谓词
+      `lpm_policy_should_pause_lvgl(allow, s_off, queue_empty, ovly, already_paused)`（`uxQueueMessagesWaiting(s_msg_q)==0` 在 gate 内现查）→ 调板级 pause → 置 `s_lvgl_off_paused=true`。
+      **gate 内绝不拿 LVGL 锁**，锁图严格单向无环；
+    - **唤醒路径三条全部接好**：① `ui_msg_post`（`desk_task.c`）在 `xQueueSend` 成功后调 `screen_pwr_kick_lvgl()`；② `screen_pwr_set_on(true)` 在恢复序列完成后（`s_off` 已置 false 并释放 LVGL 锁后）
+      调 `screen_pwr_kick_lvgl()`（覆盖提醒等直接调 `screen_pwr_set_on(true)` 的路径）；③ `screen_pwr_set_lvgl_pause_allowed(false)`（`pm mode 0` 或 `pm mask` 清 bit0）立即 kick 恢复 worker；
+    - `kick` 持 gate（超时 20ms 后兜底直接调幂等 resume，宁可多唤醒一次不丢唤醒）：若 `s_lvgl_off_paused` 则调板级 resume 并清标志、计 `resumeCnt`、记录 `s_lvgl_resume_ts_us` 供精确延迟统计。
+  - 策略刷新时机：`lpm_service` 在 `power_poll_task` 既有 **1s 节拍**调 `lpm_service_background_tick()`（复用既有任务、不新建周期任务、不做额外 I²C，仅同步策略布尔状态与允许位）
+    以及 `pm` 命令/查询时立即刷新；因此 `screen off` 后 worker 在最晚约 1s 的电源节拍内进入暂停（实测进入时间 ~0.99s）。暂停期间 `off_monitor`/`msg_pump` 等 LVGL 定时器均不再触发，
+    `pwr_key`（100ms FreeRTOS 任务）、`power`（1s）、`rtc`（1s）、`med`（1s）FreeRTOS 任务保持原周期不动；后台 `ui_msg`（如 1Hz `UI_MSG_SRC_PWR` 电量更新）到达即唤醒 worker 处理后再暂停。
+- **诊断输出与命令（只读或 RAM 测试）**：
+  - `pm` / `pm status` 新增 `lvglLp:` 行：`allow`、`paused`、`pauseCnt`、`resumeCnt`、`skipCnt`（gate 内谓词未过次数）、`kickCnt`、`lastWakeUs`（最近一次 resume→下一次 `msg_pump` 排空入口间隔 µs）、
+    `pumpCalls`（`msg_pump` 排空末尾调用总次数）、`earlyOff`（熄屏后允许位尚未由 1s 刷新置位时的提前返回计数）、`gateTO`（kick 等 gate 超时兜底次数）；
+  - `pm trace`：打印最近 32 条 `PAUSE`/`RESUME`/`ALLOW_0`/`ALLOW_1`/`ALLOW_0_KICK`/`KICK_TIMEOUT` 事件的时间戳与相邻间隔（`ms`），环形缓冲 32 条；
+  - `pm ping [1..500]`（默认 50）：需 `pm mode 1` 且板支持 LVGL 暂停；自动熄屏并在测后恢复原屏幕开关状态，测试 worker 处于暂停态下连续 N 次 kick→`msg_pump` 排空往返：
+    通过无锁 seqlock 槽（最近 8 个 `resume` 序号槽）按精确 `resume` 序号配对读取 `wakeUs`，与外部自然 1Hz kick 重叠的轮次不计样本并稍后重试，轮间留 60ms 静置；
+    输出 `done`、重叠重试数 `mergedRetry`、失败/超时数 `failOrTimeout`、熄屏丢失数 `scrOffLost` 与 `resume-to-pump ms`（min/mean/p50/p95/max）。
 
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 

@@ -26,6 +26,9 @@ bool board_display_low_power_supported(void);
 esp_err_t board_display_dummy_draw_set(bool enable);
 esp_err_t board_display_panel_sleep_set(bool sleep);
 esp_err_t board_display_panel_display_set(bool on);
+bool board_display_lvgl_pause_supported(void);
+bool board_display_lvgl_pause_from_worker(void);
+bool board_display_lvgl_resume_worker(void);
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io);
 

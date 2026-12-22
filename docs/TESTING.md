@@ -78,6 +78,49 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.23 P1a 熄屏 LVGL worker 事件化暂停（build 636 内部诊断版，P1a）（2026-12-23）
+
+- **范围**：板级 `board_display_lvgl_pause_*` 三钩子（2.16 接 `esp_lv_adapter_pause(0)`/`resume()`，2.06 与 sim 返回 `false` 空实现）；`screen_pwr` `s_lvgl_gate` 互斥 +
+  `screen_pwr_kick_lvgl` / `screen_pwr_set_lvgl_pause_allowed` / `screen_pwr_on_msg_pump_drained`；`desk_task.c` `ui_msg_post` 投递成功后 kick、`msg_pump` 排空末尾暂停检查；
+  `lpm_policy_should_pause_lvgl` 纯谓词；`power_axp.c` 既有 1s 任务内调 `lpm_service_background_tick()` 刷新策略允许位（无新增任务、无额外 I²C）；`lpm_service` 动态 `exec_cap_mask()`
+  与默认启动档 `LPM_BOOT_DEFAULT_MODE=1`（用户批准的 §9.6 推荐：P1 验证版默认 `pm mode 1`）；诊断 `lvglLp` 计数行、`pm trace`、`pm ping`。
+  sim 补 `semphr.h`（pthread mutex，`trylock+usleep` 限时等待以兼容 macOS 无 `pthread_mutex_timedlock`）、`uxQueueMessagesWaiting` 并把纯逻辑 `lpm_policy.c` 纳入 sim 编译。
+- **宿主与 sim 测试**：
+  - `test_lpm_policy` 新增 5 个布尔输入全部 **32 种真值组合穷举**验证 `lpm_policy_should_pause_lvgl`；`make -C firmware/test_host test` **38 套件全部通过**（含 `ogg_check` 正反校验）；
+  - sim 桌面与手表 `-Wall -Wextra -Werror` 编译通过，`make -C sim BOARD=desk flows` 与 `BOARD=watch flows` **操作流回归全部 PASS**（模拟器板级支持返回 false，默认行为与画面不变）。
+- **双板串行构建（先 2.06 后 2.16）与刷机**：均签名构建通过。
+  - 2.06：BIN `0x1d1000` 字节，SHA-256 `e3548ae7679412afb0d8b565fc22305451982b69e8fda0ef20a8d5e179dd1cc7`（只编译验证，未刷 2.06；板级 LVGL 暂停返回 false）；
+  - 2.16：BIN `0x2c1000` 字节，SHA-256 `9b99a7236ed12d09089bbf55275cc08ddd9bab5eaa0428d464614cae12d5963c`（已归档 `build/fw-history/b636/`）；
+    已刷 `ota_0`（`0x410000`，`Hash of data verified`），当前实机跑的即为该哈希 BIN。
+- **2.16 实机自动验收结果（全部在同一最终哈希 BIN 上测得）**：
+  - **默认档位与无副作用基线**：开机默认 `pm` 为 `reqMode=1 effMask=0x01 cap=0x01`，亮屏时 `paused=0`、`allow=0`；麦全程 `hwOpen=1 close=0`（P1a 不关麦），`settings` 各项不变。
+  - **熄屏进入暂停**：`screen off` 到观察到 `paused=1 scrOff=1` 耗时 **0.992s**（≤1s 电源节拍刷新 + 下一次 `msg_pump` 边界，符合设计预算）。
+  - **纯熄屏 10s 无串口干扰观察**：Python 主机睡眠 10s 不发送任何命令，前后两次读计数：`pauseDelta=10`、`resumeDelta=10`、`pumpCallsDelta=10`，结束 `paused=1 scrOff=1`。
+    对照发现：熄屏后暂停生效期间，唯一的周期唤醒来源是 1Hz `power_poll_task` 投递的 `UI_MSG_SRC_PWR` 消息触发 `ui_msg_post` kick——每秒恰好唤醒处理一次再暂停，`gateTO=0`。
+  - **5s A/B `msg_pump` 调用频率对照（同机同固件 636 纯熄屏，主机静默）**：
+    - `pm mode 0`：5.003s 内 `msg_pump` 执行 **53 次 = 10.59 次/秒**（实测基线 `msg_pump` 平均间隔约 **94ms**，低于按创建周期 50ms 推算的 20Hz 理论值）；
+    - `pm mode 1`：5s 内 `msg_pump` 执行 **5 次 = 1.0 次/秒**，`pauseDelta=5 resumeDelta=5`，首尾 `scrOff=1 paused=1`——**熄屏 `msg_pump` 空转次数减少约 90.6%**，且每次真实 `ui_msg` 都即时唤醒处理后再暂停。
+  - **200 次唤醒→`msg_pump` 排空精确往返测试 `pm ping 200`**：
+    - 最终修正版结果：`n=200 done=200 mergedRetry=0 failOrTimeout=0 scrOffLost=0 attempts=200`（200/200 全部完成、0 超时、0 与外部 kick 合并需重试、0 误亮屏）；
+    - 精确配对 `resume → 下一次 msg_pump 排空入口` 间隔（µs 级 `esp_timer` 实测）：`min=49.03 mean=91.90 p50=100.09 p95=101.62 max=163.89 ms`——与基线 `msg_pump` 平均间隔（~94ms）同量级，
+      因为 `pause` 会停 LVGL tick `esp_timer`，暂停期间冻结的 `msg_pump` 剩余 LVGL 周期在恢复后继续走完才触发 `msg_pump`。所有后台 `ui_msg` 均不丢失、处理完即再暂停。
+  - **真实 `ui_msg_post` 批量唤醒验证**：熄屏暂停态下连续发 30 次 `ui scroll 0`（走 `ui_msg_post` 投递，间隔 60ms）：30/30 命令成功，期间 `resumeDelta=36 pauseDelta=36`
+    （30 次本测试消息 + 约 6 次自然 1Hz 电源消息），结束 `paused=1 scrOff=1`（全部消息处理完并重新暂停，无一唤醒屏幕）。
+  - **真暂停态下 `ui_msg` 派发截图任务**：熄屏 `paused=1` 时执行 `ui snapusb`（内部 `ui_msg_post` 投递 `UI_MSG_SRC_DEBUG code=1` 并等信号量）：快照在 LVGL worker 任务中成功执行并输出 BMP，
+    执行后 worker 重新回到 `paused=1`、`scrOff=1`（命令返回后 worker 在 `msg_pump` 尾再次暂停）。说明任意 `ui_msg` 类型（不只是轮询电量）都能正确唤醒 worker 执行。
+  - **直接 `screen_pwr_set_on(true)` 唤醒与画面读图验证**：暂停态下执行 `screen on`（`screen` REPL 直接调 `screen_pwr_set_on(true)`，不经 `ui_msg` 队列）后立即查 `pm`：`scrOff=0 paused=0`。
+    随后 `ui snapusb` 导出恢复后主页 BMP（480×480，经串口 Base64 传回、**不写 SD 卡无文件残留**），转 PNG 人工读图检查（留档 `build/p1a-shots/wake_home.png`）：
+    桌面时钟从 `01:16:40` 正常前进到 `01:16:52`（恢复后秒级 RTC/时钟刷新与 LVGL 渲染正常），日期、状态栏、开始录音按钮、三张卡片、文件列表与底部五栏导航全部**对齐完整、无花屏/错位/残影**。
+    （注：另一张熄屏态快照经串口传输时丢了 1 个换行符导致主机重组行号差一位出现左移伪影，非屏幕渲染问题；且快照接口渲染主 screen 不含上层黑层，所以快照内容为桌面主页。）
+  - **`pm mode 0` 硬回退立即生效**：熄屏已暂停态下发 `pm mode 0` → `paused` 由 1 立即变 0，继续熄屏等 2s `pauseDelta=0`（不再自动暂停，恢复基线 worker 常驻行为）。
+  - **50 次快速熄/亮循环压力**：循环 `screen off`（等 `paused=1` 最长 1.8s）→ `screen on`（立即验证 `scrOff=0 paused=0`）共 **50 次，50/50 成功、0 失败**，无丢唤醒/死锁/误暂停。
+  - **安全与设置健康**：全程 `pwr rails` `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`；`diag power` `saveOk=1 saveErrors=0 rejected=0`；
+    `diag history` 当前窗口内 `0.5.9/636` 启动全部为预期 `reset=11(USB)`（串口会话打开），窗口内 `PANIC` 计数 0；测试结束恢复 `pm mode 1`、熄屏暂停态，设置保持 `mic_gain 33.0 / beep on / screen_off 30s / last save ok`。
+  - **过程修正记录（诚实说明）**：初版 `pm ping` 用 `pauseCnt` 轮询配对且轮间 0 延迟立即重踢，trace 显示成对 `PAUSE→RESUME dt=0ms`（自己 0ms 内把刚暂停的 worker 又踢醒），并与自然 1Hz kick 重叠导致计数配对超时；
+    改为 `screen_pwr` 内按 `resume` 序号无锁 seqlock 精确配对 + 轮间静置 60ms + 重叠重试后得到上述 200/200 干净结果。另过程中出现过 1 次 `power: PWR IRQ read failed 1 times` 单条瞬态告警，随后恢复、未影响采样与轨。
+  - **留待用户晨起人工确认**：手指物理按 PWR 的单击亮屏/熄屏手感、长按 2.5s 警告与松手取消（脚本无法代替手指按键）；因恢复后 `msg_pump` 首次排空典型 ~100ms（与基线 ~94ms 间隔相近），
+    请用户对比 `pm mode 1` 与 `pm mode 0` 手感，若觉得按键消息略慢可反馈做按键消息即时处理优化或退回 `pm mode 0`。
+
 ### 2.22 P0 纯逻辑电源策略 FSM 与 `pm` 观测骨架（build 635 内部诊断版，P0）（2026-12-23）
 
 - **范围**：`sys/lpm_policy.c/.h` 纯逻辑 FSM + `sys/lpm_service.c/.h` 胶水 + REPL `pm`（`status`/`summary`/`mode`/`mask`/`clearfuse`）+

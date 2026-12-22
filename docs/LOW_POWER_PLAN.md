@@ -1,7 +1,8 @@
 # Beecord 熄屏待机功耗收敛方案（第二阶段评审稿）
 
 - **状态**：评审路线已获用户批准（全按推荐）并分阶段推进：PR0 稳定性加固已在 build 634 落地验收（`TESTING.md` §2.21），
-  P0 观测骨架已在 build 635 落地验收（`TESTING.md` §2.22，`cap=0` 不改默认功耗）；P1a/P1b/P2 尚未实施。日期：2026-12-23。
+  P0 观测骨架已在 build 635 落地验收（`TESTING.md` §2.22），P1a（熄屏 LVGL worker 事件化暂停）已在 build 636 落地验收（`TESTING.md` §2.23，2.16 默认 `pm mode 1`）；
+  P1b 空闲关麦与 P2 自动 PM 尚未实施。日期：2026-12-23。
 - **适用板型**：**2.16（ESP32-S3-Touch-AMOLED-2.16）先行**；2.06 本阶段不改产品代码，后续参考 2.16 结论单独评审适配。
 - **定位边界**：根 `AGENTS.md` 既定原则为“不做产品级低功耗”。本方案严格限定为**桌面摆件熄屏待机时的软件层底噪与唤醒节拍收敛**：
   - 砍麦克风/ES7210 ADC/I²S 空闲常开、砍熄屏 LVGL worker 周期空转、收敛 CPU 空闲降频与 tickless 轻睡；
@@ -62,7 +63,8 @@
 |---|---|---|
 | worker 循环 | `while (!exit)`：若 `s_ctx.paused` 为真 → 给 `pause_done_sem` 后 `ulTaskNotifyTake(pdTRUE, portMAX_DELAY)` 无限期等通知；否则调 `lv_timer_handler()`，把返回值夹在 `[task_min_delay_ms, task_max_delay_ms]` 后 `ulTaskNotifyTake(pdTRUE, task_delay_ms)` | `esp_lv_adapter.c:1642-1684` |
 | worker 参数 | `task_max_delay_ms=500`、栈在 PSRAM；`auto_sleep.enable` 默认 `false`（`DISABLED`） | `boards/.../board/display.c:32-36`、适配器头文件默认宏 |
-| `msg_pump` 是 ≤50ms 唤醒地板 | `msg_pump` 是 **50ms LVGL 定时器**，所以 worker 不暂停时熄屏也每秒至少醒 20 次；`off_monitor` 是 500ms LVGL 定时器（熄屏后首行 `if (s_off) return`，空跑） | `desk_task.c:133,313`、`ui_task.c:237,424`、`main/ui/screen_pwr.c:163-194` |
+| `msg_pump` 定时器驱动熄屏周期唤醒（实测周期约 94ms） | `msg_pump` 创建周期为 **50ms** LVGL 定时器（`desk_task.c:313`），`off_monitor` 为 500ms（熄屏后首行 `s_off` 返回）；**P1a A/B 实测熄屏 `pm mode 0` 下 `msg_pump` 实际执行 10.59 次/秒**（约 94ms 间隔，受适配器 `lv_timer_handler` 调度与 tick 相位影响，非理论 20Hz），仍构成熄屏主要周期 LVGL 空转源 | `desk_task.c:133,313`、`screen_pwr.c` `pumpCalls` 计数实测（`TESTING.md` §2.23） |
+| `pause` 期间 LVGL tick 停止带来的恢复相位效应 | `esp_lv_adapter_pause` 会停掉 LVGL tick `esp_timer`（`tick_period_ms=1ms`），暂停期间 LVGL 内部 tick 冻结，`msg_pump` 剩余 LVGL 周期在 resume 后继续倒数；实测恢复后 resume→下一次 `msg_pump` 排空入口间隔 `P50≈100.1ms / P95≈101.6ms`，与基线 `msg_pump` 平均间隔（~94ms）同量级 | PR0 实测修正、`TESTING.md` §2.23 |
 | `ui_msg_post` 不唤醒 worker | `ui_msg_post` 只做 `xQueueSend(s_msg_q, ..., 0)`，成功后直接返回，不 `xTaskNotifyGive`、不触发 LVGL 刷新 | `desk_task.c:62-72`、`ui_task.c:164-174` |
 | `request_wake` 在当前模式不能唤醒 worker | `esp_lv_adapter_request_wake()` 只调 `adapter_auto_sleep_mark_activity_internal()`，再检查 `adapter_auto_sleep_should_latch_wake_request()`——后者在非 `PAUSE` 模式恒返回 `false`，**不会执行 `xTaskNotifyGive`**。而 `mark_activity` 在 `auto_sleep.enable=false` 时直接返回 | `esp_lv_adapter.c:310-318,334-339,299-308,780-791` |
 | 手动 `pause`/`resume` 公共 API 可用且不依赖 `auto_sleep` | `esp_lv_adapter_pause(timeout_ms)` 仅要求 `s_ctx.inited`：`called_from_worker`（在 LVGL 任务内调用）分支**非阻塞**——置 `paused=true`、给 `pause_ack`、停 LVGL tick `esp_timer` 后立即返回，下一轮循环进入 `portMAX_DELAY` 阻塞；非 worker 调用若 `timeout_ms=0` 会立即等不到 ack 而把 `paused` 复位回 `false` 返回 `ESP_ERR_TIMEOUT`（**非 worker 禁用 `pause(0)`**）。`esp_lv_adapter_resume()` 在非 worker 调用安全：重启 LVGL tick `esp_timer`、置 `paused=false`、`xTaskNotifyGive(s_ctx.task)`（仅当 `sleep_state.is_sleeping` 为真才额外拿锁刷新；手动 `pause` 不置该位） | `esp_lv_adapter.c:824-908`、头文件 `:260-291` |
