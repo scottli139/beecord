@@ -1,0 +1,23 @@
+digraph power_stage2_load_map {
+    graph [fontname="PingFang SC", rankdir=LR, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.85", labelloc="t", label="2.16 熄屏负载分解与收敛抓手（现状：PM_ENABLE 未开，CPU 固定 240MHz）", fontsize=19];
+    node [fontname="PingFang SC", shape=box, style="rounded,filled", fontsize=12, margin="0.16,0.12", color="#475569", penwidth=1.2];
+    edge [fontname="PingFang SC", color="#64748b", penwidth=1.4];
+
+    subgraph cluster_left {
+        label="已核实的现状负载与硬约束"; fontsize=14; color="#cbd5e1"; style="rounded,filled"; fillcolor="#f8fafc";
+        l_cont [label="常开硬件底噪\nCPU 固定 240MHz（PM_ENABLE 未开）\nES7210 ADC/偏置/时钟从不 close\nI2S 通道大部分时段保持 enable", fillcolor="#fee2e2", color="#dc2626"];
+        l_lvgl [label="LVGL 周期空转\n50ms msg_pump 使 worker ≤50ms 醒一次\nui_msg_post 只发队列不唤醒 worker\nrequest_wake 在非 Pause 模式不 notify", fillcolor="#fef3c7", color="#ea580c"];
+        l_lock [label="共享资源与接线硬约束\nBSP 硬断言受 CONFIG_BSP_ERROR_CHECK 控制\n扬声器/麦共用同一 i2s_data_if\nAXP_IRQ 未接 GPIO → PWR 只能轮询 I2C", fillcolor="#ede9fe", color="#7c3aed"];
+    }
+
+    subgraph cluster_right {
+        label="第二阶段收敛抓手（PR0 → P1 → P2）"; fontsize=14; color="#cbd5e1"; style="rounded,filled"; fillcolor="#ffffff";
+        r_cont [label="砍常开底噪（PR0+P1）\nPR0 先修 BSP 断言与句柄泄漏\n熄屏麦空闲 3s close 关 ES7210 模拟/ADC\n起录统一 acquire 保证重开与增益保持", fillcolor="#fecaca", color="#dc2626", penwidth=1.8];
+        r_lvgl [label="LVGL 熄屏事件化（P1a）\nworker 内 pause(0) 停 LVGL 定时器与 tick\nui_msg_post / 亮屏调 resume 立即唤醒\n保持 msg_pump 50ms 不拉长 按键零新增延迟", fillcolor="#fed7aa", color="#ea580c", penwidth=1.8];
+        r_lock [label="自动轻睡灰度（P2）与安全边界\n先治 I2S pm_lock 残留再开 PM+Tickless\n亮屏与 S_BUSY 持双锁禁轻睡\n后台 rtc/power/med 保持独立 1s 不合并", fillcolor="#fde68a", color="#d97706", penwidth=1.8];
+    }
+
+    l_cont -> r_cont [color="#dc2626"];
+    l_lvgl -> r_lvgl [color="#ea580c"];
+    l_lock -> r_lock [color="#7c3aed"];
+}

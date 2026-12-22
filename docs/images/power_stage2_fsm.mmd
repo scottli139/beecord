@@ -1,0 +1,36 @@
+%%{init: {"flowchart": {"wrappingWidth": 360, "nodeSpacing": 45, "rankSpacing": 65, "curve": "linear"}, "themeVariables": {"fontSize": "16px"}}}%%
+flowchart TB
+    START([正常启动]) --> S_ACTIVE
+
+    S_ACTIVE["亮屏交互态 S_ACTIVE<br/>CPU 锁 240MHz 保流畅<br/>麦克风保持常开"]
+    S_BUSY["高负载业务态 S_BUSY<br/>录音暂停 / BLE / OTA<br/>提醒与警告浮层<br/>双锁禁轻睡锁 240MHz"]
+    S_LP_PREP["熄屏事件化态 S_LP_PREP<br/>面板模式 2 + dummy draw<br/>worker 自暂停 + resume 唤醒<br/>麦空闲满 3s 下电"]
+    S_LP_TICKLESS["熄屏轻睡态 S_LP_TICKLESS<br/>PM + DFS + Tickless 轻睡<br/>pwr_key 保持 100ms 轮询"]
+    S_OFF["PMIC 断电 S_OFF<br/>OFFLEVEL 约 6s 硬断电"]
+    NOTE["任意状态长按 PWR 约 6s<br/>PMIC 硬件直接断电进 S_OFF<br/>不依赖 CPU 唤醒<br/>pwroff_exp 已封存计数"]
+
+    S_ACTIVE -->|"熄屏非忙"| S_LP_PREP
+    S_LP_PREP -->|"按键/提醒唤醒"| S_ACTIVE
+    S_LP_PREP -->|"P2 使能且锁空闲"| S_LP_TICKLESS
+    S_LP_TICKLESS -->|"业务锁条件"| S_LP_PREP
+    S_LP_TICKLESS -->|"按键/提醒唤醒"| S_ACTIVE
+
+    S_ACTIVE -->|"录音/BLE/OTA"| S_BUSY
+    S_BUSY -->|"结束·亮屏"| S_ACTIVE
+    S_BUSY -->|"结束·熄屏"| S_LP_PREP
+
+    NOTE -.-> S_OFF
+
+    classDef active fill:#e0f2fe,stroke:#0284c7,color:#0f172a,stroke-width:1.5px;
+    classDef busy fill:#fef3c7,stroke:#d97706,color:#0f172a,stroke-width:1.5px;
+    classDef prep fill:#ede9fe,stroke:#7c3aed,color:#0f172a,stroke-width:1.5px;
+    classDef lp fill:#dcfce7,stroke:#16a34a,color:#0f172a,stroke-width:1.5px;
+    classDef off fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-width:1.5px;
+    classDef note fill:#fffbeb,stroke:#ca8a04,color:#334155,stroke-dasharray: 5 3;
+
+    class S_ACTIVE active;
+    class S_BUSY busy;
+    class S_LP_PREP prep;
+    class S_LP_TICKLESS lp;
+    class S_OFF off;
+    class NOTE note;
