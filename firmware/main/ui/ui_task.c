@@ -23,6 +23,7 @@
 #include "sys/keyd.h"
 #include "sys/keyd_gpio.h"
 #include "sys/power.h"
+#include "sys/power_axp.h"
 #include "ui_shutdown.h"
 #include "theme.h"
 #include "touch_indev.h"
@@ -199,10 +200,14 @@ static void handle_key_msg(const ui_msg_t *msg)
         } else if (ev == KEYD_EVENT_DOUBLE_CLICK) {
             ui_nav_to_home(); // 回表盘主页
         } else if (ev == KEYD_EVENT_LONG_PRESS_4_5S) {
+            // 异步请电源任务（内部 RAM 栈）落盘，LVGL PSRAM 栈不可直写 NVS
+            power_axp_request_power_flush();
             // M5.4：关机警告层（z80，全屏纯黑"即将关机…"＋剩余秒数）。
             // AXP2101 硬件 ~6s 断电不可取消；层在 6s 未断电（松手）时 ~2.5s 自消退
             // （keyd 无释放通知的文档化短超时方案，ui_shutdown.h 有注记）。
             ui_shutdown_warn_show();
+        } else if (ev == KEYD_EVENT_WARN_CANCEL) {
+            ui_shutdown_warn_hide();
         }
         break;
     default:

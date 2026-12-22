@@ -64,6 +64,36 @@ void board_display_brightness_set(uint8_t brightness)
     (void)brightness;
 }
 
+bool board_display_low_power_supported(void)
+{
+    return false;
+}
+
+esp_err_t board_display_dummy_draw_set(bool enable)
+{
+    (void)enable;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t board_display_panel_sleep_set(bool sleep)
+{
+    (void)sleep;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t board_display_panel_display_set(bool on)
+{
+    (void)on;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+#include "sys/power_axp.h"
+
+void power_axp_request_power_flush(void)
+{
+    // 宿主仿真无 PMIC/NVS 电源落盘任务，空操作即可
+}
+
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io)
 {

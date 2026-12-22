@@ -35,6 +35,13 @@ void board_display_unlock(void);
 esp_err_t board_display_brightness_init(void);
 void board_display_brightness_set(uint8_t brightness);
 
+// 面板低功耗与渲染旁路控制：仅 2.16 支持（CO5300 + esp_lv_adapter）；2.06 与仿真返回 false 并走桩。
+bool board_display_low_power_supported(void);
+// 以下接口调用方均须持有 board_display_lock()（LVGL 锁）；内部幂等记录状态，不暂停 LVGL worker。
+esp_err_t board_display_dummy_draw_set(bool enable);      // esp_lv_adapter_set_dummy_draw（切断/恢复 SPI 帧流）
+esp_err_t board_display_panel_sleep_set(bool sleep);      // esp_lcd_panel_disp_sleep（官方 Deep Standby 进出）
+esp_err_t board_display_panel_display_set(bool on);       // esp_lcd_panel_disp_on_off（0x29/0x28 显示开关）
+
 #ifdef __cplusplus
 }
 #endif

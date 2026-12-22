@@ -50,6 +50,13 @@ static void count_cb(lv_timer_t *timer)
     lv_label_set_text(s_count, buf);
 }
 
+void ui_shutdown_warn_hide(void)
+{
+    board_display_lock(0);
+    hide_now();
+    board_display_unlock();
+}
+
 void ui_shutdown_warn_show(void)
 {
     board_display_lock(0);

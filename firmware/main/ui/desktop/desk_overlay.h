@@ -20,6 +20,7 @@ void desk_overlay_show_stop(uint32_t elapsed_ms); // 触屏停止需确认（§4
 void desk_overlay_show_rec_error(void);           // 写卡失败异常停止（§4.2）
 void desk_overlay_show_manual_format(void);       // 设置页手动格式化确认（§4.5）
 void desk_overlay_show_power(void);               // PWR 长按关机警告（§5）
+void desk_overlay_hide_power(void);               // PWR 警告后松手立即收起关机警告
 
 // 模型驱动：未识别卡/执行中/失败/完成 的状态迁移（100ms 模型泵调用）
 void desk_overlay_render(const device_snapshot_t *snapshot);

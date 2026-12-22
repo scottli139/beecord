@@ -47,3 +47,27 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
     *out_display = disp;
     return ESP_OK;
 }
+
+// 2.06 本阶段保持原纯黑层熄屏（esp_lvgl_port 架构另评），不支持面板低功耗接口。
+bool board_display_low_power_supported(void)
+{
+    return false;
+}
+
+esp_err_t board_display_dummy_draw_set(bool enable)
+{
+    (void)enable;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t board_display_panel_sleep_set(bool sleep)
+{
+    (void)sleep;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t board_display_panel_display_set(bool on)
+{
+    (void)on;
+    return ESP_ERR_NOT_SUPPORTED;
+}

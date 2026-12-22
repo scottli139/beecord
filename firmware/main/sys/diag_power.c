@@ -168,6 +168,10 @@ static bool decode_record(const uint8_t *in, uint8_t version, diag_power_sample_
         memcpy(sample->protection, in + 80, sizeof(sample->protection));
         memcpy(sample->dcdc, in + 83, sizeof(sample->dcdc));
     }
+    sample->adc_debug = (sample->adc_error_mask & (1u << 1)) == 0u
+                            ? (uint8_t)((sample->adc_raw[0] >> 6) |
+                                        ((sample->adc_raw[2] & 0x40u) >> 4))
+                            : 0xFFu;
     return sample->seq != 0u;
 }
 
@@ -275,10 +279,12 @@ uint8_t diag_power_adc_valid_mask(const diag_power_sample_t *sample)
         return 0;
     }
     uint8_t valid = DIAG_ADC_VALID_CTRL;
-    if ((sample->adc_ctrl & 0x01u) != 0u && sample->vbat_mv > 0u && sample->vbat_mv <= 8191u) {
+    if ((sample->adc_ctrl & 0x01u) != 0u && (sample->adc_raw[0] & 0xC0u) == 0u &&
+        sample->vbat_mv > 0u && sample->vbat_mv <= 8191u) {
         valid |= DIAG_ADC_VALID_VBAT;
     }
-    if ((sample->adc_ctrl & 0x02u) != 0u && sample->ts_raw > 0u && sample->ts_raw < 8191u) {
+    if ((sample->adc_ctrl & 0x02u) != 0u && (sample->adc_raw[2] & 0x40u) == 0u &&
+        sample->ts_raw > 0u && sample->ts_raw < 8191u) {
         valid |= DIAG_ADC_VALID_TS;
     }
     if ((sample->adc_ctrl & 0x04u) != 0u && (sample->adc_raw[4] & 0xC0u) == 0u &&
@@ -375,8 +381,6 @@ void diag_power_init(const diag_power_store_t *store, void *ctx)
                 s_rejected++;
                 continue;
             }
-            sample.adc_debug = (uint8_t)((sample.adc_raw[0] >> 6) |
-                                         ((sample.adc_raw[2] & 0x40u) >> 4));
             sample.adc_valid_mask = diag_power_adc_valid_mask(&sample);
             slot->samples[slot->info.count++] = sample;
             if (sample.seq > max_seq) {
@@ -387,6 +391,20 @@ void diag_power_init(const diag_power_store_t *store, void *ctx)
             slot->info.next_sample_seq = max_seq + 1u;
         }
     }
+}
+
+bool diag_power_should_capture_incident(bool is_poweron_reset, bool pmic_off_valid,
+                                        uint8_t pmic_off)
+{
+    if (!is_poweron_reset) {
+        return false;
+    }
+    // 纯按键长按 OFFLEVEL 关机（仅 bit0）后重新按键开机属人为正常开关机，不覆盖事故快照；
+    // 欠压/过压/过温/软件关机/复合位/读取失败等一律照常封存。
+    if (pmic_off_valid && pmic_off == 0x01u) {
+        return false;
+    }
+    return true;
 }
 
 int diag_power_capture_poweron(uint32_t new_boot_seq)
@@ -461,13 +479,20 @@ int diag_power_start(uint32_t boot_seq, const diag_pmic_config_t *config)
 
 int diag_power_record(const diag_power_sample_t *sample, bool force_save)
 {
-    if (sample == NULL || s_current >= DIAG_POWER_HISTORY_SLOTS) {
+    return diag_power_record_reason(sample, DIAG_POWER_SAVE_MANUAL, force_save);
+}
+
+int diag_power_record_reason(const diag_power_sample_t *sample, uint8_t save_reason,
+                             bool force_save)
+{
+    if (sample == NULL || s_current >= DIAG_POWER_HISTORY_SLOTS ||
+        save_reason >= 8u) {
         return -1;
     }
     diag_power_slot_t *slot = &s_slots[s_current];
     diag_power_sample_t copy = *sample;
     copy.seq = slot->info.next_sample_seq++;
-    copy.save_reason = force_save ? DIAG_POWER_SAVE_MANUAL : change_reason(&copy);
+    copy.save_reason = force_save ? save_reason : change_reason(&copy);
     if (slot->info.count == DIAG_POWER_CAPACITY) {
         memmove(&slot->samples[0], &slot->samples[1],
                 (DIAG_POWER_CAPACITY - 1u) * sizeof(slot->samples[0]));
@@ -484,7 +509,7 @@ int diag_power_record(const diag_power_sample_t *sample, bool force_save)
     if (!force_save && !periodic && !event) {
         return 0;
     }
-    const uint8_t reason = force_save ? DIAG_POWER_SAVE_MANUAL :
+    const uint8_t reason = force_save ? save_reason :
                            (event ? copy.save_reason : DIAG_POWER_SAVE_PERIODIC);
     slot->samples[slot->info.count - 1u].save_reason = reason;
     const int rc = persist(reason);
@@ -497,6 +522,11 @@ int diag_power_record(const diag_power_sample_t *sample, bool force_save)
 
 int diag_power_flush(uint8_t reason)
 {
+    if (s_current < DIAG_POWER_HISTORY_SLOTS && s_slots[s_current].info.valid &&
+        s_slots[s_current].info.count > 0u) {
+        diag_power_slot_t *slot = &s_slots[s_current];
+        slot->samples[slot->info.count - 1u].save_reason = reason;
+    }
     const int rc = persist(reason);
     if (rc == 0 && s_current < DIAG_POWER_HISTORY_SLOTS && s_slots[s_current].info.count > 0u) {
         diag_power_slot_t *slot = &s_slots[s_current];

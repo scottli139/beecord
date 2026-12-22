@@ -589,6 +589,131 @@ static void test_invalid_arguments_and_runtime_only(void)
     CHECK_EQ_INT(diag_power_capture_poweron(111), 1);
 }
 
+static void test_adc_debug_bits_mask_vbat_ts(void)
+{
+    diag_power_sample_t sample = make_sample(0);
+    sample.adc_raw[0] = 0xD0;
+    sample.vbat_mv = 4157;
+    uint8_t mask = diag_power_adc_valid_mask(&sample);
+    CHECK_EQ_INT(mask & DIAG_ADC_VALID_VBAT, 0);
+    CHECK_EQ_INT(mask & DIAG_ADC_VALID_VBUS, DIAG_ADC_VALID_VBUS);
+
+    sample = make_sample(0);
+    sample.adc_raw[2] = 0x40;
+    sample.ts_raw = 2000;
+    mask = diag_power_adc_valid_mask(&sample);
+    CHECK_EQ_INT(mask & DIAG_ADC_VALID_TS, 0);
+    CHECK_EQ_INT(mask & DIAG_ADC_VALID_VBAT, DIAG_ADC_VALID_VBAT);
+
+    backend_reset();
+    diag_power_init(&s_store, NULL);
+    const diag_pmic_config_t config = make_config(9);
+    diag_power_start(700, &config);
+    sample.flags |= DIAG_POWER_FLAG_ADC_REPAIRED;
+    diag_power_record(&sample, true);
+    diag_power_init(&s_store, NULL);
+    diag_power_slot_info_t info;
+    CHECK(diag_power_slot_info(0, &info));
+    const diag_power_sample_t *stored = diag_power_at(0, info.count - 1u);
+    CHECK(stored != NULL);
+    if (stored != NULL) {
+        CHECK((stored->flags & DIAG_POWER_FLAG_ADC_REPAIRED) != 0u);
+    }
+}
+
+static void test_record_reason_forces_immediate_persist(void)
+{
+    backend_reset();
+    diag_power_init(&s_store, NULL);
+    const diag_pmic_config_t config = make_config(3);
+    diag_power_start(701, &config);
+    diag_power_sample_t sample = make_sample(10);
+    CHECK_EQ_INT(diag_power_record(&sample, false), 0);
+    diag_power_slot_info_t info;
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 1);
+
+    sample = make_sample(11);
+    sample.vbat_mv = 3600;
+    CHECK_EQ_INT(diag_power_record_reason(&sample, DIAG_POWER_SAVE_LOW_VOLT, true), 0);
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 2);
+    CHECK_EQ_INT(info.last_save_reason, DIAG_POWER_SAVE_LOW_VOLT);
+
+    sample = make_sample(12);
+    CHECK_EQ_INT(diag_power_record_reason(&sample, 8u, true), -1);
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 2);
+
+    diag_power_init(&s_store, NULL);
+    CHECK(diag_power_slot_info(0, &info));
+    const diag_power_sample_t *stored = diag_power_at(0, info.count - 1u);
+    CHECK(stored != NULL);
+    if (stored != NULL) {
+        CHECK_EQ_INT(stored->save_reason, DIAG_POWER_SAVE_LOW_VOLT);
+        CHECK_EQ_INT(stored->vbat_mv, 3600);
+    }
+}
+
+static void test_should_capture_incident_skips_manual_pwr_off(void)
+{
+    CHECK(!diag_power_should_capture_incident(false, true, 0x01));
+    CHECK(!diag_power_should_capture_incident(true, true, 0x01));
+    CHECK(diag_power_should_capture_incident(true, true, 0x20));
+    CHECK(diag_power_should_capture_incident(true, true, 0x80));
+    CHECK(diag_power_should_capture_incident(true, true, 0x21));
+    CHECK(diag_power_should_capture_incident(true, true, 0x03));
+    CHECK(diag_power_should_capture_incident(true, true, 0x00));
+    CHECK(diag_power_should_capture_incident(true, false, 0x01));
+}
+
+static void test_adc_debug_unknown_and_flush_reason(void)
+{
+    backend_reset();
+    diag_power_init(&s_store, NULL);
+    const diag_pmic_config_t config = make_config(5);
+    diag_power_start(799, &config);
+
+    diag_power_sample_t sample = make_sample(10);
+    sample.adc_error_mask = 1u << 1;
+    sample.adc_raw[0] = 0xFF;
+    sample.adc_raw[2] = 0xFF;
+    sample.adc_debug = 0xFF;
+    sample.adc_valid_mask = diag_power_adc_valid_mask(&sample);
+    CHECK_EQ_INT(diag_power_record_reason(&sample, DIAG_POWER_SAVE_ERROR, true), 0);
+
+    diag_power_init(&s_store, NULL);
+    diag_power_slot_info_t info;
+    CHECK(diag_power_slot_info(0, &info));
+    const diag_power_sample_t *stored = diag_power_at(0, info.count - 1u);
+    CHECK(stored != NULL);
+    if (stored != NULL) {
+        CHECK_EQ_INT(stored->adc_debug, 0xFF);
+    }
+
+    diag_power_init(&s_store, NULL);
+    diag_power_start(799, &config);
+    const uint8_t cur = diag_power_current_slot();
+    CHECK(cur < DIAG_POWER_HISTORY_SLOTS);
+    sample = make_sample(40);
+    sample.adc_error_mask = 0;
+    sample.adc_raw[0] = 0x0D;
+    sample.adc_raw[2] = 0xBF;
+    sample.adc_debug = 0;
+    sample.adc_valid_mask = diag_power_adc_valid_mask(&sample);
+    CHECK_EQ_INT(diag_power_record(&sample, false), 0);
+    CHECK_EQ_INT(diag_power_flush(DIAG_POWER_SAVE_MANUAL), 0);
+
+    diag_power_init(&s_store, NULL);
+    CHECK(diag_power_slot_info(cur, &info));
+    stored = diag_power_at(cur, info.count - 1u);
+    CHECK(stored != NULL);
+    if (stored != NULL) {
+        CHECK_EQ_INT(stored->save_reason, DIAG_POWER_SAVE_MANUAL);
+        CHECK_EQ_INT(stored->adc_debug, 0);
+    }
+}
+
 int main(void)
 {
     RUN_TEST(test_first_save_roundtrip_and_config);
@@ -601,5 +726,9 @@ int main(void)
     RUN_TEST(test_ring_wrap_and_flush);
     RUN_TEST(test_save_failure_and_corruption_isolation);
     RUN_TEST(test_invalid_arguments_and_runtime_only);
+    RUN_TEST(test_adc_debug_bits_mask_vbat_ts);
+    RUN_TEST(test_record_reason_forces_immediate_persist);
+    RUN_TEST(test_should_capture_incident_skips_manual_pwr_off);
+    RUN_TEST(test_adc_debug_unknown_and_flush_reason);
     return test_report();
 }

@@ -221,7 +221,7 @@ esp_err_t diag_esp_record_boot(void)
     if (power_ret == ESP_OK) {
         record.vbat_mv = (uint16_t)(((uint16_t)(raw[2] & 0x3Fu) << 8) | raw[3]);
         record.battery_pct = raw[4];
-        if ((raw[0] & 0x08u) != 0u && raw[4] <= 100u) {
+        if ((raw[0] & 0x08u) != 0u && raw[4] <= 100u && (raw[2] & 0xC0u) == 0u) {
             record.flags |= DIAG_FLAG_BATTERY_VALID;
             if (((raw[1] >> 5) & 0x03u) == 0x01u) {
                 record.flags |= DIAG_FLAG_CHARGING;
@@ -237,8 +237,13 @@ esp_err_t diag_esp_record_boot(void)
     const int rc = diag_history_append(&record);
     const uint32_t seq = diag_history_next_seq() - 1u;
     int capture_rc = 0;
-    if (record.reset_reason == ESP_RST_POWERON) {
+    if (diag_power_should_capture_incident(record.reset_reason == ESP_RST_POWERON,
+                                           (record.flags & DIAG_FLAG_PMIC_VALID) != 0u,
+                                           record.pmic_off)) {
         capture_rc = diag_power_capture_poweron(seq);
+    } else if (record.reset_reason == ESP_RST_POWERON) {
+        ESP_LOGI(TAG, "manual PWR off pmic_off=0x%02X, keep prior incident snapshot",
+                 (unsigned)record.pmic_off);
     }
     const int power_rc = diag_power_start(seq, &config);
     diag_unlock();
@@ -275,7 +280,7 @@ static bool diag_power_local(const diag_power_sample_t *sample, char out[32])
 static const char *diag_power_save_reason_name(uint8_t reason)
 {
     static const char *const names[] = {
-        "periodic", "manual", "state", "error", "voltage", "temperature",
+        "periodic", "manual", "state", "error", "voltage", "temperature", "lowvolt", "repair",
     };
     return reason < sizeof(names) / sizeof(names[0]) ? names[reason] : "unknown";
 }
@@ -329,6 +334,12 @@ void diag_esp_fill_power_sample(diag_power_sample_t *sample)
 
 int diag_esp_record_power(diag_power_sample_t *sample)
 {
+    return diag_esp_record_power_reason(sample, DIAG_POWER_SAVE_PERIODIC, false);
+}
+
+int diag_esp_record_power_reason(diag_power_sample_t *sample, uint8_t save_reason,
+                                 bool force_save)
+{
     if (sample == NULL) {
         return -1;
     }
@@ -336,7 +347,7 @@ int diag_esp_record_power(diag_power_sample_t *sample)
     if (!diag_lock()) {
         return -2;
     }
-    const int rc = diag_power_record(sample, false);
+    const int rc = diag_power_record_reason(sample, save_reason, force_save);
     const uint8_t slot = diag_power_current_slot();
     diag_power_slot_info_t info = {0};
     const diag_power_sample_t *stored = NULL;
@@ -397,7 +408,8 @@ int diag_esp_flush_power(void)
     return rc;
 }
 
-static void diag_print_power_sample_json(uint32_t boot_seq, const diag_power_sample_t *sample)
+static void diag_print_power_sample_json(uint8_t slot, uint32_t boot_seq,
+                                         const diag_power_sample_t *sample)
 {
     char local[32];
     const bool has_local = diag_power_local(sample, local);
@@ -406,9 +418,9 @@ static void diag_print_power_sample_json(uint32_t boot_seq, const diag_power_sam
     const bool die_valid = (valid_mask & DIAG_ADC_VALID_DIE) != 0u;
     const bool ts_valid = (valid_mask & DIAG_ADC_VALID_TS) != 0u;
     const bool esp_valid = (sample->flags & DIAG_POWER_FLAG_ESP_TEMP_VALID) != 0u;
-    printf("{\"type\":\"powerSample\",\"bootSeq\":%" PRIu32 ",\"seq\":%" PRIu32
+    printf("{\"type\":\"powerSample\",\"slot\":%u,\"bootSeq\":%" PRIu32 ",\"seq\":%" PRIu32
            ",\"rtcValid\":%s,\"rtcLocal\":",
-           boot_seq, sample->seq, has_local ? "true" : "false");
+           (unsigned)slot, boot_seq, sample->seq, has_local ? "true" : "false");
     if (has_local) {
         printf("\"%s\"", local);
     } else {
@@ -549,7 +561,7 @@ int diag_esp_print_power(bool json)
         for (uint32_t i = 0; i < info.count; ++i) {
             const diag_power_sample_t *sample = diag_power_at(slot, i);
             if (json) {
-                diag_print_power_sample_json(info.boot_seq, sample);
+                diag_print_power_sample_json(slot, info.boot_seq, sample);
             } else {
                 char local[32] = "invalid";
                 diag_power_local(sample, local);

@@ -23,6 +23,57 @@ def json_lines(text):
     return records
 
 
+def _fmt_sample(s):
+    return (f"rtc={s.get('rtcLocal')} up={s.get('uptimeS')}s "
+            f"vbat={s.get('vbatMv')}mV(valid={int(bool(s.get('vbatValid')))}) "
+            f"pct={s.get('batteryPct')} chg={int(bool(s.get('charging')))} "
+            f"dbg={s.get('adcDebug')} reason={s.get('saveReason')} flags=0x{s.get('flags', 0):X}")
+
+
+def print_summary(records):
+    parsed = [json.loads(r) for r in records]
+    boots = [d for d in parsed if d.get("type") == "boot"]
+    windows = {}
+    order = []
+    samples_by_slot = {}
+    cur_slot = None
+    for d in parsed:
+        t = d.get("type")
+        if t == "powerWindow":
+            cur_slot = d.get("slot")
+            windows[cur_slot] = d
+            order.append(cur_slot)
+            samples_by_slot.setdefault(cur_slot, [])
+        elif t == "powerSample":
+            slot = d.get("slot", cur_slot)
+            samples_by_slot.setdefault(slot, []).append(d)
+
+    powerons = [b for b in boots if b.get("resetName") == "POWERON"]
+    if powerons:
+        b = powerons[-1]
+        print(f"最近 POWERON 启动：seq={b.get('seq')} rtc={b.get('rtcLocal')} "
+              f"pmicOn=0x{b.get('pmicOn', 0):02X} pmicOff=0x{b.get('pmicOff', 0):02X} "
+              f"vbat={b.get('vbatMv')}mV(valid={int(bool(b.get('batteryValid')))}) pct={b.get('batteryPct')}")
+
+    for slot in order:
+        w = windows[slot]
+        if not w.get("incident"):
+            continue
+        rows = samples_by_slot.get(slot, [])
+        valid_vbat = [r["vbatMv"] for r in rows if r.get("vbatValid")]
+        repaired = sum(1 for r in rows if r.get("flags", 0) & (1 << 13))
+        print(f"事故快照 slot={slot} bootSeq={w.get('bootSeq')} 样本={w.get('count')} "
+              f"lastSave={w.get('lastSaveReason')}@{w.get('lastSavedUptimeS')}s "
+              f"有效VBAT范围={(min(valid_vbat), max(valid_vbat)) if valid_vbat else '无'} 修复样本={repaired}")
+        for r in rows[-4:]:
+            print("  " + _fmt_sample(r))
+
+    cur_slot = next((slot for slot, w in windows.items() if w.get("current")), None)
+    if cur_slot is not None and samples_by_slot.get(cur_slot):
+        print("当前窗口最新样本：")
+        print("  " + _fmt_sample(samples_by_slot[cur_slot][-1]))
+
+
 def coredump_bytes(text):
     lines = text.replace("\r", "").split("\n")
     begin = next((line for line in lines if line.startswith("-----BEGIN COREDUMP.ELF size=")), None)
@@ -94,6 +145,7 @@ def main():
         power_count = sum(json.loads(line).get("type") == "powerSample" for line in records)
         print(f"诊断历史：{history_path}（{boot_count} 次启动，{len(windows)} 个电源窗口，"
               f"{incident_count} 个事故快照，{power_count} 条电源样本）")
+        print_summary(records)
         if core_path is not None:
             print(f"崩溃转储：{core_path}（{core_path.stat().st_size} 字节）")
         else:

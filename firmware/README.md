@@ -50,7 +50,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 
 镜像为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`，Flash 配置为 16MB，
 分区表为 `boards/esp32_s3_touch_amoled_2_16/partitions.csv`。
-首轮实机已打通显示、触控、TF、短录音与 RTC；独立 CLI 的 BLE 同步主链路、NimBLE host PSRAM 内存修复、KEY3 与 PWR 短按、30 秒熄屏唤醒已复验。PWR 双击／长按、完整 Studio 界面矩阵和稳定性验收仍未完成，
+首轮实机已打通显示、触控、TF、短录音与 RTC；独立 CLI 的 BLE 同步主链路、NimBLE host PSRAM 内存修复、KEY3 与 PWR 短按、30 秒熄屏唤醒已复验。PWR 双击未启用；PWR 长按 2.5s 关机警告与预断电落盘已在本地诊断版实现并通过基础实体测试，2.16 熄屏面板低功耗（默认 Display Off + dummy draw，`screen mode` 可切换，不持久化）已完成基础验收、待纯电池功耗对照与正式发布验收；完整 Studio 界面矩阵和稳定性验收仍未完成，
 不能写成已支持，也不要把此镜像烧入 2.06。实测记录见 `docs/HARDWARE_PORT_AMOLED_2_16.md` 附录 A。
 
 2.16 镜像包含用药提醒 W1（BuzzLink v0.6，编译宏 `BEECORD_HAS_MED`）；2.06 镜像不含用药业务代码与入口。
@@ -60,9 +60,11 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 
 双板均提供 `diag history`、`diag power`、`diag export`、`diag flush` 和 `diag coredump`，
 分别用于查看启动历史、4 个轮换窗口及独立事故快照、导出 JSONL、主动保存电源现场和查询／导出
-Flash 崩溃转储。诊断阶段每 30 秒落盘；`pwr detail` 即时读取 STATUS、VBAT／VBUS／VSYS、
-逐通道有效位、DCDC／欠压保护配置、芯片／TS ADC 与 IRQ。
-使用 `tools/diag_export.py` 可在同一串口会话生成完整诊断文件，详见
+Flash 崩溃转储。诊断常规每 30 秒落盘，低压（<3.6V）加密为 5 秒并对电压跨档／急跌立即取证；检测到 AXP2101
+ADC 调试复用位 `ch_dbg_en` 或 ADC 使能异常会自动修复并保存修复前后样本，读数不可信时不把假电压／假电量喂给
+UI 平滑与低电保护，另有 3.45V 电压低电保护停录兜底与 PWR 长按 2.5 秒关机警告与预断电异步落盘；`pwr detail` 即时读取 STATUS、
+VBAT／VBUS／VSYS、逐通道有效位、DCDC／欠压保护配置、芯片／TS ADC 与 IRQ。
+使用 `tools/diag_export.py` 可在同一串口会话生成完整诊断文件并打印摘要，详见
 [启动历史与崩溃诊断](../docs/FIRMWARE.md#启动历史与崩溃诊断)。
 
 每块板使用独立 `-B` 目录，sdkconfig 默认落在该目录内。已配置的目录会绑定板型，

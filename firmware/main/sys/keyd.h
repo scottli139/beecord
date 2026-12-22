@@ -20,7 +20,8 @@ typedef enum {
     KEYD_EVENT_CLICK,            // 单击（释放后经双击窗口确认无第二击）
     KEYD_EVENT_DOUBLE_CLICK,     // 双击（窗口 ≤300ms 内第二击释放时发出）
     KEYD_EVENT_LONG_PRESS_1_5S,  // 长按 1.5s（到阈值即发）
-    KEYD_EVENT_LONG_PRESS_4_5S,  // 长按 4.5s（关机警告，到阈值即发）
+    KEYD_EVENT_LONG_PRESS_4_5S,  // 关机警告事件（2.06 GPIO 路径 4.5s；2.16 PMIC 路径 2.5s 触发）
+    KEYD_EVENT_WARN_CANCEL,      // 关机警告后松手取消提示（2.16 PMIC 路径）
 } keyd_event_t;
 
 // 多键实例的键位标识（keyd_gpio 绑定与 UI 分发用）

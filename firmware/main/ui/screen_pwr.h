@@ -28,6 +28,15 @@ bool screen_pwr_is_off(void);
 // M5.4：无操作熄屏超时设置（0=永不熄屏；持久化由 settings 负责，本函数只生效）
 void screen_pwr_set_timeout_ms(uint32_t ms);
 
+// 熄屏低功耗模式（仅支持板型 2.16 可设 1/2，其余板型仅 0）：
+//   0 = 原纯黑覆盖层（基线）；1 = dummy draw + CO5300 Deep Standby（深省电、唤醒较慢）；
+//   2 = dummy draw + CO5300 Display Off（默认，快唤醒、停止面板扫描与 SPI 帧流）。
+// 不持久化，重启恢复默认 2。切换前若处于熄屏先恢复亮屏，保证状态干净。
+bool screen_pwr_set_sleep_mode(uint8_t mode);
+uint8_t screen_pwr_get_sleep_mode(void);
+// 低功耗路径是否已因错误熔断退回纯黑层（诊断观测用）
+bool screen_pwr_low_power_fused(void);
+
 #ifdef __cplusplus
 }
 #endif

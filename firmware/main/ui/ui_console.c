@@ -9,6 +9,7 @@
 #include "esp_err.h"
 #include "esp_check.h"
 
+#include "board.h"
 #include "device_model.h"
 #include "screen_pwr.h"
 #include "sys/beep_play.h"
@@ -19,8 +20,22 @@ static const char *TAG_SCREEN = "ui_console";
 
 static int cmd_screen(int argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "mode") == 0) {
+        if (argc >= 3) {
+            const int m = atoi(argv[2]);
+            if (m < 0 || m > 2 || !screen_pwr_set_sleep_mode((uint8_t)m)) {
+                printf("screen mode set failed (supported=%d fused=%d)\n",
+                       (int)board_display_low_power_supported(), (int)screen_pwr_low_power_fused());
+                return 1;
+            }
+        }
+        printf("screen mode=%u supported=%d fused=%d off=%d\n",
+               (unsigned)screen_pwr_get_sleep_mode(), (int)board_display_low_power_supported(),
+               (int)screen_pwr_low_power_fused(), (int)screen_pwr_is_off());
+        return 0;
+    }
     if (argc < 2 || (strcmp(argv[1], "off") != 0 && strcmp(argv[1], "on") != 0)) {
-        printf("Usage:\n  screen off|on  熄屏/亮屏（调试）\n");
+        printf("Usage:\n  screen off|on  熄屏/亮屏（调试）\n  screen mode [0|1|2]  (0=black overlay, 1=deep standby, 2=display off)\n");
         return 1;
     }
     if (!ui_is_ready()) {

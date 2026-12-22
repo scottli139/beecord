@@ -36,6 +36,7 @@ enum {
     DIAG_POWER_FLAG_ESP_TEMP_VALID = 1u << 10,
     DIAG_POWER_FLAG_VBUS_GOOD = 1u << 11,
     DIAG_POWER_FLAG_STATUS_VALID = 1u << 12,
+    DIAG_POWER_FLAG_ADC_REPAIRED = 1u << 13,
 };
 
 enum {
@@ -54,6 +55,8 @@ enum {
     DIAG_POWER_SAVE_ERROR = 3,
     DIAG_POWER_SAVE_VOLTAGE = 4,
     DIAG_POWER_SAVE_TEMPERATURE = 5,
+    DIAG_POWER_SAVE_LOW_VOLT = 6,
+    DIAG_POWER_SAVE_REPAIR = 7,
 };
 
 typedef struct {
@@ -117,8 +120,12 @@ typedef struct {
 void diag_power_init(const diag_power_store_t *store, void *ctx);
 uint8_t diag_power_adc_valid_mask(const diag_power_sample_t *sample);
 int diag_power_capture_poweron(uint32_t new_boot_seq);
+bool diag_power_should_capture_incident(bool is_poweron_reset, bool pmic_off_valid,
+                                        uint8_t pmic_off);
 int diag_power_start(uint32_t boot_seq, const diag_pmic_config_t *config);
 int diag_power_record(const diag_power_sample_t *sample, bool force_save);
+int diag_power_record_reason(const diag_power_sample_t *sample, uint8_t save_reason,
+                             bool force_save);
 int diag_power_flush(uint8_t reason);
 bool diag_power_slot_info(uint8_t slot, diag_power_slot_info_t *out);
 const diag_pmic_config_t *diag_power_config(uint8_t slot);

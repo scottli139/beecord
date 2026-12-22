@@ -108,6 +108,30 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
 清单使用签名应用 BIN，USB 救援使用含 bootloader、分区表和初始 OTA 数据的合并 BIN，两者不能混用。
 详见[固件 OTA 计划](FIRMWARE_OTA_PLAN.md)与[发布镜像](RELEASE_MIRRORS.md)。
 
+## 熄屏与面板低功耗（2.16 本地诊断版 build 621 起）
+
+- **基础熄屏层（全板型不变）**：纯黑 LVGL 覆盖层置顶 + 触摸 indev 停用，`screen_pwr_is_off()` 语义不变，
+  AMOLED 黑像素不发光；无操作超时仍由 settings 的 `screen_off` 控制（0 为永不自动熄屏），不持久化任何低功耗模式设置。
+- **面板低功耗模式（当前仅 2.16，`board_display_low_power_supported()=true`）**：熄屏时通过板级接口先开启
+  `esp_lv_adapter_set_dummy_draw()`（LVGL 渲染旁路，bridge flush 直接 `flush_ready` 返回，**不向物理 SPI 面板发帧**），
+  再执行官方面板命令。**刻意不暂停 LVGL worker**：这样 `msg_pump`（UI 消息泵）继续运行，PWR 按键唤醒消息、
+  长按 2.5s 关机警告、低电自动停录、OTA/下载进度更新等照常实时处理，唤醒时无消息积压二次翻转问题；dummy draw
+  使用固定私有缓冲（首次约 1 行 480 像素内部 RAM 后永久复用，不重复分配）。面板 SPI 在 dummy draw 下零流量，
+  因此随后下发面板低功耗命令不会与 DMA flush 并发冲突。
+- **三种运行时模式**（`screen mode [0|1|2]` 调试切换，**不持久化**，重启默认 **2**）：
+  - `0`＝仅纯黑覆盖层（基线对照）；
+  - `1`＝dummy draw + 官方 `esp_lcd_panel_disp_sleep(true)`（CO5300 SLPIN + `DSTBON` Deep Standby，省电潜力大，
+    但驱动恢复走硬件 GPIO reset + 全量 init 命令表，实测亮屏命令耗时约 **1.4 秒**，偏慢）；
+  - `2`＝dummy draw + 官方 `esp_lcd_panel_disp_on_off(false/true)`（`0x28/0x29` 关／开面板显示扫描，**默认模式**；
+    实测熄屏平均约 39ms、亮屏平均约 25ms，与纯黑层基线手感一致）。
+- **板级原子接口与失败熔断**：`board.h` 提供 `board_display_low_power_supported()`、`board_display_dummy_draw_set()`、
+  `board_display_panel_sleep_set()`、`board_display_panel_display_set()`（调用方须持 LVGL 锁，内部幂等记录状态）。
+  `screen_pwr` 在唤醒时先恢复面板命令、再隐藏黑层、最后关 dummy draw 触发全屏重绘（首帧即正常桌面）。
+  进入失败在内部回滚 dummy draw；进入或唤醒任一步失败置 `s_lp_fused` 熔断（本启动内退回纯黑层熄屏，不自动重试深睡），
+  保证屏幕始终可正常显示与唤醒。切换模式时若当前处于熄屏会先恢复亮屏再改模式。
+- **2.06 与仿真边界**：2.06（`esp_lvgl_port` 架构）与宿主仿真器对应接口返回 `false`／`ESP_ERR_NOT_SUPPORTED`，
+  `screen_pwr` 只走原纯黑层路径（模式 1/2 不可设）。2.06 后续参考 2.16 效果单独适配。
+
 ## 启动历史与崩溃诊断
 
 - 每次启动在 RTC／PMIC 就绪后向 NVS `bee_diag:boots` 追加一条记录，保留最近 16 次。
@@ -115,20 +139,49 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   最近可信 UTC 时刻、固件版本／构建号／启动槽、板型、电池电压／百分比／充电态及各读取错误码。
   存储格式带版本、逐条 CRC32 和持久化序号；坏记录单独隔离，16 条满后覆盖最老记录。
 - 电源现场使用 NVS `bee_diag:pwr_a..pwr_d` 保存 4 个轮换启动窗口，`pwr_inc` 独立保存事故快照。
-  每个窗口最多 12 个样本，诊断阶段每 30 秒采样并落盘；充放电／电量／有效电压／温度／录音／BLE／IRQ／
-  STATUS／DCDC／保护配置／错误变化也会触发保存。`diag flush` 可显式保存当前窗口。
-  `ESP_RST_POWERON` 后先把最近一个旧窗口复制到 `pwr_inc`，再创建当前窗口；USB 复位不会覆盖事故快照。
-  事故快照保留的是最后一次已成功落盘的现场，突然断电后的 RAM 数据无法追加。格式 v3 带逐窗口／逐条
-  CRC32、样本序号和保存原因，可读取既有 v2 窗口，事故封存时升级为 v3；写失败保留原事故快照并标错。
+  每个窗口最多 12 个样本。常规每 30 秒采集并落盘完整电源样本；电池未充电且 VBAT <3.6V 时进入低压跟踪，
+  完整采样缩短为每 5 秒；VBAT 跨越 4.0/3.8/3.7/3.6/3.5/3.4V 档位、单次下跌 ≥50mV、电压低电确认或
+  ADC 调试位异常也会触发加密采样。强制落盘（`saveReason=lowvolt`）最小间隔 5 秒，超出最小间隔的样本
+  仍进入 RAM 窗口。充放电／电量／有效电压（变化 ≥80mV）／温度／录音／BLE／IRQ／STATUS／DCDC／保护配置／
+  错误变化参与常规事件判定（事件最小间隔 30 秒）。`diag flush` 可显式保存当前窗口；2.16 PWR 键由独立的
+  100ms 轮询任务跟踪 `0x49` 低 4 位中断状态（每次读后清除读到的状态位，按实测按下沿 `0x02`、1.5s 长按 `0x04`、
+  松手沿 `0x01`、短按位 `0x08` 判定），按住满 2.5 秒投递关机警告事件（`KEYD_EVENT_LONG_PRESS_4_5S` 槽位），
+  显示“即将关机…”倒计时（3→2→1，窗口 3.5 秒覆盖到 6s 硬件断电）并经 `power_axp_request_power_flush()` 异步
+  请求电源轮询任务（内部 SRAM 栈）立即执行 `diag flush`；警告后松手投递 `KEYD_EVENT_WARN_CANCEL` 立即收起
+  警告层不关机。**LVGL 任务栈位于 PSRAM（`0x3c...`），禁止在 LVGL 任务上下文直接调用 `diag_esp_flush_power()`
+  或 NVS 写入**——Flash 写关 Cache 会触发 `esp_task_stack_is_sane_cache_disabled()` 断言 panic（已实机 core dump
+  证实并修复为异步请求）。`ESP_RST_POWERON` 后先把最近一个旧窗口复制到 `pwr_inc`（但 `pmicOff`
+  读取成功且恰为 `0x01`，即上次为纯 PWR 键拉低至 OFFLEVEL 的人为正常长按关机时跳过，不覆盖事故快照），
+  再创建当前窗口；USB 复位不会覆盖事故快照。事故快照保留的是最后一次已成功落盘的现场，
+  突然断电后的 RAM 数据无法追加。格式 v3 带逐窗口／逐条 CRC32、样本序号和保存原因，可读取既有 v2 窗口，
+  事故封存时升级为 v3；写失败保留原事故快照并标错。
 - 每个电源样本包含 RTC 本地时间与运行时长、VBAT／VBUS／VSYS、全部 ADC 原始字节、逐通道有效位、
   ADC 调试通道选择、PMIC 芯片温度／TS、ESP32-S3 独立温度、STATUS1/2 原始值、VBUS 在位状态、
-  AXP 读写错误、IRQ 使能／状态、录音状态、BLE／存储／熄屏状态和内部堆余量。每 30 秒同时保存
-  `0x22..0x24`（关机／DCDC 欠压保护）与 `0x80..0x86`（DCDC 开关和电压）；保留位异常、通道未启用、
-  超量程及运行中 VSYS／芯片温度零值均标记无效，原始值仍保留。
-  启动配置保存 `0x20..0x27`（PWRON／PWROFF／保护）、`0x80..0x86`、`0x50..0x57`（电池温度阈值）、
-  IRQ 和初始化前状态。PWRON／PWROFF 为只读寄存器，只快照不写入；ADC 打开 VBAT／VBUS／VSYS／
-  PMIC 温度位并读回校验，TS 测量位保持原值，不改保护阈值或 DCDC 输出；PWR 初始化只清 PWR 对应 IRQ 位。
+  AXP 读写错误、IRQ 使能／状态、录音状态、BLE／存储／熄屏状态和内部堆余量。样本同时保存 `0x22..0x24`
+  （关机／DCDC 欠压保护）与 `0x80..0x86`（DCDC 开关和电压）；保留位异常、调试复用位 `ch_dbg_en` 非零、
+  通道未启用、超量程及运行中 VSYS／芯片温度零值均标记无效，原始值仍保留。
+  启动配置保存启动瞬间原始 `0x20..0x27`、`0x80..0x86`、`0x50..0x57`、IRQ 和初始化前 `adc_ctrl`
+  （固件不在内存快照中覆盖启动原值）。PWRON／PWROFF 为只读寄存器，只快照不写入；不改保护阈值、充电参数或
+  DCDC／LDO 输出开关；PWR 初始化只清 PWR 对应 IRQ 位。
   TS 只有在电池热敏电阻与测量链实际可用时才能解释为电池温度。
+- **ADC 测量配置自恢复与读数守卫**（内部诊断版 `0.5.9 / build 619` 起，非公开发布版本）：
+  AXP2101 `0x34` bit7:6 与 `0x36` bit6 是 ADC 调试复用位 `ch_dbg_en`，非零会把 ADC 输入复用锁在调试档，
+  造成 VBAT／电量读数冻结（实机曾因此恒显 4157mV／100%，而真实电池仅剩约 3%）。固件在启动时、1Hz 轮询
+  读取 `0x34` 时及周期诊断采样时检查 `0x30`（目标 `0x1D | (原值 & 0x02)`，保留 TS 位）和 `ch_dbg_en` 位，
+  发现异常即写入清除并读回校验（只写 `0x30`、`0x34`、`0x36`，不动电源轨和保护配置），失败按 5 秒（前三次）
+  后 30 秒退避。修复前后各立即落盘一条 `saveReason=repair` 样本，修复后样本带 `ADC_REPAIRED` 标志
+  （`flags` bit13，`0x2000`）。1Hz 基础采样遇到调试位非零、电压越界（<2600 或 >4600mV）或百分比 >100 时，
+  不把该值喂给 EMA 平滑或 `<10%` 低电状态机；I²C 读取失败仍保持上次显示，芯片连续返回不可信值满 3 拍才将
+  UI 电量置为未知（`--`）。逐通道有效位中的 VBAT／TS 同步要求 `0x34` bit7:6、`0x36` bit6 为零。
+- **3.45V 电压低电保护兜底**：电量计百分比未按电池建模时可能失真，除原 `<10%`（连续 3 拍）低电判定外，
+  增加放电态（未充电）有效 VBAT 连续 8 拍（约 8 秒）<3.45V 触发一次 `POWER_EVT_LOW_ON` 的电压兜底，迟滞
+  释放为回升 ≥3.65V 连续 5 拍或插 USB 充电。该事件复用 UI 低电处理：仅在录音／暂停会话中自动保存停止
+  并提示，空闲时不弹窗不关机；诊断侧以 `saveReason=lowvolt` 落盘（受 5 秒最小强制间隔约束）。
+- **周期 PWR 中断与 JSON 导出**：周期诊断样本检查 `0x41` 的 PWR 长／短按使能位（bit2/3），若被异常清掉
+  则标记按键 IRQ 未就绪并走原有冷却重配流程。`diag export` 的 `powerSample` JSON 增加自描述 `slot`
+  字段（可与 `powerWindow.slot` 精确对应，避免事故槽与轮换槽 `bootSeq` 相同时混淆），`saveReason` 新增
+  `lowvolt` 和 `repair`；启动记录的 `batteryValid` 同样要求 `0x34` 高两位为零。
+  `tools/diag_export.py` 导出完成后自动打印最近 `POWERON` 启动来源、事故快照末段样本及当前最新样本摘要。
 - REPL `diag history` 查看启动历史，`diag power` 查看电源窗口，`diag export` 输出全部 JSONL，
   `pwr detail` 即时读取完整电源／温度通道。打开 USB 串口会产生一次 `USB_UART_CHIP_RESET`，
   导出结果因此多出一条当次 USB 复位记录和对应的新轮换窗口；独立事故快照不参与轮换。
@@ -304,7 +357,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 ## 里程碑补充（M5.4，2026-10-30）
 
 - settings NVS：质量/增益/提示音/熄屏时间启动应用并持久化，亮度仅存值待背光方案；非法值回默认。已同步标记在 DL_END 成功后写入，256 项 LRU，重启保留。
-- AXP2101 1Hz 采样：EMA 显示平滑、真实电量/充电态上表盘和 INFO；未充电且原始样本连续 3 次 <10% 时停止活动录音并反馈；PWR 4.5s 显示关机警告层。
+- AXP2101 1Hz 采样：EMA 显示平滑、真实电量/充电态上表盘和 INFO；未充电且原始样本连续 3 次 <10% 时停止活动录音并反馈，另有 3.45V 电压兜底保护；2.06 PWR 4.5s 显示关机警告层，2.16 PMIC 路径长按 2.5s 显示关机警告、松手取消。
 - 协议 v0.2：TIME_SET（0x42/0x43，`epochMs`+`utcOffsetMin` → 本地日历写 RTC，frame version 不变）；PCF85063 驱动（OS 标志防御、写后读回校验、失败尽力恢复起振）；REPL `rtc` / `rtc set`；`tools/buzzlink_cli.py time` 独立对时验收。
 - RTC 初始化在 BLE 之前（客户端连接窗口内 TIME_SET 无竞态）；表盘真实时钟（1Hz 时钟服务 + HH:MM:SS/月日周几；未对时显 "--:--:--"+"未对时"）。
 - Studio：连接 INFO 后、LIST 前自动对时（失败降级不阻断同步）。

@@ -6,25 +6,30 @@
 //   0x34/0x35     VBAT ADC（高 6 位 / 低 8 位，LSB 1mV，读 H6L8；高位含调试选择）
 //   0xA4          电量百分比 0~100（Fuel Gauge）
 //   0x41          2.16 PWR 短／长按中断使能；0x49 bit2/3 长／短按状态（写 1 清除）
-//   0x34..0x3D    VBAT/TS/VBUS/VSYS/芯片温度 ADC，30 秒诊断采样
+//   0x34..0x3D    VBAT/TS/VBUS/VSYS/芯片温度 ADC，周期／事件诊断采样
 //   0x20..0x27    启动电源来源与保护配置；0x50..0x57 为电池温度阈值
 //   2.16 的 PWR 经 AXP 中断转为 UI 单击，GPIO16 不作为按键输入
 //   设备地址 0x34（与 PMIC/RTC/codec 共享总线，仅加设备不加总线）
 #include "power_axp.h"
 
 #include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "keyd.h"
 #include "sys/diag_esp.h"
+#include "sys/power_guard.h"
 
 #include "ui/ui_task.h"
+#include "ui/ui_toast.h"
 
 static const char *TAG = "power";
 
@@ -37,24 +42,36 @@ static const char *TAG = "power";
 #define POLL_PERIOD_MS 1000u
 #define POLL_TASK_PRIO 1 // 电源轮询：低于 UI(3)/按键(2)，1Hz 足够
 #define POLL_TASK_STACK 4096u // 与 RTC 同为 I2C + ESP 日志调用链，预留栈保护余量
+#define PWR_KEY_POLL_PERIOD_MS 100u
+#define PWR_KEY_TASK_PRIO 2u
+#define PWR_KEY_TASK_STACK 3072u
 #define FAIL_LOG_EVERY 32u // 读取失败限频日志
 
 static i2c_master_dev_handle_t s_dev;
-static power_t s_power;
+static power_guard_t s_guard;
 static float s_vbat_mv;
 static uint8_t s_raw_pct;
+static uint8_t s_last_reg34;
+static uint16_t s_last_vbat_mv;
+static uint8_t s_last_raw_pct_full;
 static bool s_charging;
 static uint32_t s_read_ok;
 static uint32_t s_read_errs;
 static uint32_t s_irq_errs;
 static uint32_t s_key_config_errs;
 static bool s_key_irq_ready;
+static volatile bool s_key_trace_active;
+static pwr_key_fsm_t s_key_fsm;
+static volatile bool s_flush_requested;
+static TaskHandle_t s_power_task_handle;
 static bool s_battery_present;
 static esp_err_t s_last_sample_err = ESP_ERR_INVALID_STATE;
 static diag_pmic_config_t s_boot_config;
 static bool s_boot_config_valid;
 
 // 寄存器读：先写 reg 地址再读（新驱动单 API 完成 restart）
+static esp_err_t sample_once(void);
+
 static esp_err_t read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
 {
     ESP_RETURN_ON_FALSE(s_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "axp device not ready");
@@ -145,17 +162,115 @@ esp_err_t power_axp_get_boot_config(diag_pmic_config_t *out)
     return ESP_OK;
 }
 
-static esp_err_t config_diag_adc(void)
+// 修复 ADC 测量配置：0x30 通道使能（清调试高位/多余 GPADC，保留 TS 位），
+// 0x34 bit7:6 与 0x36 bit6（ch_dbg_en 调试复用位）。绝不触碰 DCDC/LDO 开关或保护阈值。
+// 各寄存器独立尝试并读回校验；任一读写失败记入 out_ok_all=false。
+static esp_err_t repair_adc_config(bool *out_ok_all, bool *out_wrote_any)
 {
-    uint8_t reg = 0;
-    ESP_RETURN_ON_ERROR(read_regs(0x30, &reg, 1), TAG, "read ADC control");
-    if ((reg & 0x1Du) != 0x1Du) {
-        ESP_RETURN_ON_ERROR(write_reg(0x30, reg | 0x1Du), TAG, "enable power ADC");
+    bool ok_all = true;
+    bool wrote_any = false;
+    esp_err_t first_err = ESP_OK;
+
+    uint8_t reg30 = 0;
+    esp_err_t ret = read_regs(0x30, &reg30, 1);
+    if (ret != ESP_OK) {
+        ok_all = false;
+        if (first_err == ESP_OK) {
+            first_err = ret;
+        }
+    } else if (power_guard_adc_ctrl_bad(reg30)) {
+        const uint8_t target = power_guard_adc_ctrl_target(reg30);
+        ret = write_reg(0x30, target);
+        uint8_t back = 0;
+        const esp_err_t rback = read_regs(0x30, &back, 1);
+        if (ret == ESP_OK && rback == ESP_OK && !power_guard_adc_ctrl_bad(back)) {
+            wrote_any = true;
+        } else {
+            ok_all = false;
+            if (first_err == ESP_OK) {
+                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
+            }
+        }
     }
-    ESP_RETURN_ON_ERROR(read_regs(0x30, &reg, 1), TAG, "read back ADC control");
-    ESP_RETURN_ON_FALSE((reg & 0x1Du) == 0x1Du, ESP_ERR_INVALID_STATE, TAG,
-                        "ADC control readback mismatch");
-    return ESP_OK;
+
+    uint8_t reg34 = 0;
+    ret = read_regs(REG_VBAT_H, &reg34, 1);
+    if (ret != ESP_OK) {
+        ok_all = false;
+        if (first_err == ESP_OK) {
+            first_err = ret;
+        }
+    } else if (power_guard_vbat_h_bad(reg34)) {
+        ret = write_reg(REG_VBAT_H, (uint8_t)(reg34 & 0x3Fu));
+        uint8_t back = 0;
+        const esp_err_t rback = read_regs(REG_VBAT_H, &back, 1);
+        if (ret == ESP_OK && rback == ESP_OK && !power_guard_vbat_h_bad(back)) {
+            wrote_any = true;
+        } else {
+            ok_all = false;
+            if (first_err == ESP_OK) {
+                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
+            }
+        }
+    }
+
+    uint8_t reg36 = 0;
+    ret = read_regs(0x36, &reg36, 1);
+    if (ret != ESP_OK) {
+        ok_all = false;
+        if (first_err == ESP_OK) {
+            first_err = ret;
+        }
+    } else if (power_guard_ts_h_bad(reg36)) {
+        ret = write_reg(0x36, (uint8_t)(reg36 & 0xBFu));
+        uint8_t back = 0;
+        const esp_err_t rback = read_regs(0x36, &back, 1);
+        if (ret == ESP_OK && rback == ESP_OK && !power_guard_ts_h_bad(back)) {
+            wrote_any = true;
+        } else {
+            ok_all = false;
+            if (first_err == ESP_OK) {
+                first_err = ret != ESP_OK ? ret : (rback != ESP_OK ? rback : ESP_ERR_INVALID_STATE);
+            }
+        }
+    }
+
+    if (out_ok_all != NULL) {
+        *out_ok_all = ok_all;
+    }
+    if (out_wrote_any != NULL) {
+        *out_wrote_any = wrote_any;
+    }
+    return first_err;
+}
+
+// 完整执行一次带前后现场取证的 ADC 自恢复；返回是否实际写入了寄存器。
+static bool do_adc_repair(const diag_power_sample_t *pre_sample, uint32_t now_s)
+{
+    diag_power_sample_t before;
+    if (pre_sample != NULL) {
+        before = *pre_sample;
+    } else {
+        (void)power_axp_diag_sample(&before);
+    }
+    (void)diag_esp_record_power_reason(&before, DIAG_POWER_SAVE_REPAIR, true);
+
+    bool ok_all = false;
+    bool wrote_any = false;
+    const esp_err_t err = repair_adc_config(&ok_all, &wrote_any);
+    power_guard_note_repair_result(&s_guard, now_s, ok_all);
+
+    (void)sample_once(); // 刷新基础电压/电量缓存（内部仅接纳有效值）
+    diag_power_sample_t after;
+    (void)power_axp_diag_sample(&after);
+    if (wrote_any) {
+        after.flags |= DIAG_POWER_FLAG_ADC_REPAIRED;
+    }
+    (void)diag_esp_record_power_reason(&after, DIAG_POWER_SAVE_REPAIR, true);
+    ESP_LOGW(TAG, "PMIC ADC repair okAll=%d wrote=%d err=%s reg30=%02X vbat=%u pct=%u",
+             ok_all ? 1 : 0, wrote_any ? 1 : 0, esp_err_to_name(err), after.adc_ctrl,
+             (unsigned)after.vbat_mv, (unsigned)after.battery_pct);
+    return wrote_any;
 }
 
 esp_err_t power_axp_diag_sample(diag_power_sample_t *out)
@@ -164,6 +279,7 @@ esp_err_t power_axp_diag_sample(diag_power_sample_t *out)
     memset(out, 0, sizeof(*out));
     out->rtc_local_epoch_s = -1;
     out->adc_ctrl = 0xFF;
+    out->adc_debug = 0xFF;
     memset(out->irq_enable, 0xFF, sizeof(out->irq_enable));
     memset(out->irq_status, 0xFF, sizeof(out->irq_status));
     memset(out->adc_raw, 0xFF, sizeof(out->adc_raw));
@@ -208,6 +324,7 @@ esp_err_t power_axp_diag_sample(diag_power_sample_t *out)
                                   out->adc_raw[7]);
         out->die_raw = (uint16_t)(((uint16_t)(out->adc_raw[8] & 0x3Fu) << 8) |
                                   out->adc_raw[9]);
+        out->adc_debug = (uint8_t)((out->adc_raw[0] >> 6) | ((out->adc_raw[2] & 0x40u) >> 4));
         out->flags |= DIAG_POWER_FLAG_ADC_VALID;
     }
     if ((error_mask & (1u << 4)) == 0u && (out->status[0] & 0xC0u) == 0u &&
@@ -224,7 +341,6 @@ esp_err_t power_axp_diag_sample(diag_power_sample_t *out)
             out->flags |= DIAG_POWER_FLAG_CHARGING;
         }
     }
-    out->adc_debug = (uint8_t)((out->adc_raw[0] >> 6) | ((out->adc_raw[2] & 0x40u) >> 4));
     out->adc_valid_mask = diag_power_adc_valid_mask(out);
     out->sample_err = s_last_sample_err != ESP_OK ? s_last_sample_err : first_err;
     return first_err;
@@ -238,7 +354,8 @@ static esp_err_t config_pwr_key(void)
     ESP_RETURN_ON_ERROR(read_regs(0x41, &reg, 1), TAG, "read back INTEN2");
     ESP_RETURN_ON_FALSE((reg & 0x0Cu) == 0x0Cu, ESP_ERR_INVALID_STATE, TAG,
                         "INTEN2 readback mismatch");
-    ESP_RETURN_ON_ERROR(write_reg(0x49, 0x0Cu), TAG, "clear PWR INTSTS");
+    ESP_RETURN_ON_ERROR(write_reg(0x49, 0x0Fu), TAG, "clear PWR INTSTS");
+    pwr_key_fsm_init(&s_key_fsm);
     return ESP_OK;
 }
 
@@ -247,22 +364,143 @@ esp_err_t power_axp_key_debug_enable(void)
     return config_pwr_key();
 }
 
-static esp_err_t poll_pwr_key(void)
+// 只读按键中断原始序列采样：采样期间暂停后台 PWR IRQ 清除与按键消息投递，
+// 按 50ms 间隔读 0x49 并输出全部原始点，用于核实 PMIC 长/短按状态位真实时序。
+int power_axp_key_trace(uint32_t duration_ms)
 {
-    uint8_t status = 0;
-    ESP_RETURN_ON_ERROR(read_regs(0x49, &status, 1), TAG, "read PKEY IRQ");
-    if ((status & 0x08u) == 0u) {
-        return ESP_OK;
+    if (duration_ms < 2000u || duration_ms > 30000u) {
+        printf("keytrace duration out of range (2000..30000 ms)\n");
+        return 1;
     }
-    ESP_RETURN_ON_ERROR(write_reg(0x49, 0x08u), TAG, "clear PKEY short IRQ");
-    ESP_LOGI(TAG, "PWR short press IRQ");
-    const ui_msg_t msg = {
-        .src = UI_MSG_SRC_KEY,
-        .code = KEYD_KEY_PWR,
-        .value = KEYD_EVENT_CLICK,
-    };
-    (void)ui_msg_post(&msg);
-    return ESP_OK;
+    typedef struct {
+        uint16_t t_ms;
+        uint8_t val;
+        uint8_t err;
+    } trace_pt_t;
+    const uint32_t max_pts = duration_ms / 50u + 4u;
+    trace_pt_t *pts = malloc((size_t)max_pts * sizeof(trace_pt_t));
+    if (pts == NULL) {
+        printf("keytrace no mem\n");
+        return 1;
+    }
+
+    s_key_trace_active = true;
+    // 设备端视觉同步信号：点亮屏幕并弹重要 toast（3s 自动消退），操作者看到提示后再按键
+    ui_toast_show("按键采样中", true);
+    vTaskDelay(pdMS_TO_TICKS(30));
+    const int64_t start_us = esp_timer_get_time();
+    TickType_t next_wake = xTaskGetTickCount();
+    const TickType_t step_ticks = pdMS_TO_TICKS(50) > 0u ? pdMS_TO_TICKS(50) : 1u;
+    uint32_t n = 0;
+    uint32_t errs = 0;
+    while (n < max_pts) {
+        const uint32_t t_ms = (uint32_t)((esp_timer_get_time() - start_us) / 1000LL);
+        if (t_ms > duration_ms) {
+            break;
+        }
+        uint8_t val = 0;
+        const esp_err_t err = read_regs(0x49, &val, 1);
+        if (err != ESP_OK) {
+            errs++;
+            val = 0;
+        } else if ((val & 0x0Fu) != 0u) {
+            // 读后立即写 1 清除低 4 位锁存中断，使下一拍读到的是 50ms 内新产生的事件增量
+            (void)write_reg(0x49, (uint8_t)(val & 0x0Fu));
+        }
+        pts[n++] = (trace_pt_t){.t_ms = (uint16_t)t_ms, .val = val, .err = err == ESP_OK ? 0u : 1u};
+        if (n % 20u == 1u) {
+            // 每 1 秒重弹一次重要 toast（每次重置 3s 计时），让整个采样期提示持续可见且屏幕常亮
+            ui_toast_show("按键采样中", true);
+        }
+        vTaskDelayUntil(&next_wake, step_ticks);
+    }
+    s_key_trace_active = false;
+
+    // 清掉 trace 期间积累的按键状态位并复位 FSM，避免恢复轮询后补发误触事件
+    pwr_key_fsm_init(&s_key_fsm);
+    (void)write_reg(0x49, 0x0Fu);
+
+    printf("keytrace begin count=%lu\n", (unsigned long)n);
+    for (uint32_t i = 0; i < n; ++i) {
+        printf("kt,%u,%u,%u\n", (unsigned)pts[i].t_ms, (unsigned)pts[i].val,
+               (unsigned)pts[i].err);
+    }
+    printf("keytrace end errors=%lu\n", (unsigned long)errs);
+    free(pts);
+    return errs == 0u ? 0 : 1;
+}
+
+// 100ms 轻量轮询 AXP2101 0x49：按实测脉冲（按下 0x02、1.5s 长按 0x04、松手 0x01、短按 0x08）
+// 跟踪按键状态机，投递 CLICK 或 LONG_PRESS_4_5S；每次清掉读到的低 4 位状态位防历史残留累积。
+static void pwr_key_task(void *arg)
+{
+    (void)arg;
+    uint32_t key_retry_ticks = 0;
+    for (;;) {
+        // 相对延时：总线异常时不追赶补拍，避免无间隔连读共享 I2C
+        vTaskDelay(pdMS_TO_TICKS(PWR_KEY_POLL_PERIOD_MS));
+        if (!BOARD_PWR_KEY_IRQ_ENABLED || s_key_trace_active) {
+            continue;
+        }
+        if (!s_key_irq_ready) {
+            if (key_retry_ticks > 0u) {
+                key_retry_ticks--;
+            } else {
+                const esp_err_t ret = config_pwr_key();
+                if (ret == ESP_OK) {
+                    s_key_irq_ready = true;
+                    ESP_LOGI(TAG, "PWR key IRQ configured");
+                } else {
+                    s_key_config_errs++;
+                    // 100ms tick 单位：前两次失败后冷却 4s（40 tick），其后 29s（290 tick）
+                    key_retry_ticks = s_key_config_errs < 3u ? 40u : 290u;
+                    ESP_LOGW(TAG, "PWR key config retry failed: %s",
+                             esp_err_to_name(ret));
+                }
+            }
+        }
+
+        uint8_t status = 0;
+        const esp_err_t ret = read_regs(0x49, &status, 1);
+        const bool ok = (ret == ESP_OK);
+        if (!ok) {
+            s_irq_errs++;
+            if (s_irq_errs % FAIL_LOG_EVERY == 1u) {
+                ESP_LOGW(TAG, "PWR IRQ read failed %" PRIu32 " times", s_irq_errs);
+            }
+        }
+        const int64_t now_ms = esp_timer_get_time() / 1000LL;
+        uint8_t clear_mask = 0;
+        const uint8_t act = pwr_key_fsm_step(&s_key_fsm, ok, status, now_ms, &clear_mask);
+        if (ok && clear_mask != 0u) {
+            (void)write_reg(0x49, clear_mask);
+        }
+        if (act == PWR_KEY_FSM_ACT_CLICK) {
+            ESP_LOGI(TAG, "PWR short press IRQ");
+            const ui_msg_t msg = {
+                .src = UI_MSG_SRC_KEY,
+                .code = KEYD_KEY_PWR,
+                .value = KEYD_EVENT_CLICK,
+            };
+            (void)ui_msg_post(&msg);
+        } else if (act == PWR_KEY_FSM_ACT_LONG_WARN) {
+            ESP_LOGI(TAG, "PWR long press 2.5s warning");
+            const ui_msg_t msg = {
+                .src = UI_MSG_SRC_KEY,
+                .code = KEYD_KEY_PWR,
+                .value = KEYD_EVENT_LONG_PRESS_4_5S,
+            };
+            (void)ui_msg_post(&msg);
+        } else if (act == PWR_KEY_FSM_ACT_CANCEL_WARN) {
+            ESP_LOGI(TAG, "PWR warning cancel on release");
+            const ui_msg_t msg = {
+                .src = UI_MSG_SRC_KEY,
+                .code = KEYD_KEY_PWR,
+                .value = KEYD_EVENT_WARN_CANCEL,
+            };
+            (void)ui_msg_post(&msg);
+        }
+    }
 }
 
 // 单次采样：任意一步失败即返回错误（降级跳过本次，不 abort）
@@ -282,45 +520,28 @@ static esp_err_t sample_once(void)
     if (!s_battery_present) {
         return ESP_ERR_NOT_FOUND; // STATUS1 bit3 电池不在位：按无效样本处理
     }
-    s_vbat_mv = (float)(((uint16_t)(vbat[0] & 0x3Fu) << 8) | vbat[1]);
-    s_raw_pct = pct > 100u ? 100u : pct;
+    s_last_reg34 = vbat[0];
+    s_last_vbat_mv = (uint16_t)(((uint16_t)(vbat[0] & 0x3Fu) << 8) | vbat[1]);
+    s_last_raw_pct_full = pct;
     s_charging = ((st2 >> 5) & 0x03u) == 0x01u;
+    // 电压/电量值不可信（含 ch_dbg_en 调试位非 0）时不覆盖最近有效基础值，也不喂平滑/低电状态机
+    if (power_guard_values_valid(s_last_reg34, s_last_vbat_mv, s_last_raw_pct_full)) {
+        s_vbat_mv = (float)s_last_vbat_mv;
+        s_raw_pct = s_last_raw_pct_full;
+    }
     return ESP_OK;
 }
 
 static void power_poll_task(void *arg)
 {
     (void)arg;
-    uint8_t key_retry_cooldown = 0;
-    uint32_t poll_count = 0;
     for (;;) {
-        // 相对延时，不用 vTaskDelayUntil：理由同 rtc clock_task——总线故障后
-        // 补拍会无间隔连读共享 I2C，1Hz 电源巡检无需补拍
-        vTaskDelay(pdMS_TO_TICKS(POLL_PERIOD_MS));
-        if (BOARD_PWR_KEY_IRQ_ENABLED) {
-            if (!s_key_irq_ready) {
-                if (key_retry_cooldown > 0u) {
-                    key_retry_cooldown--;
-                } else {
-                    const esp_err_t ret = config_pwr_key();
-                    if (ret == ESP_OK) {
-                        s_key_irq_ready = true;
-                        ESP_LOGI(TAG, "PWR key IRQ configured");
-                    } else {
-                        s_key_config_errs++;
-                        key_retry_cooldown = s_key_config_errs < 3u ? 4u : 29u;
-                        ESP_LOGW(TAG, "PWR key config retry failed: %s",
-                                 esp_err_to_name(ret));
-                    }
-                }
-            }
-            // 即使配置暂未成功也继续读：PMIC 可能已默认使能，恢复后不能漏掉按键。
-            if (poll_pwr_key() != ESP_OK) {
-                s_irq_errs++;
-                if (s_irq_errs % FAIL_LOG_EVERY == 1u) {
-                    ESP_LOGW(TAG, "PWR IRQ read failed %" PRIu32 " times", s_irq_errs);
-                }
-            }
+        // 通知等待超时即 1Hz 周期；收到 flush 请求立即唤醒提前处理
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(POLL_PERIOD_MS));
+        if (s_flush_requested) {
+            s_flush_requested = false;
+            // 本任务栈位于内部 SRAM（非 LVGL PSRAM 栈），可安全执行 NVS 写入
+            (void)diag_esp_flush_power();
         }
         const esp_err_t sample_ret = sample_once();
         s_last_sample_err = sample_ret;
@@ -333,20 +554,60 @@ static void power_poll_task(void *arg)
             }
         } else {
             s_read_ok++;
-            const uint8_t events = power_feed_sample(&s_power, (float)s_raw_pct, s_charging);
+        }
+
+        const uint32_t now_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
+        power_guard_out_t gout;
+        power_guard_feed(&s_guard, now_s, sample_ret == ESP_OK, s_last_reg34, s_last_vbat_mv,
+                         s_last_raw_pct_full, s_charging, &gout);
+        if (sample_ret == ESP_OK) {
             // 通知 UI：code=显示百分比（0xFF=未知），value=充电位 | 事件位<<1
+            // 事件已合并百分比低电确认沿与 3.45V 电压兜底低电确认沿
             ui_msg_t msg = {
                 .src = UI_MSG_SRC_PWR,
-                .code = (int32_t)power_display_pct(&s_power),
-                .value = (int32_t)(s_charging ? 1u : 0u) | ((int32_t)events << 1),
+                .code = (int32_t)gout.ui_pct,
+                .value = (int32_t)(s_charging ? 1u : 0u) | ((int32_t)gout.ui_events << 1),
             };
             ui_msg_post(&msg); // 队列满丢弃：1Hz 低采样，下一拍自然恢复
         }
-        poll_count++;
-        if (poll_count == 1u || poll_count % 30u == 0u) {
-            diag_power_sample_t sample;
+
+        diag_power_sample_t sample;
+        bool have_sample = false;
+        if ((gout.actions & POWER_GUARD_ACT_SAMPLE) != 0u) {
             (void)power_axp_diag_sample(&sample);
-            (void)diag_esp_record_power(&sample);
+            have_sample = true;
+        }
+
+        bool need_repair = (gout.actions & POWER_GUARD_ACT_REPAIR_ADC) != 0u;
+        if (!need_repair && have_sample) {
+            const bool ctrl_bad = (sample.adc_error_mask & (1u << 0)) == 0u &&
+                                  power_guard_adc_ctrl_bad(sample.adc_ctrl);
+            const bool ts_dbg_bad = (sample.adc_error_mask & (1u << 1)) == 0u &&
+                                    power_guard_ts_h_bad(sample.adc_raw[2]);
+            if ((ctrl_bad || ts_dbg_bad) && power_guard_request_repair(&s_guard, now_s)) {
+                need_repair = true;
+            }
+        }
+
+        bool did_repair = false;
+        if (need_repair) {
+            (void)do_adc_repair(have_sample ? &sample : NULL, now_s);
+            did_repair = true;
+        }
+
+        if (!did_repair && have_sample) {
+            if ((gout.actions & POWER_GUARD_ACT_FORCE_SAVE) != 0u) {
+                (void)diag_esp_record_power_reason(&sample, gout.save_reason, true);
+            } else {
+                (void)diag_esp_record_power(&sample);
+            }
+            // PWR 中断使能巡检：组读成功但 bit2/3 被异常清掉时交回既有冷却重配流程
+            if (BOARD_PWR_KEY_IRQ_ENABLED && s_key_irq_ready &&
+                (sample.adc_error_mask & (1u << 2)) == 0u &&
+                (sample.irq_enable[1] & 0x0Cu) != 0x0Cu) {
+                s_key_irq_ready = false;
+                ESP_LOGW(TAG, "PWR IRQ enable lost (%02X), schedule reconfig", sample.irq_enable[1]);
+            }
         }
     }
 }
@@ -372,22 +633,27 @@ esp_err_t power_axp_start(void)
         ESP_LOGW(TAG, "PMIC boot config partial: %s mask=0x%02lX", esp_err_to_name(config_ret),
                  (unsigned long)s_boot_config.error_mask);
     }
-    const esp_err_t adc_ret = config_diag_adc();
-    if (adc_ret != ESP_OK) {
+    // s_boot_config 保留启动瞬间原始寄存器快照（不改写），另执行 ADC 调试位/使能自恢复
+    bool adc_ok_all = false;
+    bool adc_wrote = false;
+    const esp_err_t adc_ret = repair_adc_config(&adc_ok_all, &adc_wrote);
+    if (adc_ret != ESP_OK || !adc_ok_all) {
         s_boot_config.error_mask |= 1u << 6;
         if (s_boot_config.first_err == ESP_OK) {
-            s_boot_config.first_err = adc_ret;
+            s_boot_config.first_err = adc_ret != ESP_OK ? adc_ret : ESP_ERR_INVALID_STATE;
         }
         ESP_LOGW(TAG, "power ADC setup failed: %s", esp_err_to_name(adc_ret));
-    } else {
-        (void)read_regs(0x30, &s_boot_config.adc_ctrl, 1);
     }
+    uint8_t adc_now = 0xFF;
+    (void)read_regs(0x30, &adc_now, 1);
     ESP_LOGI(TAG,
              "PMIC boot on=%02X off=%02X offEn=%02X dcdcUv=%02X voff=%02X adc=%02X irq=%02X%02X%02X",
              s_boot_config.power[0], s_boot_config.power[1], s_boot_config.power[2],
              s_boot_config.power[3], s_boot_config.power[4], s_boot_config.adc_ctrl,
              s_boot_config.irq_status[0], s_boot_config.irq_status[1],
              s_boot_config.irq_status[2]);
+    ESP_LOGI(TAG, "PMIC ADC boot repair ok=%d wrote=%d ctrlNow=%02X", adc_ok_all ? 1 : 0,
+             adc_wrote ? 1 : 0, adc_now);
     if (BOARD_PWR_KEY_IRQ_ENABLED) {
         const esp_err_t ret = config_pwr_key();
         if (ret == ESP_OK) {
@@ -397,13 +663,27 @@ esp_err_t power_axp_start(void)
             ESP_LOGW(TAG, "power key IRQ setup deferred: %s", esp_err_to_name(ret));
         }
     }
-    power_init(&s_power, NULL);
+    power_guard_init(&s_guard);
+    pwr_key_fsm_init(&s_key_fsm);
 
     BaseType_t ok = xTaskCreate(power_poll_task, "power", POLL_TASK_STACK, NULL,
-                                POLL_TASK_PRIO, NULL);
+                                POLL_TASK_PRIO, &s_power_task_handle);
     ESP_RETURN_ON_FALSE(ok == pdPASS, ESP_ERR_NO_MEM, TAG, "power task create failed");
-    ESP_LOGI(TAG, "AXP2101 power polling up (1Hz)");
+    if (BOARD_PWR_KEY_IRQ_ENABLED) {
+        const BaseType_t key_ok = xTaskCreate(pwr_key_task, "pwr_key", PWR_KEY_TASK_STACK,
+                                              NULL, PWR_KEY_TASK_PRIO, NULL);
+        ESP_RETURN_ON_FALSE(key_ok == pdPASS, ESP_ERR_NO_MEM, TAG, "pwr key task create failed");
+    }
+    ESP_LOGI(TAG, "AXP2101 power polling up (1Hz), PWR key FSM up");
     return ESP_OK;
+}
+
+void power_axp_request_power_flush(void)
+{
+    s_flush_requested = true;
+    if (s_power_task_handle != NULL) {
+        xTaskNotifyGive(s_power_task_handle);
+    }
 }
 
 void power_axp_get_debug(float *vbat_mv, uint8_t *raw_pct, uint8_t *smoothed_pct,
@@ -416,7 +696,7 @@ void power_axp_get_debug(float *vbat_mv, uint8_t *raw_pct, uint8_t *smoothed_pct
         *raw_pct = s_raw_pct;
     }
     if (smoothed_pct != NULL) {
-        *smoothed_pct = power_display_pct(&s_power);
+        *smoothed_pct = power_display_pct(&s_guard.power);
     }
     if (charging != NULL) {
         *charging = s_charging;

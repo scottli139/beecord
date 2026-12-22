@@ -14,6 +14,7 @@ extern "C" {
 
 // 显示/重置关机警告层（幂等；任何任务可调用，内部自锁并点亮屏幕）
 void ui_shutdown_warn_show(void);
+void ui_shutdown_warn_hide(void);
 
 #ifdef __cplusplus
 }

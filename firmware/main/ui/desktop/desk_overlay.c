@@ -388,13 +388,13 @@ static void power_layer_create(void)
     s_power_count = lv_label_create(box);
     ui_theme_apply_text(s_power_count, FONT_TIMER, D_TEXT);
     lv_obj_set_style_margin_top(s_power_count, 14, 0); // 原型 .power-count margin-top 14
-    lv_label_set_text(s_power_count, "2");
+    lv_label_set_text(s_power_count, "3");
     lv_obj_t *sub = lv_label_create(box);
     ui_theme_apply_text(sub, FONT_CAPTION, D_TEXT2);
     lv_obj_set_style_margin_top(sub, 10, 0);
     lv_label_set_text(sub, "继续按住电源键将关闭设备");
 
-    s_power_hide_timer = lv_timer_create(power_hide_cb, 2500, NULL);
+    s_power_hide_timer = lv_timer_create(power_hide_cb, 3500, NULL);
     lv_timer_pause(s_power_hide_timer);
     s_power_count_timer = lv_timer_create(power_count_cb, 900, NULL);
     lv_timer_pause(s_power_count_timer);
@@ -407,14 +407,22 @@ void desk_overlay_show_power(void)
         power_layer_create();
     }
     screen_pwr_set_on(true); // 熄屏也要可见
-    s_power_remaining_s = 2;
-    lv_label_set_text(s_power_count, "2");
+    s_power_remaining_s = 3;
+    lv_label_set_text(s_power_count, "3");
     lv_obj_set_hidden(s_power_layer, false);
     lv_obj_move_foreground(s_power_layer);
+    lv_timer_set_period(s_power_hide_timer, 3500);
     lv_timer_reset(s_power_hide_timer);
     lv_timer_resume(s_power_hide_timer);
     lv_timer_reset(s_power_count_timer);
     lv_timer_resume(s_power_count_timer);
+    board_display_unlock();
+}
+
+void desk_overlay_hide_power(void)
+{
+    board_display_lock(0);
+    power_hide_now();
     board_display_unlock();
 }
 

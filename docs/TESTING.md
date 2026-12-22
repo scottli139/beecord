@@ -78,6 +78,106 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.15 2.16 熄屏面板低功耗三模式与实体按键验收（2026-12-22）
+
+- **实现范围**：2.16 熄屏新增低功耗模式（基于官方 `esp_lv_adapter_set_dummy_draw` 切断 SPI 帧流、LVGL worker 与
+  `msg_pump` 不停摆 + CO5300 官方面板命令），三模式可通过 REPL `screen mode [0|1|2]` 切换，不持久化，重启默认
+  **模式 2（Display Off + dummy draw）**。板级接口在 `boards/board_api/include/board.h` 声明，2.16 在
+  `boards/.../display.c` 实现薄封装，2.06 与 `sim` 返回不支持桩并退回原纯黑层。`screen_pwr.c` 负责进入顺序、
+  唤醒顺序（恢复面板命令→隐藏黑层→关 dummy 全屏重绘）与失败回滚／熔断（`screen_pwr_low_power_fused()` 可查）。
+- **仿真与构建**：修复 `sim_board.c` 缺少 `power_axp_request_power_flush` 桩的链接问题并补低功耗板级桩后，
+  `make -C firmware/test_host test` 全量通过（含 `fontcheck`），2.16 与 2.06 `make -C firmware/sim flows` 操作流
+  回归均通过（仿真 `panel deep sleep=0` 走原纯黑层）。双板隔离环境串行签名构建通过（`0.5.9 / build 621`，不发布）：
+  2.16 `0x2c1000` 字节，SHA-256 `55a191786207969e135b1568c84c281e48d3b13d80e0a6c34f6ff8733ecb83f4`；
+  2.06 `0x1c1000` 字节，SHA-256 `85f7bde59eb3e6a3b8653cbdffb348e41cd4c7232af72eed64968feaf7f499ea`。
+  2.06 仅构建验证未刷机、行为不变。
+- **2.16 实机三模式延迟与稳定性**（证据 `build/verify-modes-621-20261222-175609/`，设备 `ota_0 / 0.5.9 / 621`）：
+
+  | 模式 | 循环次数 | 熄屏命令平均／最大耗时 | 亮屏命令平均／最大耗时 | 结束 `fused` |
+  |---|---|---|---|---|
+  | 0 纯黑层基线 | 30 | 12.7ms / 74.8ms | 19.9ms / 54.9ms | 0 |
+  | 1 Deep Standby | 20 | 165.4ms / 169.7ms | 1396.2ms / 1399.8ms | 0 |
+  | 2 Display Off | 50 | 39.2ms / 199.3ms | 24.8ms / 270.8ms | 0 |
+
+  全程 `Backtrace` 0 次、`panic` 0 次、core dump 为空。模式 2 下 0.07s 间隔快速交替切换后以 `off` 结束，
+  收敛检查 `off=1` 与最后一次目标一致；随后唤醒正常。模式 1 的约 1.4 秒亮屏延迟来自官方驱动 `disp_sleep` 唤醒时
+  硬件 reset（10+150ms）及重发整套 init 命令表，故默认选模式 2 保证日常手感。
+- **画面与实体按键验收**：模式 2 下“设置页→熄屏→唤醒”后用 `ui snap` 存 SD 卡并经 `get snap.bmp` 拉回，
+  字节数 691,254B 与声明完全一致，转 PNG 读图确认文字／图标／布局完整、无花屏／残影／偏色（证据文件
+  `snap_after_wake.png`）。用户实体按键验收四项全部通过（用户原话“1-4 全部正常，符合预期，熄屏亮屏都很快”）：
+  ① 主页物理屏幕显示正常；② PWR 短按熄／亮反复 5 次均快速且画面正常；③ 熄屏状态下长按 PWR 约 3s 能从黑屏唤醒
+  弹出关机警告、松手取消且不关机；④ 录音中熄屏再唤醒录音正常继续并最终保存（TF 卡新增
+  `REC_183132121209439b_1831.OGG` 206,944B 与元数据）。复核 `screen mode=2 supported=1 fused=0 off=0`、
+  core dump 无有效记录、VBAT 3756mV／电量 24% 真实有效（`build/verify-lp-user-*`）。
+- **附注（非本改动缺陷）**：测试早期用 `ui snapusb` 经串口导出 921KB base64 时，快照在 LVGL 任务内连续 `printf`
+  导致 IDLE 任务看门狗（5s，配置只告警不重启）周期告警并把 `Backtrace:` 文本插进 base64 流（addr2line 证实为
+  `task_wdt_timeout_handling`／`lv_refr` 快照渲染帧）；改用 `ui snap` 存 SD 卡后零告警、文件字节无损。
+- **尚未完成／边界**：纯电池 30 分钟 VBAT 放电功耗 A/B 对照尚未做（验收时电量仅约 24%，需充高后由用户配合拔 USB
+  测试模式 0 与模式 2 的压降／续航差）；模式参数不持久化（重启固定回模式 2，若需长期默认关闭可后续改配置项）；
+  数小时以上连续熄屏、OTA／下载中熄屏、mode 1 深睡长期循环未做长测；CPU 240MHz 与部分外设静态供电仍在，本模式
+  主要节省面板显示扫描／像素发光与 SPI 刷屏功耗，实际省电幅度以纯电池对照实测为准。当前仅 2.16 支持，2.06 未改行为。
+
+### 2.14 电池欠压关机实锤、断电池 POR 对照、ADC 自恢复与 PWR 按键链路诊断（2026-12-22）
+
+- **02:16 与 12:35 两次自动关机定性为电池耗尽欠压保护断电，排除软件崩溃与低温**：
+  - 事故快照机制首次捕获真实 `POWERON` 路径（`build/diag-incident-20261222-161955/`）：boot 79 在电池供电下
+    最后成功落盘于 `12:34:42`（uptime 9170s，30 秒周期连续未中断、当拍 `sampleErr=0`），下一拍起停止写 NVS；
+    boot 80 于 `16:18:14` 以 `ESP_RST_POWERON` 启动。昨晚 boot 73 同样在电池供电运行 2h11m（7865s）后停止落盘。
+  - 读数失真根因：`pwr raw` 逐字节单读返回正确芯片 ID（`0x03=0x4A`）与 `0x34=0xD0`、`0x30=0xFF`，排除 I²C
+    字节错位，证实 `0x34` bit7:6 的 `ch_dbg_en` 被异常置位导致 ADC 复用锁定，VBAT 恒显 4157mV、电量恒为 100%；
+    插 USB 后 `0x01=0x32` 为 CC 恒流充电态，直接证伪“满电”。断电前样本 `flags` 为 `SCREEN_OFF=1`、未录音、未开 BLE。
+- **断电池 >30 秒 POR 基线对照**（`build/por-baseline-20261222-164238/`）：用户断开电池超过 30 秒后插回并按 PWR
+  开机（boot 86 `POWERON`、`pmicOn=0x01`），原锁存的 `pmicOff=0x20`（DCDC 欠压来源）POR 后归零为 `0x00`，证实上次
+  关机来源确为欠压；`0x30=0x1F`、`0x34=0x0D`（`ch_dbg_en=0`）、真实 `VBAT=3396~3499mV`、`PCT=3%`、`VSYS=3732mV`、
+  `ADC_VALID=0x3D`、`0x80=0x0F` 全部恢复。1000mAh 电池在熄屏纯电池下约 2h11m～2h32m 耗尽至约 3%；2.16 熄屏仅为
+  纯黑覆盖层加触摸停用（CPU／LVGL／外设未休眠），平均放电电流偏高属独立功耗课题，本版未改电源策略。
+- **内部诊断固件 `0.5.9 / build 619`（仅本地刷 `ota_0`，不发布、不进 OTA 渠道）**：
+  - `main/sys/power_guard.{c,h}` 接入 `power_axp.c`：检测 `0x30` 与 `ch_dbg_en` 异常自动清除并读回校验（只写 `0x30`、
+    `0x34` 高 2 位、`0x36` bit6，绝不写 DCDC／LDO 开关、充电或保护阈值），`saveReason=repair` 前后样本落盘与
+    `ADC_REPAIRED`（`flags` bit13）标记，冷却与失败退避；1Hz 无效电压／电量不喂 `power_feed_sample`，连续 3 拍不可信
+    才将 UI 置 `--`；`diag_power_adc_valid_mask` 收紧调试位检查；低压（未充电 <3.6V）5 秒周期采样与跨档／跌 ≥50mV
+    加密落盘（`saveReason=lowvolt`，5 秒最小强制间隔）；3.45V 连续 8 拍电压低电兜底（复用 `handle_low_battery()`，
+    仅活动录音自动保存停录，空闲仅日志）；PWR 中断使能位丢失走冷却重配。启动 `s_boot_config` 保留未修改的原始快照。
+  - 导出 JSON `powerSample` 新增 `slot` 字段；`adc_debug` 在 `0x34..0x3D` 组读失败时记 `0xFF`（未知，不再把填充
+    `0xFF` 伪算成 `7`）；手动 `diag flush` 同步更新窗口最后一条样本的 `saveReason=manual` 以便导出直接追溯；
+    `diag_export.py` 自动打印最近 `POWERON`、事故快照末段与当前最新样本摘要。
+  - **2.16 PWR 按键时序实测（固件内 50ms 采样 `pwr keytrace` 命令，采样期暂停后台按键清位）**：清除低 4 位状态后
+    实测得到干净脉冲——按下沿锁存 `0x02`、按住满 1500ms 锁存 `0x04`（`ponlp`）、短按松手同拍锁存 `0x09`（`0x01`
+    松手沿 + `0x08` 短按位）、长按松手仅锁存 `0x01`；这些状态位在 `0x41` 对应使能位关闭时也会锁存。
+  - **PWR 单击／2.5s 长按警告／松手取消（按用户评审阈值）**：独立 100ms 任务 `pwr_key_task` 调纯逻辑
+    `pwr_key_fsm_step` 跟踪上述位（读完清除状态位、漏按下沿用 1.5s 回推起点），松手 `0x08` 立即发单击（不加双击
+    等待窗口），按住满 **2.5s** 投递关机警告事件并弹出原型已有的“即将关机…”层（倒计时 3→2→1，3.5s 窗口覆盖到
+    6s 硬件断电），警告后松手投递 `KEYD_EVENT_WARN_CANCEL` 立即收起警告不关机；1.5～2.5s 中按松手无操作；
+    **双击仍未启用**。预断电落盘通过 `power_axp_request_power_flush()` 异步通知电源轮询任务执行，禁止在 LVGL 任务
+    上下文直接写 NVS。
+  - **人为正常按键关机不覆盖事故快照**：`ESP_RST_POWERON` 时若 `pmicOff` 读取成功且恰为 `0x01`（纯 PWR 拉低
+    OFFLEVEL 关机），跳过 `diag_power_capture_poweron` 保留原事故快照；欠压 `0x20` 等其他来源照常封存。
+- **修复一次自引入实机 panic（PSRAM 栈写 NVS）**：首版把 `diag_esp_flush_power()` 直接放进 `lvgl` 任务的按键
+  分支，导致长按 4.5s 时 Flash 写关 Cache 触发 `cache_utils.c:141 esp_task_stack_is_sane_cache_disabled()` 断言
+  崩溃，提示层在 `flush` 之后未能显示。core dump（`build/key-test-diag-20261222-171915/coredump.elf`，raw 格式
+  `-t raw` 解析）栈帧确认 `lvgl` 任务栈地址位于 `0x3c2e...`（PSRAM），调用链 `handle_key_msg`→`diag_esp_flush_power`
+  →`nvs_set_blob`→`spi_flash_disable_interrupts_caches_and_other_cpu`。改为异步请求后该断言消除。测试前已用
+  `esptool erase_region 0xc12000 0x10000`（OTA 布局 `coredump` 分区，`parttool.py` 核实偏移）清除旧转储作干净基线。
+- **测试与双板构建**：`make -C firmware/test_host test` 全量通过（`test_power_guard` **190 checks，0 failed**、
+  `test_diag_power` **208 checks，0 failed**；覆盖 `pwr_key_fsm` 实测脉冲回放、2.5s 边界、松手取消、同拍松手不补发
+  警告、边沿补偿与读失败推进）。双板隔离环境严格串行签名构建通过：2.16 `0x2c1000` 字节，SHA-256
+  `4cc40de55d20b7b2ba2158002c8d1bf7a1d4fb56ac0a1b16c65075141755e835`；2.06 `0x1c1000` 字节，SHA-256
+  `602602e11b50619397c2078f32fc3b6b61db1816a78175c5dd4fe32d212ae8db`。
+- **2.16 实机验收通过项**（最终二进制证据 `build/verify-key25-final-20261222-173209/`）：
+  - 设备运行 `ota_0 / 0.5.9 / 619`，真实电压电量恢复：`VBAT=3679mV`、`VSYS=3913mV`、`PCT=18%`（充电中真实回升）、
+    `ADC=0x1F`、`ADC_VALID=0x3D`、`ADC_DEBUG=0`、`DCDC=0F...`；同会话 `diag flush` 后导出确认当前窗口末样本
+    `saveReason=manual`。
+  - 实时串口监听（`build/key-live-serial.log`）与用户视觉确认一致：`t=39.885s PWR short press IRQ`（短按亮灭屏正常）；
+    `t=48.885s PWR long press 2.5s warning` → `t=48.925s power history flushed`（40ms 完成内部 RAM 栈落盘）→
+    `t=49.385s PWR warning cancel on release`（用户确认 2.5s 弹出关机提示、松手立即取消且不关机，第 2 步符合预期）。
+  - 人为长按 6s 正常关机再按 PWR 开机（boot 110 `POWERON`、`pmicOn=0x01`、`pmicOff=0x01`）后，`pwr_inc` 保持
+    `bootSeq=96` 未被覆盖（`build/verify-key25-result-20261222-172517/`）；多轮长按与正常开关机后 core dump 均为空。
+- **尚未实机验证的边界**：断电池 POR 后 ADC 正常，运行中自动写入清除异常 `ch_dbg_en` 的路径未在实机触发（仅宿主
+  测试和手册位属性保证）；新固件尚未经历下一次真实电池耗尽断电（低压加密曲线与事故快照叠加效果待验）；3.45V
+  电压兜底停录未做真实放电触发验证；`pwr keytrace` 仅作本地诊断观测命令，采样期间临时接管按键轮询（最长 30s）。
+  共享 I²C NACK（259）与 PMIC 寄存器被异常改写的底层根因未根治。仓库正式最新发布版本仍为 0.5.8／build 618，
+  源码当前改为 0.5.9／build 619 不得表述为已发布。
+
 ### 2.13 异常断电事故快照与 PMIC 有效性诊断（2026-12-22）
 
 - 电源诊断升级为 **4 个轮换窗口 + 1 个独立事故快照**：`pwr_a..pwr_d` 轮换，`ESP_RST_POWERON`

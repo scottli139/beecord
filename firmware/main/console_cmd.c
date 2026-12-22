@@ -576,8 +576,12 @@ static int cmd_pwr(int argc, char **argv)
                    sample.dcdc[4], sample.dcdc[5], sample.dcdc[6]);
             return ret == ESP_OK ? 0 : 1;
         }
+        if (strcmp(argv[1], "keytrace") == 0) {
+            const uint32_t ms = argc >= 3 ? (uint32_t)strtoul(argv[2], NULL, 10) : 20000u;
+            return power_axp_key_trace(ms);
+        }
         if (strcmp(argv[1], "irq") != 0) {
-            printf("Usage: pwr [irq|raw|detail|keyon]\n");
+            printf("Usage: pwr [irq|raw|detail|keyon|keytrace [ms]]\n");
             return 1;
         }
         uint8_t enable[3] = { 0 };
