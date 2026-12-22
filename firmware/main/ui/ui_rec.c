@@ -9,6 +9,7 @@
 #include "storage/buzz_sdcard.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "ota/buzz_fw.h"
 #include "freertos/FreeRTOS.h"
@@ -17,6 +18,7 @@
 
 #include "board.h"
 #include "sys/beep_play.h"
+#include "sys/rec_intent.h"
 #include "ui_task.h"
 #include "ui_toast.h"
 
@@ -24,20 +26,33 @@ static const char *TAG = "ui_rec";
 
 #define UI_REC_TASK_STACK 4096
 #define UI_REC_TASK_PRIO 2
-#define UI_REC_Q_LEN 8
+#define UI_REC_Q_LEN 16
+
+#define BEEP_TASK_STACK 4096
+#define BEEP_TASK_PRIO 1
+#define BEEP_Q_LEN 8
 
 // 开始录音的剩余空间下限（<10% 总容量拒绝，ux-device §7"存储将满"）
 #define UI_REC_MIN_FREE_PCT 10u
 
 typedef enum {
-    UI_REC_CMD_TOGGLE = 0,
+    UI_REC_CMD_USER_TOGGLE = 0,
     UI_REC_CMD_PAUSE_TOGGLE,
     UI_REC_CMD_MARK,
     UI_REC_CMD_STOP_LOW, // M5.4：低电自动停止（显式停止，空闲态不动作）
+    UI_REC_CMD_EXEC_START, // 内部：起录提示音播完（或静音）后执行真正起录
+    UI_REC_CMD_CUE_DONE,   // 内部：beep_task 完成开录提示音回调（value 携带 token）
 } ui_rec_cmd_t;
+
+typedef struct {
+    uint8_t kind; // 0=普通提示音 1=开录提示音（完成后回传 token）
+    uint8_t evt;
+    uint32_t token;
+} beep_req_t;
 
 // 低电停止标记：STOPPED 事件反馈用三短音替代"滴滴"、并抑制重复 toast
 static bool s_stop_low_pending;
+static rec_intent_t s_intent;
 
 typedef struct {
     uint8_t kind; // 0=命令 1=recorder 事件
@@ -47,6 +62,7 @@ typedef struct {
 } ui_rec_qmsg_t;
 
 static QueueHandle_t s_q;
+static QueueHandle_t s_beep_q;
 static char s_recovered_file[80];
 static bool s_recovered_pending;
 
@@ -80,29 +96,72 @@ static void on_recorder_event(buzz_rec_evt_t evt, const char *message, int32_t v
 
 // ---------- 提示音映射（ux-device §8） ----------
 
-static void beep_for_event(uint8_t evt)
+// 纯映射：recorder 事件 → 异步提示音事件；STARTED 返回 -1（开录提示音已在起录前由 beep_task 播完）
+static int beep_evt_for_rec_evt(uint8_t evt)
 {
     switch ((buzz_rec_evt_t)evt) {
     case BUZZ_REC_EVT_STARTED:
-        break; // 开始提示音已在开录前播放，避免写入录音文件
+        return -1;
     case BUZZ_REC_EVT_STOPPED:
-        (void)beep_play(BEEP_EVT_REC_STOP);
-        break;
+        return BEEP_EVT_REC_STOP;
     case BUZZ_REC_EVT_PAUSED:
-        (void)beep_play(BEEP_EVT_PAUSE);
-        break;
+        return BEEP_EVT_PAUSE;
     case BUZZ_REC_EVT_RESUMED:
-        (void)beep_play(BEEP_EVT_RESUME);
-        break;
+        return BEEP_EVT_RESUME;
     case BUZZ_REC_EVT_MARKED:
-        (void)beep_play(BEEP_EVT_MARK);
-        break;
+        return BEEP_EVT_MARK;
     case BUZZ_REC_EVT_ERROR:
     case BUZZ_REC_EVT_AUTO_STOPPED:
-        (void)beep_play(BEEP_EVT_ERROR);
-        break;
+        return BEEP_EVT_ERROR;
     default:
-        break;
+        return -1;
+    }
+}
+
+static int64_t now_ms(void)
+{
+    return esp_timer_get_time() / 1000LL;
+}
+
+// 非阻塞投递提示音到独立 beep_task：队列满只丢提示音，绝不阻塞控制任务
+static void post_beep(uint8_t kind, uint8_t evt, uint32_t token)
+{
+    if (s_beep_q == NULL) {
+        if (kind == 1u) {
+            ui_rec_qmsg_t m = { .kind = 0, .code = UI_REC_CMD_CUE_DONE, .value = (int32_t)token };
+            (void)xQueueSend(s_q, &m, 0);
+        }
+        return;
+    }
+    const beep_req_t req = { .kind = kind, .evt = evt, .token = token };
+    if (xQueueSend(s_beep_q, &req, 0) != pdTRUE && kind == 1u) {
+        // 队列满导致开录提示音无法入队：立即回传 cue_done 触发直接起录，避免卡在 CUE_WAIT
+        ui_rec_qmsg_t m = { .kind = 0, .code = UI_REC_CMD_CUE_DONE, .value = (int32_t)token };
+        (void)xQueueSend(s_q, &m, 0);
+    }
+}
+
+// 独立提示音任务：唯一调用阻塞式 beep_play 的地方，不占用控制任务、采集任务或 LVGL 任务
+static void beep_task(void *arg)
+{
+    (void)arg;
+    beep_req_t req;
+    for (;;) {
+        if (xQueueReceive(s_beep_q, &req, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (req.kind == 0u) {
+            (void)beep_play((beep_event_t)req.evt);
+        } else {
+            if (beep_is_enabled()) {
+                (void)beep_play(BEEP_EVT_REC_START);
+            }
+            const ui_rec_qmsg_t m = {
+                .kind = 0, .code = UI_REC_CMD_CUE_DONE, .value = (int32_t)req.token,
+                .message = { 0 },
+            };
+            (void)xQueueSend(s_q, &m, pdMS_TO_TICKS(500));
+        }
     }
 }
 
@@ -138,33 +197,57 @@ static esp_err_t check_can_start(void)
 
 // ---------- 控制任务 ----------
 
-static void do_toggle(void)
+// 执行真正起录（开录提示音已由 beep_task 播完，或由 rec_intent 判定静音直开）；不播 beep
+static void exec_start_rec(void)
 {
-    buzz_rec_state_t st = buzz_recorder_state();
-    if (st == BUZZ_REC_STATE_IDLE) {
-        if (check_can_start() != ESP_OK) {
-            forward_to_ui((uint8_t)BUZZ_REC_EVT_ERROR, 0, NULL);
-            return;
-        }
-        const esp_err_t beep_ret = beep_play(BEEP_EVT_REC_START);
-        if (beep_ret != ESP_OK) {
-            ESP_LOGW(TAG, "start beep failed: %s（继续开录）", esp_err_to_name(beep_ret));
-        }
-        esp_err_t ret = buzz_recorder_start(BUZZ_REC_FMT_OGG);
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "start failed: %s", esp_err_to_name(ret));
-            ui_toast_show("录音启动失败", true);
-            (void)beep_play(BEEP_EVT_ERROR);
-            forward_to_ui((uint8_t)BUZZ_REC_EVT_ERROR, 0, NULL);
-        }
-        // 成功路径：STARTED 事件只负责页面反馈；开始提示音已在开录前完成
-    } else {
-        esp_err_t ret = buzz_recorder_stop();
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "stop failed: %s", esp_err_to_name(ret));
-            ui_toast_show("停止失败", true);
-        }
-        // STOPPED 事件统一走事件分支
+    if (buzz_recorder_state() != BUZZ_REC_STATE_IDLE) {
+        rec_intent_note_started(&s_intent, true, now_ms());
+        return;
+    }
+    if (check_can_start() != ESP_OK) {
+        rec_intent_note_started(&s_intent, false, now_ms());
+        forward_to_ui((uint8_t)BUZZ_REC_EVT_ERROR, 0, NULL);
+        return;
+    }
+    const esp_err_t ret = buzz_recorder_start(BUZZ_REC_FMT_OGG);
+    rec_intent_note_started(&s_intent, ret == ESP_OK, now_ms());
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "start failed: %s", esp_err_to_name(ret));
+        ui_toast_show("录音启动失败", true);
+        post_beep(0, BEEP_EVT_ERROR, 0);
+        forward_to_ui((uint8_t)BUZZ_REC_EVT_ERROR, 0, NULL);
+    }
+}
+
+// 幂等停止：已空闲时只同步状态机回冷却；录音中（含暂停）立即封尾，不播 beep
+static void exec_stop_rec(void)
+{
+    if (buzz_recorder_state() == BUZZ_REC_STATE_IDLE) {
+        rec_intent_note_stopped(&s_intent, now_ms());
+        return;
+    }
+    const esp_err_t ret = buzz_recorder_stop();
+    rec_intent_note_stopped(&s_intent, now_ms());
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "stop failed: %s", esp_err_to_name(ret));
+        ui_toast_show("停止失败", true);
+    }
+}
+
+// 用户单击请求在控制任务串行上下文中经 rec_intent 做幂等决策后分发
+static void do_user_toggle(void)
+{
+    const bool idle = (buzz_recorder_state() == BUZZ_REC_STATE_IDLE);
+    uint32_t token = 0;
+    const uint8_t act = rec_intent_user_toggle(&s_intent, idle, beep_is_enabled(), now_ms(), &token);
+    if ((act & REC_INTENT_ACT_PLAY_START_CUE) != 0u) {
+        post_beep(1, BEEP_EVT_REC_START, token);
+    }
+    if ((act & REC_INTENT_ACT_START_REC) != 0u) {
+        exec_start_rec();
+    }
+    if ((act & REC_INTENT_ACT_STOP_REC) != 0u) {
+        exec_stop_rec();
     }
 }
 
@@ -193,12 +276,13 @@ static void do_stop_low_battery(void)
     }
     s_stop_low_pending = true;
     const esp_err_t ret = buzz_recorder_stop();
+    rec_intent_note_stopped(&s_intent, now_ms());
     if (ret != ESP_OK) {
         s_stop_low_pending = false;
         ESP_LOGE(TAG, "低电自动停止失败: %s（不静默）", esp_err_to_name(ret));
         ui_toast_show("停止失败", true); // 失败反馈，不静默
     }
-    // 成功路径：STOPPED 事件分支按 s_stop_low_pending 给三短音
+    // 成功路径：STOPPED 事件分支按 s_stop_low_pending 异步投三短音
 }
 
 static void do_mark(void)
@@ -218,8 +302,8 @@ static void ui_rec_task(void *arg)
         xQueueReceive(s_q, &m, portMAX_DELAY);
         if (m.kind == 0) {
             switch ((ui_rec_cmd_t)m.code) {
-            case UI_REC_CMD_TOGGLE:
-                do_toggle();
+            case UI_REC_CMD_USER_TOGGLE:
+                do_user_toggle();
                 break;
             case UI_REC_CMD_PAUSE_TOGGLE:
                 do_pause_toggle();
@@ -230,23 +314,41 @@ static void ui_rec_task(void *arg)
             case UI_REC_CMD_STOP_LOW:
                 do_stop_low_battery();
                 break;
+            case UI_REC_CMD_EXEC_START:
+                exec_start_rec();
+                break;
+            case UI_REC_CMD_CUE_DONE:
+                if (rec_intent_cue_done(&s_intent, (uint32_t)m.value,
+                                        buzz_recorder_state() == BUZZ_REC_STATE_IDLE) &
+                    REC_INTENT_ACT_START_REC) {
+                    exec_start_rec();
+                }
+                break;
             default:
                 break;
             }
             continue;
         }
-        // 事件分支：提示音 + 转发 UI
+        // 事件分支：提示音投给 beep_task 异步播放，UI 反馈立即转发不等提示音播完
         ESP_LOGI(TAG, "evt=%d value=%d %s", (int)m.code, (int)m.value, m.message);
-        if ((buzz_rec_evt_t)m.code == BUZZ_REC_EVT_STOPPED && s_stop_low_pending) {
+        const buzz_rec_evt_t revt = (buzz_rec_evt_t)m.code;
+        if (revt == BUZZ_REC_EVT_AUTO_STOPPED || revt == BUZZ_REC_EVT_ERROR ||
+            revt == BUZZ_REC_EVT_STOPPED) {
+            rec_intent_note_stopped(&s_intent, now_ms());
+        }
+        if (revt == BUZZ_REC_EVT_STOPPED && s_stop_low_pending) {
             s_stop_low_pending = false;
-            (void)beep_play(BEEP_EVT_ERROR); // 低电停止 = 三短音（§8）
+            post_beep(0, BEEP_EVT_ERROR, 0); // 低电停止 = 三短音（§8）
             forward_to_ui((uint8_t)BUZZ_REC_EVT_STOPPED, m.value, m.message);
             continue; // 抑制普通"滴滴"与"已保存"toast（低电文案由触发方弹）
         }
-        beep_for_event(m.code);
-        if ((buzz_rec_evt_t)m.code == BUZZ_REC_EVT_AUTO_STOPPED) {
+        const int bevt = beep_evt_for_rec_evt(m.code);
+        if (bevt >= 0) {
+            post_beep(0, (uint8_t)bevt, 0);
+        }
+        if (revt == BUZZ_REC_EVT_AUTO_STOPPED) {
             ui_toast_show("存储已满，已自动保存", true);
-        } else if ((buzz_rec_evt_t)m.code == BUZZ_REC_EVT_ERROR) {
+        } else if (revt == BUZZ_REC_EVT_ERROR) {
             ui_toast_show("录音错误，已停止", true);
         }
         forward_to_ui(m.code, m.value, m.message);
@@ -266,7 +368,7 @@ static esp_err_t post_cmd(ui_rec_cmd_t cmd)
 
 esp_err_t ui_rec_request_toggle(void)
 {
-    return post_cmd(UI_REC_CMD_TOGGLE);
+    return post_cmd(UI_REC_CMD_USER_TOGGLE);
 }
 
 esp_err_t ui_rec_request_pause_toggle(void)
@@ -307,10 +409,16 @@ esp_err_t ui_rec_init(void)
 {
     s_q = xQueueCreate(UI_REC_Q_LEN, sizeof(ui_rec_qmsg_t));
     ESP_RETURN_ON_FALSE(s_q != NULL, ESP_ERR_NO_MEM, TAG, "queue create failed");
+    s_beep_q = xQueueCreate(BEEP_Q_LEN, sizeof(beep_req_t));
+    ESP_RETURN_ON_FALSE(s_beep_q != NULL, ESP_ERR_NO_MEM, TAG, "beep queue create failed");
+    rec_intent_init(&s_intent);
     buzz_recorder_set_event_cb(on_recorder_event, NULL);
-    BaseType_t ok = xTaskCreate(ui_rec_task, "ui_rec", UI_REC_TASK_STACK, NULL,
-                                UI_REC_TASK_PRIO, NULL);
+    BaseType_t ok = xTaskCreate(beep_task, "beep_play", BEEP_TASK_STACK, NULL,
+                                BEEP_TASK_PRIO, NULL);
+    ESP_RETURN_ON_FALSE(ok == pdPASS, ESP_ERR_NO_MEM, TAG, "beep task create failed");
+    ok = xTaskCreate(ui_rec_task, "ui_rec", UI_REC_TASK_STACK, NULL,
+                     UI_REC_TASK_PRIO, NULL);
     ESP_RETURN_ON_FALSE(ok == pdPASS, ESP_ERR_NO_MEM, TAG, "task create failed");
-    ESP_LOGI(TAG, "rec control up");
+    ESP_LOGI(TAG, "rec control up (async beep task + intent fsm)");
     return ESP_OK;
 }

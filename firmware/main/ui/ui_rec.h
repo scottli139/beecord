@@ -1,10 +1,11 @@
 // 录音控制层（ui_rec.h，M5.3）。
 // 全局录音热键的执行体：独立控制任务（prio 2）串行执行阻塞式 recorder API
-// （start/stop 握手最长 10s，绝不能跑在 LVGL 任务上）。提示音在控制任务播放——
-// 绝不能在采集任务播（阻塞 1s 会冲爆 mic DMA），也不占 LVGL 任务。
+// （start/stop 握手最长 10s，绝不能跑在 LVGL 任务上）；意图状态机 rec_intent 做幂等去重与停止冷却。
+// 提示音统一由独立 beep_task（prio 1）异步播放——不在采集任务播（冲爆 mic DMA）、不占 LVGL 任务，
+// 也不在控制任务里阻塞播放（避免 1s+ 提示音把停止命令拖慢到秒级引发补按重开）。
 //
-// 事件流：recorder 回调（采集任务上下文，非阻塞）→ 控制任务队列 →
-//         ① 提示音（本任务） ② 转 ui_msg(REC)（LVGL 任务做页面/横幅/toast）。
+// 事件流：recorder 回调（采集任务上下文，非阻塞）→ 控制任务队列 → 立即转 ui_msg(REC)（LVGL 做页面/toast），
+//         需要的声音提示非阻塞投给 beep_task 异步播放；开录提示音由 beep_task 播完携 token 回调控制任务再起录。
 #pragma once
 
 #ifdef __cplusplus
@@ -27,7 +28,7 @@ esp_err_t ui_rec_request_pause_toggle(void); // BOOT 双击
 esp_err_t ui_rec_request_mark(void);         // BOOT 长按 1.5s
 
 // M5.4：显式停止（低电自动停止专用）。空闲态调用为空操作（绝不开始录音，
-// 因此不能复用 toggle）；录音中（含暂停中）请求停止，三短音 + "已保存"反馈。
+// 因此不能复用 toggle）；录音中（含暂停中）请求停止，三短音反馈（抑制普通"已保存"toast，低电文案由触发方弹）。
 esp_err_t ui_rec_request_stop_low_battery(void);
 
 // 开机恢复（main.c 检测置标志，UI 起来后消费一次弹 toast）

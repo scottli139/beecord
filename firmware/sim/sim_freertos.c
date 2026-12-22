@@ -5,6 +5,19 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "esp_timer.h"
+
+#include <mach/mach_time.h>
+
+int64_t esp_timer_get_time(void)
+{
+    static mach_timebase_info_data_t s_tb;
+    if (s_tb.denom == 0) {
+        mach_timebase_info(&s_tb);
+    }
+    return (int64_t)((mach_absolute_time() * s_tb.numer / s_tb.denom) / 1000ULL);
+}
+
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>

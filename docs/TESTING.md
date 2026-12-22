@@ -78,6 +78,39 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.16 录音启停意图幂等与异步提示音修复（KEY3 停不了／补按重开）（2026-12-22）
+
+- **问题现象**：用户反馈按 KEY3 不能停止录音（一下一下短按、未出现“已暂停”），TF 卡上多出连续多个分段录音，
+  其中一段 45.5s 录音因后续 agent 切主页打开串口触发 USB 复位（18:12:49，`reset=11`）由 journal 恢复保存（已告知用户）。
+- **根因（长开串口实时日志实锤）**：按键识别本身正常（三次按键日志均为 `key=KEY3 event=click`），问题在控制队列：
+  `ui_rec_task` 的同一队列 `s_q` 混装用户 `TOGGLE` 命令与提示音事件，而 `beep_play` 为同步阻塞播放（codec 重开＋
+  100ms 前导静音＋两声音调＋250ms 尾静音＋DMA 排空，实测单次约 **1.05 秒**）。事件分支又在 `beep_for_event` 之后才
+  `forward_to_ui` 转发 UI 状态。实测时间线：按下停止 `31.134s` → `33.304s` 才 `recording done`（延迟 **2.17s**）→
+  停止提示音播到 `34.534s` → `'已保存'` toast 直到 `34.774s`（距按下 **3.64s**）；用户等待期在 `33.594s` 补按的一次
+  `click` 以相对翻转 `TOGGLE` 入队，等队列排空轮到执行时（`35.97s` 后）录音已回 IDLE，于是 `TOGGLE` 执行成了**新起录**
+  （`36.044s`），造成“停完自动回到 00:00 重开、越按段越多”。
+- **修复（`ui_rec` 公共层，不改按键映射与 300ms 双击窗口）**：
+  - 新增硬件无关纯逻辑状态机 `main/sys/rec_intent.{c,h}`：用户意图在控制任务串行循环内计算，与底层 `recorder_idle`
+    双向对齐；`STOPPING` 期间重复 toggle 幂等忽略；停止完成后 **1.5s 冷却窗口**拦截补按重开（冷却后可正常重录下一段）；
+    开录提示音阶段为 `CUE_WAIT`（暂不真正起录），期间再按或超时回 IDLE 并作废旧 token，迟到的 `cue_done` 绝不误起录；
+    静音模式（`sound_enabled=false`）直接 `START_REC`。
+  - `ui_rec.c` 新增独立提示音任务 `beep_task`（prio 1）与独立队列 `s_beep_q`：全固件唯一的 `beep_play` 调用点迁到该任务；
+    `ui_rec` 事件分支改为非阻塞投递提示音（队列满只丢提示音）并**立即 `forward_to_ui`** 转发页面/toast；`EXEC_START`／
+    `EXEC_STOP` 由控制任务串行调用 `buzz_recorder_start/stop`；低电停止保留 `s_stop_low_pending` 三短音及 toast 抑制逻辑。
+  - 仿真兼容：补 `sim/stubs/esp_timer.h` 与 `sim_freertos.c` 的 `esp_timer_get_time`（`mach_absolute_time` 实现）；
+    `sim/Makefile` 与 `main/CMakeLists.txt` 加入 `rec_intent.c`。
+- **离线测试与构建**：`test_rec_intent` **35 checks，0 failed**（正常 cue/起停、停止幂等与 1.5s 冷却拦截补按、CUE_WAIT
+  取消与旧 token 作废、静音直开与 cue 超时、外部启停对齐与起录失败回 IDLE），`make -C firmware/test_host test` 全量
+  通过（含字体检查）；2.16 与 2.06 `sim flows` 全部通过（含用药提醒中 KEY3 停录 `med-stop-alert` 场景）。双板串行签名
+  构建通过（`0.5.9 / build 623`，内部诊断版不发布）：2.16 SHA-256
+  `3cff13494b83371b61034f54b738803e33d08e33022b5ecd89e2ee6fcfe54c69`；2.06 SHA-256
+  `790df3708dd2589538d2332bae4ee0bf49ecc193b8f68a6303c39f5329045edb`（2.06 未刷机，共享 `ui_rec` 逻辑）。
+- **2.16 实机长开监听验收**（证据 `beecord/build/key3-fix-serial.log`，设备 `ota_0 / 0.5.9 / 623`，同一串口连接全程不断开）：
+  用户按之前习惯反复启停与连续尝试停止，确认“做了几次，都正常”。日志统计：`recording started` 3 次、
+  `recording done` 3 次、STOPPED 事件 3 次严格配对；三次 `click` → `recording done` 延迟分别为 **250ms、300ms、170ms**
+  （修复前为 2170ms），`已保存` toast 在封尾后 **130～270ms** 弹出；`task_wdt` 0 次、`Backtrace` 0 次、`stop failed` 0 次、
+  panic 0 次；最终 `reclvl` 为 `state=0` 空闲，最后一段录音 9.02s 完整保存。测试间的录音均正常落盘保留在卡上。
+
 ### 2.15 2.16 熄屏面板低功耗三模式与实体按键验收（2026-12-22）
 
 - **实现范围**：2.16 熄屏新增低功耗模式（基于官方 `esp_lv_adapter_set_dummy_draw` 切断 SPI 帧流、LVGL worker 与
