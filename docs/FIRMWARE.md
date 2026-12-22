@@ -135,6 +135,35 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   [熄屏待机功耗收敛方案](LOW_POWER_PLAN.md) 分 PR0（BSP 去硬断言与音频句柄生命周期修复）→ P0（仪器 mA 基线与 PM 锁观测）→
   P1（LVGL 熄屏事件化暂停与空闲麦下电）→ P2（`PM_ENABLE` + DFS/Tickless 灰度）推进，限 2.16 先行、不改 PMIC 保护与充电参数。
 
+## 音频初始化去硬断言与句柄单例（build 634 内部诊断版，非公开发布）
+
+- **2.16 关闭 BSP 硬断言宏（`CONFIG_BSP_ERROR_CHECK=n`）**：2.16 `sdkconfig.defaults` 配置该项为 `n`（2.06 本阶段保持默认 `y` 不变）。
+  微雪 BSP 的 `bsp_err_check.h` 在 `y` 时把 `BSP_NULL_CHECK` 展开为 `assert`、`BSP_ERROR_CHECK_RETURN_NULL` 展开为
+  `ESP_ERROR_CHECK`（整机 abort）；改为 `n` 后，`bsp_audio_codec_microphone_init`（ES7210）与 `bsp_audio_codec_speaker_init`
+  （ES8311）在瞬时 I²C NACK/分配失败时改为返回 `NULL`，`bsp_i2c_init`/`bsp_audio_init` 失败也返回错误码/`NULL`，由板级封装限次重试。
+  背景与 633 刷机时首启 panic 复盘见 `TESTING.md` §2.20、§2.21。
+- **麦克风句柄单例复用（`buzz_audio.c`）**：BSP `bsp_audio_codec_microphone_init` 每次调用都会新建 `i2c_ctrl`/`es7210`/`codec_dev`
+  三块对象（并不幂等分配），反复调用会泄漏并使 `buzz_recorder` 缓存的旧句柄失效。现改为进程生命周期常驻单实例：
+  - 仅首次 `buzz_audio_open_mic` 创建一次（创建失败 20ms 间隔最多 3 次重试），后续 close/open 复用**同一 `esp_codec_dev_handle_t` 指针**；
+  - `buzz_audio_open_mic` 幂等（已打开时直接成功返回不重复 open）；`open` 或 `set_in_gain` 任一步失败先调 `esp_codec_dev_close`
+    回滚（清掉上游 `esp_codec_dev_open` 部分失败残留的 `input_opened=true` 与已使能 I²S RX），间隔 20ms 限次重试共 3 次，全败返回 `ESP_FAIL`；
+  - 记忆最近一次生效增益 `s_mic_gain_db`（`buzz_audio_set_in_gain` 更新），重开恢复该值而不是写死默认 33dB；关着时调 `set_in_gain`
+    更新记忆值下次 open 生效（从未创建实例仍返回 `ESP_ERR_INVALID_STATE`）；
+  - `buzz_audio_deinit_mic` 兼容入口改为仅 close 不 delete（原 delete 既不释放子接口又会让 `buzz_recorder` 句柄悬空，且函数无调用方）；
+  - 模块内 `s_mic_mux` 互斥保护开关/增益并发；`buzz_audio_get_diag` 导出 `hwOpen`、记忆增益与 create/open/close/失败计数。
+  - PR0 阶段麦克风仍保持开机常开（不做空闲下电；空闲关麦属 P1b）。
+- **扬声器句柄单例与互斥（`beep_play.c`）**：原 `play_tones` 每次播音都新建 `spk`（含 `es8311`/`i2c_ctrl`/`gpio_if`）且从不释放
+  （`esp_codec_dev_delete` 也只 free 外层 `codec_dev` 不释放子接口），实测 633 每播一次提示音内部 RAM 固定泄漏约 **220 B/次**。
+  现改为常驻单实例：
+  - 仅首次创建一次（失败 20ms 间隔最多 3 次），后续每次提示音只做 `esp_codec_dev_open` → `set_out_vol` → 原样前导静音/正音/音间静音/收尾静音 →
+    `esp_codec_dev_close`（`close` 内 ES8311 会关 PA，不留功放常开底噪；播放时序与包络参数完全未改）；
+  - 新增 `s_spk_mux` 串行化多任务调用（`beep_task`、控制任务、提醒任务、REPL `beep`）；任何 `open`/`set_out_vol`/写 DMA 失败都在统一出口
+    `esp_codec_dev_close` 清理半开状态（修复原先 `ESP_RETURN_*` 提前返回时不 close 的缺陷），所有出口配对释放互斥锁；
+  - `open`/`set_out_vol` 失败同样 close 回滚 + 20ms 间隔最多 3 次重试；`s_players_active` 原子计数导出 `beep_is_busy()`（有提示音在播或排队等锁时为真）；
+  - `beep_play_get_diag` 导出 create/open/openFail/playErr/busy 计数与句柄缓存状态。提示音事件、音调表、默认音量 60 与 `beep_is_enabled` 静音语义不变。
+- **诊断 REPL `am`（两板均可用，不持久化任何配置）**：`am [status]` 打印麦/扬声器上述计数与内部堆余量/最小水位；
+  `am miccycle <1..2000>` 在录音空闲且无固件忙时执行 N 次麦 close→open 循环压测（每轮复查录音仍空闲否则中止，结束兜底确保麦打开并打印统计）。
+
 ## DCDC 电压轨守护与共享 I²C 稳定性（2.16，内部诊断版 build 624～627，非公开发布）
 
 - **事故背景（18:36 欠压掉电锁死）**：设备插着 USB 充电（VBUS≈4.95V、VBAT≈3.87V、CC 充电态）、BLE 高速连续同步多个录音

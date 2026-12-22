@@ -6,6 +6,9 @@
 // ES7210 为 I2S Slave，MCLK 由 BSP 供给；双麦默认开 MIC1|MIC2，无需改寄存器。
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "esp_codec_dev.h"
 #include "esp_err.h"
 
@@ -24,21 +27,37 @@ extern "C" {
 #define BUZA_MIC_GAIN_DEFAULT_DB 33.0f
 #define BUZZ_AUDIO_IN_GAIN_DB BUZA_MIC_GAIN_DEFAULT_DB // 旧名别名，逐步收敛
 
-// 打开麦克风采集：BSP 初始化（幂等）+ esp_codec_dev_open + 设置输入增益。
-// 成功返回 ESP_OK 且 *out_handle 有效（应用生命周期内保持 open 直接读）；
-// out_handle 为 NULL 返回 ESP_ERR_INVALID_ARG，BSP/codec 失败返回对应错误码。
+// 打开麦克风采集：单例实例（仅首次创建一次，BSP 2.0.1 microphone_init 每次调用都会新建句柄，禁止反复调）
+// + esp_codec_dev_open + 恢复最近一次生效输入增益（启动初值 33dB，main 随后以 settings 经 set_in_gain 覆盖）。
+// 幂等：已打开时重复调用直接成功不重复 open；open/set_in_gain 任一步失败先 esp_codec_dev_close 回滚，
+// 间隔 20ms 限次重试共 3 次，全败返回 ESP_FAIL（不 delete 实例）。
+// 成功返回 ESP_OK 且 *out_handle 为常驻同一指针（buzz_recorder 缓存安全）；
+// out_handle 为 NULL 返回 ESP_ERR_INVALID_ARG。
 esp_err_t buzz_audio_open_mic(esp_codec_dev_handle_t *out_handle);
 
-// 关闭采集（codec close，实例保留，可再次 open 复用）。M2 录音循环不用，供后续里程碑回放冲突时使用。
+// 关闭采集（codec close，常驻实例保留，可再次 open 复用且不改变句柄指针）。
 esp_err_t buzz_audio_close_mic(esp_codec_dev_handle_t handle);
 
-// 反初始化：close 并删除 codec 实例（esp_codec_dev_delete），句柄此后失效。
-// 注意：BSP 未暴露 I2S/I2C 总线下电接口，总线本身保持初始化状态。
+// 兼容旧接口：实例常驻不删除（esp_codec_dev_delete 既不释放子接口又会使 buzz_recorder 缓存指针悬空），
+// 仅执行 close 关闭采集会话。
 esp_err_t buzz_audio_deinit_mic(esp_codec_dev_handle_t handle);
 
-// 运行期设置麦克风增益（ES7210 PGA，0~37.5dB，3dB 步进就近取档）。
-// 供 REPL gain 命令调测；未 open 返回 ESP_ERR_INVALID_STATE，超范围返回 ESP_ERR_INVALID_ARG。
+// 运行期设置麦克风增益（ES7210 PGA，0~37.5dB，3dB 步进就近取档）并记忆供重开恢复。
+// 从未创建实例返回 ESP_ERR_INVALID_STATE；已创建但当前 close 时更新记忆值返回 ESP_OK（下次 open 生效）；
+// 超范围返回 ESP_ERR_INVALID_ARG。
 esp_err_t buzz_audio_set_in_gain(float db);
+
+typedef struct {
+    bool hw_open;
+    float gain_db;
+    uint32_t create_calls;
+    uint32_t create_failures;
+    uint32_t open_calls;
+    uint32_t open_failures;
+    uint32_t close_calls;
+} buzz_audio_diag_t;
+
+void buzz_audio_get_diag(buzz_audio_diag_t *out);
 
 #ifdef __cplusplus
 }

@@ -76,7 +76,8 @@
 |---|---|---|
 | 麦克风 7×24 常开 | `main.c:79` 开机调一次 `buzz_audio_open_mic` → `esp_codec_dev_open` → `data_if->enable(true)` + `codec->enable(true)`；全工程录音停止路径从不 `close` 麦克风 | `main.c:79-89`、`buzz_audio.c:13-54`、`esp_codec_dev.c:147-196` |
 | 麦克风 `close` 真实下电硬件 | `esp_codec_dev_new` 默认 `disable_when_closed=true`；`esp_codec_dev_close` 调 `codec->enable(false)`（`es7210_stop`）和 `data_if->enable(IN,false)`。`es7210_stop` 写：`0x47~0x4A=0xff`（MIC1~4 电源关）、`0x4B/0x4C=0xff`、`REG40(模拟)=0xc0`、`REG01(时钟关断)=0x7f`、`REG06(掉电)=0x07` → **ADC、模拟偏置与时钟真实关闭** | `esp_codec_dev.c:143,503-527`、`es7210.c:313-325,380-403` |
-| 重开走缓存句柄很快 | 缓存句柄重开只需 `esp_codec_dev_open`（`set_fs` + `es7210_start` 约 12 次 I²C 写，**函数内无 `vTaskDelay`**，400kHz 下毫秒级）+ `set_in_gain`；不必重跑 `es7210_open` 全芯片复位与 50+ 寄存器配置 | `es7210.c:296-311,405-450`、`esp_codec_dev.c:147-196` |
+| 重开走缓存句柄不重跑全芯片复位，但实测耗时约 **110ms** | 缓存句柄重开只需 `esp_codec_dev_open` + `set_in_gain`（不重跑 `es7210_open` 全芯片 50+ 寄存器复位）；但 **PR0 2.16 实机 `am miccycle` 实测单次 close→open 日志时间戳跨度约 100～120ms**（如 `193485→193605`、`193685→193795`，`set_fs`/`i2s`/ES7210 内部含 ms 级延时）——重开耗时必须按 **~110ms 预算**，不能按几毫秒估算 | `buzz_audio` PR0 实机日志、`es7210.c:296-311,405-450`、`esp_codec_dev.c:147-196` |
+| 关开期间的上游日志与总线争用（PR0 实测） | ① `set_fs` 在 `out_enable==false` 分支会无条件先调 `_i2s_drv_enable(TX,false)`，若 TX 本来就未使能会打 `E i2s_common: i2s_channel_disable: the channel has not been enabled yet`（返回值被上游忽略，紧接着正常 `Open codec device OK`/`mic ready`——属上游良性噪音日志，非开麦失败）；② 零间隔背靠背连续 200 次关开极限压测会短时占用共享 I²C，导致电源任务 1Hz `sample_once` 出现瞬时 `read STATUS1` 报错（本测 24 次，随后全部恢复，`resyncFail=0`、轨 `drift=0`）——P1b 真实策略秒级间隔关开不会形成这种背靠背洪峰 | PR0 `am miccycle 200` 实机日志与 `pwr detail`/`pwr rails` |
 | **BSP `microphone_init` 不幂等分配** | `bsp_audio_codec_microphone_init` 每次调用都新建 `i2c_ctrl_if`（`audio_codec_new_i2c_ctrl`）、新建 `es7210_dev`（`es7210_codec_new` 内 `calloc`）、新建 `esp_codec_dev_new`；只有 `i2s_data_if`/`bsp_audio_init` 是幂等的（`i2s_data_if==NULL` 才初始化）。`buzz_audio_open_mic` 每次都调它——若关麦后反复调 `buzz_audio_open_mic` 会每次分配一套新对象 | BSP `.c:302-333`、`es7210.c:584-621`、`buzz_audio.c:20` |
 | `buzz_recorder` 持有句柄指针 | `buzz_recorder_init(mic)` 把句柄存进静态 `s_mic`（`buzz_recorder.c:75,693`），采集循环直接 `esp_codec_dev_read(s_mic, ...)` → **空闲下电必须保留同一个 `esp_codec_dev_handle_t` 指针只 close/open 复用，绝不能 delete 后新建**（否则 `s_mic` 悬空） | `buzz_recorder.c:75,435,688-695` |
 | `buzz_audio_close_mic` 已存在 | `buzz_audio_close_mic(handle)` 已封装 `esp_codec_dev_close`，注释本就写明“实例保留，可再次 open 复用”（当前无人调用）；`buzz_audio_deinit_mic` 会 `esp_codec_dev_delete` 使实例失效，**禁用于空闲下电** | `buzz_audio.h:32-37`、`buzz_audio.c:69-88` |
@@ -178,7 +179,7 @@
    - 新增模块级互斥锁 `s_mic_mux`、实例缓存 `s_mic_handle`（保留给 `buzz_recorder_init` 的指针永不变）、状态 `s_mic_hw_open`、起录占用计数 `s_mic_hold_cnt`。
    - 拆分内部函数：
      - `create_mic_once()`：仅当 `s_mic_handle == NULL` 时调 `board_audio_codec_microphone_init()`（最多 3 次、间隔 20ms）；成功后立即 `s_mic_handle = 新句柄`，**永不调用 `esp_codec_dev_delete` 删除它**（进程生命周期常驻）。失败返回 `ESP_FAIL`（不触碰任何旧句柄）。
-     - `open_mic_hw_locked()`（持 `s_mic_mux` 内调用）：若 `s_mic_handle == NULL` 先 `create_mic_once()`；随后 `esp_codec_dev_open(s_mic_handle, &fs_16k_2ch)`，成功后恢复增益 **`settings_get_float(SETTINGS_MIC_GAIN_DB)`**（注意：不是硬编码 33dB！`main.c:89` 启动时会按用户设置下发一次 `mic_gain_db`，重开若写死默认 33dB 会把用户调过的增益覆盖掉——增益需在 `buzz_audio` 内缓存最近一次生效值 `s_mic_gain_db`，由 `buzz_audio_set_in_gain` 更新，重开恢复 `s_mic_gain_db`，初值为 `main.c:89` 加载的设置值）；
+     - `open_mic_hw_locked()`（持 `s_mic_mux` 内调用）：若 `s_mic_handle == NULL` 先 `create_mic_once()`；随后 `esp_codec_dev_open(s_mic_handle, &fs_16k_2ch)`，成功后恢复缓存增益 **`s_mic_gain_db`**（不是硬编码 33dB：初值为 `BUZA_MIC_GAIN_DEFAULT_DB`，`main.c:89` 启动时用 `settings_get_float(SETTINGS_MIC_GAIN_DB)` 调 `buzz_audio_set_in_gain` 覆盖缓存值，后续 REPL `gain` 同样经 `set_in_gain` 更新缓存，重开恢复 `s_mic_gain_db`）；
      - **任何一步失败（含 `set_in_gain` 失败）必须调 `esp_codec_dev_close(s_mic_handle)` 清理**（把可能被 `esp_codec_dev_open` 提前置位的 `input_opened` 复位并关掉已 enable 的 I²S RX），间隔 20ms 后重试，总计最多 3 次；全败返回 `ESP_FAIL` 并记 `ESP_LOGE`（含 `s_mic_open_fail_cnt++` 与错误码）。
    - 公开接口保持兼容：
      - `buzz_audio_open_mic(out_handle)`：加锁 → `open_mic_hw_locked` → 成功把 `s_mic_handle` 写入 `*out_handle`、置 `s_mic_hw_open=true`；供 `main.c:79` 首次启动与调试使用（幂等：重复调用不新建实例、已开则直接成功返回）。
@@ -260,7 +261,7 @@
 
 #### 6.3 空闲麦克风下电（仅熄屏默认策略）与无损重开
 
-**开关范围选择**：默认**只在熄屏低功耗状态（`S_LP_PREP` / `S_LP_TICKLESS`）且非 `S_BUSY` 时启用空闲关麦**（`pm mask` bit1 控制）。这样亮屏手动点“开始录音”永远面对已开麦克风，连首次重开的毫秒级动作都省掉，进一步保护刚修好的触控/起录体验；熄屏下用 KEY3 或后续唤醒起录时由统一 acquire 路径保证开麦。（`pm mask` 或后续扩展项也可放开亮屏空闲关麦做对照实验，但不作默认。）
+**开关范围选择**：默认**只在熄屏低功耗状态（`S_LP_PREP` / `S_LP_TICKLESS`）且非 `S_BUSY` 时启用空闲关麦**（`pm mask` bit1 控制）。这样亮屏手动点“开始录音”永远面对已开麦克风，省去每次重开实测约 110ms 的开销，进一步保护刚修好的触控/起录体验；熄屏下用 KEY3 或后续唤醒起录时由统一 acquire 路径保证开麦。（`pm mask` 或后续扩展项也可放开亮屏空闲关麦做对照实验，但不作默认。）
 
 1. **关麦条件（全部同时满足，由纯逻辑 FSM 判定，宿主可测）**：
    - `pm mask` bit1 开启且 FSM 处于熄屏非忙状态（`S_LP_PREP`/`S_LP_TICKLESS`）；
@@ -279,11 +280,12 @@
    - **零额外句柄变动**：全程只操作同一个 `s_mic_handle` 指针，`buzz_recorder` 静态 `s_mic`（`buzz_recorder.c:75,693`）与 REPL `gain`（`buzz_audio.c:11` `s_mic_handle`）自动继续有效，无需改 `buzz_recorder` 结构或传句柄。
 3. **提示音与起录时序（利用 `beep_task` 串行点，绝不在播音中并发开麦）**：
    - 关麦状态下用户按 KEY3 起录 → `ui_rec` 发 `post_beep(1, BEEP_EVT_REC_START, token)` 进 `CUE_WAIT`：
-     - `beep_task`（`ui_rec.c:155-163`）若 `beep_is_enabled()` 先播完 `beep_play`（此间麦仍是关的——**省电且不抢 I²S**）；`beep_play` 内 `close(spk)` 已返回、扬声器 DMA 与 PA 已关闭后，在 `beep_task` 里（`req.kind == 1` 分支，`beep_is_enabled()` 判断之外、发送 `CUE_DONE` 之前）**无条件调一次预热** `buzz_audio_mic_acquire_for_start()` + 立即 `release`（预热后距 `exec_start_rec` 仅几毫秒，麦仍处于刚 open 状态，供紧接着的起录直接命中已开分支）；
+     - `beep_task`（`ui_rec.c:155-163`）的 `req.kind == 1` 分支（起录提示音专用分支）**先执行预热** `buzz_audio_mic_acquire_for_start()` + 立即 `release`（内部 `s_mic_mux` 串行，已开则微秒级返回），**再播放 `beep_play(BEEP_EVT_REC_START)`（若 `beep_is_enabled()`），最后发送 `CUE_DONE`**：
+       - **为什么放在提示音前而不是提示音后**：① 此时扬声器尚未开（`!beep_is_busy()`），开麦不与播音 DMA 争用共享 `i2s_data`，也不触发 `check_fs_compatible` 的 `out_reconfig` TX 中途重配；② 开麦后 `set_fs` 会把共享 I²S TX 留在 enable 状态——这与开机后“麦先 open（2ch）→ 提示音后 open（1ch）”的**已验证开机序列完全一致**，保证起录提示音走今天实机已验证的通道扩展槽位分支，避免“麦关着时先播 1ch → 播完再开 2ch 麦 → 下次播音再切 1ch”的反复格式翻转；③ 紧接着 `CUE_DONE` → `buzz_recorder_start` 内 `acquire` 命中已开快路径（纯内存判断），真正起录不重复重开。
      - 若预热本身已失败返回错误，把失败状态留给随后 `buzz_recorder_start` 内的正式 `acquire` 再做一次有限重试（仍然失败才走“录音启动失败”收尾，不会无声丢录）。
-   - **严禁**在另一个任务里趁 `beep_play` 还在 `esp_codec_dev_write` 时提前 `esp_codec_dev_open(mic)`——共享 `i2s_data` 的 `check_fs_compatible` 在 `out_enable=true` 且声道数不同时会临时 disable/reconfig/re-enable TX（`audio_codec_data_i2s.c:483-511`），有干扰提示音波形与 DMA 时钟的风险。放在 `beep_play` 返回之后串行执行则完全没有这个并发面。
-   - 由于 `es7210_start` 无阻塞延时、仅约 12 次 I²C 写，`acquire` 重开预计只占毫秒级：预热放在 `beep_play` 之后会把这毫秒级耗时加到 `CUE_DONE` 前（起录时刻略微后移但起录前“麦已就绪”确定性更高），而 `buzz_recorder_start` 内的 `acquire` 在已开时是纯内存判断（微秒级）不会重复耗时。验收时实测对比 `pm mode 0` 与 `pm mode 1` 的**按键按下到 `recording started` 日志时间差**，要求 P95 增量 ≤ **30ms**（若实测超出则去掉 `beep_task` 预热或把预热挪入提示音并行空闲段重新评估，以实测数据为准）。
-   - **静音（`beep_is_enabled()==false`）路径**：`beep_task` 跳过 `beep_play` 后预热立即执行（麦克风空闲关着，此时开麦无共享 I²S 冲突），加上 `buzz_recorder_start` 内 `acquire` 双保险，保证关提示音时起录同样 100% 可靠。
+   - **严禁**在另一个任务里趁 `beep_play` 还在 `esp_codec_dev_write` 时提前 `esp_codec_dev_open(mic)`——共享 `i2s_data` 的 `check_fs_compatible` 在 `out_enable=true` 且声道数不同时会临时 disable/reconfig/re-enable TX（`audio_codec_data_i2s.c:483-511`），有干扰提示音波形与 DMA 时钟的风险。预热固定在 `beep_task` 播音前串行执行则完全没有这个并发面。
+   - **实测延迟预算（PR0 实机修正）**：单次麦 close→open 实测约 **100～120ms（典型 ~110ms）**，主要来自 `set_fs`/I²S 与 ES7210 内部 ms 级配置延时。预热放在 `beep_play` 前意味着麦原本关闭时，`CUE_WAIT` 先多花 ~110ms 开麦再响起录提示音（点击→提示音出声与点击→`recording started` 各增加约 110ms；`CUE_DONE`→起录本身走已开快路径）。验收时实测对比 `pm mode 0` 与 `pm mode 1` 的按键到 `recording started` 时间差，门槛定为 **P95 增量 ≤ 160ms**（覆盖 110ms 典型重开 + I²C 波动余量），并留用户晨起主观确认提示音无迟滞感；若超出或主观迟滞明显，清 `pm mask` bit1 退回麦常开即可。
+   - **静音（`beep_is_enabled()==false`）路径**：`beep_task` 在跳过的 `beep_play` 之前执行预热开麦（此时扬声器未开，无共享 I²S 冲突），加上 `buzz_recorder_start` 内 `acquire` 双保险，保证关提示音时起录同样 100% 可靠。
 4. **熔断与可观测回退**：
    - 记录 `s_mic_idle_close_cnt`、`s_mic_reopen_cnt`、`s_mic_open_fail_cnt`、`s_mic_idle_close_err_cnt` 与连续 `open` 失败次数 `s_mic_consec_fail`；
    - 连续 3 次 `acquire` 开麦彻底失败（每次含内部 3 次重试）→ 置本次启动内 **`s_mic_idle_fused = true`**：后续不再自动空闲关麦（已开则保持开），`pm status` 显示熔断原因与计数，`pm mode 0` 清除策略禁用并立即尝试恢复麦 open（用户也可用 `pm` 子命令手动清除熔断重试）；绝不带病因无限重试冲击共享 I²C。
@@ -337,7 +339,7 @@
 | `ui_msg_post` 与 worker pause 竞态丢唤醒致熄屏消息不处理 | `s_ctx.paused` 切换与 `xQueueSend` 跨任务 | 按键/提醒/警告延迟甚至卡到下次事件 | gate 短互斥锁内配对“复查队列空→`pause(0)`→置标志”与“清标志→`resume`”；kicker 取锁超时仍兜底 `resume`；三条唤醒路径全覆盖（`ui_msg_post`、`screen_pwr_set_on(true)`、审计直改 UI 调用点）；200 次随机压力循环验证 | `pm mode 0` 或 `pm mask` 清 bit0（下一次 `ui_msg`/`kick` 即恢复常驻 worker） |
 | 浮层/倒计时期间误暂停 LVGL 导致画面不更新 | 警告/toast 依赖 LVGL timer 刷新 | 2.5s 警告倒计时卡住等视觉异常 | `screen_pwr_allows_lvgl_pause()` 明确排除活动警告/浮层/转换中状态（纯逻辑单测覆盖真值表）；`pm mask` bit0 可独立关 | 清 bit0 |
 | 关麦与起录竞争导致采集读失败中止 | `esp_codec_dev_read` 在 `input_opened=false` 时失败 | 起录失败或首段丢音频 | `s_mic_mux` + `s_mic_hold_cnt` + `buzz_recorder_start` 投递 `REC_CMD_START` 前 `acquire`；`hold` 释放晚于 `s_state=RECORDING` 生效（`buzz_recorder.c:411` 先于 `:424`） | 清 bit1 立即恢复麦常开 |
-| 提示音播放中开麦触发共享 I²S 槽位重配爆音 | `check_fs_compatible` `out_reconfig` 分支 | 提示音破音/时钟扰动 | 只在 `!beep_is_busy()` 且 `beep_play` 已返回后的 `beep_task` 串行点预热；正式开麦只在 `buzz_recorder_start` 内（提示音已完成） | 清 bit1 |
+| 提示音播放中开麦触发共享 I²S 槽位重配爆音 | `check_fs_compatible` `out_reconfig` 分支 | 提示音破音/时钟扰动 | 预热固定在 `beep_task` 播音前（扬声器未开、`!beep_is_busy()`）串行执行；正式开麦在 `buzz_recorder_start` 内（提示音已完成） | 清 bit1 |
 | 用户自定义麦克风增益被重开覆盖 | `buzz_audio.c` 原默认 33dB 硬编码路径 | 重开后录音电平变小/失真 | 缓存 `s_mic_gain_db`（`buzz_audio_set_in_gain` 同步更新），重开恢复 `s_mic_gain_db` 而非写死常量；测试设置非默认增益后触发关麦重开验证 `gain`/`reclvl` 一致 | — |
 | 关麦后 I²S TX 因 pending 逻辑未真停，轻睡被 `pm_lock` 挡住 | `bsp_audio_init` 初始 enable TX、`out_disable_pending` 初值 false | P1 省了模拟电但 P2 睡不下去 | P0 `esp_pm_dump_locks` 实测裁决分支 A/B；必要时最小覆盖 BSP 增加显式 idle 时钟门控接口释放 TX/RX 锁 | `pm mode 1` 只用 P1、不进 `pm mode 2` |
 | DFS 降频与 Octal PSRAM / 面板时序冲突 | PSRAM 80MHz、显示/SD 并发 | 花屏、卡顿、异常重启 | 亮屏恒持 `CPU_FREQ_MAX`；`min_freq_mhz` 先 160 后 80 分档测；`pm mode 2` 只做灰度可选档 | `pm mode 0` 运行时 `esp_pm_configure` 回 `{240,240,false}` 无需重启 |
@@ -366,7 +368,7 @@
 | 熄屏 `ui_msg` 与 LVGL 唤醒延迟 | `pm mode 0` vs `pm mode 1`（bit0 开） | `ui_msg_post` 投递到 `msg_pump` 处理耗时打点（测试版日志采样 N≥200） | 唤醒后处理延迟分布与基线一致（P95 增量 ≤ **20ms**，无 >100ms 长尾积压） |
 | PWR 按键全行为 | `pm mode 0` vs `pm mode 1` vs `pm mode 2` | 单击熄/亮延迟、2.5s 警告弹出时刻、松手 `WARN_CANCEL` 取消、6s 硬断电、`pwroff_exp` | 单击反馈不劣于基线且 P95 ≤ **250ms**；2.5s 警告偏差 ≤±100ms（相对 100ms 轮询量化误差内）；松手取消 100% 成功；6s 硬断电正常且再次开机 `pwr_inc` 不被覆盖（`pwroff_exp` 语义保持） |
 | 唤醒与 I²C/轨健康 | `pm mode 2` 下脚本/人工 200 次熄屏→唤醒→点击/按键循环 | `I2C_DIAG`、`pwr rails`、DCDC `0x80..0x85`、错误日志 | `0x80..0x85` 保持 `0F0012284664`（漂移若发生被轨守护恢复且记录来源）；无持续 I²C 失败风暴；0 panic、0 非预期复位 |
-| 音频间歇关开与起停 | `pm mode 1` 与 `pm mode 2` 各连续 50 次“起录→停录→等 3.5s 让麦关闭→再起录”（覆盖 <3s 不关麦快起停、>3s 触发关麦重开，以及提示音开启和 `beep` 关闭两种模式） | 起录成功率、麦状态日志、文件大小/CRC/可解码时长、用户设定增益保持、按键到 `recording started` 延迟 | **50/50 起停成功**、文件完整可解码且时长误差正常、0 panic；非默认增益（如改 `gain` 为 27dB 后）重开实测仍为 27dB；提示音开/关两档起录都正常；起录延迟增量 P95 ≤30ms；结束后麦按策略回到关（熄屏 3s 后）或开（亮屏） |
+| 音频间歇关开与起停 | `pm mode 1` 与 `pm mode 2` 各连续 50 次“起录→停录→等 3.5s 让麦关闭→再起录”（覆盖 <3s 不关麦快起停、>3s 触发关麦重开，以及提示音开启和 `beep` 关闭两种模式） | 起录成功率、麦状态日志、文件大小/CRC/可解码时长、用户设定增益保持、按键到 `recording started` 延迟 | **50/50 起停成功**、文件完整可解码且时长误差正常、0 panic；非默认增益（如改 `gain` 为 27dB 后）重开实测仍为 27dB；提示音开/关两档起录都正常；起录延迟增量 P95 ≤160ms（按实测重开 ~110ms 预算，晨起主观确认提示音无迟滞）；结束后麦按策略回到关（熄屏 3s 后）或开（亮屏） |
 | 熔断验证 | 测试桩注入 `es7210` 持续写失败 | `pm status` 熔断标志、`s_mic_hold_cnt` 平衡 | 连续 3 次 acquire 全败后自动熔断停关麦、无死循环重试刷爆 I²C 总线、`s_mic_hold_cnt` 归零无泄漏 |
 | BLE 同步与 OTA 回归 | `pm mode 0` vs `pm mode 2`（其中 `pm mode 2` 验证 BLE 窗口持 `NO_LIGHT_SLEEP` 生效） | 下载吞吐（对照当前 ~55～60KB/s）、CRC、OTA 验签流程 | BLE 活跃期不轻睡，吞吐下降 ≤10%、CRC 全对；OTA 流程正常 |
 | 用药提醒准点 | `pm mode 1` / `pm mode 2` 下覆盖 ≥2 个提醒时段（测试态**关闭** `medmute` 让提醒真实触发亮屏） | 提醒弹出与提示音时刻偏差、点击打卡响应、提醒后再次熄屏能重新进入低功耗 | 准点偏差 ≤5s；提醒弹窗按钮响应正常；提醒处理完熄屏后 worker 能再次安全 `pause`、麦能再次 idle close |
@@ -415,7 +417,7 @@
    - `screen_pwr` 实现 `s_lvgl_off_paused` + `s_lvgl_gate` + `kick`/`maybe_pause`/`set_on` 入口集成，`desk_task` `ui_msg_post` 与 `msg_pump` 接入，`ui_msg_queue_empty()` 查询与直改 UI 调用点审计；
    - 先单独用 `pm mask 1` vs `pm mode 0` 验收唤醒延迟、PWR 全行为、警告/toast/提醒/低电场景与熄屏电流贡献，通过后再动麦。
 4. **提交 4（P1b：熄屏空闲麦下电与重开）**：
-   - `buzz_audio` 实现 `mic_acquire_for_start`/`release_after_start`/`idle_close_step` 与熔断计数；`buzz_recorder_start` 接入 `acquire/release`；`beep_task` `CUE_DONE` 前串行预热；`pm status` 补麦统计；
+   - `buzz_audio` 实现 `mic_acquire_for_start`/`release_after_start`/`idle_close_step` 与熔断计数；`buzz_recorder_start` 接入 `acquire/release`；`beep_task` 在起录提示音播放前串行预热（静音档同点预热）；`pm status` 补麦统计；
    - 用 `pm mask 2` / `pm mode 1` vs `pm mode 0` 跑 50 次起停矩阵、增益保持、提示音两档、熔断注入与仪器 mA 分项测量。P1 全过后更新 `FIRMWARE.md`、`TESTING.md`。
 5. **提交 5（P2：`PM_ENABLE` + 显式 `esp_pm_configure` + Tickless 灰度）**：
    - 2.16 开 `PM_ENABLE`/`TICKLESS_IDLE`（`PM_PROFILING` 仅诊断构建）；接入集中 PM 锁管理、`S_LP_TICKLESS` 与 `pm mode 0/1/2` 运行时 `esp_pm_configure` 切换；

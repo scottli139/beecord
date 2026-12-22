@@ -40,6 +40,7 @@
 #include "sys/power_axp.h"
 #include "sys/rtc.h"
 #include "sys/rtc_pcf.h"
+#include "sys/beep_play.h"
 #include "sys/settings.h"
 #include "ui/device_model.h"
 #include "ui/ui_rec.h"
@@ -353,6 +354,75 @@ static int cmd_ble(int argc, char **argv)
     printf("mtu:      %u\n", (unsigned)buzz_ble_mtu());
     printf("notify subscribed: %s\n", buzz_ble_notify_subscribed() ? "yes" : "no");
     return 0;
+}
+
+// ---------- am（PR0 音频实例与句柄生命周期诊断） ----------
+
+static void print_am_status(void)
+{
+    buzz_audio_diag_t md;
+    beep_play_diag_t sd;
+    buzz_audio_get_diag(&md);
+    beep_play_get_diag(&sd);
+    printf("mic: hwOpen=%d gain=%.1f create=%lu/%lufail open=%lu/%lufail close=%lu\n",
+           (int)md.hw_open, (double)md.gain_db,
+           (unsigned long)md.create_calls, (unsigned long)md.create_failures,
+           (unsigned long)md.open_calls, (unsigned long)md.open_failures,
+           (unsigned long)md.close_calls);
+    printf("spk: cached=%d open=%lu/%lufail playErr=%lu busy=%d\n",
+           (int)sd.cached, (unsigned long)sd.open_calls,
+           (unsigned long)sd.open_failures, (unsigned long)sd.play_errors,
+           (int)beep_is_busy());
+    printf("internal free=%lu min=%lu\n",
+           (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+}
+
+static int cmd_am(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        print_am_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "miccycle") == 0 && argc == 3) {
+        char *end = NULL;
+        const long n = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\0' || n < 1 || n > 2000) {
+            printf("用法: am miccycle <1..2000>（仅录音空闲时执行）\n");
+            return 1;
+        }
+        if (buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_fw_busy()) {
+            printf("录音中或固件忙，拒绝 miccycle\n");
+            return 1;
+        }
+        esp_codec_dev_handle_t mic = NULL;
+        if (buzz_audio_open_mic(&mic) != ESP_OK) {
+            printf("mic 初始打开失败\n");
+            return 1;
+        }
+        long ok_cnt = 0;
+        long fail_cnt = 0;
+        long abort_cnt = 0;
+        for (long i = 0; i < n; i++) {
+            if (buzz_recorder_state() != BUZZ_REC_STATE_IDLE) {
+                abort_cnt = n - i;
+                break;
+            }
+            if (buzz_audio_close_mic(mic) == ESP_OK &&
+                buzz_audio_open_mic(&mic) == ESP_OK) {
+                ok_cnt++;
+            } else {
+                fail_cnt++;
+            }
+        }
+        (void)buzz_audio_open_mic(&mic);
+        printf("miccycle ok=%ld fail=%ld aborted=%ld\n", ok_cnt, fail_cnt, abort_cnt);
+        print_am_status();
+        return (fail_cnt == 0 && abort_cnt == 0) ? 0 : 1;
+    }
+    printf("Usage:\n  am [status]            麦/扬声器句柄计数与内部堆\n"
+           "  am miccycle <1..2000>  空闲态麦 close/open 循环压力测试\n");
+    return 1;
 }
 
 static int cmd_heap(int argc, char **argv)
@@ -1175,6 +1245,12 @@ esp_err_t console_cmd_start_repl(void)
         .hint = NULL,
         .func = &cmd_heap,
     };
+    const esp_console_cmd_t am_cmd = {
+        .command = "am",
+        .help = "音频实例/句柄诊断与麦开关循环测试",
+        .hint = "[status|miccycle <n>]",
+        .func = &cmd_am,
+    };
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
     const esp_console_cmd_t tasks_cmd = {
         .command = "tasks",
@@ -1250,6 +1326,7 @@ esp_err_t console_cmd_start_repl(void)
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&gain_cmd), TAG, "register gain failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ble_cmd), TAG, "register ble failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&heap_cmd), TAG, "register heap failed");
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&am_cmd), TAG, "register am failed");
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&tasks_cmd), TAG, "register tasks failed");
 #endif

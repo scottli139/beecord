@@ -78,6 +78,71 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.21 音频初始化去硬断言与句柄单例生命周期（build 634 内部诊断版，PR0）（2026-12-23）
+
+- **动机**：① 633 刷机首启实锤 `es7210_open` 瞬时 I²C NACK → `es7210_codec_new` 返回 `NULL` → BSP `BSP_NULL_CHECK` 硬 `assert` → 整机 `PANIC`；
+  扬声器 `es8311_codec_new` 失败在 BSP `:292` 有同款 `assert`；② 实机基线实测确认 `beep_play` 每次新建 `spk` 句柄且不释放导致
+  **每次提示音泄漏约 220B 内部 RAM**（20→60 次 `internal free` 从 116212 掉到 107420，掉 8792B；每 10 次精确掉约 2200B，
+  `min internal` 117172→115184），且 `buzz_audio_open_mic` 若重复调用会重复新建 BSP 句柄对象（BSP `microphone_init` 只幂等 `i2s_data_if`，
+  不幂等 `i2c_ctrl`/`es7210`/`codec_dev`），`esp_codec_dev_open` 部分失败还会留下 `input_opened/output_opened=true` 脏标志使重试假成功。
+- **改动（详见 [FIRMWARE.md](FIRMWARE.md)「音频初始化去硬断言与句柄单例」节）**：2.16 `CONFIG_BSP_ERROR_CHECK=n`（2.06 保持 `y`）；
+  `buzz_audio` 麦句柄单例常驻 + `s_mic_mux` + 幂等 `open` + `open`/`set_in_gain` 失败 `esp_codec_dev_close` 回滚 + 20ms 间隔 3 次限次重试 +
+  `s_mic_gain_db` 记忆恢复 + `buzz_audio_get_diag` + `buzz_audio_deinit_mic` 改 close-only；`beep_play` 扬声器单例常驻 + `s_spk_mux` 多任务串行 +
+  失败统一出口 `close` 清理 + `open`/`set_out_vol` 失败 close 回滚重试 + `s_players_active`/`beep_is_busy()` + `beep_play_get_diag`；
+  新增 REPL `am [status]` 与 `am miccycle <1..2000>`；`FW_BUILD` 升至 `634`。**PR0 不做麦空闲下电，麦仍开机常开。**
+- **宿主测试**：新增 `test_audio_lifecycle`（直接编译真实 `buzz_audio.c`/`beep_play.c`/`beep.c`，桩模拟上游 `open` 失败留下 `opened=1` 与底层使能状态）。
+  覆盖：创建失败 3 次后下次重试恢复、幂等 open 不重复调底层、27dB/30dB 增益记忆重开恢复、`open` 前 2 次部分失败后第 3 次成功且回滚 close 计数精确、
+  持续失败严格 3 次尝试且不留半开状态（`opened=0/enabled=0`）与 2 次延时、`set_in_gain` 失败回滚重试、扬声器 30 次混合播音 `create` 仅 1 次/`delete` 为 0/
+  播后 PA 与 `output_opened` 均关/全程不影响麦 open 状态、单音与双音字节样本结构（前导 100ms 静音样本数与收尾 250ms 静音数精确）、`open`/写 DMA/`set_out_vol`
+  失败均 close 清理且 `beep_is_busy()` 归零、`beep` 静音开关路径不动扬声器、`xSemaphoreTake`/`Give` 总次数平衡。
+  `make -C firmware/test_host test` **37 套件全部通过**（含 `ogg_check` 正反校验与字体检查）。
+- **双板串行构建（先 2.06 后 2.16，隔离子 shell）**：均构建并签名通过。
+  - 2.06：`CONFIG_BSP_ERROR_CHECK=y` 未变，BIN `0x1d1000` 字节，SHA-256 `7123f8123af3caaff203c3673d9da6eccd2025d244f0b2cfccf6ace37b20ac91`（只编译验证，未刷 2.06）；
+  - 2.16：`sdkconfig` 为 `# CONFIG_BSP_ERROR_CHECK is not set`，BIN `0x2c1000` 字节，SHA-256
+    `5c3a9ac53b94e49c536d84f721d0f6f68755aa53c65d734acfc134fdce2ab483`；已刷 `ota_0`（`0x410000`），`diag history` 记录 `slot=ota_0 fw=0.5.9/634`。
+- **2.16 实机验收（同一串口会话为主，干净关闭）**：
+  - **提示音泄漏 A/B（与 633 完全同机同命令 `beep t 1200 80 60` 共 60 次）**：
+
+    | 固件 | 第 10/20/30/40/50/60 次后 `internal free` (B) | 20→60 变化 | `min internal` |
+    |---|---|---|---|
+    | 633 基线 | 118440 / 116212 / 114020 / 111820 / 109620 / 107420 | **-8792 B**（约 -220 B/次） | 117172 → **115184（持续下掉）** |
+    | 634 PR0 | 119800 / 119752 / 119752 / 119752 / 119744 / 119712 | **-40 B**（基本恒定） | **116660 恒定不动** |
+
+    继续跑满 200 次提示音（60 次单音 + 140 次事件 `0..7`）与后续录音测试后累计 `207` 次播音：
+    `spk: cached=1 open=207/0fail playErr=0 busy=0`，`min internal` 依然保持 **116660**。
+  - **麦单例与 close/open 压力**：`am miccycle 200` 返回 `ok=200 fail=0 aborted=0`；叠加后续增益循环累计 270 次 close/open 后
+    `mic: hwOpen=1 gain=33.0 create=1/0fail open=271/0fail close=270`——`create` 恒为开机 1 次、0 失败重试、0 实例泄漏；
+    整个测试过程 `min internal` 未跌破开测前水位 116660，结束 `internal free=126928`（高于开测 `am status` 的 125540），无净内存丢失。
+  - **增益记忆实机验证**：`gain 27` → `am miccycle 50`（50 次重开）→ `am` 显示 `gain=27.0` 且 0 失败；恢复 `gain 33` →
+    `am miccycle 20` → `gain=33.0`；最终 `settings` 确认 `mic_gain : 33.0 dB`、`beep : on`、`last save : ok`（用户设置完全还原）。
+  - **极限压测的共享 I²C 争用观察（诚实记录，非隐藏）**：零间隔背靠背 200 次麦关开（每秒数十次 ES7210/I²S 配置事务）期间，
+    1Hz `power_poll_task` 在串口打印过 **24 次** `power: sample_once(916): read STATUS1` 错误（单次电源样本跳过）。停止压测后查询：
+    `pwr detail` `rc=ESP_OK sampleErr=0`、`I2C_DIAG firstErr=2 recoverOk=2 resyncFail=0`（已自行恢复，无残留指针错位）；全程 `pwr rails` 均为
+    `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`（轨守护一次都没需要修），`diag power` 汇总 `saveOk=1 saveErrors=0 rejected=0`，
+    0 新增 panic/复位。该现象是人为零间隔洪峰下的共享 I²C 争用，P1b 真实策略为秒级间隔单次关/开不会形成此洪峰，同时提示 P1b 实现要避免与起录并发连发。
+  - **上游良性日志说明**：`miccycle` 日志中反复出现 `E i2s_common: i2s_channel_disable(1378): the channel has not been enabled yet`——
+    来自上游 `audio_codec_data_i2s.c` `set_fs` 在 `out_enable==false` 分支先 `_i2s_drv_enable(TX,false)`（返回码被上游忽略），下一行紧跟
+    `Open codec device OK` 与 `buzz_audio: mic ready`，全部 270 次 open `0fail`，非开麦失败。
+  - **录音链路测试与测试残留清理**：自动化脚本起初用异步 `rec toggle` 时未考虑提示音 `CUE_WAIT` 期间 `reclvl` 状态仍为 0，脚本把旧状态 0 误判为“已停止”，
+    多发 toggle 共产生了 4 段测试录音（`REC_20261223_004242_6F64.OGG`、`...004302_2EA1.OGG`、`...004320_4E1B.OGG`、`...004334_FE42.OGG`，
+    时长分别为 2040ms / 120ms / 11520ms / 1720ms——属脚本异步轮询竞态而非固件故障，后续测试脚本统一用 `rec start`/`rec stop` 同步握手命令或先等 `state==1`
+    再发停止并二次确认）。4 段 `fileinfo` 全部 `rc=0` 且 CRC16 正常（120ms 极短文件也封装完整），验证了 PR0 开关扬声器与录音并发链路完好。
+    随后通过 BLE BuzzLink `FILE_DELETE`（精确按设备名 `BCD-A0B6` 锁定 2.16）删除这 4 个测试 ID：全部返回 `{"status":"ok"}`，BLE `list` 总数 **32 → 28（恰好 -4）**，
+    SD 上 4 个 `.OGG` 及 4 个 `.json` 边车共 8 个文件精确消失，用户原有 28 个文件零触碰；测后 `ble off` 恢复 `mode: on-demand state: off running: no`。
+  - **实测重开麦耗时反馈到省电方案**：`miccycle` 日志时间戳显示单次缓存句柄 close→open 跨度约 **100～120ms（典型 ~110ms）**（含 `set_fs`/I²S/ES7210 内部延时），
+    并非初稿估算的几毫秒。已据此更新 `LOW_POWER_PLAN.md` §2.3 与 §6.3：P1b 预热改在 `beep_task` **起录提示音播放前**串行执行（扬声器未开无共享 I²S 冲突，且复用
+    “麦先开 2ch → 提示音后开 1ch”的已验证开机顺序），起录延迟增量验收门槛相应修正为 P95 ≤160ms 并留用户晨起主观听感确认。
+  - **20 次干净 USB 复位冷启动压测**：每轮经串口打开复位（`reset=11(USB)`），确认 REPL 就绪后查 `am`/`diag power` 并再等 6s（确保开机约 4.6s 的
+    电源/启动记录已落 NVS）再干净关闭串口进入下一轮，共 **20/20 轮**：
+    - 20/20 轮当前启动 `am` 均为 `mic: hwOpen=1 ... create=1/0fail open=1/0fail`（每轮开机麦初始化一次成功、零重试、零实例重建）；
+    - 20/20 轮串口输出中 `assert failed`/`Guru Meditation`/`Brownout`/`PANIC`/`mic init failed` 异常标记均为 **0**；20/20 轮 `saveErrors` 均为 **0**；
+    - 压测后统一查询 `diag history`：当前环形窗口内保留的最近启动记录**全部为 `reset=11(USB)` 且 `fw=0.5.9/634`**（窗口内无 `PANIC` 记录——窗口随新启动滚动，
+      历史 `[165]` 633 panic 记录已自然滚出窗口，这里不表述为“设备历史上从未 panic”）；
+    - 压测后 `pwr rails` 为 `0x80..85=0F0012284664 drift=0 fixOk=0 fixFail=0`，`ble` 为 `on-demand / state: off / running: no`，
+      `settings` 为 `mic_gain 33.0 / beep on / last save ok`。
+  - **留待用户晨起人工确认**：提示音主观听感（复用句柄后 `es8311_start` 恢复音色/音量/起音包络是否与原来一致，脚本侧已验证 open/write/close 时序、
+    前导 100ms/收尾 250ms 静音字节结构与播放零失败，但 agent 无听觉不能代替人耳试听）。
+
 ### 2.20 NVS 电源落盘失败回滚、即时重试与 saveErrors 可观测性（build 633 内部诊断版）（2026-12-22）
 
 - **修复原因（来自 §2.19 纯电池 NVS 尾部无落盘现象）**：原 `persist()` 在 `write_slot` 返回前先更新 RAM `slot->info` 的

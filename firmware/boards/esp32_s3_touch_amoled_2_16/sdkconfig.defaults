@@ -24,3 +24,7 @@ CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 # 2.16 桌面 ui_init 在 app_main 主任务创建全部页面；默认 3584B 在 P3 外观页加入后
 # 发生主任务栈溢出（2026-12-20 实机），提高主任务栈并留出余量。
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# BSP 音频/外设初始化失败不触发 assert/ESP_ERROR_CHECK 硬重启（ES7210/ES8311 I2C 瞬时 NACK
+# 曾导致开机 assert panic），由板级封装返回错误码/NULL 后做限次重试；2.06 本阶段不改此项。
+CONFIG_BSP_ERROR_CHECK=n
