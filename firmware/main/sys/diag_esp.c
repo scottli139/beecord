@@ -540,18 +540,21 @@ int diag_esp_print_power(bool json)
     const uint8_t current = diag_power_current_slot();
     if (json) {
         printf("{\"type\":\"powerHistory\",\"historySlots\":%u,\"incidentSlot\":%u,"
-               "\"capacityPerWindow\":%u,\"currentSlot\":%d,\"saveOk\":%s,\"rejected\":%" PRIu32
+               "\"capacityPerWindow\":%u,\"currentSlot\":%d,\"saveOk\":%s,\"saveErrors\":%" PRIu32
+               ",\"rejected\":%" PRIu32
                ",\"periodicSaveS\":%u}\n",
                (unsigned)DIAG_POWER_HISTORY_SLOTS, (unsigned)DIAG_POWER_INCIDENT_SLOT,
                (unsigned)DIAG_POWER_CAPACITY,
                current < DIAG_POWER_HISTORY_SLOTS ? (int)current : -1,
-               diag_power_last_save_ok() ? "true" : "false", diag_power_rejected(),
+               diag_power_last_save_ok() ? "true" : "false",
+               (unsigned long)diag_power_save_failure_count(), diag_power_rejected(),
                (unsigned)DIAG_POWER_PERIODIC_SAVE_S);
     } else {
-        printf("power history: windows=%u incidentSlot=%u capacity=%u/window current=%d periodic=%lus saveOk=%u rejected=%lu\n",
+        printf("power history: windows=%u incidentSlot=%u capacity=%u/window current=%d periodic=%lus saveOk=%u saveErrors=%lu rejected=%lu\n",
                (unsigned)DIAG_POWER_HISTORY_SLOTS, (unsigned)DIAG_POWER_INCIDENT_SLOT,
                (unsigned)DIAG_POWER_CAPACITY, current < DIAG_POWER_HISTORY_SLOTS ? (int)current : -1,
                (unsigned long)DIAG_POWER_PERIODIC_SAVE_S, diag_power_last_save_ok(),
+               (unsigned long)diag_power_save_failure_count(),
                (unsigned long)diag_power_rejected());
     }
     for (uint8_t slot = 0; slot < DIAG_POWER_SLOT_COUNT; ++slot) {

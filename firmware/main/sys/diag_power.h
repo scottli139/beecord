@@ -107,7 +107,7 @@ typedef struct {
     uint32_t boot_seq;
     uint32_t count;
     uint32_t next_sample_seq;
-    uint32_t saves;
+    uint32_t saves;                 // 仅计成功落盘次数（写失败回滚不虚增）
     uint32_t last_saved_uptime_s;
     uint8_t last_save_reason;
 } diag_power_slot_info_t;
@@ -133,6 +133,9 @@ const diag_power_sample_t *diag_power_at(uint8_t slot, uint32_t idx);
 uint8_t diag_power_current_slot(void);
 uint32_t diag_power_rejected(void);
 bool diag_power_last_save_ok(void);
+// 本启动累计写盘失败次数（历史窗口或事故快照写失败均计入，重启重新计数；
+// last_save_ok 只反映最近一次结果，二者一起看避免重启后 saveOk=1 掩盖历史失败）。
+uint32_t diag_power_save_failure_count(void);
 
 #ifdef __cplusplus
 }

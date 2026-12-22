@@ -78,6 +78,37 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.20 NVS 电源落盘失败回滚、即时重试与 saveErrors 可观测性（build 633 内部诊断版）（2026-12-22）
+
+- **修复原因（来自 §2.19 纯电池 NVS 尾部无落盘现象）**：原 `persist()` 在 `write_slot` 返回前先更新 RAM `slot->info` 的
+  `saves++` 和 `last_saved_uptime_s`，写失败也不回滚——既虚增成功次数，又让后续样本按“距上次失败尝试”计算间隔而空等 30s；
+  且 `saveOk` 只保存最近一次结果并在重启加载后重置为 true，纯电池断串口期间若连续写失败，事后导出完全看不出。
+- **改动（`diag_power` 纯逻辑 + `diag_esp` 输出，NVSv3 二进制 blob 布局与字段偏移完全不变）**：
+  - `persist` 失败回滚 `slot->info` 三项头字段到上次成功值；下一条样本立即按距上次成功落盘的时间重试（成功后整窗 blob 一次补齐 RAM 中的中间样本）；
+  - `saves` 语义收紧为“仅成功落盘次数”；新增 `diag_power_save_failure_count()` 累计本启动历史窗口与事故快照 `write_slot` 失败次数（`init` 归零）；
+  - `diag power` 文本行与 `diag export` `powerHistory` JSON 增加 `saveErrors`（JSON 为增量键，`tools/diag_export.py` 用宽松 `json.loads` 解析不受影响）。
+- **测试**：`test_diag_power` 新增 `test_persist_failure_rollback_and_immediate_retry`（首次失败元数据回滚、失败 1s 后立即重试、
+  恢复后补齐中间样本并模拟重启从存储读回验证不丢、v3 字节数不变、事故写失败计入 `saveErrors`）。`make -C firmware/test_host test`
+  全量 **36 套件通过**；2.06 与 2.16 编译均通过（BIN 哈希：2.16 `0x2c1000` 字节
+  `77110937d83f3661753d5c27d199361252603e655ae75a6c08a2337b9287ea84`；2.06 `0x1d1000` 字节
+  `3651b99645af367125ba6f776b29dc7ee0d8490aa2d0d5b06fddfbd3e74e76ca`）。2.16 已刷入 `ota_0` 验证最新记录 `fw=0.5.9/633`、
+  `diag power` 汇总 `saveOk=1 saveErrors=0`、轨基线 `0F0012284664`（2.06 未刷 633，仍运行 629）。
+- **刷入 633 后首次启动出现的一次 `reset=4(PANIC)` 复盘（诚实记录，与本次 `diag_power` 改动无关）**：
+  - `diag history` 序列：`[164]`（23:55:07，`fw=0.5.9/632`，`reset=11`）→ esptool 刷 633 后首次 633 启动在 `app_main` 早期 panic → 1 秒内
+    自动 panic 重启为 `[165]`（`23:55:38`，`reset=4(PANIC)`，`fw=0.5.9/633`）→ 后续 `[166]`（`23:55:57`）为验证脚本打开串口的 `reset=11(USB)`。
+  - core dump（`size=11300` 字节，校验和正确，`appElfSha256=ed74edd05...` 与 633 ELF 匹配，`espcoredump info_corefile` 解析）栈帧：
+    `panic_abort` → `esp_system_abort` → `__assert_func` → `bsp_audio_codec_microphone_init`（`esp32_s3_touch_amoled_2_16.c:325`）
+    → `board_audio_codec_microphone_init`（`boards/.../board/board.c:44`）→ `buzz_audio_open_mic`（`buzz_audio.c:20`）→ `app_main`（`main.c:79`）。
+  - 代码级根因链：`audio_codec_new_i2c_ctrl` 成功（`is_open=true`），但 `es7210_codec_new` 内调 `es7210_open`（`es7210.c:405`），
+    前 **9 次连续 I²C 寄存器写**（`es7210.c:415-423` 的 `0x00/0x01/0x09/0x0A/0x23/0x22/0x20/0x21`）无单步重试；其中任一写遇到共享 I²C
+    瞬时 NACK 即走首个提前失败出口（`:424-426`）返回 `ESP_CODEC_DEV_WRITE_FAIL` → `es7210_codec_new` 返回 `NULL` → BSP 第 325 行
+    `BSP_NULL_CHECK` 走 **`assert`** → 整机 panic。这是“可重试的瞬时 I²C 失败被 BSP 硬断言放大成崩溃重启”的明确实例，也是历史上
+    “像新启动一样重启”的候选机制之一（麦克风扬声器共用 I²C，扬声器初始化 `es8311_codec_new` 失败在 BSP `:292` 也有同款 assert）。
+  - 后续候选治理（需用户选型后实施）：**优先方案是配置 `CONFIG_BSP_ERROR_CHECK=n`**（`priv_include/bsp_err_check.h:11-48` 自带非断言分支，
+    设 `n` 后 `BSP_NULL_CHECK` 变为 `return NULL`、`BSP_ERROR_CHECK_RETURN_NULL` 返回 `NULL`，无需分叉组件即可同时覆盖麦克风与扬声器 init；
+    已逐行核对 BSP 内残留裸 `assert` 不在运行期 I²C NACK 路径上），外层再做 `NULL` 容错与限次重试；备选为 BSP 上游 PR + 本地组件覆盖。
+    完整分析与验收方案见 [LOW_POWER_PLAN.md](LOW_POWER_PLAN.md) §1.2 与 PR0。本次仅记录，未改音频初始化代码。
+
 ### 2.19 纯电池熄屏功耗 A-B-A 与 TF 卡 1Hz 电源记录（build 630～632 内部诊断版）（2026-12-22）
 
 - **前两次预试的污染因素与 NVS 观测局限**：

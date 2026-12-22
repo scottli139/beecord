@@ -226,7 +226,11 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   不能再作为跳过依据），仅在 `is_poweron && !expected_manual_poweroff` 时封存事故快照，再创建当前窗口；
   USB 复位不会覆盖事故快照。事故快照保留的是最后一次已成功落盘的现场，
   突然断电后的 RAM 数据无法追加。格式 v3 带逐窗口／逐条 CRC32、样本序号和保存原因，可读取既有 v2 窗口，
-  事故封存时升级为 v3；写失败保留原事故快照并标错。
+  事故封存时升级为 v3；写失败保留原事故快照并标错。**落盘失败可观测性与即时重试（build 633 起）**：
+  `persist` 仅在 `write_slot` 成功后才把 `saves`/`last_saved_uptime_s`/`last_save_reason` 留在 RAM（失败回滚到上次成功快照），
+  使后续样本仍按“距上次成功落盘”间隔判断、在下一条样本立即重试而不是失败后空等 30s，写成功时整窗 blob 一次补齐中间样本；
+  另累计本启动写失败次数（含事故快照写失败），在 `diag power` 文本行与 `diag export` 的 `powerHistory` JSON 输出为
+  `saveErrors`（与仅反映最近一次结果的 `saveOk` 并列，重启重新计数但已持久化到 NVS 的样本不丢）。二进制 v3 格式不变。
 - 每个电源样本包含 RTC 本地时间与运行时长、VBAT／VBUS／VSYS、全部 ADC 原始字节、逐通道有效位、
   ADC 调试通道选择、PMIC 芯片温度／TS、ESP32-S3 独立温度、STATUS1/2 原始值、VBUS 在位状态、
   AXP 读写错误、IRQ 使能／状态、录音状态、BLE／存储／熄屏状态和内部堆余量。样本同时保存 `0x22..0x24`

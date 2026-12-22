@@ -33,6 +33,7 @@ static void *s_ctx;
 static uint8_t s_current;
 static uint32_t s_rejected;
 static bool s_save_ok;
+static uint32_t s_save_failures;
 static bool s_have_saved_sample;
 static diag_power_sample_t s_last_saved;
 
@@ -257,13 +258,26 @@ static int persist(uint8_t reason)
         return -1;
     }
     diag_power_slot_t *slot = &s_slots[s_current];
-    slot->info.saves++;
+    const uint32_t prev_saves = slot->info.saves;
+    const uint32_t prev_up = slot->info.last_saved_uptime_s;
+    const uint8_t prev_reason = slot->info.last_save_reason;
+    slot->info.saves = prev_saves + 1u;
     slot->info.last_save_reason = reason;
     if (slot->info.count > 0u) {
         slot->info.last_saved_uptime_s = slot->samples[slot->info.count - 1u].uptime_s;
     }
     const int rc = write_slot(s_current, slot);
-    s_save_ok = rc == 0;
+    if (rc != 0) {
+        // 写失败回滚元数据到上次成功快照：saves 不虚增，且后续样本仍按“距上次成功落盘”的
+        // 间隔判定到期而立即重试（不在失败后空等 30s）；一旦成功整窗 blob 补齐中间样本。
+        slot->info.saves = prev_saves;
+        slot->info.last_saved_uptime_s = prev_up;
+        slot->info.last_save_reason = prev_reason;
+        s_save_ok = false;
+        s_save_failures++;
+        return rc;
+    }
+    s_save_ok = true;
     return rc;
 }
 
@@ -352,6 +366,7 @@ void diag_power_init(const diag_power_store_t *store, void *ctx)
     s_current = DIAG_POWER_NONE;
     s_rejected = 0;
     s_save_ok = true;
+    s_save_failures = 0u;
     s_have_saved_sample = false;
     memset(&s_last_saved, 0, sizeof(s_last_saved));
     if (store == NULL || store->load == NULL) {
@@ -421,6 +436,7 @@ int diag_power_capture_poweron(uint32_t new_boot_seq)
     const int rc = write_slot(DIAG_POWER_INCIDENT_SLOT, latest);
     s_save_ok = rc == 0;
     if (rc < 0) {
+        s_save_failures++;
         return rc;
     }
     s_slots[DIAG_POWER_INCIDENT_SLOT] = *latest;
@@ -567,4 +583,9 @@ uint32_t diag_power_rejected(void)
 bool diag_power_last_save_ok(void)
 {
     return s_save_ok;
+}
+
+uint32_t diag_power_save_failure_count(void)
+{
+    return s_save_failures;
 }

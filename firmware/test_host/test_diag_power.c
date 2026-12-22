@@ -570,6 +570,67 @@ static void test_save_failure_and_corruption_isolation(void)
     CHECK_EQ_INT(diag_power_rejected(), 1);
 }
 
+static void test_persist_failure_rollback_and_immediate_retry(void)
+{
+    backend_reset();
+    diag_power_init(&s_store, NULL);
+    const diag_pmic_config_t config = make_config(5);
+    diag_power_start(800, &config);
+    diag_power_sample_t sample = make_sample(0);
+    CHECK_EQ_INT(diag_power_record(&sample, false), 0);
+
+    diag_power_slot_info_t info;
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 1);
+    CHECK_EQ_INT(info.last_saved_uptime_s, 0);
+    CHECK_EQ_INT(diag_power_save_failure_count(), 0);
+
+    // 首次周期落盘失败：RAM 的 saves/last_saved_uptime_s 不虚增，RAM 样本仍保留
+    s_fail_save = true;
+    sample = make_sample(40);
+    CHECK_EQ_INT(diag_power_record(&sample, false), -2);
+    CHECK(!diag_power_last_save_ok());
+    CHECK_EQ_INT(diag_power_save_failure_count(), 1);
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 1);
+    CHECK_EQ_INT(info.last_saved_uptime_s, 0);
+    CHECK_EQ_INT(info.count, 2);
+
+    // 距上次成功落盘早已 >=30s：失败 1s 后下一条样本立即重试（不空等 30s）
+    sample = make_sample(41);
+    CHECK_EQ_INT(diag_power_record(&sample, false), -2);
+    CHECK_EQ_INT(diag_power_save_failure_count(), 2);
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 1);
+
+    // 恢复后下一条立即写成功：整窗 blob 一次性补齐失败期间未落盘的样本
+    s_fail_save = false;
+    sample = make_sample(42);
+    CHECK_EQ_INT(diag_power_record(&sample, false), 0);
+    CHECK(diag_power_last_save_ok());
+    CHECK_EQ_INT(diag_power_save_failure_count(), 2); // 累计失败次数保留作历史痕迹
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.saves, 2);
+    CHECK_EQ_INT(info.last_saved_uptime_s, 42);
+
+    // 重新从存储加载模拟重启：t=40/41 样本也已持久化，不丢在 RAM 里
+    diag_power_init(&s_store, NULL);
+    CHECK(diag_power_slot_info(0, &info));
+    CHECK_EQ_INT(info.format_version, DIAG_POWER_FORMAT_VERSION);
+    CHECK_EQ_INT(info.saves, 2);
+    CHECK_EQ_INT(info.count, 4);
+    CHECK_EQ_INT(s_blob_len[0],
+                 (int)(DIAG_POWER_BLOB_HEADER_SIZE + 4u * DIAG_POWER_RECORD_WIRE_SIZE));
+    CHECK_EQ_INT(diag_power_at(0, info.count - 1u)->uptime_s, 42);
+    CHECK_EQ_INT(diag_power_save_failure_count(), 0); // 重启后本启动计数清零，但 NVS 样本已完整
+
+    // 事故快照写失败同样计入 saveErrors
+    s_fail_save = true;
+    CHECK_EQ_INT(diag_power_capture_poweron(801), -2);
+    CHECK(!diag_power_last_save_ok());
+    CHECK_EQ_INT(diag_power_save_failure_count(), 1);
+}
+
 static void test_invalid_arguments_and_runtime_only(void)
 {
     backend_reset();
@@ -724,6 +785,7 @@ int main(void)
     RUN_TEST(test_adc_plausibility_and_invalid_deltas);
     RUN_TEST(test_ring_wrap_and_flush);
     RUN_TEST(test_save_failure_and_corruption_isolation);
+    RUN_TEST(test_persist_failure_rollback_and_immediate_retry);
     RUN_TEST(test_invalid_arguments_and_runtime_only);
     RUN_TEST(test_adc_debug_bits_mask_vbat_ts);
     RUN_TEST(test_record_reason_forces_immediate_persist);
