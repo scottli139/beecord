@@ -162,8 +162,9 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
       **写寄存器接口 `write_reg` 不做自动重试**；
     - `sample_once` 的 4 次基础读与 `read_diag_group` 各组之间插入 10ms（1 tick）STOP→START 间隔，消除零间隔背靠背突发；
     - `rtc_pcf` 的 I²C 超时由 100ms 放宽到 **300ms**（仅 5.5.6 上不调用 `i2c_master_bus_reset` 的行为不变），容忍个别恢复占用；
-    - 2.16 触控 `BOARD_TOUCH_SCL_SPEED_HZ` 由 BSP 默认 400kHz 改为 **100kHz**（与 PMIC/RTC/Codec 同速，消除每次触控与电源
-      轮询之间切换总线时钟分频；2.06 触控配置不变）。
+    - 2.16 触控 SCL 曾在 build 626/627 试降至 100kHz（求与 PMIC 同速），实机验证 CST9217 驱动在该速率下频繁
+      `Read data failed` 并触发触控硬件复位、点击不灵；**build 628 已退回 BSP 默认 400kHz**（`BOARD_TOUCH_SCL_SPEED_HZ`），
+      退回后触控测试窗口内 `CST9217` 失败/复位计数为 0；总线稳定性由上述轨守护、防误写与探活退避保证。
 - **DCDC 基线守护（build 626 起）**：纯逻辑在 `power_guard`（`power_guard_dcdc_cfg_expected`／`power_guard_dcdc_cfg_bad`），
   基线为 `0x80..0x85 = {0x0F, 0x00, 0x12, 0x28, 0x46, 0x64}`（DCDC1～4 使能、DCDC1～4 电压 3.3/0.9/1.2/1.8V）。
   在 `power_axp_start` 启动快照前执行一次，并在 `power_poll_task`（内部 SRAM 栈）每 10s 检查（修复未成功时退避到 30s）。
@@ -178,8 +179,9 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
     可随时用 `pwr mon stop` 提前停止，结束输出 `PMON_SUM` 最小电压与 I²C 统计。串口直吐可在设备掉电瞬间保留最后电压轨迹；
   - `pwr rails`（只读检查并打印漂移/修复计数）与 `pwr rails fix`（立即执行一次带确认的守护恢复；在 console 任务内部 SRAM 栈执行）。
 - **压测期串口监听要点**：macOS 打开 `/dev/cu.usbmodem*` 会产生一次 `USB_UART_CHIP_RESET`（DTR/RTS 由系统默认拉高），
-  因此监听必须**一次打开、长开不重开**；若用于掉电重连场景，守护脚本应在端口消失重枚举后先等约 4s 让首次 `POWERON` 完成事故
-  封存再打开，并容忍 `Device not configured`/`SerialException` 循环重试；主机写日志文件应长开句柄，避免每读一块就开关文件在
+  因此监听必须**一次打开、长开不重开**；若用于掉电重连场景，守护脚本应在端口消失重枚举后先等 **≥10s** 让首次 `POWERON`
+  完成启动落盘（实测 `diag_esp_record_boot` 在约 4.6s 才写记录，等 4s 时开串口在 4.51s 触发 USB 复位，恰在落盘前 0.1s 把首次
+  `POWERON` 重启掉，只留 `reset=11` 记录）再打开，并容忍 `Device not configured`/`SerialException` 循环重试；主机写日志文件应长开句柄，避免每读一块就开关文件在
   外置盘上产生几十毫秒停顿反压 USB 读取（本地参考脚本在 `build/` 下，不入库）。
 
 ## 启动历史与崩溃诊断
@@ -582,7 +584,13 @@ WAV 格式保留并存（`rec start wav`）。
 - 各板触控使用各自 `boards/<board>/board/touch_io.c` 有界 I2C 适配层（2.06 为 FT5x06，2.16 为 CST9217），
   I2C API 超时均为 100ms，避免 IDF 通用适配的 `-1` 永久等待。2.06（IDF 5.4）的 NACK 后无界 `bus_busy`
   循环由上述 RTC bus_reset 路径尝试恢复；2.16（IDF 5.5.6）由驱动在持锁事务内做有界等待与 FSM 复位，
-  自 build 626 起 2.16 触控 SCL 设为 100kHz 与 PMIC/RTC/Codec 同速，降低共享总线并发错位风险。
+  2.16 触控 SCL 保持 BSP 默认 400kHz（build 626/627 曾试 100kHz，因 CST9217 读失败频发且手感变差在 build 628 退回）。
 - `ui_init` 先创建消息队列和按键轮询，再初始化显示/触控。触控初始化或 indev 创建失败只记录
   告警并进入无触控模式；熄屏管理接受空 indev，PWR 亮熄屏与 BOOT 录音热键不依赖触控。
 - 触控运行期读错误继续由原生 indev 回调计数、限频告警并保留上次状态，不 abort。
+- **桌面可点卡片/按钮的子容器点击穿透约定（build 629 起）**：LVGL `lv_obj` 子容器默认可点击且不冒泡，
+  `lv_label` 默认不可点击；纯布局/展示子容器必须 `lv_obj_set_clickable(..., false)`（`desk_home` 的图标圆底与文字容器、
+  `desk_widgets` 的 `head/state_row`、`desk_med` 的 `style_plain`/`badge_create`/`icon_circle_create` 均已显式关闭，
+  可点行随后显式 `set_clickable(true)`），否则点在文字/图标/行内区域会被子容器吞掉、只有缝隙能触发（build 629 已用
+  仿真 `--ptr` 网格命中与实机点按验证修复；注意仿真脚本指针需带 `--shot` 才进入无头模式）。模态弹窗卡片保留 `clickable`
+  以阻挡背景误触，不在此列。

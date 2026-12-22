@@ -219,12 +219,14 @@ static lv_obj_t *ui_label(lv_obj_t *parent, const char *text, const lv_font_t *f
     return lab;
 }
 
+// 纯样式基线：默认不可点不可滚，透传触摸到子按钮或父级可点卡片；可点行由调用方随后显式 set_clickable(true)。
 static void style_plain(lv_obj_t *obj)
 {
     lv_obj_set_style_bg_opa(obj, 0, 0);
     lv_obj_set_style_border_width(obj, 0, 0);
     lv_obj_set_style_pad_all(obj, 0, 0);
     lv_obj_set_scrollable(obj, false);
+    lv_obj_set_clickable(obj, false);
 }
 
 static lv_obj_t *icon_circle_create(lv_obj_t *parent, uint16_t size, lv_color_t bg,
@@ -238,6 +240,7 @@ static lv_obj_t *icon_circle_create(lv_obj_t *parent, uint16_t size, lv_color_t 
     lv_obj_set_style_border_width(c, 0, 0);
     lv_obj_set_style_pad_all(c, 0, 0);
     lv_obj_set_scrollable(c, false);
+    lv_obj_set_clickable(c, false);
     lv_obj_t *ic = desk_icon_create(c, icon, icon_size, fg);
     if (ic != NULL) {
         lv_obj_center(ic);
@@ -256,6 +259,7 @@ static lv_obj_t *badge_create(lv_obj_t *parent, const char *text, const char *to
     lv_obj_set_style_pad_ver(b, 3, 0);
     lv_obj_set_style_pad_column(b, 0, 0);
     lv_obj_set_scrollable(b, false);
+    lv_obj_set_clickable(b, false);
     lv_color_t fg = D_TEXT2;
     lv_color_t bg = D_CARD2;
     if (tone != NULL && strcmp(tone, "ok") == 0) {

@@ -78,6 +78,33 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.18 2.16 桌面主按钮与小组件/用药行子容器吞点击修复（build 629 内部诊断版）（2026-12-22）
+
+- **现象与用户线索**：2.16 触控退回 400kHz 后用户确认“其他都还好”，但桌面**“开始录音”**按钮与小组件**“吃药打卡”**卡片经常需要点几次，用户主动怀疑“点击区域问题”；日志窗口内 `CST9217` 读错/硬件复位为 **0**（触点已正常上报），且已触发的起录与开始提示音严格 1:1 配对（无 `CUE_WAIT` 误取消）、未触发时完全没有对应回调日志——定位方向指向 LVGL 命中测试与事件分发。
+- **根因（LVGL 源码 + 仿真命中热力图实锤）**：
+  - LVGL `lv_obj_constructor` 中基础对象默认 `clickable = 1`（`lv_obj.c`），而 `lv_label_constructor` 默认 `lv_obj_set_clickable(obj, false)`（label 触摸穿透）；`lv_indev_search_obj` 先递归子对象、命中子对象即返回，事件默认不向父级冒泡；`lv_obj_hit_test` 首行 `if (!lv_obj_is_clickable(obj)) return false;`。
+  - 因此可点击卡片内部的纯布局/展示 `lv_obj` 子容器若只关 `scrollable` 而不关 `clickable`，就会把落在子容器矩形内的点击吞掉：
+    - `desk_home.c` `s_record_btn` 的子容器 `s_record_icon_circle`（图标圆底）与 `texts`（`flex_grow=1` 盖住标题/副标题区）吞掉了按钮主体区域；
+    - `desk_widgets.c` `card` 的子容器 `head`（标题行）与 `state_row`（状态行）吞掉了卡片标题与状态行区域；
+    - `desk_med.c` 的纯展示助手 `badge_create`（状态小徽章，用于 `open_slot_clicked`/`removed_amend_clicked` 行）与 `icon_circle_create` 以及 `style_plain` 包装的纯布局容器同样未默认关 `clickable`（缝隙或落在徽章/容器上的点击会被截住）。
+  - 对照正常工作的 `desk_appearance.c`（显式给 `preview`/`copy` 设 `clickable=false`）与 `desk_settings.c`（子对象全是 label）验证了这一差异。模态弹窗的 `s_dialog`/`s_ov_card` 保留 `clickable=true` 是刻意阻断点击穿透到背景层，不改。
+- **修复（纯命中标志调整，零尺寸/位置/颜色/文本改动）**：
+  - `desk_home.c`：`s_record_icon_circle`、`texts` 显式 `lv_obj_set_clickable(..., false)`；
+  - `desk_widgets.c`：`head`、`state_row` 显式 `lv_obj_set_clickable(..., false)`；
+  - `desk_med.c`：`style_plain` 默认加 `lv_obj_set_clickable(obj, false)`（与原有 `scrollable=false` 对称；`row`/`back` 等可点行随后立即显式 `set_clickable(..., true)` 覆盖，内层真按钮由命中测试优先递归命中）、`badge_create` 与 `icon_circle_create` 同样默认 `clickable=false`；
+  - `sim/sim_board.c`：补 `power_axp_request_expected_poweroff` 空操作桩（修复 build 624 起桌面/手表宿主仿真链接缺符号；2.06 非桌面固件不编译上述 `desk_*.c`）。
+- **仿真器自动化命中验证（真实 LVGL indev 事件路径）**：
+  - 注意 `sim_main.c` 无头模式以 `shot_path != NULL`（传 `--shot`）为前提；不带 `--shot` 时 `--ptr` 会进入交互式 SDL 窗口模式不退出。本地扫描脚本 `build/sweep_clicks.py`（不入库）对每个 `(x, y)` 网格点执行 `ui_sim --scene ... --shot ... --ptr tap@150:x,y --frames-ms 2200 --expect-*`。
+  - **修复前**：`home` 网格触发 52 点（`y=180..200` 按钮内部整片死区，仅上下 padding、左窄边、右侧箭头/缝隙列命中）；`widgets-med` 触发 92 点（标题行与状态行内部死区，仅卡片四边与行间水平缝隙命中）。
+  - **修复后**：`home` 网格触发 **88** 点，整张按钮矩形 `x=30..450, y=160..220` 全实心命中、外部全未命中；`widgets-med` 网格触发 **132** 点，整张卡片矩形 `x=30..450, y=80..180` 全实心命中、外部全未命中。
+  - **视觉零变化与回归**：`home`、`widgets-med`、`med-today` 三个场景修复前后 BMP **逐字节完全一致**（且 PNG 已 ReadMediaFile 检查清晰无乱码/裁切）；2.16 桌面 `make -C firmware/sim flows` **通过**；`make -C firmware/test_host test` **36 套件 0 失败**（含字体检查）。
+- **构建与双板刷入（内部诊断版 `0.5.9 / build 629`，未公开发布，仅写各自 `ota_0` `0x410000`）**：
+  - 双板串行构建通过（先 2.06 后 2.16，保留 `managed_components` 为 2.16 依赖）。2.16 BIN `0x2c1000` 字节，SHA-256
+    `54df804d6295bed290828a259c2e0b9fd1202da130923064141a954c00ac6d48`；2.06 BIN `0x1d1000` 字节，SHA-256
+    `3609288a8506199eef481f567fd82aac2eec0cf6c5bbd5d6e4c39781150efc58`。
+  - 实机启动核对：2.16 `diag history` 最新 `fw=0.5.9/629`、`pwr rails` 为 `rails OK: 0x80..85=0F0012284664 drift=0`；2.06 `diag history` 最新 `[20] ... slot=ota_0 fw=0.5.9/629 board=2.06`。
+- **2.16 实机用户点按验收**：按指示分别点“开始录音”文字正中、麦克风图标正中、副标题（每次起录后按 KEY3 正常停录），以及小组件“吃药打卡”标题/图标/状态行各一次，用户结论：**“做好了，都一点即中”**。串口窗口交叉核对：起录 `3` 次、正常完成保存 `3` 次（均 `read_errs=0 encode_errs=0`），`CST9217` 读错/复位 **0**，BOD/重启/轨漂移 **0**，结束后 `pwr rails` 仍为 `rails OK ... drift=0`。
+
 ### 2.17 2.16 DCDC 电压轨被 I²C 错写拉低与欠压锁死根因治理（build 624～627 内部诊断版）（2026-12-22）
 
 - **18:36 欠压掉电与漏封存复盘**（原始导出 `build/bod-incident-20261222-184200/`，串口日志 `build/key3-fix-serial.log`）：
@@ -105,7 +132,7 @@ cd firmware/test_host && make test
   - build 625：只读 `pwr reg <hex> [n]`（`ONE` 逐字节与 `BLK` 块读对照）、`pwr mon` 电压流；
   - build 626：DCDC 基线守护（`power_guard_dcdc_cfg_*`，启动+周期 10s，二次 20ms 一致读 + `STATUS1` 校验确认后只写差异项并读回，
     失败即停、落一条 `state` 现场，内部 SRAM 栈任务执行）；ADC 自修复改连续 2 拍确认 + 写前即时三寄存器复核 + `repair_adc_config`
-    fail-fast + `before` 不单独写 NVS；触控 SCL 400k→100kHz（仅 2.16）；后台独立任务版 `pwr mon` / `pwr mon stop` 不阻塞 REPL；
+    fail-fast + `before` 不单独写 NVS；触控 SCL 400k→100kHz（仅 2.16，**628 已退回 400kHz**，见下）；后台独立任务版 `pwr mon` / `pwr mon stop` 不阻塞 REPL；
   - build 627：PMIC 读失败后 **20ms（2 tick）** 真实退避 + `0x03==0x4A` 探活校验 + 原读单次重试（写接口不自动重试）；`sample_once`
     与 `read_diag_group` 读间隔加 10ms；`rtc_pcf` I²C 超时 100→300ms；`pwr detail` 增加 `I2C_DIAG` 统计行。
 - **离线测试与构建**：`make -C firmware/test_host test` 全量 **36 个测试套件 0 失败**（`test_power_guard` 新增 DCDC 基线用例并更新
@@ -132,9 +159,15 @@ cd firmware/test_host && make test
   - **Studio 真实自动同步复测**：压测结束后重开 Beecord Studio，自动连上设备（参数与 18:36 一致：`itvl=15ms`、协商 `MTU=247`、
     DLE `251B/2120us`）并连续自动下载 **8 个 OGG 文件全部完成**（54～59KB/s，`sync marked` 正常落标记），该会话窗口内
     `buzz_dl` 完成 8/8，**0 条固件 warning/error 日志、0 BOD、0 重启、0 轨漂移**，同步后 `pwr detail` `VBAT=4122mV/94%`、`sampleErr=0`。
+- **build 628 补充实机验收（2.16 与 2.06 均刷入 `ota_0` 运行 `0.5.9/628`）**：
+  - **触控速率结论（已回退）**：626/627 的触控 100kHz 实机手感发涩、常需多点几次，串口日志实锤 CST9217 驱动连续报
+    `esp_lcd_touch_cst9217_read_data(125): Read data failed` 与 `CST9217: Trigger hardware reset`（100kHz 下触控驱动通信异常）。
+    628 将 `BOARD_TOUCH_SCL_SPEED_HZ` 退回 `CONFIG_BSP_I2C_CLK_SPEED_HZ`（400kHz）后，复测整段触控窗口内 `CST9217` 失败/复位为 **0**，用户确认“其他都还好”。
+    同时 `sim` 补齐 `power_axp_request_expected_poweroff` 空操作桩（修复 624 起桌面仿真链接缺符号，watch/desk 共用 `sim_board.c`）。
+  - **`pwroff_exp` 人为关机标记实机验收通过**：
+    - 取消分支（627）：日志 `PWR long press 2.5s warning`（757.604s）→ `PWR warning cancel on release`（758.704s），设备未关机、无 NVS 写失败告警；警告时预断电异步落盘生效（对应窗口 `lastSave=manual`）。
+    - 人为 6s 关机再开机：首次在 627 上测时守护脚本等端口重现 4s 即开串口（4.51s），早于 4.61s 的 `diag_esp_record_boot`（`I (4614)`）约 0.1s 触发 `USB_UART_CHIP_RESET`，把首次 `POWERON` 启动在落盘前重启掉，只留下 `reset=11`；将守护重连打开等待改为 **10s** 后复测（628），`diag history` 记录到 **`[143] reset=1(POWERON)`（22:35:20，`fw=0.5.9/628`）**，随后守护打开串口产生 `[144] reset=11(USB)`；`pwr_inc` 事故快照槽仍为 **`boot=96`** 未被覆盖。证明 `pwroff_exp` 写入、跨 PMIC 断电保存、首次 `POWERON` 消费清零并跳过 `pwr_inc` 封存全链路实机生效。
 - **尚待确认／边界说明**：
-  - 2.16 触控 100kHz 手感与点击精度待用户实滑确认；`pwroff_exp` 在“2.5s 警告后松手取消不残留”“人为长按 6s 关机再开机不覆盖
-    `pwr_inc`”两条实机流程待专项验证（代码逻辑已审，宿主规则单测已过）。
   - BOD 等级与 PMIC `0x23`/`0x81` 欠压去抖阈值本轮刻意未改；若后续纯电池低电量或更重负载下仍复现深跌，再单独出方案评审
     （如把 BOD 调到约 2.98V 让 SoC 在 PMIC UVP 之前复位自愈，或增加 UVP 去抖，须用户明确同意）。
   - `pwr mon` 在 `vTaskDelayUntil` 后的时间戳仍受总线事务耗时与 `fflush` 影响，分析电压应以有效样本值与 `err` 列为准。

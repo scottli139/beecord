@@ -75,6 +75,7 @@ void desk_widgets_create(lv_obj_t *page)
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollable(head, false);
+    lv_obj_set_clickable(head, false);
     lv_obj_t *ic = desk_icon_create(head, DESK_ICON_PILL, 22, D_ACTION);
     s_icon = ic;
     lv_obj_t *title = lv_label_create(head);
@@ -101,6 +102,7 @@ void desk_widgets_create(lv_obj_t *page)
     lv_obj_set_flex_align(state_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END,
                           LV_FLEX_ALIGN_END);
     lv_obj_set_scrollable(state_row, false);
+    lv_obj_set_clickable(state_row, false);
     s_state = lv_label_create(state_row);
     ui_theme_apply_text(s_state, FONT_TITLE, D_TEXT);
     lv_label_set_text(s_state, "");

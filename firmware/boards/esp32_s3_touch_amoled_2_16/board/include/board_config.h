@@ -25,9 +25,9 @@
 #define BOARD_SD_CMD GPIO_NUM_1
 #define BOARD_SD_D0 GPIO_NUM_3
 
-// 与 PMIC(0x34)/RTC(0x51)/Codec 统一 100kHz，避免触控 400kHz 与 PMIC 100ms 轮询在同一
-// 物理总线上每拍切换时钟分频并放大 NACK/指针错位风险。
-#define BOARD_TOUCH_SCL_SPEED_HZ 100000
+// 保持 BSP 默认 400kHz：实机验证降到 100kHz 后 CST9217 驱动频繁读失败并触发硬件复位，
+// 手感发涩需多点几次；共享总线稳定性改由电源轨守护、ADC 防误写和 I2C 探活退避保证。
+#define BOARD_TOUCH_SCL_SPEED_HZ CONFIG_BSP_I2C_CLK_SPEED_HZ
 #define BOARD_TOUCH_RST_GPIO GPIO_NUM_40
 #define BOARD_TOUCH_INT_GPIO GPIO_NUM_11
 #define BOARD_TOUCH_SWAP_XY 1

@@ -229,6 +229,7 @@ static void record_button_create(lv_obj_t *parent)
     lv_obj_set_style_border_width(s_record_icon_circle, 0, 0);
     lv_obj_set_style_pad_all(s_record_icon_circle, 0, 0);
     lv_obj_set_scrollable(s_record_icon_circle, false);
+    lv_obj_set_clickable(s_record_icon_circle, false);
     s_record_icon = desk_icon_create(s_record_icon_circle, DESK_ICON_MIC, 22, D_ON_ACTION);
     lv_obj_center(s_record_icon);
     s_record_icon_white =
@@ -249,6 +250,7 @@ static void record_button_create(lv_obj_t *parent)
     lv_obj_set_style_pad_row(texts, 3, 0); // 原型 small margin-top 3
     lv_obj_set_flex_flow(texts, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollable(texts, false);
+    lv_obj_set_clickable(texts, false);
     s_record_title = lv_label_create(texts);
     ui_theme_apply_text(s_record_title, FONT_PAGE_TITLE, D_ON_ACTION);
     lv_label_set_text(s_record_title, "开始录音");

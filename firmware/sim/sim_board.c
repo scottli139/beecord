@@ -94,6 +94,12 @@ void power_axp_request_power_flush(void)
     // 宿主仿真无 PMIC/NVS 电源落盘任务，空操作即可
 }
 
+void power_axp_request_expected_poweroff(bool expected)
+{
+    (void)expected;
+    // 宿主仿真不写 NVS 人为关机标记
+}
+
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io)
 {
