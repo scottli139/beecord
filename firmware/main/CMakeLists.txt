@@ -31,6 +31,11 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/fonts/ui_font_med16.c"
         "proto/med_json.c")
     set(BEECORD_MED_INCLUDES "med")
+    # 2.16 汉诺塔与贴纸位图资产（纯模型与静态图像，不含协议；仅 2.16 编入）
+    set(BEECORD_HANOI_SRCS
+        "hanoi/hanoi_model.c"
+        "ui/desktop/widget_icons.c")
+    set(BEECORD_HANOI_INCLUDES "hanoi")
 else()
     set(BEECORD_UI_FORM_SRCS
         "ui/ui_task.c"
@@ -44,6 +49,8 @@ else()
     set(BEECORD_UI_FORM_INCLUDES "")
     set(BEECORD_MED_SRCS "")
     set(BEECORD_MED_INCLUDES "")
+    set(BEECORD_HANOI_SRCS "")
+    set(BEECORD_HANOI_INCLUDES "")
 endif()
 
 idf_component_register(SRCS "main.c"
@@ -119,6 +126,7 @@ idf_component_register(SRCS "main.c"
                             "console_cmd.c"
                             ${BEECORD_UI_FORM_SRCS}
                             ${BEECORD_MED_SRCS}
+                            ${BEECORD_HANOI_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
                                     "audio"
@@ -128,7 +136,8 @@ idf_component_register(SRCS "main.c"
                                     ${BEECORD_UI_FORM_INCLUDES}
                                     "sys"
                                     "ota"
-                                    ${BEECORD_MED_INCLUDES})
+                                    ${BEECORD_MED_INCLUDES}
+                                    ${BEECORD_HANOI_INCLUDES})
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
 # 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
@@ -146,6 +155,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     # v0.6 用药提醒（MED_* 协议常量/路由/独立入向重组器与 med/ 实现）：仅 2.16 构建启用；
     # 2.06 共享协议文件中的相关代码全部由该宏包住，保持行为与产物不变。
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_MED=1)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_HANOI=1)
     if(CONFIG_PM_ENABLE AND CONFIG_FREERTOS_USE_TICKLESS_IDLE)
         target_link_libraries(${COMPONENT_LIB} INTERFACE
             "-Wl,--wrap=vApplicationSleep" "-Wl,--wrap=esp_light_sleep_start")

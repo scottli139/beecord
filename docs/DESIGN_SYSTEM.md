@@ -510,7 +510,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | `st-hanoi.svg` | `0 0 48 48` | `40×40`（`4,800 B`） | 汉诺塔卡常态徽章图标（暂缓开发） |
 | `st-hanoi-won.svg` | `0 0 48 48` | `40×40`（`4,800 B`） | 汉诺塔卡已通关徽章图标（暂缓开发） |
 | `st-power.svg` / `st-level.svg` | `0 0 48 48` | `40×40`（各 `4,800 B`） | 仅扩展预览参考；W2／W3 若获批开发再生成入固件 |
-| `st-crown.svg` / `st-crown-perfect.svg` | `0 0 24 24`（原生小尺寸描边保证 `18px` 清晰） | 各两档：`40×40`（活动皇冠）＋ `18×18`（静态反馈条皇冠），每款 `4,800 + 972 = 5,772 B` | 普通通关皇冠与完美通关皇冠 |
+| `st-crown.svg` / `st-crown-perfect.svg` | `0 0 24 24`（原生小尺寸描边保证 `18px` 清晰） | 各三档：`40×40`（活动皇冠亮相）＋ `28×28`（滑行末段中档）＋ `18×18`（静态反馈条皇冠），每款 `4,800 + 2,352 + 972 = 8,124 B` | 普通通关皇冠与完美通关皇冠（离散尺寸换源避免逐帧 `scale` 走 transform 慢路径） |
 
 - **SVG 绘制与光栅化规范（保证无头 Chrome、Python 光栅库与任何转换器结果一致）**：
   - 只用基本图元 `<g>/<path>/<rect>/<circle>/<ellipse>` 与 `transform="rotate(...)"/"translate(...)"`，显式填写每个形状的 `fill`／`stroke`；**禁用 `<filter>`／`feMorphology`、禁用线性／径向渐变、禁用阴影模糊、禁用外部字体文字与外链图片**。
@@ -520,8 +520,8 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
   - `sdkconfig` 已启用 `CONFIG_LV_DRAW_SW_SUPPORT_RGB565A8=y`（`sdkconfig:2727`），`lv_draw_sw_img.c:248` 对**无旋转／无缩放**的 `RGB565A8` 有专用快速混合路径；若带 `scale`/`rotation` 则走 `transform_and_recolor` 重采样（`lv_draw_sw_img.c:123`）。皇冠在 `40×40` 小面积内缩放开销很小；若实机想完全走快速路径，可把缩放拆成预烘焙离散尺寸切换或只做位移＋末端切静态图，具体在 `sim`／实机测帧后定。
   - 数据布局为**平面分离（planar）**而非交错 3 字节：前 `w*h*2` 字节是 RGB565 颜色平面（`header.stride = w*2`），紧接着后 `w*h` 字节是 A8 alpha 平面（源码依据：`lv_draw_sw_img.c:254-261` 的 `mask_buf = src_buf + w*h*2`、`mask_stride = w`，以及 `:356`／`:429`）。总字节数 = `w*h*3`，`header.cf = LV_COLOR_FORMAT_RGB565A8`；RGB565 按本机小端原生 `lv_color_t` 字节序输出（生成后用 `sim` 渲染比对原型图验收颜色与透明度）。
   - 静态 `const uint8_t` 数组放 Flash `.rodata`（`lv_image_dsc_t` 指向它），`lv_image` 直接引用，**不分配每像素 PSRAM 缓冲、不占 `desk_icons.c` 的 16 槽 ARGB8888 `ICON_BUF_POOL`**（那条管线只负责 2px 线性单色图标，继续保留给导航与功能图标）。
-  - 体积账：汉诺塔自身 2 张 `40×40` 卡图标（`9,600 B`）＋两款皇冠各两档尺寸（`11,544 B`）= **`21,144 B`（约 `20.65 KiB` Flash）**；若 W1 卡面改版也获批，再加 2 张胶囊 `40×40`（`9,600 B`）合计 **`30,744 B`（约 `30.0 KiB` Flash）**，对 `4 MiB` OTA 槽余量影响小（最终以 `idf.py size` 实测为准）。`st-power`／`st-level` 仅在 W2／W3 获批时才生成。
-  - 工具与同步门禁（将来实现阶段落地，本次未写工具脚本）：规划小型转换脚本读取上述 SVG 源文件，按目标 `w/h` 高倍超采样光栅化后量化成 `RGB565A8` C 数组（产物入仓，不引入构建期外部网络依赖）；CI／宿主检查同时校验① `desktop-2.16.html` 内 `<symbol>` 与 `prototype/icons/*.svg` 内容一致、② C 数组 `data_size == w*h*3` 与尺寸声明一致。卡徽章固定用 `40×40` 一张源即可，不需要像旧 `desk_icons` 那样按尺寸×颜色组合预生成多份 ARGB8888 缓冲。
+  - 体积账：汉诺塔自身 2 张 `40×40` 卡图标（`9,600 B`）＋两款皇冠各三档尺寸（`16,248 B`）= `25,848 B`；加 W1 2 张胶囊 `40×40`（`9,600 B`）全部交付贴纸位图合计 **`35,448 B`（约 `34.62 KiB` Flash，已由生成器核对）**，对 `4 MiB` OTA 槽余量影响小（最终以 `idf.py size` 实测为准）。`st-power`／`st-level` 仅在 W2／W3 获批时才生成。
+  - 工具与同步门禁（已落地脚本）：`firmware/tools/gen_widget_icons.py` 读取上述 SVG 源文件，用本机 Chrome canvas 4× 超采样光栅化后量化成 `RGB565A8` C 数组 `widget_icons.c/.h`（产物入仓，构建与 CI 不依赖 Chrome／网络）；校验脚本 `firmware/tools/check_widget_icons.py`（纯标准库，已挂入 `test_host` `widget_icon_check` 随 `make test` 运行）校验① `desktop-2.16.html` 内 `<symbol>` 与 `prototype/icons/*.svg` 内容一致、② C 数组 `data_size == w*h*3` 与尺寸声明一致。卡徽章固定用 `40×40` 一张源即可，不需要像旧 `desk_icons` 那样按尺寸×颜色组合预生成多份 ARGB8888 缓冲。
   - 皇冠反馈条用法：反馈条内只需 **1 个静态皇冠槽 `lv_image`（`18×18`）**，普通通关设 `st-crown` 的 `18px` 源、完美通关设 `st-crown-perfect` 的 `18px` 源；动画播放尚未落位时隐藏（不触发重排的隐藏方式），落位时显示。换肤不动这张图的像素。
 
 #### F. L0–L3 愉悦反馈分级与全局并发仲裁（防止“每个小组件都放烟花”）

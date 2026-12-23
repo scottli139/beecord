@@ -17,7 +17,7 @@
 #   main/ui/fonts/ui_font_num56.c    Montserrat Light  56px（timer：录音计时，数字+冒号+连字符）
 #   main/ui/fonts/ui_font_num64.c    Montserrat Light  64px（display：表盘时间，数字+冒号+连字符）
 #
-# 用法：bash gen.sh   （依赖 node>=18 与 npx，首次自动下载字体源到 vendor/）
+# 用法：bash gen.sh   （依赖 node>=18 与离线缓存 lv_font_conv@1.5.3；首次自动下载字体源到 vendor/）
 set -euo pipefail
 
 GEN_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -71,10 +71,11 @@ PY
 echo ">> 词表字符数: ${#CHARS}"
 
 # ---------- 3. 子集化生成 ----------
-conv() { # $1=源字体 $2=字号 $3=产物名 $4=词表
-    echo ">> $3"
-    npx --yes lv_font_conv@latest \
-        --font "$1" --size "$2" --bpp 4 --format lvgl --no-compress \
+conv() { # $1=源字体 $2=字号 $3=产物名 $4=词表 $5=bpp（默认4；med13 与仓内基线一致用2）
+    local bpp="${5:-4}"
+    echo ">> $3 (bpp=$bpp)"
+    npx --offline --yes lv_font_conv@1.5.3 \
+        --font "$1" --size "$2" --bpp "$bpp" --format lvgl --no-compress \
         --symbols "$4" \
         --output "$OUT_DIR/$3.c"
 }
@@ -95,7 +96,7 @@ conv "$VENDOR/$SHANS_BOLD"  25 ui_font_brand25 "Becord"
 
 # 2.16 用药提醒动态文案（时段名/药品名/剂量为用户输入）：GB2312 一级字 + UI 词表
 MED_CHARS="$(python3 -c "import sys; t=open(sys.argv[1],encoding='utf-8').read(); c=set(); [c.update(l.split('#',1)[0].strip()) for l in t.splitlines()]; c.update(chr(x) for x in range(0x20,0x7F)); print(''.join(sorted(c)))" "$GEN_DIR/charset_med.txt")"
-conv "$VENDOR/$SHANS_REG"   13 ui_font_med13  "$MED_CHARS"
+conv "$VENDOR/$SHANS_REG"   13 ui_font_med13  "$MED_CHARS" 2 # 与已入库基线一致保持 2bpp，避免体积翻倍
 conv "$VENDOR/$SHANS_REG"   16 ui_font_med16  "$MED_CHARS"
 
 # 大数字覆盖计时数字、冒号与未对时占位符连字符

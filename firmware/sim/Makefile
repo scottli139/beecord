@@ -62,11 +62,12 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_brand25.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
            $(FW)/ui/fonts/ui_font_med13.c $(FW)/ui/fonts/ui_font_med16.c \
-           $(FW)/sys/rtc.c $(FW)/sys/rec_intent.c $(FW)/sys/lpm_policy.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c
+           $(FW)/sys/rtc.c $(FW)/sys/rec_intent.c $(FW)/sys/lpm_policy.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c \
+           $(FW)/hanoi/hanoi_model.c $(FW)/ui/desktop/widget_icons.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
-# 2.16 桌面 sim 与 test_host 一致开启用药提醒协议/快照（W1 T2.8）
-FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -DBEECORD_HAS_MED=1
+# 2.16 桌面 sim 与 test_host 一致开启用药提醒与汉诺塔宏（仅桌面分支）
+FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -I$(FW)/hanoi -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1
 endif
 
 OBJ  := $(ROOT)/obj
@@ -146,7 +147,7 @@ themes: $(BIN)
 			sips -s format png $(SHOTS)/$$theme/$$s.bmp --out $(SHOTS)/$$theme/$$s.png >/dev/null || exit 1; \
 		done; \
 	done
-	@echo "双主题场景截图完成：$(SHOTS)/porcelain 与 $(SHOTS)/graphite（各 64 张 PNG）"
+	@echo "双主题场景截图完成：porcelain $$(ls $(SHOTS)/porcelain/*.png | wc -l | tr -d ' ') 张、graphite $$(ls $(SHOTS)/graphite/*.png | wc -l | tr -d ' ') 张 PNG（$(SHOTS)）"
 
 # 2.06 手表操作流回归（真实按键/触屏事件路径 + 假后端断言；issue #24 验收场景）
 ifeq ($(BOARD),watch)

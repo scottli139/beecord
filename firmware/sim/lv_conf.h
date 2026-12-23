@@ -5,6 +5,8 @@
 #define LV_CONF_H
 
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
+#define LV_USE_IMAGE 1
+#define LV_DRAW_SW_SUPPORT_RGB565A8 1 // 与固件 sdkconfig 显式一致
 
 // malloc 走 C 库（与固件 CONFIG_LV_USE_CLIB_MALLOC 一致）
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
