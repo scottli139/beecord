@@ -1,10 +1,11 @@
 # Beecord 发布镜像
 
-> 当前状态：**双板固件 v0.5.9 / build 640 已发布（2026-12-23），Beecord Studio 保持 v0.5.4 / build 17**。
-> 生产 `channels/stable.json*` 已切换到 0.5.9（`19c31a39…561c` / `03a733cc…4f27`）；`channels/appcast.xml` 保持 v0.5.4。
-> 7 项固件资产由受保护的 `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/`
-> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。本轮仅固件变更，双板构建、固件宿主测试与双板 0.5.8→0.5.9 真实线上 OTA 均已通过；
-> mac-test 经确认跳过（自动触发 run 已取消）。微雪项目页已更新并**提交审核，待官方审核**（公开页仍展示已发布的 0.5.8）。方案见
+> 当前状态：**双板固件 v0.5.10 / build 641 与 Beecord Studio v0.5.10 / build 18 已联合发布（2026-12-23）**。
+> 生产 `channels/stable.json*` 为 0.5.10（`21f00c1a…4b22` / `c2bd18e1…b13e`）；`channels/appcast.xml` 为 v0.5.10（`6b5b1de7…e589`）。
+> 10 项资产由受保护的 `modelscope-mirror.yml` 默认 10 资产模式（run `51256259420`）直传 ModelScope `v0.5.10/`，并通过自有 `/dl/`
+> 与 ModelScope 的匿名完整下载、SHA-256 和逐字节复核；`mac-test`（run `51247676673`）及预检（run `51247739038`）均通过。
+> 2.16 已完成 `0.5.9/640 → 0.5.10/641` 真实线上 OTA 与数据保留；本轮按用户决定仅实测 2.16（2.06 实机 OTA 未跑），生产 Studio 已完成 `0.5.4 → 0.5.10` Sparkle 升级。
+> 微雪项目页本轮未修改（公开页仍为已发布的 0.5.8，0.5.9 修订仍待官方审核）。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工

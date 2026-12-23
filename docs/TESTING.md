@@ -78,6 +78,16 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.27 v0.5.10 联合发布与 Studio 播放位置/用药误报修复验收（2026-12-23）
+
+- 最终源码 `cabe0c918310cfadd27c83b63e7dbc575a3e48ac`（tag `v0.5.10`）。Studio `0.5.10 / build 18`，双板固件 `0.5.10 / build 641`。
+- 本地门禁：`test_host` 553 checks 0 失败（`gcc-16 -Wall -Wextra -Werror` 亦全量通过）；SwiftPM `swift test` 411 项（12 环境跳过）0 失败；发布工具单测 24 项 OK（3 跳过）。`fd13dac` 的 CI `firmware-host-test` 因测试数组初始化触发 Linux gcc `missing-braces` 失败，已由 `cabe0c9` 改为 `memset` 修复。
+- CI/发布工作流：`mac-test` run `51247676673`（首次 15 分钟 macOS runner 排队取消后重跑 `completed success`）、`firmware-build` `51247676619`、`firmware-host-test` `51247676753`、预检 `app-update-release-check` `51247739038`（重跑后两 job 均通过）、`studio-release` `51251073810`、ModelScope 10 资产镜像 `modelscope-mirror` `51256259420` 均 `completed success`。
+- 资产/签名/渠道：10 项资产在 ModelScope 直连与自有 `/dl/` 固定 URL 匿名下载逐字节一致，`SHA256SUMS.txt` 全过，清单结构与远程 Ed25519 签名、DMG enclosure Ed25519 签名均独立验签通过；App/DMG codesign 与 `spctl` `Notarized Developer ID` 通过（本地重跑 `stapler validate` 出现 Apple CloudKit 网络超时，CI 内 `stapler staple`/`validate` 已通过，挂载后 App 本地 `stapler validate` 亦通过）。Release 公开为 Latest 后匿名 `releases/latest` 元数据、清单下载与 GitHub 资产 200 复核通过。`channels/stable.json*` 与 `channels/appcast.xml` 已切到本次原始字节并四/多 URL 核验。
+- 2.16 线上 OTA：正式线上渠道下从 `0.5.9 / build 640 (ota_0)` 升到 `0.5.10 / build 641 (ota_1)` 耗时 470.754s，首启确认、设置一致、SD 70 项文件保留、用药计划与计数（`planVersion=17, storeEpoch=1, maxSeq=10, dropped=2`）保留。**2.06 实机线上 OTA 本轮未执行**（按用户决定只测 2.16，2.06 生产签名包/合并镜像/CI 已验）。
+- 播放位置补偿验证：回环原样 `PlayerEngine` 测得 `Progress.position` 与送达输出设备音频时差由约 `+0.11s` 收敛至 **平均 `+0.0095s`（std 4.6 ms）**；蓝牙耳机上的主观试听留给用户复核，agent 未代听。
+- 生产 Studio：经真实 Sparkle 菜单从 `0.5.4 / build 17` 升级并重启为 `0.5.10 / build 18`（PID 10748→13124），28 个基线库/用药文件哈希不变、Keychain 两条目存在、偏好键保留（仅 Sparkle 时间与窗口位置键变化），再次菜单检查显示 `You’re up to date!` 并正常关闭。微雪页本轮未修改（公开页 0.5.8，0.5.9 修订仍待审核）。
+
 ### 2.26 v0.5.9 / build 640 稳定性与熄屏省电固件发布与双板线上 OTA 验收（2026-12-23）
 
 - **发布范围与构建**：tag `v0.5.9` 指向提交 `0610d2d975b4afb93e03816abb3234116b9729eb`（合并远端 Windows 计划文档 `5340fa7`，合并后 `firmware/`、`tools/`、`apps/` 与发布准备提交 `8d3ee44` 逐字节无差异，镜像与该源码一致）。2.06 用 IDF v5.4.4（镜像 `0x1d1000`＝1,904,640 B，SHA-256 `6d2a4222…43564f`），2.16 用 IDF v5.5.6（镜像 `0x2c1000`＝2,887,680 B，SHA-256 `500620d5…17ee9`），均在全新 `build/release-0.5.9-*` 目录用 `BEECORD_OTA=ON` 和生产 RSA-3072 密钥构建；`espsecure verify_signature --version 2` 通过，两板 lock 文件与 `CMakeLists.txt` 构建前后 `git diff` 为空。USB 合并镜像（各 12,656,640 B）与官方 v0.5.8 合并包拼法逐字节同构并逐段校验。宿主 `make -C firmware/test_host clean` 后 `make test` 全过，清单校验脚本 7 项单测通过。
