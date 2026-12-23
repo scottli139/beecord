@@ -586,15 +586,23 @@ esp_err_t esp_vfs_fat_info(const char *base_path, uint64_t *total_bytes,
 // ---------- 假提示音 ----------
 
 static bool s_beep_enabled = true;
+static uint32_t s_beep_calls;
+
+uint32_t sim_backend_beep_count(void)
+{
+    return s_beep_calls;
+}
 
 esp_err_t beep_play(beep_event_t evt)
 {
+    s_beep_calls++;
     ESP_LOGI(TAG, "beep evt=%d%s", (int)evt, s_beep_enabled ? "" : " (muted)");
     return ESP_OK;
 }
 
 esp_err_t beep_play_tone(uint16_t freq_hz, uint16_t dur_ms, int vol)
 {
+    s_beep_calls++;
     ESP_LOGI(TAG, "beep tone %uHz %ums vol=%d", freq_hz, dur_ms, vol);
     return ESP_OK;
 }

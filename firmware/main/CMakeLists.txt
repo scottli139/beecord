@@ -35,6 +35,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     # 2.16 汉诺塔与贴纸位图资产（纯模型与静态图像，不含协议；仅 2.16 编入）
     set(BEECORD_HANOI_SRCS
         "hanoi/hanoi_model.c"
+        "ui/desktop/desk_hanoi.c"
         "ui/desktop/widget_icons.c")
     set(BEECORD_HANOI_INCLUDES "hanoi")
 else()

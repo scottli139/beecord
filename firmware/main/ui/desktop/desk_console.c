@@ -99,7 +99,7 @@ static int cmd_ui(int argc, char **argv)
         return 0;
     }
     if (argc >= 3 && strcmp(argv[1], "page") == 0) {
-        // 调试导航：ui page home|list|widgets|med|sync|settings|about|appearance|rec
+        // 调试导航：ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|rec
         if (!ui_is_ready()) {
             printf("UI 未初始化\n");
             return 1;
@@ -121,10 +121,12 @@ static int cmd_ui(int argc, char **argv)
             desk_shell_navigate(DESK_PAGE_ABOUT);
         } else if (strcmp(argv[2], "appearance") == 0) {
             desk_shell_navigate(DESK_PAGE_APPEARANCE);
+        } else if (strcmp(argv[2], "hanoi") == 0) {
+            desk_shell_navigate(DESK_PAGE_HANOI);
         } else if (strcmp(argv[2], "rec") == 0) {
             desk_rec_show(true);
         } else {
-            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|rec\n");
+            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|hanoi|rec\n");
             board_display_unlock();
             return 1;
         }
@@ -169,7 +171,7 @@ static int cmd_ui(int argc, char **argv)
     if (!snap_sd && !snap_usb) {
         printf("Usage:\n  ui snap   截当前屏幕存 /sdcard/snap.bmp（配合 get snap.bmp 导出）\n"
                "  ui snapusb  Base64 BMP console output\n"
-               "  ui page home|list|sync|settings|about|appearance|rec  调试跳页\n"
+               "  ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|rec  调试跳页\n"
                "  ui format cancel|confirm\n"
                "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"

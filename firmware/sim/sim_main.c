@@ -24,6 +24,12 @@
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_med.h"
+#include "desk_overlay.h"
+#include "screen_pwr.h"
+#include "ui_toast.h"
+#ifdef BEECORD_HAS_HANOI
+#include "desk_hanoi.h"
+#endif
 #include "desk_widgets.h"
 #include "desk_rec.h"
 #include "desk_shell.h"
@@ -104,6 +110,49 @@ static void fire_acts(uint32_t now_ms)
         sim_act_t *a = &s_acts[i];
         if (!a->fired && a->at_ms <= now_ms) {
             a->fired = true;
+#ifdef BEECORD_HAS_HANOI
+            if (a->code == 90) {
+                sim_med_trigger_reminder(a->value != 0);
+                fprintf(stderr, "[sim] act t=%ums med reminder trigger=%ld\n", a->at_ms,
+                        (long)a->value);
+                continue;
+            }
+            if (a->code == 91) {
+                board_display_lock(0);
+                if (a->value != 0) desk_overlay_show_power();
+                else desk_overlay_hide_power();
+                board_display_unlock();
+                fprintf(stderr, "[sim] act t=%ums power overlay=%ld\n", a->at_ms,
+                        (long)a->value);
+                continue;
+            }
+            if (a->code == 92) {
+                (void)screen_pwr_set_on(a->value != 0);
+                fprintf(stderr, "[sim] act t=%ums screen on=%ld\n", a->at_ms, (long)a->value);
+                continue;
+            }
+            if (a->code == 93) {
+                const ui_msg_t kmsg = {
+                    .src = UI_MSG_SRC_KEY,
+                    .code = (int32_t)KEYD_KEY_KEY3,
+                    .value = (int32_t)KEYD_EVENT_CLICK,
+                };
+                (void)ui_msg_post(&kmsg);
+                fprintf(stderr, "[sim] act t=%ums KEY3 click posted\n", a->at_ms);
+                continue;
+            }
+            if (a->code == 94) {
+                sim_backend_set_power((uint8_t)a->value, false);
+                fprintf(stderr, "[sim] act t=%ums battery=%ld posted\n", a->at_ms, (long)a->value);
+                continue;
+            }
+            if (a->code == 95) {
+                sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, (uint32_t)a->value * 1000u, NULL, 0u);
+                fprintf(stderr, "[sim] act t=%ums sim bg rec start elapsed=%ld\n", a->at_ms,
+                        (long)a->value);
+                continue;
+            }
+#endif
             const ui_msg_t msg = {
                 .src = UI_MSG_SRC_DEBUG,
                 .code = a->code,
@@ -149,6 +198,308 @@ static bool overlay_showing(void)
     }
     return false;
 }
+
+#ifdef BEECORD_HAS_MED
+static bool eval_home_meter_mode(const char *mode)
+{
+    lv_obj_t *m = desk_home_sim_meter_obj();
+    if (m == NULL || mode == NULL) {
+        return false;
+    }
+    if (strcmp(mode, "hidden") == 0) {
+        return lv_obj_is_hidden(m);
+    }
+    if (strcmp(mode, "flat") != 0 && strcmp(mode, "active") != 0) {
+        return false;
+    }
+    const bool want_flat = strcmp(mode, "flat") == 0;
+    const lv_color_t want_c = want_flat ? D_CONTROL_BORDER : D_RECORDING;
+    bool ok = !lv_obj_is_hidden(m);
+    int32_t first_h = -1;
+    bool all_same = true;
+    for (uint8_t b = 0; b < 20u; b++) {
+        lv_obj_t *bar = desk_home_sim_meter_bar(b);
+        if (bar == NULL) return false;
+        const int32_t bh = lv_obj_get_height(bar);
+        const int32_t bx = lv_obj_get_x(bar);
+        const int32_t by = lv_obj_get_y(bar);
+        const lv_color_t bc = lv_obj_get_style_bg_color(bar, LV_PART_MAIN);
+        if (bx != (int32_t)(b * 5u) || by != 20 - bh || by < 0 || bh < 3 || bh > 20) {
+            ok = false;
+        }
+        if (bc.red != want_c.red || bc.green != want_c.green || bc.blue != want_c.blue) {
+            ok = false;
+        }
+        if (first_h < 0) first_h = bh;
+        else if (bh != first_h) all_same = false;
+    }
+    if (!want_flat && all_same) {
+        ok = false;
+    }
+    return ok;
+}
+
+// 只读命中网格：lv_indev_search_obj 不派发点击事件，采样点内缩 radius（位于圆角圆心处必在圆角内）。
+static bool hitgrid_check(lv_obj_t *target, int32_t inset, uint32_t *checked_out)
+{
+    if (target == NULL || lv_obj_is_hidden(target)) {
+        return false;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(target, &a);
+    if (a.x2 - a.x1 <= 2 * inset || a.y2 - a.y1 <= 2 * inset) {
+        return false;
+    }
+    uint32_t bad = 0;
+    for (int r = 0; r < 9; r++) {
+        for (int c = 0; c < 9; c++) {
+            lv_point_t pt = {
+                .x = (int16_t)(a.x1 + inset + ((a.x2 - a.x1 - 2 * inset) * c) / 8),
+                .y = (int16_t)(a.y1 + inset + ((a.y2 - a.y1 - 2 * inset) * r) / 8),
+            };
+            if (lv_indev_search_obj(lv_scr_act(), &pt) != target) {
+                bad++;
+            }
+        }
+    }
+    if (checked_out != NULL) {
+        *checked_out += 81u;
+    }
+    if (bad != 0u) {
+        fprintf(stderr, "EXPECT FAIL: hitgrid dead=%u/81 target=%p\n",
+                (unsigned)bad, (void *)target);
+        return false;
+    }
+    return true;
+}
+#endif
+
+#ifdef BEECORD_HAS_HANOI
+typedef struct {
+    uint32_t ms;
+    const char *token;
+    bool fired;
+} sim_time_check_t;
+static sim_time_check_t s_time_checks[48];
+static uint32_t s_time_check_count;
+
+static bool eval_time_token(const char *tok, uint32_t now_ms)
+{
+    (void)now_ms;
+    if (strcmp(tok, "h-fx-on") == 0) {
+        return desk_hanoi_sim_fx_active() &&
+               !lv_obj_is_hidden(desk_hanoi_sim_fx_layer()) &&
+               !desk_hanoi_sim_fx_timer_paused();
+    }
+    if (strcmp(tok, "h-fx-off") == 0) {
+        if (desk_hanoi_sim_fx_active() ||
+            !lv_obj_is_hidden(desk_hanoi_sim_fx_layer()) ||
+            !desk_hanoi_sim_fx_timer_paused() ||
+            !lv_obj_is_hidden(desk_hanoi_sim_fly_crown())) {
+            return false;
+        }
+        for (uint8_t i = 0u; i < 20u; i++) {
+            if (!lv_obj_is_hidden(desk_hanoi_sim_confetti(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (strcmp(tok, "h-crown-fly") == 0) {
+        return !lv_obj_is_hidden(desk_hanoi_sim_fly_crown()) &&
+               !lv_obj_is_hidden(desk_hanoi_sim_fx_layer()) &&
+               lv_obj_get_style_opa(desk_hanoi_sim_win_crown(), LV_PART_MAIN) == 0;
+    }
+    if (strcmp(tok, "h-crown-static") == 0) {
+        return lv_obj_is_hidden(desk_hanoi_sim_fly_crown()) &&
+               !lv_obj_is_hidden(desk_hanoi_sim_win_crown()) &&
+               lv_obj_get_style_opa(desk_hanoi_sim_win_crown(), LV_PART_MAIN) == LV_OPA_COVER;
+    }
+    if (strcmp(tok, "h-confetti-min") == 0) {
+        if (lv_obj_is_hidden(desk_hanoi_sim_fx_layer())) return false;
+        uint32_t n = 0u;
+        for (uint8_t i = 0u; i < 20u; i++) {
+            if (!lv_obj_is_hidden(desk_hanoi_sim_confetti(i))) n++;
+        }
+        return n >= 4u;
+    }
+    if (strcmp(tok, "h-confetti-none") == 0) {
+        if (lv_obj_is_hidden(desk_hanoi_sim_fx_layer())) return true;
+        for (uint8_t i = 0u; i < 20u; i++) {
+            if (!lv_obj_is_hidden(desk_hanoi_sim_confetti(i))) return false;
+        }
+        return true;
+    }
+    if (strcmp(tok, "h-safe-box") == 0) {
+        if (lv_obj_is_hidden(desk_hanoi_sim_fx_layer())) return true;
+        lv_area_t ba;
+        lv_obj_get_coords(desk_hanoi_sim_board_obj(), &ba);
+        for (uint8_t i = 0u; i < 20u; i++) {
+            lv_obj_t *p = desk_hanoi_sim_confetti(i);
+            if (lv_obj_is_hidden(p)) continue;
+            lv_area_t pa;
+            lv_obj_get_coords(p, &pa);
+            if (pa.x1 < ba.x1 + 18 || pa.x2 > ba.x2 - 18 ||
+                pa.y1 < ba.y1 + 18 || pa.y2 > ba.y2 - 22) {
+                fprintf(stderr, "safe-box violation i=%u rect=(%ld,%ld)-(%ld,%ld) board=(%ld,%ld)-(%ld,%ld)\n",
+                        (unsigned)i, (long)pa.x1, (long)pa.y1, (long)pa.x2, (long)pa.y2,
+                        (long)ba.x1, (long)ba.y1, (long)ba.x2, (long)ba.y2);
+                return false;
+            }
+        }
+        return true;
+    }
+    if (strcmp(tok, "h-med-open") == 0) return desk_med_overlay_is_visible();
+    if (strcmp(tok, "h-med-closed") == 0) return !desk_med_overlay_is_visible();
+    if (strcmp(tok, "h-rec-flat") == 0) return eval_home_meter_mode("flat");
+    if (strcmp(tok, "h-rec-live") == 0) return eval_home_meter_mode("active");
+    if (strcmp(tok, "h-pressed") == 0) {
+        lv_obj_t *btn = desk_home_sim_record_btn();
+        return btn != NULL && (lv_obj_get_state(btn) & LV_STATE_PRESSED) != 0;
+    }
+    if (strcmp(tok, "h-hitgrid-pegs") == 0) {
+        uint32_t total = 0u;
+        bool ok = true;
+        for (uint8_t p = 0u; p < 3u; p++) {
+            if (!hitgrid_check(desk_hanoi_sim_peg_obj(p), 11, &total)) ok = false;
+        }
+        fprintf(stderr, "[sim] hitgrid-pegs checked=%u ok=%d\n", (unsigned)total, ok ? 1 : 0);
+        return ok;
+    }
+    if (strcmp(tok, "hitgrid-cards") == 0) {
+        uint32_t total = 0u;
+        bool ok = true;
+        const uint8_t cn = desk_widgets_sim_card_count();
+        for (uint8_t c = 0u; c < cn; c++) {
+            lv_obj_t *card = desk_widgets_sim_card_obj(c);
+            if (card != NULL && !lv_obj_is_hidden(card)) {
+                if (!hitgrid_check(card, 13, &total)) ok = false;
+            }
+        }
+        fprintf(stderr, "[sim] hitgrid-cards checked=%u ok=%d\n", (unsigned)total, ok ? 1 : 0);
+        return ok;
+    }
+    fprintf(stderr, "unknown time token %s\n", tok);
+    return false;
+}
+
+static void fire_time_checks(uint32_t now_ms)
+{
+    for (uint32_t i = 0u; i < s_time_check_count; i++) {
+        sim_time_check_t *c = &s_time_checks[i];
+        if (!c->fired && now_ms >= c->ms) {
+            c->fired = true;
+            if (!eval_time_token(c->token, now_ms)) {
+                fprintf(stderr, "EXPECT FAIL: --expect-at t=%ums (scheduled %ums) token=%s\n",
+                        (unsigned)now_ms, (unsigned)c->ms, c->token);
+                exit(1);
+            }
+            fprintf(stderr, "[sim] expect-at t=%ums token=%s PASS\n", (unsigned)now_ms, c->token);
+        }
+    }
+}
+
+static void stress_step_ms(uint32_t step_ms)
+{
+    s_virtual_tick += step_ms;
+    board_display_lock(0);
+    lv_timer_handler();
+    board_display_unlock();
+    usleep(200);
+}
+
+static int run_fx_stress(uint32_t cycles, desk_theme_id_t initial_theme)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    for (int i = 0; i < 6; i++) stress_step_ms(50u);
+
+    // 预热三主题与跨页导航图标色键（含切到 HOME 时 NAV_HOME 高亮色），确保压力基线池占用稳定
+    const desk_theme_id_t themes[3] = { DESK_THEME_PORCELAIN, DESK_THEME_GRAPHITE,
+                                        DESK_THEME_CLASSIC };
+    for (int i = 0; i < 3; i++) {
+        (void)desk_theme_set(themes[i]);
+        desk_shell_navigate(DESK_PAGE_HOME);
+        stress_step_ms(50u);
+        desk_shell_navigate(DESK_PAGE_HANOI);
+        stress_step_ms(50u);
+    }
+    (void)desk_theme_set(initial_theme);
+    stress_step_ms(50u);
+
+    const uint32_t objects_before = object_tree_count_all();
+    const uint32_t pool_before = desk_icons_pool_used_count();
+    uint32_t bad = 0u;
+
+    for (uint32_t k = 0u; k < cycles; k++) {
+        desk_hanoi_sim_preset_near_win((k & 1u) == 0u);
+        stress_step_ms(50u);
+        desk_hanoi_sim_tap_peg(1u);
+        desk_hanoi_sim_tap_peg(2u);
+        stress_step_ms(50u);
+        stress_step_ms(50u);
+        if (!desk_hanoi_sim_fx_active()) {
+            fprintf(stderr, "EXPECT FAIL: fx-stress cycle %u FX did not start\n", (unsigned)k);
+            bad++;
+        }
+
+        switch (k % 5u) {
+        case 0: // 撤销回未通关
+            desk_hanoi_sim_undo();
+            break;
+        case 1: // 通关后“再来一局”一键重开
+            desk_hanoi_sim_reset_action();
+            break;
+        case 2: // 切走再切回：FX 中止且不重播，模型仍通关
+            desk_shell_navigate(DESK_PAGE_HOME);
+            stress_step_ms(50u);
+            desk_shell_navigate(DESK_PAGE_HANOI);
+            break;
+        case 3: // 换肤立即中止，静态皇冠立即可见
+            (void)desk_theme_set(desk_theme_current() == DESK_THEME_PORCELAIN
+                                     ? DESK_THEME_GRAPHITE
+                                     : DESK_THEME_PORCELAIN);
+            break;
+        default: // 熄屏→唤醒：FX 中止、唤醒不重播、模型保留
+            (void)screen_pwr_set_on(false);
+            stress_step_ms(50u);
+            (void)screen_pwr_set_on(true);
+            break;
+        }
+
+        stress_step_ms(100u);
+        if (desk_hanoi_sim_fx_active() || !desk_hanoi_sim_fx_timer_paused() ||
+            !lv_obj_is_hidden(desk_hanoi_sim_fx_layer())) {
+            fprintf(stderr, "EXPECT FAIL: fx-stress cycle %u not idle after interrupt\n",
+                    (unsigned)k);
+            bad++;
+        }
+        if (k % 5u >= 2u) {
+            if (!hanoi_is_won(desk_hanoi_sim_model()) ||
+                lv_obj_get_style_opa(desk_hanoi_sim_win_crown(), LV_PART_MAIN) != LV_OPA_COVER ||
+                lv_obj_is_hidden(desk_hanoi_sim_win_crown())) {
+                fprintf(stderr, "EXPECT FAIL: fx-stress cycle %u won static crown missing\n",
+                        (unsigned)k);
+                bad++;
+            }
+        }
+    }
+
+    (void)screen_pwr_set_on(true);
+    (void)desk_theme_set(initial_theme);
+    for (int i = 0; i < 6; i++) stress_step_ms(50u);
+
+    const uint32_t objects_after = object_tree_count_all();
+    const uint32_t pool_after = desk_icons_pool_used_count();
+    const unsigned long ov = (unsigned long)desk_icons_pool_overflow_count();
+    fprintf(stderr, "[sim] fx-stress cycles=%u objects=%u/%u pool=%u/%u overflow=%lu bad=%u\n",
+            (unsigned)cycles, (unsigned)objects_before, (unsigned)objects_after,
+            (unsigned)pool_before, (unsigned)pool_after, ov, (unsigned)bad);
+    if (bad != 0u || objects_after != objects_before || pool_after != pool_before || ov != 0u) {
+        return -1;
+    }
+    return 0;
+}
+#endif
 
 // --key 无头按键注入：场景装配后经 UI_MSG_SRC_KEY 投递语义键（与 keyd 实机事件
 // 同一入口），用于端到端验证按键流程（如 KEY3 单击开录走真实 ui_rec 控制任务）。
@@ -204,6 +555,23 @@ static bool parse_ptr_target(const char *s, int32_t *x, int32_t *y, int8_t *op)
         *op = 2;
         return true;
     }
+#ifdef BEECORD_HAS_MED
+    static const struct { const char *name; int8_t op; } sym_ops[] = {
+        { "h-a", 16 }, { "h-b", 17 }, { "h-c", 18 }, { "h-undo", 19 }, { "h-reset", 20 },
+        { "h-d3", 21 }, { "h-d4", 22 }, { "h-d5", 23 }, { "h-d6", 24 },
+        { "h-back", 25 }, { "h-reccap", 26 },
+        { "card-med", 27 }, { "card-hanoi", 28 },
+        { "nav-home", 29 }, { "nav-list", 30 }, { "nav-widgets", 31 },
+        { "nav-sync", 32 }, { "nav-settings", 33 },
+        { "home-recbtn", 34 }, { "home-recdot", 35 },
+    };
+    for (size_t k = 0u; k < sizeof(sym_ops) / sizeof(sym_ops[0]); k++) {
+        if (strcmp(s, sym_ops[k].name) == 0) {
+            *op = sym_ops[k].op;
+            return true;
+        }
+    }
+#endif
     char *end = NULL;
     const long px = strtol(s, &end, 10);
     if (end == s || *end != ',') {
@@ -301,6 +669,7 @@ static void usage(const char *argv0)
            "  --expect-overlay O    断言确认层（open|closed，经 layer_top 可观测）\n"
            "  --expect-rec S        断言录音态（idle|recording|paused，假后端）\n"
            "  --expect-marks N      断言录音标记数（假后端）\n"
+           "  --expect-beep-count N 断言进程启动以来提示音调用次数（游戏/FX 静音回归应为 0）\n"
 #ifdef BEECORD_HAS_MED
            "  --expect-med-overlay O  断言用药提醒层（open|closed）\n"
            "  --expect-med-unsaved N  断言用药未落盘条数\n"
@@ -315,6 +684,18 @@ static void usage(const char *argv0)
            "  --expect-home-btn-bg RRGGBB 断言录音卡当前状态实际解析背景色（十六进制 RGB）\n"
            "  --expect-home-recent H 断言最近行显隐（visible|hidden）\n"
            "  --expect-home-grid     断言主按钮圆角内 9x9 命中网格零死区且装饰不吞点击\n"
+           "  --expect-nav-active N 断言底部高亮导航（home|list|widgets|sync|settings）\n"
+#ifdef BEECORD_HAS_HANOI
+           "  --expect-hanoi-moves N 断言汉诺塔净步数\n"
+           "  --expect-hanoi-level N 断言汉诺塔层数（3..6）\n"
+           "  --expect-hanoi-won 0|1 断言汉诺塔通关状态\n"
+           "  --expect-hanoi-fx S   断言特效状态（active|idle，idle 含定时器 paused 与全池隐藏）\n"
+           "  --expect-hanoi-selected P 断言选中柱（none|0|1|2）\n"
+           "  --expect-hanoi-confirm 0|1 断言重开确认态\n"
+           "  --expect-hanoi-fb S   断言汉诺塔反馈条文字包含子串 S\n"
+           "  --expect-at ms:token  在指定虚拟时刻（50ms 整数倍）后断言 token 成立\n"
+           "  --fx-stress N         截图与终态断言前执行 N 次通关＋5 类中断压力（对象/池守恒）\n"
+#endif
 #endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
@@ -330,6 +711,7 @@ int main(int argc, char **argv)
     const char *expect_rec = NULL;
     long expect_files = -1;
     long expect_marks = -1;
+    long expect_beep_count = -1;
     int expect_overlay = -1; // 0=closed 1=open
 #ifdef BEECORD_HAS_MED
     desk_theme_id_t initial_theme = DESK_THEME_PORCELAIN;
@@ -354,6 +736,18 @@ int main(int argc, char **argv)
     const char *expect_home_btn_bg = NULL;
     const char *expect_home_recent = NULL;
     bool expect_home_grid = false;
+    bool expect_no_toast = false;
+    const char *expect_nav_active = NULL;
+#ifdef BEECORD_HAS_HANOI
+    long expect_hanoi_moves = -1;
+    long expect_hanoi_level = -1;
+    int expect_hanoi_won = -1;
+    const char *expect_hanoi_fx = NULL;
+    const char *expect_hanoi_selected = NULL;
+    int expect_hanoi_confirm = -1;
+    const char *expect_hanoi_fb = NULL;
+    uint32_t fx_stress = 0u;
+#endif
 #endif
     uint32_t frames_ms = 0; // 0 = 用场景默认
     for (int i = 1; i < argc; i++) {
@@ -389,6 +783,8 @@ int main(int argc, char **argv)
             expect_files = strtol(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--expect-marks") == 0 && i + 1 < argc) {
             expect_marks = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-beep-count") == 0 && i + 1 < argc) {
+            expect_beep_count = strtol(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--expect-rec") == 0 && i + 1 < argc) {
             expect_rec = argv[++i];
         } else if (strcmp(argv[i], "--expect-overlay") == 0 && i + 1 < argc) {
@@ -464,6 +860,40 @@ int main(int argc, char **argv)
             expect_home_recent = argv[++i];
         } else if (strcmp(argv[i], "--expect-home-grid") == 0) {
             expect_home_grid = true;
+        } else if (strcmp(argv[i], "--expect-no-toast") == 0) {
+            expect_no_toast = true;
+        } else if (strcmp(argv[i], "--expect-nav-active") == 0 && i + 1 < argc) {
+            expect_nav_active = argv[++i];
+#ifdef BEECORD_HAS_HANOI
+        } else if (strcmp(argv[i], "--expect-hanoi-moves") == 0 && i + 1 < argc) {
+            expect_hanoi_moves = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-hanoi-level") == 0 && i + 1 < argc) {
+            expect_hanoi_level = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-hanoi-won") == 0 && i + 1 < argc) {
+            expect_hanoi_won = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--expect-hanoi-fx") == 0 && i + 1 < argc) {
+            expect_hanoi_fx = argv[++i];
+        } else if (strcmp(argv[i], "--expect-hanoi-selected") == 0 && i + 1 < argc) {
+            expect_hanoi_selected = argv[++i];
+        } else if (strcmp(argv[i], "--expect-hanoi-confirm") == 0 && i + 1 < argc) {
+            expect_hanoi_confirm = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--expect-hanoi-fb") == 0 && i + 1 < argc) {
+            expect_hanoi_fb = argv[++i];
+        } else if (strcmp(argv[i], "--expect-at") == 0 && i + 1 < argc) {
+            const char *spec = argv[++i];
+            char *endp = NULL;
+            const unsigned long ms = strtoul(spec, &endp, 10);
+            if (endp == spec || *endp != ':' || s_time_check_count >= 48u) {
+                fprintf(stderr, "非法 --expect-at: %s\n", spec);
+                return 2;
+            }
+            s_time_checks[s_time_check_count].ms = (uint32_t)ms;
+            s_time_checks[s_time_check_count].token = endp + 1;
+            s_time_checks[s_time_check_count].fired = false;
+            s_time_check_count++;
+        } else if (strcmp(argv[i], "--fx-stress") == 0 && i + 1 < argc) {
+            fx_stress = (uint32_t)strtoul(argv[++i], NULL, 10);
+#endif
 #endif
         } else if (strcmp(argv[i], "--list-scenes") == 0) {
             for (uint32_t k = 0; k < sim_scene_count(); k++) {
@@ -592,6 +1022,9 @@ int main(int argc, char **argv)
             board_display_lock(0);
             lv_timer_handler();
             board_display_unlock();
+#ifdef BEECORD_HAS_HANOI
+            fire_time_checks(t);
+#endif
             // 真实控制线程（ui_rec pthread）需要真实时间片参与调度：
             // 纯虚拟时钟全速跑会在按键流程（--key）完成前结束循环
             usleep(200);
@@ -607,6 +1040,28 @@ int main(int argc, char **argv)
         board_display_lock(0);
         lv_timer_handler();
         board_display_unlock();
+#ifdef BEECORD_HAS_HANOI
+        fire_time_checks(frames_ms);
+        for (uint32_t ci = 0u; ci < s_time_check_count; ci++) {
+            if (!s_time_checks[ci].fired) {
+                fprintf(stderr, "EXPECT FAIL: --expect-at ms=%u not reached (frames_ms=%u) token=%s\n",
+                        (unsigned)s_time_checks[ci].ms, (unsigned)frames_ms,
+                        s_time_checks[ci].token);
+                return 1;
+            }
+        }
+#endif
+#ifndef BOARD_UI_FORM_WATCH
+        if (sim_pointer_failed()) {
+            fprintf(stderr, "EXPECT FAIL: pointer script had unresolved/hidden targets\n");
+            return 1;
+        }
+#endif
+#ifdef BEECORD_HAS_HANOI
+        if (fx_stress > 0u && run_fx_stress(fx_stress, initial_theme) != 0) {
+            return 1;
+        }
+#endif
         if (sim_display_dump_bmp(shot_path) != 0) {
             return 1;
         }
@@ -614,7 +1069,7 @@ int main(int argc, char **argv)
 
         // 操作流期望断言（设备模型公开快照 + layer_top 可观测确认层 + 假后端录音态）
         bool have_expect = expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
-                           expect_rec != NULL || expect_marks >= 0;
+                           expect_rec != NULL || expect_marks >= 0 || expect_beep_count >= 0;
 #ifdef BEECORD_HAS_MED
         if (expect_theme != NULL || expect_saved_theme != NULL) {
             have_expect = true;
@@ -623,9 +1078,17 @@ int main(int argc, char **argv)
             expect_med_agg != NULL || expect_med_page != NULL || expect_widget_cards >= 0 ||
             expect_wlist_peek >= 0 || expect_icons_pool_ok || expect_home_meter != NULL ||
             expect_home_title != NULL || expect_home_btn_bg != NULL ||
-            expect_home_recent != NULL || expect_home_grid) {
+            expect_home_recent != NULL || expect_home_grid || expect_nav_active != NULL ||
+            expect_no_toast) {
             have_expect = true;
         }
+#ifdef BEECORD_HAS_HANOI
+        if (expect_hanoi_moves >= 0 || expect_hanoi_level >= 0 || expect_hanoi_won >= 0 ||
+            expect_hanoi_fx != NULL || expect_hanoi_selected != NULL ||
+            expect_hanoi_confirm >= 0 || expect_hanoi_fb != NULL) {
+            have_expect = true;
+        }
+#endif
 #endif
         if (have_expect) {
             device_snapshot_t snap;
@@ -736,6 +1199,8 @@ int main(int argc, char **argv)
                         page_ok = cur == DESK_PAGE_ABOUT;
                     } else if (strcmp(expect_med_page, "appearance") == 0) {
                         page_ok = cur == DESK_PAGE_APPEARANCE;
+                    } else if (strcmp(expect_med_page, "hanoi") == 0) {
+                        page_ok = cur == DESK_PAGE_HANOI;
                     }
                 }
                 if (!page_ok) {
@@ -783,42 +1248,23 @@ int main(int argc, char **argv)
                     fails++;
                 }
             }
-            if (expect_home_meter != NULL) {
-                lv_obj_t *m = desk_home_sim_meter_obj();
-                bool ok = m != NULL;
-                if (ok && strcmp(expect_home_meter, "hidden") == 0) {
-                    ok = lv_obj_is_hidden(m);
-                } else if (ok && (strcmp(expect_home_meter, "flat") == 0 ||
-                                 strcmp(expect_home_meter, "active") == 0)) {
-                    const bool want_flat = strcmp(expect_home_meter, "flat") == 0;
-                    const lv_color_t want_c = want_flat ? D_CONTROL_BORDER : D_RECORDING;
-                    ok = !lv_obj_is_hidden(m);
-                    int32_t first_h = -1;
-                    bool all_same = true;
-                    for (uint8_t b = 0; b < 20u; b++) {
-                        lv_obj_t *bar = desk_home_sim_meter_bar(b);
-                        if (bar == NULL) { ok = false; break; }
-                        const int32_t bh = lv_obj_get_height(bar);
-                        const int32_t bx = lv_obj_get_x(bar);
-                        const int32_t by = lv_obj_get_y(bar);
-                        const lv_color_t bc = lv_obj_get_style_bg_color(bar, LV_PART_MAIN);
-                        if (bx != (int32_t)(b * 5u) || by != 20 - bh || by < 0 ||
-                            bh < 3 || bh > 20) {
-                            ok = false;
-                        }
-                        if (bc.red != want_c.red || bc.green != want_c.green ||
-                            bc.blue != want_c.blue) {
-                            ok = false;
-                        }
-                        if (first_h < 0) first_h = bh;
-                        else if (bh != first_h) all_same = false;
-                    }
-                    if (!want_flat && all_same) ok = false;
-                } else {
-                    ok = false;
+            if (expect_no_toast && ui_toast_is_visible()) {
+                fprintf(stderr, "EXPECT FAIL: toast visible but --expect-no-toast requested\n");
+                fails++;
+            }
+            if (expect_home_meter != NULL && !eval_home_meter_mode(expect_home_meter)) {
+                fprintf(stderr, "EXPECT FAIL: home-meter want %s\n", expect_home_meter);
+                fails++;
+            }
+            if (expect_nav_active != NULL) {
+                static const char *const nav_names[] = { "home", "list", "widgets", "sync", "settings" };
+                int want = -1;
+                for (int k = 0; k < 5; k++) {
+                    if (strcmp(nav_names[k], expect_nav_active) == 0) want = k;
                 }
-                if (!ok) {
-                    fprintf(stderr, "EXPECT FAIL: home-meter want %s\n", expect_home_meter);
+                if (want < 0 || desk_shell_sim_nav_active_index() != want) {
+                    fprintf(stderr, "EXPECT FAIL: nav-active got %d want %s\n",
+                            desk_shell_sim_nav_active_index(), expect_nav_active);
                     fails++;
                 }
             }
@@ -885,6 +1331,70 @@ int main(int argc, char **argv)
                     fails++;
                 }
             }
+#ifdef BEECORD_HAS_HANOI
+            if (expect_hanoi_moves >= 0 &&
+                (long)desk_hanoi_sim_model()->moves != expect_hanoi_moves) {
+                fprintf(stderr, "EXPECT FAIL: hanoi-moves=%u want %ld\n",
+                        (unsigned)desk_hanoi_sim_model()->moves, expect_hanoi_moves);
+                fails++;
+            }
+            if (expect_hanoi_level >= 0 &&
+                (long)desk_hanoi_sim_model()->n != expect_hanoi_level) {
+                fprintf(stderr, "EXPECT FAIL: hanoi-level=%u want %ld\n",
+                        (unsigned)desk_hanoi_sim_model()->n, expect_hanoi_level);
+                fails++;
+            }
+            if (expect_hanoi_won >= 0) {
+                const int got = hanoi_is_won(desk_hanoi_sim_model()) ? 1 : 0;
+                if (got != expect_hanoi_won) {
+                    fprintf(stderr, "EXPECT FAIL: hanoi-won=%d want %d\n",
+                            got, expect_hanoi_won);
+                    fails++;
+                }
+            }
+            if (expect_hanoi_fx != NULL) {
+                bool ok = false;
+                if (strcmp(expect_hanoi_fx, "active") == 0) {
+                    ok = eval_time_token("h-fx-on", frames_ms);
+                } else if (strcmp(expect_hanoi_fx, "idle") == 0) {
+                    ok = eval_time_token("h-fx-off", frames_ms);
+                    if (hanoi_is_won(desk_hanoi_sim_model()) &&
+                        (lv_obj_is_hidden(desk_hanoi_sim_win_crown()) ||
+                         lv_obj_get_style_opa(desk_hanoi_sim_win_crown(), LV_PART_MAIN) != LV_OPA_COVER)) {
+                        ok = false;
+                    }
+                }
+                if (!ok) {
+                    fprintf(stderr, "EXPECT FAIL: hanoi-fx want %s\n", expect_hanoi_fx);
+                    fails++;
+                }
+            }
+            if (expect_hanoi_selected != NULL) {
+                const int want = strcmp(expect_hanoi_selected, "none") == 0
+                                     ? -1 : atoi(expect_hanoi_selected);
+                if (desk_hanoi_sim_selected() != want) {
+                    fprintf(stderr, "EXPECT FAIL: hanoi-selected=%d want %d\n",
+                            desk_hanoi_sim_selected(), want);
+                    fails++;
+                }
+            }
+            if (expect_hanoi_confirm >= 0) {
+                const int got = desk_hanoi_sim_confirm_reset() ? 1 : 0;
+                if (got != expect_hanoi_confirm) {
+                    fprintf(stderr, "EXPECT FAIL: hanoi-confirm=%d want %d\n",
+                            got, expect_hanoi_confirm);
+                    fails++;
+                }
+            }
+            if (expect_hanoi_fb != NULL) {
+                const char *fb = lv_label_get_text(desk_hanoi_sim_fb_label());
+                if (fb == NULL || strstr(fb, expect_hanoi_fb) == NULL) {
+                    fprintf(stderr, "EXPECT FAIL: hanoi-fb got '%s' want substr '%s'\n",
+                            fb != NULL ? fb : "(null)", expect_hanoi_fb);
+                    fails++;
+                }
+            }
+#endif
 #endif
             if (expect_storage != NULL) {
                 int want = -1;
@@ -936,6 +1446,12 @@ int main(int argc, char **argv)
             if (expect_marks >= 0 && (long)sim_backend_rec_mark_count() != expect_marks) {
                 fprintf(stderr, "EXPECT FAIL: marks=%u want %ld\n",
                         (unsigned)sim_backend_rec_mark_count(), expect_marks);
+                fails++;
+            }
+            if (expect_beep_count >= 0 &&
+                (long)sim_backend_beep_count() != expect_beep_count) {
+                fprintf(stderr, "EXPECT FAIL: beep-count=%u want %ld\n",
+                        (unsigned)sim_backend_beep_count(), expect_beep_count);
                 fails++;
             }
             if (expect_overlay >= 0 && (int)overlay != expect_overlay) {

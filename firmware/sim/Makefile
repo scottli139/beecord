@@ -64,7 +64,8 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_num56.c $(FW)/ui/fonts/ui_font_num64.c \
            $(FW)/ui/fonts/ui_font_med13.c $(FW)/ui/fonts/ui_font_med16.c \
            $(FW)/sys/rtc.c $(FW)/sys/rec_intent.c $(FW)/sys/lpm_policy.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c \
-           $(FW)/hanoi/hanoi_model.c $(FW)/ui/desktop/widget_icons.c
+           $(FW)/hanoi/hanoi_model.c $(FW)/ui/desktop/desk_hanoi.c \
+           $(FW)/ui/desktop/widget_icons.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
 # 2.16 桌面 sim 与 test_host 一致开启用药提醒与汉诺塔宏（仅桌面分支）
@@ -181,6 +182,7 @@ flows: $(BIN)
 else
 flows: $(BIN)
 	@mkdir -p $(SHOTS)/flows
+	@rm -f $(SHOTS)/flows/*.bmp $(SHOTS)/flows/*.png
 	# 五导航必须经 s_nav_defs 映射到页面枚举，覆盖插入用药页后的同步/设置错位。
 	$(BIN) --scene home --ptr tap@200:64,436 --frames-ms 800 \
 		--expect-med-page home --shot $(SHOTS)/flows/nav-home.bmp
@@ -267,15 +269,15 @@ flows: $(BIN)
 	$(BIN) --scene med-amend --act 200:6:5 --frames-ms 1500 \
 		--expect-med-agg 0:partial --expect-med-sync 3 \
 		--shot $(SHOTS)/flows/med-amend-item.bmp
-	# W1 贴纸卡与通用五槽卡列表：整卡热区（贴纸图标/主文案/进度豆）、1～2 卡不滚动、≥3 卡滚动与第 3/4 卡点击。
+	# W1 贴纸卡与通用五槽卡列表：整卡热区（贴纸图标/主文案/进度豆）、生产双卡不滚动、≥3 卡滚动与第 3/4 卡点击。
 	$(BIN) --scene wcard-med-due --ptr tap@200:60,135 --frames-ms 800 \
-		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-icon.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:150,138 --frames-ms 800 \
-		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-title.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:415,138 --frames-ms 800 \
-		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-beans.bmp
 	$(BIN) --scene wcard-med-due --ptr down@200:240,150 --ptr up@600 --frames-ms 900 \
 		--expect-med-page med --shot $(SHOTS)/flows/wcard-press-release.bmp
@@ -286,21 +288,21 @@ flows: $(BIN)
 		--expect-widget-cards 3 --expect-wlist-peek 56 --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wlist-3cards-top-classic.bmp
 	$(BIN) --scene wlist-sim-3cards --ptr tap@200:240,370 --frames-ms 800 \
-		--expect-med-page list --shot $(SHOTS)/flows/wlist-3cards-tap-peek.bmp
+		--expect-med-page hanoi --shot $(SHOTS)/flows/wlist-3cards-tap-peek.bmp
 	$(BIN) --scene wlist-sim-3cards --ptr tap@200:240,270 --frames-ms 800 \
 		--expect-med-page sync --shot $(SHOTS)/flows/wlist-3cards-tap-second.bmp
 	$(BIN) --scene wlist-sim-3cards --ptr down@200:240,360 --ptr move@300:240,250 \
 		--ptr move@400:240,140 --ptr up@500 \
 		--ptr tap@1200:240,300 --frames-ms 1600 \
-		--expect-med-page list --expect-icons-pool-ok \
+		--expect-med-page hanoi --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wlist-3cards-scroll-tap-third.bmp
 	$(BIN) --scene wlist-sim-4cards --ptr down@200:240,360 --ptr move@300:240,200 \
 		--ptr move@400:240,60 --ptr up@500 \
 		--ptr tap@1200:240,330 --frames-ms 1600 \
-		--expect-med-page settings --expect-icons-pool-ok \
+		--expect-med-page hanoi --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wlist-4cards-scroll-tap-fourth.bmp
 	$(BIN) --scene wcard-med-done --theme porcelain --theme-cycles 100 --frames-ms 800 \
-		--expect-theme porcelain --expect-widget-cards 1 --expect-icons-pool-ok \
+		--expect-theme porcelain --expect-widget-cards 2 --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-theme-cycles-100.bmp
 	# 首页 H1：外框几何、按压色、暂停“已暂停”修正、KEY3 双击暂停/继续、电平微柱状态、细轨间距、9×9 命中网格与池容量。
 	$(BIN) --scene home --theme porcelain --frames-ms 800 \
@@ -357,6 +359,146 @@ flows: $(BIN)
 	$(BIN) --scene home-recording --theme porcelain --theme-cycles 100 --frames-ms 800 \
 		--expect-home-meter active --expect-home-grid --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/home-h1-theme-cycles-100.bmp
+	# H1 符号指针与 --expect-at 时刻断言补充
+	$(BIN) --scene home-recording --expect-at 450:h-rec-live --expect-at 650:h-rec-live \
+		--frames-ms 800 --expect-home-meter active --shot $(SHOTS)/flows/h1-at-rec-live.bmp
+	$(BIN) --scene home --ptr down@100:home-recbtn --expect-at 200:h-pressed --ptr up@400 \
+		--frames-ms 1500 --expect-rec recording --expect-med-page rec \
+		--shot $(SHOTS)/flows/h1-at-pressed.bmp
+	$(BIN) --scene home --ptr tap@200:home-recdot --frames-ms 1500 \
+		--expect-rec recording --expect-med-page rec --shot $(SHOTS)/flows/h1-recdot-symbol.bmp
+	# 汉诺塔两拍玩法、撤销/重开确认/难度锁定/蜂鸣 0 与点阵零死区
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-b --frames-ms 800 \
+		--expect-hanoi-moves 1 --expect-hanoi-selected none --expect-no-toast --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-move-ok.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-a --frames-ms 800 \
+		--expect-hanoi-moves 0 --expect-hanoi-selected none --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-cancel-sel.bmp
+	$(BIN) --scene hanoi-empty-notice --frames-ms 800 \
+		--expect-hanoi-moves 0 --expect-hanoi-selected none --expect-hanoi-fb "这根柱是空的" \
+		--expect-no-toast --expect-beep-count 0 --shot $(SHOTS)/flows/h-empty-notice.bmp
+	$(BIN) --scene hanoi-invalid --ptr tap@20:h-c --frames-ms 600 \
+		--expect-hanoi-moves 3 --expect-hanoi-selected 0 --expect-hanoi-fb "仍选中 A 柱" \
+		--expect-no-toast --expect-beep-count 0 --shot $(SHOTS)/flows/h-invalid-keep-sel.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-b --ptr tap@320:h-undo --frames-ms 900 \
+		--expect-hanoi-moves 0 --expect-hanoi-won 0 --expect-hanoi-selected none \
+		--expect-beep-count 0 --shot $(SHOTS)/flows/h-undo-btn.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-b --ptr tap@320:h-reset --frames-ms 900 \
+		--expect-hanoi-moves 1 --expect-hanoi-confirm 1 --expect-hanoi-fb "确认重开" \
+		--expect-beep-count 0 --shot $(SHOTS)/flows/h-restart-step1.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-b --ptr tap@320:h-reset --ptr tap@520:h-a \
+		--frames-ms 1000 --expect-hanoi-moves 1 --expect-hanoi-confirm 0 --expect-hanoi-selected 0 \
+		--shot $(SHOTS)/flows/h-restart-cancel-peg.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-a --ptr tap@170:h-b --ptr tap@320:h-reset --ptr tap@520:h-reset \
+		--frames-ms 1000 --expect-hanoi-moves 0 --expect-hanoi-confirm 0 --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-restart-confirm2.bmp
+	$(BIN) --scene hanoi-won --ptr tap@20:h-reset --frames-ms 600 \
+		--expect-hanoi-moves 0 --expect-hanoi-won 0 --expect-hanoi-confirm 0 --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-won-again-once.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-d5 --ptr tap@170:h-a --ptr tap@320:h-b --ptr tap@470:h-d6 \
+		--frames-ms 900 --expect-hanoi-level 5 --expect-hanoi-moves 1 --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-diff-lock.bmp
+	$(BIN) --scene hanoi-recording --ptr tap@20:h-a --ptr tap@170:h-b --frames-ms 800 \
+		--expect-hanoi-moves 6 --expect-hanoi-fb "后台录音中" --expect-rec recording \
+		--expect-beep-count 0 --shot $(SHOTS)/flows/h-recording-capsule-play.bmp
+	$(BIN) --scene hanoi-recording --ptr tap@20:h-reccap --frames-ms 800 \
+		--expect-med-page rec --expect-rec recording --shot $(SHOTS)/flows/h-rec-cap-open.bmp
+	$(BIN) --scene hanoi-six --expect-at 300:h-hitgrid-pegs --frames-ms 800 \
+		--expect-hanoi-level 6 --expect-hanoi-selected 0 --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/h-peg-hitgrid-static.bmp
+	# 底部 5 导航映射与小组件高亮归属、入口贴纸卡/返回键往返与模型保留
+	$(BIN) --scene hanoi --ptr tap@20:nav-home --frames-ms 700 \
+		--expect-med-page home --expect-nav-active home --expect-hanoi-fx idle \
+		--shot $(SHOTS)/flows/h-nav-home.bmp
+	$(BIN) --scene hanoi --ptr tap@20:nav-list --frames-ms 700 \
+		--expect-med-page list --expect-nav-active list --shot $(SHOTS)/flows/h-nav-list.bmp
+	$(BIN) --scene hanoi --ptr tap@20:nav-widgets --frames-ms 700 \
+		--expect-med-page widgets --expect-nav-active widgets --shot $(SHOTS)/flows/h-nav-widgets.bmp
+	$(BIN) --scene hanoi --ptr tap@20:nav-sync --frames-ms 700 \
+		--expect-med-page sync --expect-nav-active sync --shot $(SHOTS)/flows/h-nav-sync.bmp
+	$(BIN) --scene hanoi --ptr tap@20:nav-settings --frames-ms 700 \
+		--expect-med-page settings --expect-nav-active settings --shot $(SHOTS)/flows/h-nav-settings.bmp
+	$(BIN) --scene home --ptr tap@20:nav-widgets --ptr tap@200:card-hanoi \
+		--expect-at 150:hitgrid-cards --frames-ms 800 --expect-med-page hanoi \
+		--expect-nav-active widgets --expect-hanoi-level 4 --shot $(SHOTS)/flows/h-entry-card.bmp
+	$(BIN) --scene widgets-med --ptr tap@200:card-hanoi --expect-at 150:hitgrid-cards --frames-ms 800 \
+		--expect-widget-cards 2 --expect-med-page hanoi --expect-nav-active widgets \
+		--shot $(SHOTS)/flows/h-widgets-default-card-hanoi.bmp
+	$(BIN) --scene widgets-hanoi --ptr tap@20:card-med --frames-ms 700 \
+		--expect-med-page med --expect-nav-active widgets --shot $(SHOTS)/flows/h-card-med-entry.bmp
+	$(BIN) --scene widgets-hanoi-progress --ptr tap@20:card-hanoi --frames-ms 700 \
+		--expect-med-page hanoi --expect-hanoi-level 4 --expect-hanoi-moves 12 \
+		--shot $(SHOTS)/flows/h-progress-card-model.bmp
+	$(BIN) --scene hanoi --ptr tap@20:h-back --frames-ms 700 \
+		--expect-med-page widgets --expect-nav-active widgets --shot $(SHOTS)/flows/h-back-btn.bmp
+	# L3 通关特效时序（0..500 飞冠、>=500 静态交接、1200ms 落终态）、安全包络、对象池与逐字节终态一致
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--expect-at 450:h-fx-on --expect-at 450:h-crown-fly --expect-at 450:h-confetti-min \
+		--expect-at 450:h-safe-box --expect-at 600:h-safe-box --expect-at 850:h-crown-static \
+		--expect-at 850:h-fx-on --expect-at 1000:h-safe-box --expect-at 1550:h-fx-off \
+		--expect-at 1550:h-crown-static --expect-hanoi-won 1 --expect-hanoi-moves 15 \
+		--expect-hanoi-fx idle --expect-no-toast --expect-beep-count 0 --frames-ms 1600 \
+		--shot $(SHOTS)/flows/fx-settle-final.bmp
+	$(BIN) --scene hanoi-won --theme porcelain --frames-ms 1600 \
+		--expect-hanoi-won 1 --expect-hanoi-moves 15 --expect-hanoi-fx idle \
+		--shot $(SHOTS)/flows/hanoi-won-static.bmp
+	@cmp -s $(SHOTS)/flows/fx-settle-final.bmp $(SHOTS)/flows/hanoi-won-static.bmp || \
+		{ echo "EXPECT FAIL: FX settle BMP differs from static hanoi-won BMP"; exit 1; }
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--expect-at 450:h-fx-on --expect-at 450:h-hitgrid-pegs --frames-ms 800 \
+		--expect-hanoi-won 1 --expect-beep-count 0 --shot $(SHOTS)/flows/fx-hitgrid-mid.bmp
+	$(BIN) --scene hanoi-near-win --fx-stress 50 --theme-cycles 100 \
+		--expect-hanoi-fx idle --expect-icons-pool-ok --expect-no-toast --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/fx-stress50-themes100.bmp
+	# L3 全中断矩阵：撤销、移出 C 盘、切页离开再回、换肤、熄屏唤醒、用药提醒（含点击穿透防护）、关机层、KEY3、低电
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c --ptr tap@420:h-undo \
+		--expect-at 450:h-fx-on --expect-at 600:h-fx-off --frames-ms 1200 \
+		--expect-hanoi-won 0 --expect-hanoi-moves 14 --expect-hanoi-fx idle --expect-no-toast \
+		--shot $(SHOTS)/flows/fx-undo-int.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c --ptr tap@400:h-c --ptr tap@560:h-a \
+		--expect-at 450:h-fx-on --expect-at 750:h-fx-off --frames-ms 1200 \
+		--expect-hanoi-won 0 --expect-hanoi-moves 16 --expect-hanoi-selected none --expect-no-toast \
+		--shot $(SHOTS)/flows/fx-move-out-int.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--ptr tap@400:nav-home --ptr tap@650:nav-widgets --ptr tap@900:card-hanoi \
+		--expect-at 600:h-fx-off --expect-at 1250:h-crown-static --expect-at 1250:h-fx-off \
+		--frames-ms 1500 --expect-med-page hanoi --expect-nav-active widgets \
+		--expect-hanoi-won 1 --expect-hanoi-fx idle --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/fx-nav-away-back.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c --act 400:7:2 \
+		--expect-at 350:h-fx-on --expect-at 500:h-fx-off --expect-at 500:h-crown-static \
+		--frames-ms 1100 --expect-theme graphite --expect-hanoi-won 1 --expect-hanoi-fx idle \
+		--expect-beep-count 0 --shot $(SHOTS)/flows/fx-theme-int.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--act 400:92:0 --act 850:92:1 --expect-at 500:h-fx-off --expect-at 500:h-confetti-none \
+		--expect-at 950:h-fx-off --expect-at 950:h-crown-static --frames-ms 1200 \
+		--expect-hanoi-won 1 --expect-hanoi-fx idle --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/fx-screen-off-on.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--act 400:90:1 --act 1050:90:0 --ptr tap@650:h-b \
+		--expect-at 600:h-med-open --expect-at 600:h-fx-off \
+		--expect-at 1200:h-med-closed --expect-at 1200:h-crown-static \
+		--frames-ms 1300 --expect-med-overlay closed --expect-hanoi-won 1 \
+		--expect-hanoi-fx idle --expect-hanoi-moves 15 \
+		--shot $(SHOTS)/flows/fx-med-reminder.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c \
+		--act 400:91:1 --act 900:91:0 --expect-at 550:h-fx-off --expect-at 1000:h-crown-static \
+		--frames-ms 1150 --expect-overlay closed --expect-hanoi-won 1 --expect-hanoi-fx idle \
+		--shot $(SHOTS)/flows/fx-power-overlay.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c --act 400:93:0 \
+		--frames-ms 1800 --expect-med-page rec --expect-rec recording --expect-hanoi-fx idle \
+		--shot $(SHOTS)/flows/fx-key3-open-rec.bmp
+	$(BIN) --scene hanoi-near-win --act 100:95:252 --ptr tap@20:h-b --ptr tap@170:h-c --act 500:93:0 \
+		--expect-at 450:h-fx-on --expect-at 600:h-fx-off --expect-at 600:h-crown-static \
+		--frames-ms 1700 --expect-med-page hanoi --expect-rec idle --expect-hanoi-won 1 \
+		--expect-hanoi-fx idle --shot $(SHOTS)/flows/fx-key3-stop-toast.bmp
+	$(BIN) --scene hanoi-near-win --ptr tap@20:h-b --ptr tap@170:h-c --act 400:94:10 \
+		--expect-at 500:h-fx-off --expect-at 500:h-crown-static --frames-ms 1000 \
+		--expect-hanoi-won 1 --expect-hanoi-fx idle --shot $(SHOTS)/flows/fx-low-bat-mid.bmp
+	$(BIN) --scene hanoi-near-win --act 100:94:10 --ptr tap@20:h-b --ptr tap@170:h-c \
+		--expect-at 350:h-fx-off --expect-at 350:h-crown-static --frames-ms 1000 \
+		--expect-hanoi-won 1 --expect-hanoi-fx idle --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/fx-low-bat-prevent.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

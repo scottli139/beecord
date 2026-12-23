@@ -28,6 +28,12 @@ void sim_pointer_tap(uint32_t at_ms, int32_t x, int32_t y);
 bool sim_pointer_down_op(uint32_t at_ms, uint8_t op);
 bool sim_pointer_tap_op(uint32_t at_ms, uint8_t op);
 
+// 桌面形态（非 BOARD_UI_FORM_WATCH）符号操作码 16..35：
+// 16..18=h-a/b/c 19=h-undo 20=h-reset 21..24=h-d3..d6 25=h-back 26=h-reccap
+// 27=card-med 28=card-hanoi 29..33=nav-home/list/widgets/sync/settings
+// 34=home-recbtn 35=home-recdot（坐标在生效时刻按实时 lv_obj_get_coords 中心解析，隐藏则判失败）
+bool sim_pointer_failed(void);
+
 // 主循环在每个虚拟时刻推进前调用：把到期的脚本事件应用到 indev 状态
 void sim_pointer_apply(uint32_t now_ms);
 

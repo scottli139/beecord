@@ -1,4 +1,4 @@
-// Beecord 2.16 小组件页（通用五槽贴纸卡列表；W1 已交付，W2/W3 功能未交付不显示）。
+// Beecord 2.16 小组件页（通用五槽贴纸卡列表；生产显示 W1＋汉诺塔入口卡（宏开时），W2/W3 不显示）。
 #pragma once
 
 #include <stdint.h>
@@ -15,13 +15,14 @@ void desk_widgets_apply_theme(void);
 void desk_widgets_render(const med_snapshot_t *snap);
 
 #ifndef ESP_PLATFORM
-// 仿真专用测试注入口（不进目标固件编译与链接符号表）：在工具位插入 0..3 张模拟工具卡以验证
-// “工具在前”排序与 ≥3 张纵向滚动列表机制。
+// 仿真专用测试注入口（不进目标固件编译与链接符号表）：在 W1 与汉诺塔之间插入 0..2 张模拟工具卡
+// （列表池共 4 槽：W1＋最多 2 张模拟工具＋汉诺塔），验证“工具在前、娱乐在后”与 ≥3 张纵向滚动列表机制。
 void desk_widgets_sim_set_mock_tools(uint8_t count);
 uint8_t desk_widgets_sim_card_count(void);
 lv_obj_t *desk_widgets_sim_card_obj(uint8_t slot);
 lv_obj_t *desk_widgets_sim_list_obj(void);
 uint8_t desk_widgets_sim_foot_inner_visible(void);
+int desk_widgets_sim_hanoi_slot(void); // 无汉诺塔卡时返回 -1
 #endif
 
 #ifdef __cplusplus

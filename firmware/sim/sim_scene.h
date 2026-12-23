@@ -5,6 +5,7 @@
 // 不复制业务逻辑。
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -22,6 +23,8 @@ const sim_scene_t *sim_scene_at(uint32_t index);
 const sim_scene_t *sim_scene_find(const char *name);
 // 应用场景：重置后端基线 → 场景增量 → 导航/浮层（ui_init 完成后调用）
 void sim_scene_apply(const sim_scene_t *scene);
+// 仿真专用：立即触发/关闭真实用药提醒（经 med 快照子通道发布，桌面 sim 使用）
+void sim_med_trigger_reminder(bool on);
 
 #ifdef __cplusplus
 }

@@ -4,6 +4,9 @@
 #include <stdio.h>
 
 #include "desk_appearance.h"
+#ifdef BEECORD_HAS_HANOI
+#include "desk_hanoi.h"
+#endif
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_list.h"
@@ -71,11 +74,16 @@ static void nav_clicked(lv_event_t *e)
 
 static void nav_update(void)
 {
-    const desk_page_t active = (s_current == DESK_PAGE_ABOUT ||
-                                s_current == DESK_PAGE_APPEARANCE)
-                                   ? DESK_PAGE_SETTINGS
-                                   : s_current == DESK_PAGE_MED ? DESK_PAGE_WIDGETS
-                                                                : s_current;
+    desk_page_t active = s_current;
+    if (s_current == DESK_PAGE_ABOUT || s_current == DESK_PAGE_APPEARANCE) {
+        active = DESK_PAGE_SETTINGS;
+    } else if (s_current == DESK_PAGE_MED
+#ifdef BEECORD_HAS_HANOI
+               || s_current == DESK_PAGE_HANOI
+#endif
+    ) {
+        active = DESK_PAGE_WIDGETS;
+    }
     const uint8_t theme = (uint8_t)desk_theme_effective();
     for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         const bool on = s_nav_defs[i].page == active;
@@ -194,6 +202,10 @@ void desk_shell_create(lv_obj_t *screen)
     desk_about_create(s_pages[DESK_PAGE_ABOUT]);
     s_pages[DESK_PAGE_APPEARANCE] = page_obj_create(container);
     desk_appearance_create(s_pages[DESK_PAGE_APPEARANCE]);
+#ifdef BEECORD_HAS_HANOI
+    s_pages[DESK_PAGE_HANOI] = page_obj_create(container);
+    desk_hanoi_create(s_pages[DESK_PAGE_HANOI]);
+#endif
 
     nav_create(screen); // 导航最后创建，z 序在页面之上
     desk_shell_navigate(DESK_PAGE_HOME);
@@ -227,6 +239,9 @@ void desk_shell_refresh_theme(void)
     desk_sync_apply_theme();
     desk_widgets_apply_theme();
     desk_med_apply_theme();
+#ifdef BEECORD_HAS_HANOI
+    desk_hanoi_apply_theme();
+#endif
     desk_rec_apply_theme();
     desk_overlay_apply_theme();
     ui_ota_overlay_apply_theme();
@@ -284,6 +299,9 @@ bool desk_shell_power_charging(void)
 
 void desk_shell_render(const device_snapshot_t *snapshot)
 {
+#ifdef BEECORD_HAS_HANOI
+    desk_hanoi_render();
+#endif
     desk_home_render(snapshot);
     desk_list_render(snapshot);
     desk_sync_render(snapshot);
@@ -392,3 +410,21 @@ void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot)
     }
     lv_label_set_text(meta, buf);
 }
+
+#ifndef ESP_PLATFORM
+int desk_shell_sim_nav_active_index(void)
+{
+    for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
+        if (s_nav_items[i] != NULL && !lv_obj_is_hidden(s_nav_items[i]) &&
+            lv_obj_get_style_bg_opa(s_nav_items[i], LV_PART_MAIN) == LV_OPA_COVER) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+lv_obj_t *desk_shell_sim_nav_item_obj(uint8_t index)
+{
+    return index < DESK_NAV_COUNT ? s_nav_items[index] : NULL;
+}
+#endif

@@ -75,6 +75,8 @@ void sim_backend_set_med_prompt(int slot_index, bool active);
 void sim_backend_set_med_unsaved(uint32_t count);
 #endif
 
+uint32_t sim_backend_beep_count(void); // 进程启动以来 beep_play/beep_play_tone 调用次数
+
 #ifdef __cplusplus
 }
 #endif

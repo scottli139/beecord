@@ -23,6 +23,7 @@ typedef enum {
     DESK_PAGE_SETTINGS,
     DESK_PAGE_ABOUT, // 设置二级页；导航高亮仍归设置
     DESK_PAGE_APPEARANCE, // 设置二级页（P3 外观）；导航高亮仍归设置
+    DESK_PAGE_HANOI,   // 汉诺塔二级页（2.16）；导航高亮归小组件
     DESK_PAGE_COUNT,
 } desk_page_t;
 
@@ -60,6 +61,12 @@ void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot);
 const char *desk_ble_status_text(const device_snapshot_t *snapshot);
 // 页头 meta 的 BLE 开关归并：off/error→false，其余→true
 bool desk_ble_is_on(const device_snapshot_t *snapshot);
+
+#ifndef ESP_PLATFORM
+// 仿真只读观测（不进目标固件）
+int desk_shell_sim_nav_active_index(void);
+lv_obj_t *desk_shell_sim_nav_item_obj(uint8_t index);
+#endif
 
 #ifdef __cplusplus
 }

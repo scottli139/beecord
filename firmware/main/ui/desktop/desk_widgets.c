@@ -1,5 +1,5 @@
 // Beecord 2.16 小组件页：通用五槽贴纸 Feature Card 列表。
-// 生产只放已交付卡（W1，及 Phase 4 接入的汉诺塔候选），W2／W3 功能未交付不出现、无占位卡。
+// 生产放已交付 W1 与（BEECORD_HAS_HANOI 下）汉诺塔入口卡（工具在前、娱乐在后），W2／W3 不出现、无占位卡。
 // 列表 1～2 张不滚动（页脚钉底），≥3 张纵向滚动（页脚内收列表末尾、N 项副标题、第 3 卡露出）。
 #include "desk_widgets.h"
 
@@ -14,6 +14,9 @@
 #define DWIDGET_EXT_RAM
 #endif
 
+#ifdef BEECORD_HAS_HANOI
+#include "desk_hanoi.h"
+#endif
 #include "desk_med.h"
 #include "desk_theme.h"
 #include "desk_wcard.h"
@@ -281,6 +284,23 @@ static void build_mock_tool_card(uint8_t mock_idx, uint8_t slot, uint8_t *out_ca
 }
 #endif
 
+#ifdef BEECORD_HAS_HANOI
+static void build_hanoi_card(uint8_t *out_cards_n)
+{
+    const uint8_t k = *out_cards_n;
+    if (k >= WLIST_POOL) {
+        return;
+    }
+    wcard_model_t *m = &s_models[k];
+    desk_hanoi_fill_wcard_model(m, s_state[k], sizeof(s_state[k]),
+                                s_meta[k], sizeof(s_meta[k]),
+                                s_pill[k], sizeof(s_pill[k]),
+                                s_desc[k], sizeof(s_desc[k]));
+    s_slot_target[k] = DESK_PAGE_HANOI;
+    (*out_cards_n)++;
+}
+#endif
+
 static void apply_list_layout(uint8_t n)
 {
     if (n == s_cards_n) {
@@ -317,14 +337,23 @@ static void rebuild(const med_snapshot_t *snap, bool force_theme)
 {
     uint8_t n = 0;
     build_med_card(snap, &n);
+#ifdef BEECORD_HAS_HANOI
+    const uint8_t mock_limit = (uint8_t)(WLIST_POOL - 1u); // 末尾给汉诺塔预留 1 槽
+#else
+    const uint8_t mock_limit = (uint8_t)WLIST_POOL;
+#endif
 #ifndef ESP_PLATFORM
-    for (uint8_t m = 0; m < s_sim_mock_tools && n < WLIST_POOL; m++) {
+    for (uint8_t m = 0; m < s_sim_mock_tools && n < mock_limit; m++) {
         build_mock_tool_card(m, n, &n);
     }
 #endif
+#ifdef BEECORD_HAS_HANOI
+    build_hanoi_card(&n);
+#endif
 
+    const bool two_game = (n == 2u && s_slot_target[1] == DESK_PAGE_HANOI);
     const char *foot = n >= 3u ? FOOT_SCROLL
-                     : (n >= 2u ? FOOT_GAME : FOOT_W1_ONLY);
+                     : (two_game ? FOOT_GAME : FOOT_W1_ONLY);
     if (strcmp(lv_label_get_text(s_foot_outer), foot) != 0) {
         lv_label_set_text(s_foot_outer, foot);
     }
@@ -408,6 +437,9 @@ void desk_widgets_apply_theme(void)
     const med_snapshot_t *snap = desk_shell_med_snapshot();
     rebuild(snap, true);
     s_hash = fnv1a_bytes(((const uint8_t *)snap) + 4u, sizeof(*snap) - 4u);
+#ifdef BEECORD_HAS_HANOI
+    s_hash ^= desk_hanoi_card_sig() * 2654435761u;
+#endif
 #ifndef ESP_PLATFORM
     s_hash ^= (uint32_t)s_sim_mock_tools * 2654435761u;
 #endif
@@ -428,6 +460,9 @@ void desk_widgets_render(const med_snapshot_t *snap)
     }
 
     uint32_t h = fnv1a_bytes(((const uint8_t *)snap) + 4u, sizeof(*snap) - 4u);
+#ifdef BEECORD_HAS_HANOI
+    h ^= desk_hanoi_card_sig() * 2654435761u;
+#endif
 #ifndef ESP_PLATFORM
     h ^= (uint32_t)s_sim_mock_tools * 2654435761u;
 #endif
@@ -442,8 +477,8 @@ void desk_widgets_render(const med_snapshot_t *snap)
 #ifndef ESP_PLATFORM
 void desk_widgets_sim_set_mock_tools(uint8_t count)
 {
-    if (count > 3u) {
-        count = 3u;
+    if (count > 2u) {
+        count = 2u;
     }
     s_sim_mock_tools = count;
     s_hash_valid = false;
@@ -473,5 +508,15 @@ lv_obj_t *desk_widgets_sim_list_obj(void)
 uint8_t desk_widgets_sim_foot_inner_visible(void)
 {
     return (s_foot_inner != NULL && !lv_obj_is_hidden(s_foot_inner)) ? 1u : 0u;
+}
+
+int desk_widgets_sim_hanoi_slot(void)
+{
+    for (uint8_t k = 0u; k < WLIST_POOL && k < s_cards_n; k++) {
+        if (s_slot_target[k] == DESK_PAGE_HANOI) {
+            return (int)k;
+        }
+    }
+    return -1;
 }
 #endif

@@ -8,9 +8,14 @@
 #include "board_config.h"
 #ifdef BOARD_UI_FORM_WATCH
 #include "scr_rec.h"
+#else
+#include "desk_hanoi.h"
+#include "desk_home.h"
+#include "desk_shell.h"
+#include "desk_widgets.h"
 #endif
 
-#define SIM_POINTER_MAX_EVENTS 24
+#define SIM_POINTER_MAX_EVENTS 128
 #define SIM_POINTER_TAP_HOLD_MS 100u
 #define SIM_POINTER_OP_MOVE (-2)
 
@@ -29,6 +34,7 @@ static uint32_t s_event_count;
 static bool s_pressed;
 static int32_t s_point_x;
 static int32_t s_point_y;
+static bool s_ptr_failed;
 
 static void pointer_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -44,6 +50,12 @@ void sim_pointer_init(lv_display_t *disp)
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, pointer_read);
     lv_indev_set_display(s_indev, disp);
+    s_ptr_failed = false;
+}
+
+bool sim_pointer_failed(void)
+{
+    return s_ptr_failed;
 }
 
 static bool push_event(uint32_t at_ms, bool down, int8_t op, int32_t x, int32_t y)
@@ -84,15 +96,94 @@ void sim_pointer_tap(uint32_t at_ms, int32_t x, int32_t y)
     sim_pointer_up(at_ms + SIM_POINTER_TAP_HOLD_MS);
 }
 
+#ifndef BOARD_UI_FORM_WATCH
+static bool chain_hidden(lv_obj_t *o)
+{
+    while (o != NULL) {
+        if (lv_obj_is_hidden(o)) {
+            return true;
+        }
+        o = lv_obj_get_parent(o);
+    }
+    return false;
+}
+
+static lv_obj_t *desk_op_obj(uint8_t op)
+{
+    switch (op) {
+    case 16: case 17: case 18:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_peg_obj((uint8_t)(op - 16u));
+#else
+        return NULL;
+#endif
+    case 19:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_undo_btn();
+#else
+        return NULL;
+#endif
+    case 20:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_reset_btn();
+#else
+        return NULL;
+#endif
+    case 21: case 22: case 23: case 24:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_diff_btn((uint8_t)(op - 21u));
+#else
+        return NULL;
+#endif
+    case 25:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_back_btn();
+#else
+        return NULL;
+#endif
+    case 26:
+#ifdef BEECORD_HAS_HANOI
+        return desk_hanoi_sim_reccap_btn();
+#else
+        return NULL;
+#endif
+    case 27:
+        return desk_widgets_sim_card_obj(0u);
+    case 28: {
+        const int hs = desk_widgets_sim_hanoi_slot();
+        return hs >= 0 ? desk_widgets_sim_card_obj((uint8_t)hs) : NULL;
+    }
+    case 29: case 30: case 31: case 32: case 33:
+        return desk_shell_sim_nav_item_obj((uint8_t)(op - 29u));
+    case 34:
+        return desk_home_sim_record_btn();
+    case 35: {
+        lv_obj_t *btn = desk_home_sim_record_btn();
+        return btn != NULL ? lv_obj_get_child(btn, 0) : NULL;
+    }
+    default:
+        return NULL;
+    }
+}
+#endif
+
 static bool resolve_op(uint8_t op, int32_t *x, int32_t *y)
 {
 #ifdef BOARD_UI_FORM_WATCH
     return scr_rec_debug_op_center(op, x, y);
 #else
-    (void)op;
-    (void)x;
-    (void)y;
-    return false;
+    lv_obj_t *o = desk_op_obj(op);
+    if (o == NULL || chain_hidden(o)) {
+        return false;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    if (a.x2 <= a.x1 || a.y2 <= a.y1) {
+        return false;
+    }
+    *x = ((int32_t)a.x1 + (int32_t)a.x2) / 2;
+    *y = ((int32_t)a.y1 + (int32_t)a.y2) / 2;
+    return true;
 #endif
 }
 
@@ -142,8 +233,9 @@ void sim_pointer_apply(uint32_t now_ms)
         }
         if (e->op >= 0) {
             if (!resolve_op((uint8_t)e->op, &x, &y)) {
-                fprintf(stderr, "[sim] ptr t=%ums down op=%d 解析失败（页面未显示？），跳过\n",
-                        e->at_ms, (int)e->op);
+                s_ptr_failed = true;
+                fprintf(stderr, "EXPECT FAIL: ptr target op=%d resolve failed (hidden or missing) at t=%ums\n",
+                        (int)e->op, e->at_ms);
                 continue;
             }
         }

@@ -4,9 +4,13 @@
 #include "sim_scene.h"
 
 #include <stdio.h>
+#include <stdbool.h>
 #include <string.h>
 
 #include "desk_appearance.h"
+#ifdef BEECORD_HAS_HANOI
+#include "desk_hanoi.h"
+#endif
 #include "desk_overlay.h"
 #include "desk_theme.h"
 #include "desk_rec.h"
@@ -496,15 +500,17 @@ static void scene_wcard_med_paused_time(void)
 
 static void scene_wlist_sim_3cards(void)
 {
+    // [W1, mock0(同步), 汉诺塔] 共 3 卡，验证第 3 卡（娱乐卡）露出与滚动点击
     med_scene_finish(med_scene_base());
-    desk_widgets_sim_set_mock_tools(2u);
+    desk_widgets_sim_set_mock_tools(1u);
     desk_shell_navigate(DESK_PAGE_WIDGETS);
 }
 
 static void scene_wlist_sim_4cards(void)
 {
+    // [W1, mock0(同步), mock1(存储), 汉诺塔] 共 4 卡，验证滚动到底与第 4 卡点击
     med_scene_finish(med_scene_base());
-    desk_widgets_sim_set_mock_tools(3u);
+    desk_widgets_sim_set_mock_tools(2u);
     desk_shell_navigate(DESK_PAGE_WIDGETS);
 }
 
@@ -809,6 +815,133 @@ static void scene_med_time_changed(void)
 
 // ---------- 场景表（run_ms：电平历史 28 轮询=5600ms→6000；脉冲相位 1200 整倍数） ----------
 
+#ifdef BEECORD_HAS_HANOI
+static void scene_widgets_hanoi(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_hanoi_sim_preset(4u, 0u);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_widgets_hanoi_progress(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_hanoi_sim_preset(4u, 12u);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_hanoi(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 0u);
+}
+
+static void scene_hanoi_selected(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 1u);
+    desk_hanoi_sim_set_ui(0, 0u, false);
+}
+
+static void scene_hanoi_invalid(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 3u);
+    desk_hanoi_sim_set_ui(0, 1u, false);
+}
+
+static void scene_hanoi_mid(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(5u, 12u);
+}
+
+static void scene_hanoi_six(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(6u, 0u);
+    desk_hanoi_sim_set_ui(0, 0u, false);
+}
+
+static void scene_hanoi_won(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 15u);
+}
+
+static void scene_hanoi_won_normal(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset_near_win(false);
+    desk_hanoi_sim_tap_peg(1u);
+    desk_hanoi_sim_tap_peg(2u);
+    desk_hanoi_apply_theme();
+    desk_hanoi_sim_set_ui(-1, 0u, false);
+}
+
+static void scene_hanoi_near_win(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset_near_win(true);
+}
+
+static void scene_hanoi_screen_off(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 6u);
+    (void)screen_pwr_set_on(false);
+}
+
+static void scene_hanoi_recording(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, 252000u, s_scene_marks, 1);
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 5u);
+}
+
+static void scene_hanoi_med_reminder(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, 252000u, s_scene_marks, 1);
+#ifdef BEECORD_HAS_MED
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    m->recording = 1u;
+    med_scene_finish(m);
+#endif
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 7u);
+    desk_hanoi_sim_set_ui(0, 0u, false);
+}
+
+static void scene_hanoi_power_overlay(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 5u);
+    desk_hanoi_sim_set_ui(2, 0u, false);
+    desk_overlay_show_power();
+}
+
+static void scene_hanoi_restart_confirm(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 5u);
+    desk_hanoi_sim_reset_action();
+}
+
+static void scene_hanoi_empty_notice(void)
+{
+    desk_shell_navigate(DESK_PAGE_HANOI);
+    desk_hanoi_sim_preset(4u, 0u);
+    desk_hanoi_sim_tap_peg(1u);
+}
+#endif
+
 static const sim_scene_t s_scenes[] = {
     { "home", 1200, scene_home },
     { "home-charging", 1200, scene_home_charging },
@@ -886,6 +1019,24 @@ static const sim_scene_t s_scenes[] = {
     { "med-synced", 1200, scene_med_synced },
     { "med-time-changed", 1200, scene_med_time_changed },
 #endif
+#ifdef BEECORD_HAS_HANOI
+    { "widgets-hanoi", 1200, scene_widgets_hanoi },
+    { "widgets-hanoi-progress", 1200, scene_widgets_hanoi_progress },
+    { "hanoi", 1200, scene_hanoi },
+    { "hanoi-selected", 1200, scene_hanoi_selected },
+    { "hanoi-invalid", 1200, scene_hanoi_invalid },
+    { "hanoi-mid", 1200, scene_hanoi_mid },
+    { "hanoi-six", 1200, scene_hanoi_six },
+    { "hanoi-won", 1200, scene_hanoi_won },
+    { "hanoi-won-normal", 1200, scene_hanoi_won_normal },
+    { "hanoi-near-win", 1200, scene_hanoi_near_win },
+    { "hanoi-screen-off", 1200, scene_hanoi_screen_off },
+    { "hanoi-recording", 1200, scene_hanoi_recording },
+    { "hanoi-med-reminder", 1200, scene_hanoi_med_reminder },
+    { "hanoi-power-overlay", 1200, scene_hanoi_power_overlay },
+    { "hanoi-restart-confirm", 1200, scene_hanoi_restart_confirm },
+    { "hanoi-empty-notice", 1200, scene_hanoi_empty_notice },
+#endif
 };
 
 uint32_t sim_scene_count(void)
@@ -907,6 +1058,21 @@ const sim_scene_t *sim_scene_find(const char *name)
     }
     return NULL;
 }
+
+#ifdef BEECORD_HAS_MED
+void sim_med_trigger_reminder(bool on)
+{
+    if (on) {
+        med_snapshot_t *m = med_scene_base();
+        m->prompt_active = 1u;
+        m->prompt_slot = 0;
+        m->slots[0].prompt_count = 1u;
+        med_scene_finish(m);
+    } else {
+        sim_backend_set_med_prompt(0, false);
+    }
+}
+#endif
 
 void sim_scene_apply(const sim_scene_t *scene)
 {
