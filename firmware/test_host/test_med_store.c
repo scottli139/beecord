@@ -588,7 +588,8 @@ static void test_eviction_dropped_only_counts_unacked(void)
         make_event(1, 9, "2026-12-13", 1, 1797350700004LL),
         make_event(1, 9, "2026-12-14", 1, 1797350700005LL),
     };
-    med_event_t winners[2] = {{0}, {0}};
+    med_event_t winners[2];
+    memset(winners, 0, sizeof(winners));
     CHECK_EQ_INT(med_store_merge_events(&s_st, batch, 2, "2026-12-16", winners), MED_STORE_OK);
     CHECK_EQ_INT(med_store_dropped(&s_st), 0);
 
