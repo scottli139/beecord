@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Beecord 2.16 桌面端交互原型</title>
 <style>
-:root{--bg:#0b0b0d;--screen-bg:#000;--panel:#171719;--card:#1c1c1e;--card2:#2c2c2e;--text:#ececf1;--text2:#9a9aa2;--red:#e5484d;--green:#30d158;--blue:#0a84ff;--sync-action:#0a84ff;--amber:#f5a623;--orange:#ff9f0a;--ink:#101014;--action-fill:#f5a623;--line:#2a2a2d;--danger-bg:#321719;--danger-text:#ffb3b6;--notice-bg:#302711;--notice-text:#ffd48a;--success-bg:#1b3322;--info-bg:#162a44;--info-text:#7ab8ff;--amber-soft:#342a16;--dialog-icon-bg:#3a1b1e;--nav-bg:#121214;--nav-active:#2b2417;--nav-border:#29292d;--scrollbar:#48484d;--control-border:#4a4a50;--toast-bg:rgba(44,44,46,.97);--toast-border:#414146;--scrim:rgba(0,0,0,.76)}
+:root{--illu-halo:#fffdf8;--illu-ink:#2b2620;--badge-amber-bg:#342a16;--badge-amber-fg:#ffd48a;--badge-blue-bg:#162a44;--badge-blue-fg:#7ab8ff;--badge-mint-bg:#1b3322;--badge-mint-fg:#30d158;--badge-violet-bg:#2a2440;--badge-violet-fg:#c4b5fd;--bg:#0b0b0d;--screen-bg:#000;--panel:#171719;--card:#1c1c1e;--card2:#2c2c2e;--text:#ececf1;--text2:#9a9aa2;--red:#e5484d;--green:#30d158;--blue:#0a84ff;--sync-action:#0a84ff;--amber:#f5a623;--orange:#ff9f0a;--ink:#101014;--action-fill:#f5a623;--line:#2a2a2d;--danger-bg:#321719;--danger-text:#ffb3b6;--notice-bg:#302711;--notice-text:#ffd48a;--success-bg:#1b3322;--info-bg:#162a44;--info-text:#7ab8ff;--amber-soft:#342a16;--dialog-icon-bg:#3a1b1e;--nav-bg:#121214;--nav-active:#2b2417;--nav-border:#29292d;--scrollbar:#48484d;--control-border:#4a4a50;--toast-bg:rgba(44,44,46,.97);--toast-border:#414146;--scrim:rgba(0,0,0,.76)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{min-height:100vh;padding:24px;background:#101012;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
 button,select{font:inherit}
@@ -148,6 +148,60 @@ button.setting-row{cursor:pointer}
 .widget-state{display:block;margin-top:8px;color:var(--text);font-size:16px;font-weight:600;line-height:1.3}
 .widget-state small{color:var(--text2);font-size:11px;font-weight:400}
 .widget-footnote{margin-top:auto;padding-top:12px;color:var(--text2);text-align:center;font-size:11px;line-height:1.5}
+/* 通用小组件贴纸卡模板（视觉评审稿；五槽位 + 4px 间距刻度 + 单一徽章色 token） */
+.w-card{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:126px;flex:none;padding:12px;border:0;border-radius:14px;background:var(--card);color:var(--text);text-align:left;cursor:pointer}
+.w-card:active{background:var(--card2)}
+.w-card:active .w-badge{transform:translateY(1px)}
+.w-badge{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--badge-bg);pointer-events:none;transition:transform 100ms ease-out}
+.w-sticker{width:40px;height:40px;display:block;overflow:visible}
+.w-crown-svg{width:100%;height:100%;display:block;overflow:visible}
+.w-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.w-top{display:flex;align-items:center;gap:8px;min-width:0;height:24px}
+.w-title{font-size:16px;font-weight:600;line-height:20px;color:var(--text);white-space:nowrap}
+.w-pill{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;background:var(--badge-bg);color:var(--badge-fg);font-size:13px;font-weight:600;line-height:24px;white-space:nowrap}
+.w-arrow{margin-left:auto;color:var(--text2);font-size:18px;line-height:20px;flex:none;padding-left:4px}
+.w-main{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;height:28px}
+.w-state-line{display:flex;align-items:baseline;gap:4px;min-width:0;flex:1;overflow:hidden;white-space:nowrap}
+.w-big{font-size:18px;font-weight:700;line-height:24px;color:var(--text);white-space:nowrap}
+.w-sub{font-size:13px;font-weight:400;line-height:18px;color:var(--text2);white-space:nowrap}
+.w-visual{flex:none;max-width:96px;height:28px;display:flex;align-items:center;justify-content:flex-end}
+.w-desc{font-size:13px;line-height:18px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-beans{display:flex;align-items:center;gap:8px;height:28px}
+.w-bean{width:8px;height:8px;border-radius:50%;display:block}
+.w-bean.done{background:var(--green)}
+.w-bean.due{background:var(--amber-soft);border:2px solid var(--amber)}
+.w-bean.missed{background:var(--red)}
+.w-bean.idle{background:var(--control-border)}
+.w-bean.paused{background:transparent;border:2px solid var(--control-border)}
+.w-minipegs{display:flex;align-items:flex-end;gap:8px;height:28px}
+.w-minipeg{width:8px;height:28px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.w-minipeg-bars{display:flex;flex-direction:column;width:8px}
+.w-minipeg-bar{width:8px;height:4px;border-radius:1px;display:block}
+.w-minipeg-base{width:12px;height:4px;border-radius:2px;background:var(--control-border);display:block}
+.w-batt{position:relative;width:32px;height:18px;border:2px solid var(--text2);border-radius:5px;padding:2px}
+.w-batt:after{content:"";position:absolute;right:-5px;top:4px;width:3px;height:6px;border-radius:0 2px 2px 0;background:var(--text2)}
+.w-batt i{display:block;height:100%;border-radius:2px}
+.w-bubble{position:relative;width:56px;height:12px;border-radius:6px;background:var(--card2);border:1px solid var(--control-border)}
+.w-bubble:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text2)}
+.w-bubble i{position:absolute;top:2px;width:6px;height:6px;border-radius:50%;background:var(--blue);transform:translateX(-50%)}
+.w-minibar{width:64px;height:8px;border-radius:4px;background:var(--card2);overflow:hidden;display:block}
+.w-minibar i{display:block;height:100%;border-radius:4px}
+.widget-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.widget-list.scrollable{overflow-y:auto;gap:8px;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+.widget-list.scrollable .widget-footnote{margin-top:0;padding-top:0;margin-bottom:4px;flex:0 0 auto;height:20px;font-size:13px;line-height:20px}
+body.theme-porcelain .w-card{border:1px solid var(--line)}
+/* 通关特效层：z=15，低于底部导航(20)、系统浮层(60)、toast(90)与熄屏黑层(100)；全部 pointer-events:none */
+.fx-layer{position:absolute;z-index:15;inset:0;pointer-events:none;display:none}
+.fx-confetti-clip{position:absolute;inset:0;pointer-events:none}
+.fx-confetti{position:absolute;left:0;top:0;width:8px;height:12px;border-radius:2px;opacity:0;pointer-events:none;display:block}
+.fx-confetti.sq{width:10px;height:10px}
+.fx-crown-flyer{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0;pointer-events:none;display:none}
+.fx-crown-flyer svg{width:40px;height:40px;display:block;overflow:visible}
+.hanoi-board{position:relative}
+.hanoi-feedback.ok{gap:4px}
+.hanoi-feedback .hanoi-fb-text{white-space:nowrap}
+.hanoi-win-crown{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+#screen.hanoi-fx-flying .hanoi-win-crown{visibility:hidden}
 /* 汉诺塔已评审原型（暂不开发）：圆盘/柱/底座均 pointer-events:none，命中只落整列 button，对应固件 clickable=false 约束。 */
 .widget-stack{display:flex;flex-direction:column;gap:10px}
 .hanoi-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
@@ -290,8 +344,8 @@ body.capture-screen{width:480px;min-height:480px;height:480px;padding:0;overflow
 .capture-screen .device-shell:before{display:none}
 .capture-screen .screen{border-radius:0}
 /* P0 外观评审：classic 保持既有基线；modern 只作用于两套新主题。 */
-body.theme-porcelain .screen{--screen-bg:#f7f7f8;--card:#fff;--card2:#ececef;--text:#101014;--text2:#5d5d64;--red:#c9343c;--green:#166b46;--blue:#0066cc;--sync-action:#0066cc;--amber:#8a5200;--orange:#a85000;--action-fill:#f5a623;--danger-action:#c9343c;--line:#dddde2;--danger-bg:#fbe4e3;--danger-text:#a92d35;--notice-bg:#fff0d4;--notice-text:#7a4a00;--success-bg:#dcf2e5;--info-bg:#deebfa;--info-text:#005bb5;--amber-soft:#fff0d4;--dialog-icon-bg:#fbe4e3;--nav-bg:#fff;--nav-active:#fbe9c8;--nav-border:#dddde2;--scrollbar:#a8a8ae;--control-border:#c5c5ca;--toast-bg:rgba(255,255,255,.97);--toast-border:#c5c5ca;--scrim:rgba(16,16,20,.38)}
-body.theme-graphite .screen{--screen-bg:#141416;--card:#242427;--card2:#323237;--text:#f7f7f8;--text2:#b8b8c0;--red:#ff6b72;--green:#30d158;--blue:#57a5ff;--sync-action:#0066cc;--amber:#f5a623;--orange:#ff9f0a;--action-fill:#f5a623;--danger-action:#d93642;--line:#3a3a40;--danger-bg:#3b1d22;--danger-text:#ffb3b6;--notice-bg:#382d17;--notice-text:#ffd48a;--success-bg:#1b3322;--info-bg:#162a44;--info-text:#7ab8ff;--amber-soft:#382d17;--dialog-icon-bg:#3b1d22;--nav-bg:#1d1d21;--nav-active:#3a2d16;--nav-border:#3a3a40;--scrollbar:#62626a;--control-border:#55555d;--toast-bg:rgba(50,50,54,.97);--toast-border:#55555d;--scrim:rgba(0,0,0,.66)}
+body.theme-porcelain .screen{--screen-bg:#f7f7f8;--card:#fff;--card2:#ececef;--text:#101014;--text2:#5d5d64;--red:#c9343c;--green:#166b46;--blue:#0066cc;--sync-action:#0066cc;--amber:#8a5200;--orange:#a85000;--action-fill:#f5a623;--danger-action:#c9343c;--line:#dddde2;--danger-bg:#fbe4e3;--danger-text:#a92d35;--notice-bg:#fff0d4;--notice-text:#7a4a00;--success-bg:#dcf2e5;--info-bg:#deebfa;--info-text:#005bb5;--amber-soft:#fff0d4;--dialog-icon-bg:#fbe4e3;--nav-bg:#fff;--nav-active:#fbe9c8;--nav-border:#dddde2;--scrollbar:#a8a8ae;--control-border:#c5c5ca;--toast-bg:rgba(255,255,255,.97);--toast-border:#c5c5ca;--scrim:rgba(16,16,20,.38);--badge-amber-bg:#fff0d4;--badge-amber-fg:#7a4a00;--badge-blue-bg:#deebfa;--badge-blue-fg:#005bb5;--badge-mint-bg:#dcf2e5;--badge-mint-fg:#166b46;--badge-violet-bg:#eeeafe;--badge-violet-fg:#5b3ec8}
+body.theme-graphite .screen{--screen-bg:#141416;--card:#242427;--card2:#323237;--text:#f7f7f8;--text2:#b8b8c0;--red:#ff6b72;--green:#30d158;--blue:#57a5ff;--sync-action:#0066cc;--amber:#f5a623;--orange:#ff9f0a;--action-fill:#f5a623;--danger-action:#d93642;--line:#3a3a40;--danger-bg:#3b1d22;--danger-text:#ffb3b6;--notice-bg:#382d17;--notice-text:#ffd48a;--success-bg:#1b3322;--info-bg:#162a44;--info-text:#7ab8ff;--amber-soft:#382d17;--dialog-icon-bg:#3b1d22;--nav-bg:#1d1d21;--nav-active:#3a2d16;--nav-border:#3a3a40;--scrollbar:#62626a;--control-border:#55555d;--toast-bg:rgba(50,50,54,.97);--toast-border:#55555d;--scrim:rgba(0,0,0,.66);--badge-amber-bg:#382d17;--badge-amber-fg:#ffd48a;--badge-blue-bg:#162a44;--badge-blue-fg:#7ab8ff;--badge-mint-bg:#1b3322;--badge-mint-fg:#30d158;--badge-violet-bg:#2c2547;--badge-violet-fg:#c9bcff}
 body.theme-modern .view{padding-bottom:92px;background:var(--screen-bg)}
 body.theme-modern .rec-view{background:var(--screen-bg)}
 body.theme-modern .statusbar{font-size:13px}
@@ -398,6 +452,62 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 .appearance-copy span{display:block;margin-top:6px;color:var(--text2);font-size:13px;line-height:1.45}
 .appearance-check{width:22px;height:22px;flex:none;color:var(--amber)}
 .appearance-note{margin-top:12px;color:var(--text2);font-size:13px;line-height:1.55;text-align:center}
+/* 首页 H1 视觉升级预览（独立场景 home-v2-h1*，不作用于任何已确认核心基线场景）。
+   外框沿用 .home-content 与既有高度（modern clock 100/rec 76/stats 70/recent 64；classic 84/68/62/54），卡内新增元素按 4px 刻度。 */
+.h1-statusbar{display:flex;align-items:center;justify-content:space-between}
+.h1-ble{display:inline-flex;align-items:center;gap:4px;color:var(--text2);font-size:12px;line-height:16px}
+.h1-ble .icon{width:14px;height:14px;stroke-width:2}
+.h1-ble.on{color:var(--blue)}
+.h1-ble.window{color:var(--amber)}
+.h1-statusbar .h1-pct{font-variant-numeric:tabular-nums}
+.h1-rec{width:100%;height:68px;flex:0 0 68px;display:flex;align-items:center;gap:12px;padding:0 16px;border:1px solid transparent;border-radius:16px;background:var(--action-fill);color:var(--ink);text-align:left;cursor:pointer}
+body.theme-modern .h1-rec{height:76px;flex:0 0 76px}
+.h1-rec-badge{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;pointer-events:none}
+.h1-rec-badge .icon{width:22px;height:22px}
+.h1-rec-badge.idle{background:rgba(16,16,20,.12);color:var(--ink)}
+.h1-rec-badge.rec{background:var(--red);color:#fff}
+.h1-rec-badge.paused{background:var(--action-fill);color:#101014}
+.h1-rec-copy{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;pointer-events:none}
+.h1-rec-title{font-size:18px;font-weight:700;line-height:20px;color:inherit;white-space:nowrap}
+.h1-rec-sub{font-size:11px;font-weight:400;line-height:16px;opacity:.86;white-space:nowrap}
+.h1-rec-arrow{margin-left:auto;font-size:18px;line-height:24px;color:inherit;flex:none;pointer-events:none}
+.h1-rec.idle:hover{background:var(--action-fill)}
+.h1-rec.idle:active{background:#e0961a}
+.h1-rec.idle:active .h1-rec-badge.idle{background:rgba(16,16,20,.2)}
+.h1-rec.unavailable{background:var(--card2);border-color:transparent;color:var(--text2);cursor:pointer}
+.h1-rec.unavailable .h1-rec-badge.unavailable{background:var(--card);color:var(--text2)}
+.h1-rec.recording{background:var(--danger-bg);border-color:var(--red);color:var(--danger-text)}
+.h1-rec.recording .h1-rec-sub{opacity:1}
+.h1-rec.recording:active{background:var(--h1-rec-pressed-bg)}
+body:not(.theme-modern){--h1-rec-pressed-bg:#3b1b1e}
+body.theme-porcelain{--h1-rec-pressed-bg:#f8dad8}
+body.theme-graphite{--h1-rec-pressed-bg:#472125}
+.h1-rec.paused{background:var(--notice-bg);border-color:var(--amber);color:var(--notice-text)}
+.h1-rec.paused .h1-rec-sub{opacity:1;color:var(--notice-text)}
+.h1-meter{margin-left:auto;width:98px;height:20px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+.h1-meter i{display:block;width:3px;height:3px;border-radius:2px;background:var(--red);flex:none}
+.h1-meter+.h1-rec-arrow{margin-left:8px}
+.h1-meter.paused i{background:var(--control-border)}
+.h1-stats{position:relative}
+.h1-stat{position:relative;width:100%;height:100%;padding:8px 12px;border:0;border-radius:14px;background:var(--card);color:var(--text);text-align:left;overflow:hidden}
+body.theme-porcelain .h1-stat{border:1px solid var(--line)}
+.h1-stat-lab{display:block;width:fit-content;max-width:calc(100% - 40px);font-size:12px;font-weight:400;line-height:16px;color:var(--text2);white-space:nowrap}
+.h1-stat-val{display:block;width:fit-content;max-width:calc(100% - 40px);margin-top:4px;font-size:16px;font-weight:700;line-height:18px;color:var(--text);white-space:nowrap}
+.h1-stat-val.danger{color:var(--danger-text)}
+.h1-stat-badge{position:absolute;top:8px;right:12px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--info-bg);color:var(--info-text);pointer-events:none}
+.h1-stat-badge.amber{background:var(--amber-soft);color:var(--notice-text)}
+.h1-stat-badge.ok{background:var(--success-bg);color:var(--green)}
+.h1-stat-badge .icon{width:16px;height:16px;stroke-width:2}
+.h1-storage-bar{position:absolute;left:12px;right:12px;bottom:4px;height:4px;border-radius:2px;background:var(--card2);overflow:hidden;pointer-events:none}
+body.theme-modern .h1-storage-bar{bottom:8px}
+.h1-storage-bar i{display:block;height:100%;border-radius:2px;background:var(--blue)}
+body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
+.view.h1-home .recent.h1-recent{gap:12px;padding:8px 12px;border-radius:14px;background:var(--card);cursor:default}
+.h1-recent-badge{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--card2);color:var(--text);pointer-events:none}
+.h1-recent-badge .icon{width:18px;height:18px;stroke-width:2}
+.h1-sync-pill{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:400;line-height:24px;white-space:nowrap;flex:none;pointer-events:none}
+.h1-sync-pill.ok{background:var(--success-bg);color:var(--green)}
+.h1-sync-pill.pending{background:var(--card2);color:var(--text2)}
 @media(max-width:940px){.stage{flex-wrap:wrap}.panel{width:512px}.review-head{align-items:flex-start;flex-direction:column}}
 </style>
 </head>
@@ -409,6 +519,55 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7a7 7 0 0 0-.7-1.7l.9-1.9-2.1-2.1-1.9.9a7 7 0 0 0-1.7-.7L10.5 2h-3l-.7 2.3a7 7 0 0 0-1.2 1L4.5 6 3 8.6l1.6 1.7a7 7 0 0 0 0 3.4L3 15.4 4.5 18l1.1.7a7 7 0 0 0 1.2 1l.7 2.3h3l.7-2.3a7 7 0 0 0 1.7-.7l1.9.9 2.1-2.1-.9-1.9a7 7 0 0 0 .7-1.7Z" transform="translate(1.5 0) scale(.88 1)"/></symbol>
 <symbol id="i-widgets" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
 <symbol id="i-hanoi" viewBox="0 0 24 24"><path d="M3 20h18M6 20V5M12 20V5M18 20V5"/><path d="M4 17h4M4.5 14h3M9 17h6M9.75 14h4.5M10.5 11h3" stroke-width="2.4"/></symbol>
+<symbol id="st-med" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round" stroke-linecap="round"><path d="M10.5 7.5 L11.6 9.9 L14 11 L11.6 12.1 L10.5 14.5 L9.4 12.1 L7 11 L9.4 9.9 Z" stroke-width="5"/><circle cx="37.5" cy="11.5" r="2.2" stroke-width="5"/><g transform="rotate(-38 24 24)"><rect x="10.5" y="16.5" width="27" height="15" rx="7.5" stroke-width="7"/></g></g>
+<path d="M10.5 7.5 L11.6 9.9 L14 11 L11.6 12.1 L10.5 14.5 L9.4 12.1 L7 11 L9.4 9.9 Z" fill="#F5A623" stroke="#2B2620" stroke-width="1.2" stroke-linejoin="round"/>
+<circle cx="37.5" cy="11.5" r="2.2" fill="#30D158" stroke="#2B2620" stroke-width="1.2"/>
+<g transform="rotate(-38 24 24)"><path d="M24 16.5 H18 A7.5 7.5 0 0 0 18 31.5 H24 Z" fill="#F5A623"/><path d="M24 16.5 H30 A7.5 7.5 0 0 1 30 31.5 H24 Z" fill="#FFF6E8"/><rect x="10.5" y="16.5" width="27" height="15" rx="7.5" fill="none" stroke="#2B2620" stroke-width="1.8"/><path d="M24 16.5 V31.5" stroke="#2B2620" stroke-width="1.5"/><path d="M15 20.2 H18.5" stroke="#FFF6E8" stroke-width="2" stroke-linecap="round"/><circle cx="27.3" cy="22.8" r="1.05" fill="#2B2620"/><circle cx="31" cy="22.8" r="1.05" fill="#2B2620"/><path d="M27.7 25.3 Q29.2 26.7 30.7 25.3" fill="none" stroke="#2B2620" stroke-width="1.3" stroke-linecap="round"/></g>
+</symbol>
+<symbol id="st-med-done" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><g transform="rotate(-38 24 24)"><rect x="10.5" y="16.5" width="27" height="15" rx="7.5" stroke-width="7"/></g></g>
+<g transform="rotate(-38 24 24)"><path d="M24 16.5 H18 A7.5 7.5 0 0 0 18 31.5 H24 Z" fill="#F5A623"/><path d="M24 16.5 H30 A7.5 7.5 0 0 1 30 31.5 H24 Z" fill="#FFF6E8"/><rect x="10.5" y="16.5" width="27" height="15" rx="7.5" fill="none" stroke="#2B2620" stroke-width="1.8"/><path d="M24 16.5 V31.5" stroke="#2B2620" stroke-width="1.5"/><path d="M15 20.2 H18.5" stroke="#FFF6E8" stroke-width="2" stroke-linecap="round"/><path d="M26 23.3 Q27.4 21.5 28.8 23.3" fill="none" stroke="#2B2620" stroke-width="1.35" stroke-linecap="round"/><path d="M29.8 23.3 Q31.2 21.5 32.6 23.3" fill="none" stroke="#2B2620" stroke-width="1.35" stroke-linecap="round"/><path d="M27.8 25.5 Q29.2 26.8 30.6 25.5" fill="none" stroke="#2B2620" stroke-width="1.3" stroke-linecap="round"/></g>
+<circle cx="35.5" cy="34.5" r="9.2" fill="#FFFDF8"/><circle cx="35.5" cy="34.5" r="6.8" fill="#30D158" stroke="#2B2620" stroke-width="1.8"/><path d="M32.3 34.6 L34.7 37 L38.8 32.8" fill="none" stroke="#2B2620" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+<symbol id="st-hanoi" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><rect x="5" y="37" width="38" height="4.5" rx="2.2" stroke-width="6"/><rect x="9.7" y="20" width="2.6" height="17" rx="1.2" stroke-width="5"/><rect x="22.7" y="20" width="2.6" height="17" rx="1.2" stroke-width="5"/><rect x="35.7" y="10" width="2.6" height="27" rx="1.2" stroke-width="5"/><path d="M38.3 10.5 H44.5 L42.6 13.6 L44.5 16.7 H38.3 Z" stroke-width="5"/><rect x="4.5" y="31.8" width="13" height="5" rx="2.4" stroke-width="5"/><rect x="5.75" y="26.2" width="10.5" height="5" rx="2.4" stroke-width="5"/><rect x="7" y="20.6" width="8" height="5" rx="2.4" stroke-width="5"/><rect x="18.75" y="31.8" width="10.5" height="5" rx="2.4" stroke-width="5"/></g>
+<rect x="5" y="37" width="38" height="4.5" rx="2.2" fill="#E8DCC8" stroke="#2B2620" stroke-width="1.6"/>
+<rect x="9.7" y="20" width="2.6" height="17" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/><rect x="22.7" y="20" width="2.6" height="17" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/><rect x="35.7" y="10" width="2.6" height="27" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/>
+<path d="M38.3 10.5 H44.5 L42.6 13.6 L44.5 16.7 H38.3 Z" fill="#F5A623" stroke="#2B2620" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="4.5" y="31.8" width="13" height="5" rx="2.4" fill="#BF5AF2" stroke="#2B2620" stroke-width="1.5"/><rect x="5.75" y="26.2" width="10.5" height="5" rx="2.4" fill="#30D158" stroke="#2B2620" stroke-width="1.5"/><rect x="7" y="20.6" width="8" height="5" rx="2.4" fill="#64D2FF" stroke="#2B2620" stroke-width="1.5"/><rect x="18.75" y="31.8" width="10.5" height="5" rx="2.4" fill="#F5A623" stroke="#2B2620" stroke-width="1.5"/>
+</symbol>
+<symbol id="st-hanoi-won" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><rect x="4" y="37" width="39" height="4.5" rx="2.2" stroke-width="6"/><rect x="7.7" y="21" width="2.6" height="16" rx="1.2" stroke-width="5"/><rect x="16.7" y="21" width="2.6" height="16" rx="1.2" stroke-width="5"/><rect x="30.7" y="13" width="2.6" height="24" rx="1.2" stroke-width="5"/><rect x="23.5" y="31.7" width="17" height="5" rx="2.4" stroke-width="5"/><rect x="25.25" y="26.6" width="13.5" height="5" rx="2.4" stroke-width="5"/><rect x="27" y="21.5" width="10" height="5" rx="2.4" stroke-width="5"/><rect x="28.75" y="16.4" width="6.5" height="5" rx="2.4" stroke-width="5"/><path d="M25 16 L23.5 8.5 L28.5 11.8 L32 6.8 L35.5 11.8 L40.5 8.5 L39 16 Z" stroke-width="5"/></g>
+<rect x="4" y="37" width="39" height="4.5" rx="2.2" fill="#E8DCC8" stroke="#2B2620" stroke-width="1.6"/>
+<rect x="7.7" y="21" width="2.6" height="16" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/><rect x="16.7" y="21" width="2.6" height="16" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/><rect x="30.7" y="13" width="2.6" height="24" rx="1.2" fill="#F3ECE0" stroke="#2B2620" stroke-width="1.3"/>
+<rect x="23.5" y="31.7" width="17" height="5" rx="2.4" fill="#BF5AF2" stroke="#2B2620" stroke-width="1.5"/><rect x="25.25" y="26.6" width="13.5" height="5" rx="2.4" fill="#F5A623" stroke="#2B2620" stroke-width="1.5"/><rect x="27" y="21.5" width="10" height="5" rx="2.4" fill="#30D158" stroke="#2B2620" stroke-width="1.5"/><rect x="28.75" y="16.4" width="6.5" height="5" rx="2.4" fill="#64D2FF" stroke="#2B2620" stroke-width="1.5"/>
+<path d="M25 16 L23.5 8.5 L28.5 11.8 L32 6.8 L35.5 11.8 L40.5 8.5 L39 16 Z" fill="#F5A623" stroke="#2B2620" stroke-width="1.6" stroke-linejoin="round"/><path d="M25.4 14.2 H38.6" stroke="#2B2620" stroke-width="1.2"/><circle cx="32" cy="12" r="1.3" fill="#FFFDF8"/>
+</symbol>
+<symbol id="st-power" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><rect x="7" y="15" width="29" height="21" rx="5" stroke-width="7"/><rect x="36" y="21" width="5" height="9" rx="2" stroke-width="5"/><path d="M10 8 L10.8 10 L12.8 10.8 L10.8 11.6 L10 13.6 L9.2 11.6 L7.2 10.8 L9.2 10 Z" stroke-width="4"/></g>
+<rect x="7" y="15" width="29" height="21" rx="5" fill="#E8F6EE" stroke="#2B2620" stroke-width="1.8"/><rect x="36.5" y="21.5" width="4.5" height="8" rx="1.8" fill="#2B2620"/><rect x="10.5" y="18.5" width="20" height="14" rx="3" fill="#30D158"/>
+<path d="M21.5 19.8 L17 25.8 H21 L19.6 31 L25 24.8 H21 Z" fill="#FFFDF8" stroke="#2B2620" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M10 8 L10.8 10 L12.8 10.8 L10.8 11.6 L10 13.6 L9.2 11.6 L7.2 10.8 L9.2 10 Z" fill="#F5A623" stroke="#2B2620" stroke-width="1"/>
+</symbol>
+<symbol id="st-level" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><rect x="7" y="9" width="34" height="30" rx="8" stroke-width="7"/></g>
+<rect x="7" y="9" width="34" height="30" rx="8" fill="#F5A623" stroke="#2B2620" stroke-width="1.8"/><rect x="12" y="18" width="24" height="12" rx="6" fill="#DCF2E5" stroke="#2B2620" stroke-width="1.5"/>
+<path d="M21 18.5 V21 M21 27 V29.5 M28 18.5 V21 M28 27 V29.5" stroke="#2B2620" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="24.5" cy="24" rx="3.8" ry="3.4" fill="#FFFDF8" stroke="#2B2620" stroke-width="1.2"/>
+<circle cx="12.5" cy="14" r="1.2" fill="#2B2620"/><circle cx="35.5" cy="14" r="1.2" fill="#2B2620"/><circle cx="12.5" cy="34" r="1.2" fill="#2B2620"/><circle cx="35.5" cy="34" r="1.2" fill="#2B2620"/>
+</symbol>
+<symbol id="st-crown" viewBox="0 0 24 24">
+<path d="M5 18 L4 9 L8.2 12 L12 6.5 L15.8 12 L20 9 L19 18 Z" fill="#FFFDF8" stroke="#FFFDF8" stroke-width="4" stroke-linejoin="round"/>
+<path d="M5 18 L4 9 L8.2 12 L12 6.5 L15.8 12 L20 9 L19 18 Z" fill="#F5B82E" stroke="#2B2620" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.2 15.6 H18.8" stroke="#2B2620" stroke-width="1.3"/><circle cx="12" cy="13" r="1.4" fill="#FFFDF8" stroke="#2B2620" stroke-width=".8"/>
+</symbol>
+<symbol id="st-crown-perfect" viewBox="0 0 24 24">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round"><path d="M5 18 L4 9 L8.2 12 L12 6.5 L15.8 12 L20 9 L19 18 Z" stroke-width="4"/><path d="M3.6 3.4 L4.1 4.7 L5.4 5.2 L4.1 5.7 L3.6 7 L3.1 5.7 L1.8 5.2 L3.1 4.7 Z" stroke-width="2.5"/><path d="M20.4 3.4 L20.9 4.7 L22.2 5.2 L20.9 5.7 L20.4 7 L19.9 5.7 L18.6 5.2 L19.9 4.7 Z" stroke-width="2.5"/></g>
+<path d="M5 18 L4 9 L8.2 12 L12 6.5 L15.8 12 L20 9 L19 18 Z" fill="#FFD24D" stroke="#2B2620" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.2 15.6 H18.8" stroke="#2B2620" stroke-width="1.3"/><circle cx="12" cy="12.8" r="1.7" fill="#F25C5C" stroke="#2B2620" stroke-width=".9"/>
+<path d="M3.6 3.4 L4.1 4.7 L5.4 5.2 L4.1 5.7 L3.6 7 L3.1 5.7 L1.8 5.2 L3.1 4.7 Z" fill="#F5A623" stroke="#2B2620" stroke-width=".6"/><path d="M20.4 3.4 L20.9 4.7 L22.2 5.2 L20.9 5.7 L20.4 7 L19.9 5.7 L18.6 5.2 L19.9 4.7 Z" fill="#F5A623" stroke="#2B2620" stroke-width=".6"/>
+</symbol>
+<symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></symbol>
+<symbol id="i-sd" viewBox="0 0 24 24"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M8 7v3M11 7v3M14 7v3"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
 <symbol id="i-pill" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="m8.5 15.5 7-7"/></symbol>
 <symbol id="i-level" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
 <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="13" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
@@ -424,13 +583,13 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 </svg>
 <header class="review-head">
 <div><h1>Beecord 2.16 桌面端交互原型</h1><p>480×480 实尺寸 · 桌面摆件／桌面录音终端 · 全部数据为排版 mock，未操作真实设备</p></div>
-<span class="draft-badge">核心与 W1 已基线 · 汉诺塔原型已通过、暂不开发</span>
+<span class="draft-badge">贴纸卡面与通关特效评审稿 · 汉诺塔开发仍暂缓</span>
 </header>
 <main class="stage">
 <section class="device-area">
 <div class="device-shell">
 <span class="hardware-key"></span>
-<div class="screen" id="screen"><div id="ui"></div></div>
+<div class="screen" id="screen"><div id="ui"></div><div class="fx-layer" id="fx-layer" aria-hidden="true"><div class="fx-confetti-clip" id="fx-confetti-clip"></div><div class="fx-crown-flyer" id="fx-crown-flyer"></div></div></div>
 </div>
 <div class="device-caption"><b>2.16 · DESKTOP</b><span>480 × 480 · 1:1</span></div>
 </section>
@@ -457,7 +616,25 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 <button class="panel-button" data-scene="hanoi">汉诺塔 · 初始局</button>
 <button class="panel-button" data-scene="hanoi-invalid">汉诺塔 · 非法移动</button>
 <button class="panel-button" data-scene="hanoi-med-reminder">汉诺塔 · 提醒覆盖</button>
+<button class="panel-button" data-scene="hanoi-near-win">汉诺塔 · 差一步通关</button>
+<button class="panel-button" data-scene="hanoi-won-normal">汉诺塔 · 普通通关态</button>
+<button class="panel-button wide" id="hanoi-play-perfect">演示最优通关特效（15 步）</button>
+<button class="panel-button wide" id="hanoi-play-normal">演示普通通关特效（17 步）</button>
+<button class="panel-button" data-scene="widgets-three-preview">扩展预览 · 三张卡</button>
+<button class="panel-button" data-scene="widgets-four-preview">扩展预览 · 四张卡</button>
 </div>
+</section>
+<section class="panel-card">
+<h2>首页 H1 视觉升级预览（独立评审场景）</h2>
+<div class="scene-groups">
+<button class="panel-button" data-scene="home-v2-h1">H1 · 空闲常态</button>
+<button class="panel-button" data-scene="home-v2-h1-recording">H1 · 录音中电平</button>
+<button class="panel-button" data-scene="home-v2-h1-paused">H1 · 已暂停修正</button>
+<button class="panel-button" data-scene="home-v2-h1-low">H1 · 低电隐藏最近</button>
+<button class="panel-button" data-scene="home-v2-h1-synced">H1 · 全部已同步</button>
+<button class="panel-button" data-scene="home">回到原 home 基线</button>
+</div>
+<p style="margin-top:10px">H1 预览默认显示生产五项导航；原 <code>home</code> 等 30 个核心基线场景完全未改。在 H1 录音页面试点面板 <code>KEY3 · 双击</code> 可在“录音中 ↔ 已暂停”间切换，观察标题、颜色与电平柱归零变化；统计卡与最近行本版仅展示不可点。</p>
 </section>
 <section class="panel-card">
 <h2>外观评审（P0 已确认 · P3 已落地）</h2>
@@ -485,7 +662,7 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 </div>
 </section>
 <section class="panel-card"><h2>当前状态</h2><div class="status-readout" id="status-readout">—</div></section>
-<section class="panel-card"><h2>原型边界</h2><ul><li>生产固件自 W1 起固定显示五项导航（桌面／录音／小组件／同步／设置）；原型仅在小组件场景或显式 <code>widgets=1</code> 时显示第五项，用于保留已确认的四项导航核心基线截图。</li><li>吃药打卡 W1 已随固件发布；W2／W3 未确认；汉诺塔原型与规则已于 2026-12-23 评审通过，但用户决定暂不启动开发，三者均不新增到当前生产小组件页。</li><li>汉诺塔已评审原型采用纯触控点柱：RAM 棋局、撤销上限 128 步、无游戏提示音、不豁免 30 秒自动熄屏；实体录音键与全局浮层优先级不变。后续须用户明确启动开发指令才可写固件代码。</li><li>录音中提醒只显示不发声；高于提醒的系统浮层不被遮挡。</li><li>补登与回改按单项进行，不覆盖同组其他项；未到时不能提前打卡。</li><li>录音期间打卡暂存并显示“待保存”，停止录音后自动保存。</li><li>时间异常（跳变）与未对时同样暂停提醒并禁用操作。</li><li>首版无设备端播放、转写和删除；数据均为 mock。</li><li>提示音、计划内容与时间均为排版 mock。</li></ul></section>
+<section class="panel-card"><h2>原型边界</h2><ul><li>首页 H1 预览（<code>home-v2-h1*</code>）只借用仪表化图形与状态胶囊，不放卡通贴纸；外框高度与坐标同生产主页，补充主按钮按压色、暂停态“已暂停”修正、录音电平微柱与统计卡线性图标徽章。仍只改原型，固件未动，30 个核心基线场景逐像素未变。</li><li>本轮视觉评审稿：小组件通栏卡改用“48px 徽章底座＋贴纸插画＋大数字小单位＋右侧图形小件”五槽模板；贴纸插画仅用于小组件徽章槽与通关反馈，底部导航／按钮／页头功能图标仍为 2px 线性。生产固件未改，W1 卡面若上生产需单独评审拍板。</li><li>多小组件扩展规则：工具／提醒类在前、娱乐类在后；1～2 张卡不滚动，≥3 张卡列表内部纵向滚动、页脚与底部导航固定。三张／四张扩展预览场景仅验证版式与排序，W2／W3 功能本身仍未确认。</li><li>汉诺塔通关特效为纯 HTML 原型演示：完全静音、约 1.2 秒自动落终态、固定 20 粒对象池复用；撤销、切页、熄屏、浮层覆盖、换肤立即中止，只保留静态皇冠，不重播。后续须用户明确启动开发指令才可写固件代码。</li><li>生产固件自 W1 起固定显示五项导航（桌面／录音／小组件／同步／设置）；原型仅在小组件场景或显式 <code>widgets=1</code> 时显示第五项，用于保留已确认的四项导航核心基线截图。</li><li>吃药打卡 W1 已随固件发布；W2／W3 未确认；汉诺塔原型与规则已于 2026-12-23 评审通过，但用户决定暂不启动开发，三者均不新增到当前生产小组件页。</li><li>汉诺塔已评审原型采用纯触控点柱：RAM 棋局、撤销上限 128 步、无游戏提示音、不豁免 30 秒自动熄屏；实体录音键与全局浮层优先级不变。后续须用户明确启动开发指令才可写固件代码。</li><li>录音中提醒只显示不发声；高于提醒的系统浮层不被遮挡。</li><li>补登与回改按单项进行，不覆盖同组其他项；未到时不能提前打卡。</li><li>录音期间打卡暂存并显示“待保存”，停止录音后自动保存。</li><li>时间异常（跳变）与未对时同样暂停提醒并禁用操作。</li><li>首版无设备端播放、转写和删除；数据均为 mock。</li><li>提示音、计划内容与时间均为排版 mock。</li></ul></section>
 </aside>
 </main>
 <script>
@@ -502,17 +679,19 @@ const p2=n=>String(Math.max(0,Math.floor(n))).padStart(2,"0");
 function duration(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?p2(h)+":":"")+p2(m)+":"+p2(x)}
 const sceneGroups=[
 ["桌面",[["home","桌面 · 常态"],["home-charging","桌面 · 充电中"],["home-unset","桌面 · 未对时"],["home-recording","桌面 · 后台录音"],["home-low","桌面 · 低电"],["home-no-card","桌面 · 无存储卡"],["home-recovered","桌面 · 断电恢复"]]],
+["首页 H1 视觉升级预览（评审稿，核心基线未改）",[["home-v2-h1","首页 H1 · 空闲常态"],["home-v2-h1-recording","首页 H1 · 录音中（电平柱）"],["home-v2-h1-paused","首页 H1 · 已暂停（状态修正）"],["home-v2-h1-low","首页 H1 · 低电提醒"],["home-v2-h1-synced","首页 H1 · 全部已同步"]]],
 ["录音",[["rec","录音 · 进行中与标记"],["rec-paused","录音 · 已暂停"],["rec-stop","录音 · 停止确认"],["rec-error","录音 · 异常停止"]]],
 ["录音列表",[["list","列表 · 多页滚动"],["list-empty","列表 · 空态"],["list-long","列表 · 长文件名"],["list-no-card","列表 · 无存储卡"]]],
 ["同步",[["sync-off","同步 · 已关闭"],["sync-window","同步 · 60 秒窗口"],["sync-connected","同步 · 已连接"],["sync-download","同步 · 下载中"],["sync-wait","同步 · 等待完成确认"],["sync-error","同步 · 开启失败"]]],
 ["旧小组件草案存档（W2/W3 未确认）",[["widgets","小组件 · 旧网格草案"],["widgets-recording","小组件 · 旧录音中草案"],["power","电源状态 · 诊断"],["level","水平仪"]]],
-["汉诺塔专项（原型已通过 · 暂不开发）",[["widgets-hanoi","小组件 · 汉诺塔双通栏卡"],["widgets-hanoi-progress","小组件 · 汉诺塔进行中"],["hanoi","汉诺塔 · 初始局 4 层"],["hanoi-selected","汉诺塔 · 选中 A 柱"],["hanoi-invalid","汉诺塔 · 非法移动拦截"],["hanoi-mid","汉诺塔 · 5 层中盘"],["hanoi-six","汉诺塔 · 6 层满叠选中"],["hanoi-won","汉诺塔 · 通关"],["hanoi-screen-off","汉诺塔 · 自动熄屏黑层"],["hanoi-recording","汉诺塔 · 后台录音中"],["hanoi-med-reminder","汉诺塔 · 用药提醒覆盖"],["hanoi-power-overlay","汉诺塔 · 关机警告优先"]]],
+["汉诺塔专项（原型已通过 · 暂不开发）",[["widgets-hanoi","小组件 · 汉诺塔双通栏卡"],["widgets-hanoi-progress","小组件 · 汉诺塔进行中"],["hanoi","汉诺塔 · 初始局 4 层"],["hanoi-selected","汉诺塔 · 选中 A 柱"],["hanoi-invalid","汉诺塔 · 非法移动拦截"],["hanoi-mid","汉诺塔 · 5 层中盘"],["hanoi-six","汉诺塔 · 6 层满叠选中"],["hanoi-won","汉诺塔 · 最优通关静态（15 步）"],["hanoi-won-normal","汉诺塔 · 普通通关静态（17 步）"],["hanoi-near-win","汉诺塔 · 差一步通关"],["hanoi-screen-off","汉诺塔 · 自动熄屏黑层"],["hanoi-recording","汉诺塔 · 后台录音中"],["hanoi-med-reminder","汉诺塔 · 用药提醒覆盖"],["hanoi-power-overlay","汉诺塔 · 关机警告优先"]]],
+["小组件扩展机制预览（仅版式，W2/W3 未确认）",[["widgets-three-preview","扩展预览 · 三卡通栏滚动"],["widgets-four-preview","扩展预览 · 四卡通栏滚动"]]],
 ["吃药打卡 W1（已通过评审）",[["widgets-med","小组件 · 仅吃药卡"],["med-today","吃药打卡 · 今日"],["med-multi-item","吃药打卡 · 多项逐项"],["med-snoozed","吃药打卡 · 稍后 10 分钟"],["med-snooze-limit","吃药打卡 · 稍后不可用"],["med-reprompt","用药提醒 · 第 3 次重提"],["med-missed","吃药打卡 · 错过"],["med-backfill","吃药打卡 · 补登"],["med-amend","吃药打卡 · 回改"],["med-reminder-idle","用药提醒 · 空闲到点"],["med-reminder-recording","用药提醒 · 录音中静默"],["med-reminder-paused","用药提醒 · 录音暂停静默"],["med-reminder-blocked","用药提醒 · 被停止确认阻塞"],["med-reminder-blocked-power","用药提醒 · 被关机警告阻塞"],["med-reminder-screen-off","用药提醒 · 熄屏唤醒"],["med-multi-due","用药提醒 · 多时段同时到点"],["med-midnight","吃药打卡 · 跨天宽限"],["med-unset","吃药打卡 · 未对时"],["med-time-suspect","吃药打卡 · 时间异常"],["med-empty","吃药打卡 · 无计划"],["med-no-schedule","吃药打卡 · 今日无安排"],["med-disabled-slot","吃药打卡 · 停用时段有记录"],["med-plan-updated","吃药打卡 · 计划已更新"],["med-disconnected","吃药打卡 · 待同步"],["med-unsaved","吃药打卡 · 待保存"],["med-synced","吃药打卡 · 已同步"],["med-time-changed","吃药打卡 · 时间变化后"]]],
 ["设置与系统",[["settings","设置"],["about","关于"],["settings-no-card","设置 · 无存储卡"],["storage-format-confirm","设置 · 手动格式化确认"],["storage-format-busy","设置 · 格式化忙碌"],["format-confirm","格式化 · 确认／取消"],["formatting","格式化 · 执行中"],["format-failed","格式化 · 失败重试"],["power-warning","电源 · 关机警告"]]],
 ["外观主题 P0（已确认）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]]
 ];
 const sceneNames=Object.fromEntries(sceneGroups.flatMap(([,items])=>items));
-const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed","widgets-hanoi","widgets-hanoi-progress","hanoi","hanoi-selected","hanoi-invalid","hanoi-mid","hanoi-six","hanoi-won","hanoi-screen-off","hanoi-recording","hanoi-med-reminder","hanoi-power-overlay"]);
+const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed","widgets-hanoi","widgets-hanoi-progress","hanoi","hanoi-selected","hanoi-invalid","hanoi-mid","hanoi-six","hanoi-won","hanoi-screen-off","hanoi-recording","hanoi-med-reminder","hanoi-power-overlay","hanoi-won-normal","hanoi-near-win","widgets-three-preview","widgets-four-preview"]);
 $("scene-select").innerHTML=sceneGroups.map(([label,items])=>`<optgroup label="${label}">${items.map(([value,name])=>`<option value="${value}">${name}</option>`).join("")}</optgroup>`).join("");
 function makeFiles(){return Array.from({length:24},(_,i)=>({name:`REC_${String(24-i).padStart(4,"0")}.${i%5===4?"WAV":"OGG"}`,date:`12-${String(8-Math.floor(i/6)).padStart(2,"0")} ${p2(14-Math.floor(i/3))}:${p2(18+i%3*7)}`,seconds:i===0?767:305+i*97,size:i===0?"4.2 MB":(1.6+i*.7).toFixed(1)+" MB",synced:i>1}))}
 let S;
@@ -535,7 +714,10 @@ function hanoiTryMove(h,from,to){
 function hanoiUndo(h){if(!h.history.length)return false;const code=h.history.pop(),f=Math.floor(code/3),t=code%3;h.pegs[f].push(h.pegs[t].pop());h.moves=Math.max(0,h.moves-1);return true}
 function hanoiCanonical(n,f=0,t=2,a=1,out=[]){if(n<=0)return out;hanoiCanonical(n-1,f,a,t,out);out.push([f,t]);hanoiCanonical(n-1,a,t,f,out);return out}
 function hanoiPreset(n,count){const h=freshHanoi(n);for(const [f,t] of hanoiCanonical(n).slice(0,count))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("非法预设");return h}
-function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,showWidgets:false,pendingReminder:false}}
+// 差一步预设：perfect=true 为 4 层 14 步（B→C 后 15 步完美通关）；false 插入真实 B→A→B 两步往返，使 B→C 后 17 步普通通关。
+function hanoiNearWinPreset(perfect=true){const h=freshHanoi(4),seq=hanoiCanonical(4);for(const [f,t] of seq.slice(0,8))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");if(!perfect){if(hanoiTryMove(h,1,0)!=="ok"||hanoiTryMove(h,0,1)!=="ok")throw new Error("往返预设失败")}for(const [f,t] of seq.slice(8,14))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");return h}
+const sticker=(id,vb="0 0 48 48",cls="w-sticker")=>`<svg class="${cls}" viewBox="${vb}" aria-hidden="true"><use href="#${id}"/></svg>`;
+function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,widgetListMode:"",homeV2:false,showWidgets:false,pendingReminder:false}}
 const MED_TODAY="12-08",MED_DOW=1; // 设备 mock 今天：12-08 周二（0=周一 … 6=周日）
 function newMedSlot(id,label,time,items,opt={}){return{id,label,time,daysMask:opt.daysMask===undefined?127:opt.daysMask,enabled:opt.enabled!==false,crossDay:!!opt.crossDay,dateLabel:opt.dateLabel||"",items:items.map(([id,name,dose,status])=>({id,name,dose,status:status||"notdue",auto:false,updatedAt:""})),snoozed:false,snoozeBlocked:"",promptCount:0,updatedAt:""}}
 function freshMed(){return{timeValid:true,timeSuspect:false,synced:true,pendingSync:0,unsaved:0,selectedSlot:0,view:"main",amendMode:"amend",amendItem:-1,timeChanged:false,planUpdated:false,wokeFromOff:false,multiDue:0,slots:[
@@ -545,7 +727,7 @@ newMedSlot("dinner","晚餐后","18:30",[["ca","钙片","1 片","notdue"]]),
 newMedSlot("bed","睡前","23:40",[["mg","镁","1 片","notdue"]],{enabled:false})
 ]}}
 function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);toastTimer=null;formatTimer=null;syncTimer=null}
-function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name);
+function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name.startsWith("home-v2-");S.homeV2=name.startsWith("home-v2-");
 if(name==="home-unset")S.timeValid=false;
 if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
 if(name==="home-low")S.battery=12;
@@ -601,6 +783,15 @@ if(name==="hanoi-invalid"){S.page="hanoi";S.hanoi=hanoiPreset(4,3);S.hanoi.selec
 if(name==="hanoi-mid"){S.page="hanoi";S.hanoi=hanoiPreset(5,12)}
 if(name==="hanoi-six"){S.page="hanoi";S.hanoi=freshHanoi(6);S.hanoi.selected=0}
 if(name==="hanoi-won"){S.page="hanoi";S.hanoi=hanoiPreset(4,15)}
+if(name==="hanoi-won-normal"){S.page="hanoi";S.hanoi=hanoiNearWinPreset(false);hanoiTryMove(S.hanoi,1,2)}
+if(name==="hanoi-near-win"){S.page="hanoi";S.hanoi=hanoiNearWinPreset(true)}
+if(name==="widgets-three-preview"){S.page="widgets";S.widgetListMode="three"}
+if(name==="widgets-four-preview"){S.page="widgets";S.widgetListMode="four"}
+if(name==="home-v2-h1")S.page="home";
+if(name==="home-v2-h1-recording"){S.page="home";S.rec={elapsed:767,paused:false,marks:[120],failed:false}}
+if(name==="home-v2-h1-paused"){S.page="home";S.rec={elapsed:767,paused:true,marks:[120],failed:false}}
+if(name==="home-v2-h1-low"){S.page="home";S.battery=12}
+if(name==="home-v2-h1-synced"){S.page="home";S.files.forEach(f=>{f.synced=true})}
 if(name==="hanoi-screen-off"){S.page="hanoi";S.hanoi=hanoiPreset(4,6);S.screenOff=true}
 if(name==="hanoi-recording"){S.page="hanoi";S.hanoi=hanoiPreset(4,5);S.rec={elapsed:252,paused:false,marks:[120],failed:false}}
 if(name==="hanoi-med-reminder"){S.page="hanoi";S.hanoi=hanoiPreset(4,7);S.hanoi.selected=0;S.rec={elapsed:252,paused:false,marks:[120],failed:false};S.overlay="med-reminder";S.med.slots[0].promptCount=1}
@@ -612,10 +803,41 @@ function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.to
 function statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window";return`<div class="statusbar"><div class="status-group"><i class="status-dot ${bleOn?"on":bleWindow?"window":""}"></i><span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></div><div class="status-group"><span>${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span>${S.charging?`<span class="charging-mark" title="充电中" aria-label="充电中">${icon("charge")}</span>`:""}</div></div>`}
 function nav(active){const items=[["home","home","桌面"],["list","list","录音"],["sync","sync","同步"],["settings","settings","设置"]];if(S.showWidgets)items.splice(2,0,["widgets","widgets","小组件"]);return`<nav class="nav ${S.showWidgets?"five":""}" aria-label="主导航">${items.map(([page,ic,label])=>`<button data-page="${page}" class="${active===page?"active":""}" aria-current="${active===page?"page":"false"}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`}
 function pageHead(title,count=""){return`<div class="page-head"><h1 class="page-title">${title}${count?`<span class="page-subtitle">${count}</span>`:""}</h1><span class="page-meta">${S.battery}% · ${S.ble==="off"?"BLE 关闭":"BLE 开启"}</span></div>`}
-function home(){let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
+function homeBaseline(){let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
 const unavailable=S.storage!=="mounted";
 const record=S.rec?`<button class="record-button active" data-action="open-rec"><span class="record-icon">${icon("mic")}</span><span><b>录音中 · <span data-rec-clock>${duration(S.rec.elapsed)}</span></b><small>返回录音页查看、暂停或标记</small></span><span class="record-arrow">›</span></button>`:`<button class="record-button ${unavailable?"unavailable":""}" data-action="start-rec" aria-disabled="${unavailable}"><span class="record-icon">${icon("mic")}</span><span><b>开始录音</b><small>${unavailable?"请先检查存储卡":"轻点开始，或按录音键"}</small></span><span class="record-arrow">›</span></button>`;
 const recent=S.storage==="mounted"?S.files[0]:null;return`<section class="view">${statusbar()}<div class="home-content"><div class="clock"><div class="clock-time">${S.timeValid?"14:32:08":"--:--:--"}</div><div class="clock-date">${S.timeValid?"12月8日 周二":"未对时 · 连接 Studio 自动对时"}</div></div>${notice}${record}<div class="stats"><div class="stat"><div class="stat-label">存储</div><div class="stat-value ${unavailable?"danger":""}">${S.storage==="mounted"?"38% 可用":S.storage==="unavailable"?"无存储卡":"需检查"}</div></div><div class="stat"><div class="stat-label">待同步</div><div class="stat-value">${S.storage==="mounted"?pending()+" 条":"--"}</div></div></div><div class="recent">${icon("list")}<div class="recent-main"><b>${recent?recent.name:S.storage==="mounted"?"还没有录音":"存储不可用"}</b><span>${recent?`${recent.date} · ${duration(recent.seconds)}`:S.storage==="mounted"?"轻点上方按钮录下第一段":"检查存储卡后可读取录音"}</span></div>${recent?`<span class="${recent.synced?"sync-check":"file-state"}">${recent.synced?"✓ 已同步":"待同步"}</span>`:""}</div></div></section>${nav("home")}`}
+function home(){if(S.homeV2)return homeH1();return homeBaseline()}
+const H1_BAR_COUNT=20;
+function h1MeterHeights(phase,flat){if(flat)return Array.from({length:H1_BAR_COUNT},()=>3);return Array.from({length:H1_BAR_COUNT},(_,i)=>{const w=Math.abs(Math.sin(phase*.83+i*.55))*.65+Math.abs(Math.sin(phase*1.91-i*.37))*.35;return 3+Math.round(w*17)})}
+let h1MeterPhase=params.has("meterPhase")?(parseInt(params.get("meterPhase"),10)||0):0;
+function h1MeterActive(){return !!(S&&S.page==="home"&&S.homeV2&&S.rec&&!S.rec.paused&&!S.rec.failed&&!S.screenOff&&!S.overlay)}
+function h1MeterHtml(){
+  const active=h1MeterActive(),hs=h1MeterHeights(h1MeterPhase,!active);
+  return`<span class="h1-meter${active?"":" paused"}" aria-hidden="true">${hs.map(h=>`<i data-h1-bar style="height:${h}px"></i>`).join("")}</span>`;
+}
+setInterval(()=>{if(!h1MeterActive()||params.get("meterFreeze")==="1")return;h1MeterPhase=(h1MeterPhase+1)%997;const hs=h1MeterHeights(h1MeterPhase,false);document.querySelectorAll("[data-h1-bar]").forEach((el,i)=>{el.style.height=hs[i]+"px"})},200);
+function h1Statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window",cls=bleOn?"on":bleWindow?"window":"";return`<div class="statusbar h1-statusbar"><div class="status-group"><span class="h1-ble ${cls}">${icon("bt")}<span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></span></div><div class="status-group"><span class="h1-pct">${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span>${S.charging?`<span class="charging-mark" title="充电中" aria-label="充电中">${icon("charge")}</span>`:""}</div></div>`}
+function h1RecButton(){
+  const r=S.rec,activeRec=r&&!r.failed,paused=activeRec&&r.paused,unavailable=S.storage!=="mounted";
+  if(activeRec){return`<button class="h1-rec ${paused?"paused":"recording"}" data-action="open-rec"><span class="h1-rec-badge ${paused?"paused":"rec"}">${icon(paused?"pause":"mic")}</span><span class="h1-rec-copy"><b class="h1-rec-title">${paused?"已暂停":"录音中"} · <span data-rec-clock>${duration(r.elapsed)}</span></b><small class="h1-rec-sub">${paused?"双击录音键继续":"返回录音页查看、暂停或标记"}</small></span>${h1MeterHtml()}<span class="h1-rec-arrow">›</span></button>`}
+  return`<button class="h1-rec ${unavailable?"unavailable":"idle"}" data-action="start-rec" aria-disabled="${unavailable}"><span class="h1-rec-badge ${unavailable?"unavailable":"idle"}">${icon("mic")}</span><span class="h1-rec-copy"><b class="h1-rec-title">开始录音</b><small class="h1-rec-sub">${unavailable?"请先检查存储卡":"轻点开始，或按录音键"}</small></span><span class="h1-rec-arrow">›</span></button>`;
+}
+function h1StatsHtml(){
+  const mounted=S.storage==="mounted",freePct=mounted?38:0,pendingN=mounted?pending():null;
+  const syncBadgeCls=pendingN===0?"ok":mounted?"amber":"",syncIcon=pendingN===0?"check":"sync";
+  return`<div class="stats h1-stats"><div class="h1-stat h1-storage"><span class="h1-stat-lab">存储</span><b class="h1-stat-val${mounted?"":" danger"}">${mounted?"38% 可用":S.storage==="unavailable"?"无存储卡":"需检查"}</b><span class="h1-stat-badge${mounted?"":" amber"}">${icon(mounted?"sd":"alert")}</span><span class="h1-storage-bar"><i style="width:${freePct}%"></i></span></div><div class="h1-stat h1-pending"><span class="h1-stat-lab">待同步</span><b class="h1-stat-val${mounted?"":" danger"}">${mounted?pendingN+" 条":"--"}</b><span class="h1-stat-badge ${syncBadgeCls}">${icon(syncIcon)}</span></div></div>`;
+}
+function h1RecentHtml(){
+  if(S.storage!=="mounted")return`<div class="recent h1-recent"><span class="h1-recent-badge">${icon("alert")}</span><div class="recent-main"><b>存储不可用</b><span>检查存储卡后可读取录音</span></div></div>`;
+  const recent=S.files[0]||null;
+  if(!recent)return`<div class="recent h1-recent"><span class="h1-recent-badge">${icon("wave")}</span><div class="recent-main"><b>还没有录音</b><span>轻点上方按钮录下第一段</span></div></div>`;
+  return`<div class="recent h1-recent"><span class="h1-recent-badge">${icon("wave")}</span><div class="recent-main"><b>${recent.name}</b><span>${recent.date} · ${duration(recent.seconds)}</span></div><span class="h1-sync-pill ${recent.synced?"ok":"pending"}">${recent.synced?"✓ 已同步":"待同步"}</span></div>`;
+}
+function homeH1(){
+  let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
+  return`<section class="view h1-home">${h1Statusbar()}<div class="home-content"><div class="clock"><div class="clock-time">${S.timeValid?"14:32:08":"--:--:--"}</div><div class="clock-date">${S.timeValid?"12月8日 周二":"未对时 · 连接 Studio 自动对时"}</div></div>${notice}${h1RecButton()}${h1StatsHtml()}${h1RecentHtml()}</div></section>${nav("home")}`;
+}
 function list(){let content;if(S.storage!=="mounted")content=`<div class="empty">${icon("alert")}<h3>${S.storage==="unavailable"?"无存储卡":"存储读取失败"}</h3><p>${S.storage==="unavailable"?"请插入 FAT32 存储卡并检查设备状态。无卡与空录音库是两种不同状态。":"请重新进入本页或重启设备后再试。"}</p></div>`;else if(!S.files.length)content=`<div class="empty">${icon("mic")}<h3>还没有录音</h3><p>回到桌面轻点“开始录音”，第一段录音会出现在这里。</p><button class="primary-small" data-action="start-rec">开始录音</button></div>`;else content=`<div class="list-summary"><span>已同步 ${S.files.length-pending()} · 待同步 ${pending()}</span><span>新到旧</span></div><div class="list-scroll" id="list-scroll"><div class="list-rows">${S.files.map(f=>`<div class="file-row"><div class="file-main"><b class="file-name" title="${f.name}">${f.name}</b><span class="file-meta">${f.date} · ${duration(f.seconds)} · ${f.size}</span></div><span class="file-state ${f.synced?"synced":""}">${f.synced?"✓ 已同步":"待同步"}</span></div>`).join("")}</div></div><div class="list-footer" id="list-footer">纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Beecord Studio 进行</div>`;return`<section class="view">${pageHead("录音",S.storage==="mounted"?`${S.files.length} 条`:"")}<div class="page-content">${content}</div></section>${nav("list")}`}
 function bleCopy(){return{off:["蓝牙已关闭","按需模式 · 开启后 60 秒内可用 Mac 连接","开启蓝牙"],window:["等待 Mac 连接",`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`,"关闭蓝牙"],connected:["已连接 Studio","自动对时完成 · 业务空闲后自动关闭","关闭蓝牙"],download:["正在同步","连接与下载期间保持蓝牙开启","同步中，暂不可关"],wait:["等待完成确认","当前文件已入队，尚未标记已同步","同步中，暂不可关"],error:["蓝牙开启失败","本地录音和设置不受影响，可重试开启","重试开启"]}[S.ble]}
 function sync(){const[state,desc,button]=bleCopy(),active=["download","wait"].includes(S.ble),off=S.ble==="off"||S.ble==="error";return`<section class="view">${pageHead("同步")}<div class="page-content"><div class="sync-stack"><div class="sync-card"><div class="sync-state-row">${icon("sync")}<b>${state}</b><span class="state-pill">${S.settings.bleMode}</span></div><div class="sync-description">${desc}</div><button class="sync-button ${off?"off":""}" data-action="ble-toggle" ${active?"disabled":""}>${button}</button></div><div class="sync-mini-grid"><div class="sync-mini"><span>待同步</span><b>${pending()} 条</b></div><div class="sync-mini"><span>上次对时</span><b>${["connected","download","wait"].includes(S.ble)?"14:30":"本次未对时"}</b></div></div><div class="transfer-card">${active?`<div class="transfer-head"><span>${S.ble==="wait"?"等待 Mac 完成确认":"当前文件发送进度"}</span><b>${S.progress}%</b></div><div class="transfer-file">REC_0024.OGG · 等待 Mac 校验并确认</div><div class="progress"><i style="width:${S.progress}%"></i></div>`:`<div class="transfer-head"><span>由 Beecord Studio 发起文件同步</span>${icon("check")}</div><div class="transfer-note" style="margin-top:7px">连接后自动对时；同步完成后会更新录音状态。</div>`}</div></div></div></section>${nav("sync")}`}
@@ -653,9 +875,18 @@ function medSnoozeBlock(slot){if(slot.snoozeBlocked==="limit")return"已达提�
 function medActions(slot){if(!medCanAct(slot))return"";const disabled=!medTimeValid();const remaining=slot.items.filter(i=>!medFinal(i.status)).length;const label=slot.items.length>1&&remaining>1?"全部已服用":"已服用";const block=medSnoozeBlock(slot);return`<div class="med-actions"><button class="primary" data-action="med-taken" ${disabled?"disabled":""}>${label}</button><button data-action="med-skip" ${disabled?"disabled":""}>跳过</button><button data-action="med-later" ${disabled||block?"disabled":""}>稍后 10 分钟</button></div>${block?`<div class="med-subnote">稍后不可用：${block}</div>`:""}`}
 function medItemLines(slot){return slot.items.map(i=>`${i.name}${i.dose?" · "+i.dose:""}`).join("<br>")}
 function medSlotNote(slot){const parts=[];if(!slot.enabled)parts.push("计划已停用");if(slot.crossDay)parts.push(`跨天 · 属于 ${slot.dateLabel}`);return parts.join(" · ")}
-function medWidgetCard(){const all=S.med.slots,visible=medVisibleSlots();let state,meta,p;if(!all.length){state="还没有用药计划";meta="请在 Studio 中设置";p="连接 Studio 后会自动同步计划"}else if(!visible.length){const nx=medNextOccurrence();state="今日没有安排";meta="今天不提醒";p=nx?`下一次：${nx}`:"暂无后续安排"}else{const cur=medDueSlot()||visible.find(s=>medAggregate(s)==="notdue");const handled=medHandledSlots(),missed=medMissedItems();if(!cur){state="今日已处理";meta=`${handled}/${visible.length} 时段`;p=missed?`含 ${missed} 项错过`:"明天继续按计划提醒"}else{const a=medAggregate(cur);state=a==="snoozed"?"已稍后 10 分钟":`下一项 ${cur.time}`;meta=`${cur.label} · ${cur.items.length} 项`;p=`今日已处理 ${handled}/${visible.length} 时段${missed?` · 含 ${missed} 项错过`:""}${S.med.pendingSync?` · ${S.med.pendingSync} 条待同步`:""}`}}if(!medTimeValid()){state=S.med.timeSuspect?"时间异常":"时间未确认";meta="提醒已暂停";p="连接 Studio 重新对时后恢复计划"}return`<button class="widget-card featured" data-page="med"><div class="widget-card-head">${icon("pill")}<h3>吃药打卡</h3><span class="record-arrow">›</span></div><span class="widget-state">${state} <small>${meta}</small></span><p>${p}</p></button>`}
-function hanoiWidgetCard(){const h=S.hanoi||freshHanoi(4),st=hanoiWon(h)?"已通关":h.moves>0?`已走 ${h.moves} 步`:"未开始";return`<button class="widget-card featured" data-page="hanoi"><div class="widget-card-head">${icon("hanoi")}<h3>汉诺塔</h3><span class="record-arrow">›</span></div><span class="widget-state">${h.n} 层 <small>${st}</small></span><p>最少 ${hanoiMin(h.n)} 步 · 全部移到 C 柱</p></button>`}
-function widgets(){if(S.showHanoiCard)return`<section class="view">${pageHead("小组件")}<div class="page-content"><div class="widget-stack">${medWidgetCard()}${hanoiWidgetCard()}</div><div class="widget-footnote">录音优先 · 游戏静音 · 提醒规则不变</div></div></section>${nav("widgets")}`;const single=!["widgets","widgets-recording"].includes(S.scene);if(single)return`<section class="view">${pageHead("小组件")}<div class="page-content">${medWidgetCard()}<div class="widget-footnote">录音优先 · 录音中提醒仅显示，不播放提示音</div></div></section>${nav("widgets")}`;return`<section class="view">${pageHead("小组件")}<div class="page-content"><div class="widget-grid">${medWidgetCard()}<button class="widget-card" data-page="power"><div class="widget-card-head">${icon("power")}<h3>电源状态</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.battery}% <small>${S.battery<15?"电量偏低":"未充电"}</small></span><p>电压与供电诊断</p></button><button class="widget-card" data-page="level"><div class="widget-card-head">${icon("level")}<h3>水平仪</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.rec?"录音中暂停":`${S.level.pitch.toFixed(1)}° <small>俯仰</small>`}</span><p>${S.rec?"停止录音后可使用":"横滚 "+S.level.roll.toFixed(1)+"°"}</p></button></div><div class="widget-footnote">录音优先 · 录音中提醒仅显示，不播放提示音</div></div></section>${nav("widgets")}`}
+// 旧网格草案存档专用：保持 scene=widgets / widgets-recording 输出逐字节不变。
+function legacyMedWidgetCard(){const all=S.med.slots,visible=medVisibleSlots();let state,meta,p;if(!all.length){state="还没有用药计划";meta="请在 Studio 中设置";p="连接 Studio 后会自动同步计划"}else if(!visible.length){const nx=medNextOccurrence();state="今日没有安排";meta="今天不提醒";p=nx?`下一次：${nx}`:"暂无后续安排"}else{const cur=medDueSlot()||visible.find(s=>medAggregate(s)==="notdue");const handled=medHandledSlots(),missed=medMissedItems();if(!cur){state="今日已处理";meta=`${handled}/${visible.length} 时段`;p=missed?`含 ${missed} 项错过`:"明天继续按计划提醒"}else{const a=medAggregate(cur);state=a==="snoozed"?"已稍后 10 分钟":`下一项 ${cur.time}`;meta=`${cur.label} · ${cur.items.length} 项`;p=`今日已处理 ${handled}/${visible.length} 时段${missed?` · 含 ${missed} 项错过`:""}${S.med.pendingSync?` · ${S.med.pendingSync} 条待同步`:""}`}}if(!medTimeValid()){state=S.med.timeSuspect?"时间异常":"时间未确认";meta="提醒已暂停";p="连接 Studio 重新对时后恢复计划"}return`<button class="widget-card featured" data-page="med"><div class="widget-card-head">${icon("pill")}<h3>吃药打卡</h3><span class="record-arrow">›</span></div><span class="widget-state">${state} <small>${meta}</small></span><p>${p}</p></button>`}
+function legacyWidgets(){return`<section class="view">${pageHead("小组件")}<div class="page-content"><div class="widget-grid">${legacyMedWidgetCard()}<button class="widget-card" data-page="power"><div class="widget-card-head">${icon("power")}<h3>电源状态</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.battery}% <small>${S.battery<15?"电量偏低":"未充电"}</small></span><p>电压与供电诊断</p></button><button class="widget-card" data-page="level"><div class="widget-card-head">${icon("level")}<h3>水平仪</h3><span class="record-arrow">›</span></div><span class="widget-state">${S.rec?"录音中暂停":`${S.level.pitch.toFixed(1)}° <small>俯仰</small>`}</span><p>${S.rec?"停止录音后可使用":"横滚 "+S.level.roll.toFixed(1)+"°"}</p></button></div><div class="widget-footnote">录音优先 · 录音中提醒仅显示，不播放提示音</div></div></section>${nav("widgets")}`}
+// 通用五槽位 Feature Card：badge(48) / title+pill / 大数字+小单位 / desc / Visual(≤96×28)；子节点全部 pointer-events:none。
+function featureCard(o){return`<button class="w-card" data-page="${o.page}" style="--badge-bg:var(--badge-${o.badge}-bg);--badge-fg:var(--badge-${o.badge}-fg)"><span class="w-badge">${sticker(o.iconId)}</span><span class="w-body"><span class="w-top"><span class="w-title">${o.title}</span>${o.pill?`<span class="w-pill">${o.pill}</span>`:""}<span class="w-arrow">›</span></span><span class="w-main"><span class="w-state-line"><b class="w-big">${o.big}</b>${o.sub?`<small class="w-sub">${o.sub}</small>`:""}</span>${o.visual?`<span class="w-visual">${o.visual}</span>`:""}</span><span class="w-desc">${o.desc}</span></span></button>`}
+function medBeansVisual(visible){if(!visible.length)return"";if(visible.length>5){const done=medHandledSlots(),pct=Math.round(done*100/visible.length);return`<span class="w-minibar"><i style="width:${medTimeValid()?pct:0}%;background:var(--green)"></i></span>`}const beans=visible.map(s=>{let c="idle";if(!medTimeValid())c="paused";else{const a=medAggregate(s);if(a==="taken"||a==="skipped"||a==="mixed")c="done";else if(a==="missed"||a==="mixed-missed")c="missed";else if(a==="pending"||a==="partial"||a==="snoozed")c="due"}return`<i class="w-bean ${c}"></i>`}).join("");return`<span class="w-beans">${beans}</span>`}
+function medWidgetCard(){const all=S.med.slots,visible=medVisibleSlots();let state,meta,p,allDone=false;if(!all.length){state="还没有用药计划";meta="请在 Studio 中设置";p="连接 Studio 后会自动同步计划"}else if(!visible.length){const nx=medNextOccurrence();state="今日没有安排";meta="今天不提醒";p=nx?`下一次：${nx}`:"暂无后续安排"}else{const cur=medDueSlot()||visible.find(s=>medAggregate(s)==="notdue");const handled=medHandledSlots(),missed=medMissedItems();if(!cur){state="今日已处理";meta=`${handled}/${visible.length} 时段`;p=missed?`含 ${missed} 项错过`:"明天继续按计划提醒";allDone=missed===0&&medTimeValid()}else{const a=medAggregate(cur);state=a==="snoozed"?"已稍后 10 分钟":`下一项 ${cur.time}`;meta=`${cur.label} · ${cur.items.length} 项`;p=`今日已处理 ${handled}/${visible.length} 时段${missed?` · 含 ${missed} 项错过`:""}${S.med.pendingSync?` · ${S.med.pendingSync} 条待同步`:""}`}}if(!medTimeValid()){state=S.med.timeSuspect?"时间异常":"时间未确认";meta="提醒已暂停";p="连接 Studio 重新对时后恢复计划"}return featureCard({page:"med",badge:"amber",iconId:allDone?"st-med-done":"st-med",title:"吃药打卡",pill:medTimeValid()?"今日":"暂停",big:state,sub:meta,desc:p,visual:medBeansVisual(visible)})}
+function hanoiMiniPegs(h){const cols=h.pegs.map(stack=>`<span class="w-minipeg"><span class="w-minipeg-bars">${stack.slice().reverse().map(size=>`<i class="w-minipeg-bar" style="background:${HANOI_COLORS[size-1]}"></i>`).join("")}</span><i class="w-minipeg-base"></i></span>`).join("");return`<span class="w-minipegs">${cols}</span>`}
+function hanoiWidgetCard(){const h=S.hanoi||freshHanoi(4),won=hanoiWon(h);return featureCard({page:"hanoi",badge:"violet",iconId:won?"st-hanoi-won":"st-hanoi",title:"汉诺塔",pill:`${h.n} 层`,big:won?"已通关":h.moves>0?String(h.moves):"未开始",sub:won?`${h.moves} 步`:h.moves>0?"步":"",desc:`最少 ${hanoiMin(h.n)} 步 · 全部移到 C 柱`,visual:hanoiMiniPegs(h)})}
+function powerWidgetPreviewCard(){const low=S.battery<15;return featureCard({page:"power",badge:"blue",iconId:"st-power",title:"电源状态",pill:"电量",big:`${S.battery}%`,sub:low?"电量偏低":S.charging?"充电中":"未充电",desc:"电压与供电诊断",visual:`<span class="w-batt"><i style="width:${S.battery}%;background:${low?"var(--red)":"var(--green)"}"></i></span>`})}
+function levelWidgetPreviewCard(){const paused=Boolean(S.rec),pos=50+Math.max(-38,Math.min(38,S.level.roll*22));return featureCard({page:"level",badge:"mint",iconId:"st-level",title:"水平仪",pill:"测量",big:paused?"录音中暂停":`${S.level.pitch.toFixed(1)}°`,sub:paused?"":"俯仰",desc:paused?"停止录音后可使用":`横滚 ${S.level.roll.toFixed(1)}°`,visual:paused?"":`<span class="w-bubble"><i style="left:${pos}%"></i></span>`})}
+function widgets(){if(["widgets","widgets-recording"].includes(S.scene))return legacyWidgets();let cards,foot;if(S.widgetListMode==="three"||S.widgetListMode==="four"){cards=[medWidgetCard(),powerWidgetPreviewCard()];if(S.widgetListMode==="four")cards.push(levelWidgetPreviewCard());cards.push(hanoiWidgetCard());foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.showHanoiCard){cards=[medWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 游戏静音 · 提醒规则不变"}else{cards=[medWidgetCard()];foot="录音优先 · 录音中提醒仅显示，不播放提示音"}const scroll=cards.length>2,footHtml=`<div class="widget-footnote">${foot}</div>`;return`<section class="view">${scroll?pageHead("小组件",`${cards.length} 项`):pageHead("小组件")}<div class="page-content">${scroll?`<div class="widget-list scrollable" id="widget-list">${cards.join("")}${footHtml}</div>`:`<div class="widget-list" id="widget-list">${cards.join("")}</div>${footHtml}`}</div></section>${nav("widgets")}`}
 function medBanners(){let b="";if(!S.timeValid||!S.med.timeValid)b+=`<div class="inline-warning">${icon("alert")}<span>时间未确认，提醒已暂停。连接 Studio 对时后恢复计划；已保存的计划与记录完整保留。</span></div>`;else if(S.med.timeSuspect)b+=`<div class="inline-warning">${icon("alert")}<span>设备时间异常，提醒已暂停。连接 Studio 重新对时后恢复；已记录状态不会被改写。</span></div>`;if(S.med.unsaved>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved} 条记录在录音期间暂存，停止录音后自动保存；此时断电可能丢失。</span></div>`;if(S.med.pendingSync>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved>0?`${S.med.pendingSync} 条记录待连接 Studio 同步（其中 ${S.med.unsaved} 条待保存）。`:`${S.med.pendingSync} 条记录已保存在设备，待连接 Studio 同步。`}</span></div>`;if(S.med.planUpdated)b+=`<div class="inline-warning">${icon("check")}<span>计划已更新，今日列表已按新计划重新核对；已记录状态保留。</span></div>`;if(S.med.timeChanged)b+=`<div class="inline-warning">${icon("check")}<span>本地时间已变化，今日提醒已按新时间重新核对；已记录状态不会被改写。</span></div>`;return b}
 function medMainView(){const visible=medVisibleSlots();const slot=medCardSlot();let body=medBanners()+`<div class="med-info-line">${MED_TODAY} · 周二 · 设备本地日期</div>`;if(!visible.length){return body+`<div class="med-empty">${icon("pill")}<h3>今日没有安排</h3><p>计划存在，但今天没有匹配的时段（星期掩码或已停用）。${medNextOccurrence()?`下一次：${medNextOccurrence()}。`:"暂无后续安排。"}</p><p class="medical-note" style="margin-top:14px">仅用于记录与提醒，不替代医嘱或专业医疗判断</p></div>`}const a=medAggregate(slot),note=medSlotNote(slot),idx=S.med.slots.indexOf(slot);body+=`<div class="dose-card"><div class="dose-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="dose-items">${medItemLines(slot)}</div>`;if(a==="snoozed")body+=`<div class="med-subnote">已稍后 10 分钟，将在 ${medAddMinutes(slot.time,10)} 再次提醒（不增加提醒次数）。</div>`;if(medCanAct(slot))body+=medActions(slot);else if(a==="notdue")body+=`<div class="med-info-line">未到时间，不能提前打卡。</div>`;else if(a!=="empty"){const reason=a==="missed"?"已超过 60 分钟，自动记为错过。":a==="mixed-missed"?"含错过项，可逐项回改。":`已记录：${medSlotLabel(slot)}。`;body+=`<div class="med-info-line">${reason}${slot.updatedAt?` 修改于 ${slot.updatedAt}。`:""}</div><div style="margin-top:10px"><button class="med-link-button" data-action="med-open-slot" data-slot="${idx}">${slot.items.length>1?"查看逐项记录":"补登／回改"}</button></div>`}body+=`</div><div class="schedule-title">今日计划 · 已处理 ${medHandledSlots()}/${visible.length} 时段${medMissedItems()?` · 含 ${medMissedItems()} 项错过`:""}</div><div class="about-rows" style="margin-top:0">`;S.med.slots.forEach((s,i)=>{if(!medSlotVisible(s))return;const n=medSlotNote(s);body+=`<button class="schedule-row" style="width:100%;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--text);text-align:left;cursor:pointer" data-action="med-open-slot" data-slot="${i}"><span>${s.label} · ${s.time}${n?`<br><small style="color:var(--text2)">${n}</small>`:""}</span>${medStatusBadge(s)}</button>`});body+=`</div><p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return body}
 function medItemsView(slot){const idx=S.med.slots.indexOf(slot),valid=medTimeValid(),note=medSlotNote(slot);let html=`<button class="back-button med-backline" data-action="med-back">${icon("back")}今日列表</button><div class="med-detail-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="med-item-list">`;slot.items.forEach((item,j)=>{const fin=medFinal(item.status);const meta=[item.dose||"—",item.updatedAt?`修改于 ${item.updatedAt}`:"",item.auto?"自动记为错过":""].filter(Boolean).join(" · ");let actions;if(fin)actions=`<button class="med-link-button" data-action="med-item-amend" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>回改</button>`;else if(item.status==="notdue")actions=`<button class="med-link-button" disabled>未到时间</button>`;else actions=`<div class="med-mini-actions"><button class="primary" data-action="med-item-taken" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>已服用</button><button data-action="med-item-skip" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>跳过</button></div>`;html+=`<div class="med-item-row"><div class="med-item-main"><b>${item.name}</b><span class="med-item-meta">${meta}</span></div><span class="med-badge ${medItemBadgeClass(item.status)}">${medItemStatusText(item.status)}</span>${actions}</div>`});html+=`</div>`;if(medCanAct(slot))html+=`<div style="margin-top:10px">${medActions(slot)}</div>`;if(!valid)html+=`<div class="med-info-line">时间未确认或异常：当前仅可查看，不能打卡或修改。</div>`;html+=`<p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return html}
@@ -670,18 +901,60 @@ function hanoiPage(){
   const recBtn=S.rec?`<button class="hanoi-head-rec" data-action="open-rec" aria-label="查看录音会话"><span class="hanoi-rec-pill">${icon("mic")}<span>${S.rec.paused?"暂停":"录音"}</span><span data-rec-clock>${duration(S.rec.elapsed)}</span></span></button>`:"";
   const pegs=h.pegs.map((stack,p)=>{const sel=h.selected===p;const disks=stack.map((size,idx)=>{const lifted=sel&&idx===stack.length-1,bottom=27+idx*(barH+gap)+(lifted?9:0);return`<span class="hanoi-disk${lifted?" lifted":""}" data-disk="${size}" style="bottom:${bottom}px;width:${40+size*11}px;height:${barH}px;background:${HANOI_COLORS[size-1]}"></span>`}).join("");return`<button class="hanoi-peg${sel?" selected":""}" data-action="hanoi-peg" data-peg="${p}" aria-label="${names[p]} 柱，${stack.length} 个圆盘" aria-pressed="${sel}"><i class="hanoi-rod"></i><i class="hanoi-base"></i>${disks}<span class="hanoi-peg-label${p===2?" target-label":""}">${p===2?"C · 目标":names[p]}</span></button>`}).join("");
   let fbCls="",fbText=h.selected!==null?`已选 ${names[h.selected]} 柱 · 点目标柱移动（再点 ${names[h.selected]} 取消）`:(S.rec?"后台录音中 · 游戏静音，点柱移动":"点起点柱，再点目标柱 · 全部移到 C 柱");
-  if(won){fbCls="ok";fbText=`已通关！${h.moves} 步（最少 ${min} 步）`}
-  else if(h.confirmReset){fbCls="warn";fbText="再点一次「确认重开」清空本局 · 其他操作取消"}
+  if(won){fbCls="ok";fbText=h.moves===min?`完美通关！${h.moves} 步`:`已通关！${h.moves} 步（最少 ${min} 步）`}
+  else if(h.confirmReset){fbCls="warn";fbText="再点一次“确认重开”清空本局 · 其他操作取消"}
   else if(h.notice==="invalid"){fbCls="warn";fbText=`大盘不能压小盘 · 未计步，仍选中 ${names[h.selected]} 柱`}
   else if(h.notice==="empty"){fbCls="warn";fbText="这根柱是空的 · 请点有圆盘的柱"}
   else if(h.selected!==null)fbCls="info";
-  return`<section class="view"><div class="page-head hanoi-head"><button class="back-button" data-page="widgets">${icon("back")}小组件</button><div class="hanoi-head-right"><span class="page-meta">步数 ${h.moves} · 最少 ${min}</span>${recBtn}</div></div><div class="page-content"><div class="hanoi-wrap"><div class="hanoi-board">${pegs}</div><div class="hanoi-feedback ${fbCls}" aria-live="polite">${fbText}</div><div class="hanoi-diff-row">${[3,4,5,6].map(n=>`<button class="hanoi-btn hanoi-diff${n===h.n?" active":""}" data-action="hanoi-diff" data-level="${n}" aria-pressed="${n===h.n}" ${h.moves>0&&!won?"disabled":""}>${n} 层</button>`).join("")}</div><div class="hanoi-actions"><button class="hanoi-btn" data-action="hanoi-undo" ${!h.history.length?"disabled":""}>撤销</button><button class="hanoi-btn${won||h.confirmReset?" primary":""}" data-action="hanoi-reset">${won?"再来一局":h.confirmReset?"确认重开":"重开"}</button></div></div></div></section>${nav("widgets")}`;
+  return`<section class="view"><div class="page-head hanoi-head"><button class="back-button" data-page="widgets">${icon("back")}小组件</button><div class="hanoi-head-right"><span class="page-meta">步数 ${h.moves} · 最少 ${min}</span>${recBtn}</div></div><div class="page-content"><div class="hanoi-wrap"><div class="hanoi-board">${pegs}</div><div class="hanoi-feedback ${fbCls}" aria-live="polite">${won?`<span class="hanoi-win-crown">${sticker(h.moves===min?"st-crown-perfect":"st-crown","0 0 24 24","w-crown-svg")}</span>`:""}<span class="hanoi-fb-text">${fbText}</span></div><div class="hanoi-diff-row">${[3,4,5,6].map(n=>`<button class="hanoi-btn hanoi-diff${n===h.n?" active":""}" data-action="hanoi-diff" data-level="${n}" aria-pressed="${n===h.n}" ${h.moves>0&&!won?"disabled":""}>${n} 层</button>`).join("")}</div><div class="hanoi-actions"><button class="hanoi-btn" data-action="hanoi-undo" ${!h.history.length?"disabled":""}>撤销</button><button class="hanoi-btn${won||h.confirmReset?" primary":""}" data-action="hanoi-reset">${won?"再来一局":h.confirmReset?"确认重开":"重开"}</button></div></div></div></section>${nav("widgets")}`;
 }
-function hanoiTapPeg(p){const h=S.hanoi;h.confirmReset=false;
+function hanoiTapPeg(p){const h=S.hanoi,wasWon=hanoiWon(h);h.confirmReset=false;
   if(h.selected===null){if(!h.pegs[p].length)h.notice="empty";else{h.selected=p;h.notice=""}}
   else if(h.selected===p){h.selected=null;h.notice=""}
   else{const r=hanoiTryMove(h,h.selected,p);if(r==="ok"){h.selected=null;h.notice=""}else if(r==="order")h.notice="invalid";else{h.selected=null;h.notice=""}}
-  render()}
+  const wonNow=hanoiWon(h);render();if(!wasWon&&wonNow)startHanoiCelebration()}
+
+// 通关视觉特效控制器（纯表现层，不进模型）：固定 20 粒对象池 + 1 个活动皇冠，复用 #fx-layer（#ui 之外），任何 render() 不重建特效节点。
+// 仅在 hanoiTapPeg 内 !wasWon && wonNow 边沿调用 start；render() 统一拦截切页/熄屏/浮层/toast/换肤/未通关，立即取消并露出静态皇冠（不重播）。
+let hanoiFxActive=false,hanoiFxTheme="",hanoiFxAnims=[],hanoiFxTimers=[],hanoiFxFlipTimer=null,hanoiFxPoolReady=false;
+function initHanoiFxPool(){if(hanoiFxPoolReady)return;const clip=$("fx-confetti-clip");for(let i=0;i<20;i++){const el=document.createElement("i");el.className="fx-confetti"+(i%3===0?" sq":"");el.style.display="none";clip.appendChild(el)}hanoiFxPoolReady=true}
+function endHanoiCelebration(){for(const id of hanoiFxTimers)clearTimeout(id);hanoiFxTimers=[];if(hanoiFxFlipTimer){clearInterval(hanoiFxFlipTimer);hanoiFxFlipTimer=null}for(const a of hanoiFxAnims){try{a.cancel()}catch(_){}}hanoiFxAnims=[];hanoiFxActive=false;document.querySelectorAll("#fx-confetti-clip .fx-confetti").forEach(el=>{el.style.display="none"});const flyer=$("fx-crown-flyer");if(flyer)flyer.style.display="none";const fxl=$("fx-layer");if(fxl)fxl.style.display="none";$("screen").classList.remove("hanoi-fx-flying")}
+function hanoiLighten(hex){const n=parseInt(hex.slice(1),16),m=c=>Math.round(c+(255-c)*.2);return`rgb(${m(n>>16)},${m((n>>8)&255)},${m(n&255)})`}
+function startHanoiCelebration(){
+  if(!S||S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi))return;
+  endHanoiCelebration();initHanoiFxPool();
+  const screen=$("screen"),board=screen.querySelector(".hanoi-board"),slotEl=screen.querySelector(".hanoi-win-crown");
+  if(!board||!slotEl)return;
+  const sr=screen.getBoundingClientRect(),br=board.getBoundingClientRect(),scale=sr.width/480||1;
+  const perfect=S.hanoi.moves===hanoiMin(S.hanoi.n);
+  hanoiFxActive=true;hanoiFxTheme=currentTheme;$("fx-layer").style.display="block";screen.classList.add("hanoi-fx-flying");
+  const L=(br.left-sr.left)/scale,T=(br.top-sr.top)/scale,W=br.width/scale,H=br.height/scale;
+  $("fx-confetti-clip").style.clipPath=`inset(${T}px ${480-L-W}px ${480-T-H}px ${L}px round 14px)`;
+  screen.querySelectorAll('.hanoi-peg[data-peg="2"] .hanoi-disk').forEach((el,idx)=>{hanoiFxAnims.push(el.animate([{transform:"translateX(-50%) translateY(0px)"},{transform:"translateX(-50%) translateY(-3px)",offset:.45},{transform:"translateX(-50%) translateY(0px)"}],{duration:160,delay:idx*18,easing:"ease-out"}))});
+  const pegCenters=[...screen.querySelectorAll('.hanoi-peg')].map(el=>{const r=el.getBoundingClientRect();return(r.left-sr.left)/scale+r.width/scale/2});
+  const count=perfect?20:16,pieces=[...document.querySelectorAll('#fx-confetti-clip .fx-confetti')],activePieces=[];
+  for(let i=0;i<count;i++){
+    const el=pieces[i],ox=pegCenters[i%3],hash=Math.imul(i+11,2654435761)>>>0,dx=(((hash>>>8)&255)/255-.5)*150,rise=62+(hash%79),dur=840+(hash%5)*36,delay=(hash>>>4)%140;
+    const base=HANOI_COLORS[(hash>>>16)%6],light=hanoiLighten(base);
+    el.style.backgroundColor=base;el.style.display="block";activePieces.push({el,base,light});
+    hanoiFxAnims.push(el.animate([{transform:`translate(${ox-5}px,${T+H-16}px)`,easing:"cubic-bezier(.18,.65,.32,1)"},{transform:`translate(${ox+dx*.5-5}px,${T+H-16-rise}px)`,easing:"cubic-bezier(.58,0,.86,.5)"},{transform:`translate(${ox+dx-5}px,${T+H-6}px)`}],{duration:dur,delay,fill:"backwards"}));
+    hanoiFxAnims.push(el.animate([{opacity:0},{opacity:1,offset:.05},{opacity:1,offset:.8},{opacity:0,offset:1}],{duration:dur,delay,easing:"linear",fill:"backwards"}));
+  }
+  let flip=false;
+  hanoiFxFlipTimer=setInterval(()=>{flip=!flip;for(const p of activePieces)p.el.style.backgroundColor=flip?p.base:p.light},100);
+  const flyer=$("fx-crown-flyer"),fr=slotEl.getBoundingClientRect();
+  flyer.innerHTML=sticker(perfect?"st-crown-perfect":"st-crown","0 0 24 24","w-crown-svg");
+  flyer.style.display="block";
+  const sx=L+W/2-20,sy=T+Math.round(H*.3),ex=(fr.left-sr.left)/scale+fr.width/scale/2-20,ey=(fr.top-sr.top)/scale+fr.height/scale/2-20;
+  hanoiFxAnims.push(flyer.animate([
+    {transform:`translate(${sx}px,${sy-14}px) scale(.8)`,opacity:0,offset:0,easing:"cubic-bezier(.2,.7,.3,1)"},
+    {transform:`translate(${sx}px,${sy}px) scale(1)`,opacity:1,offset:.46,easing:"cubic-bezier(.45,0,.55,1)"},
+    {transform:`translate(${ex}px,${ey}px) scale(.45)`,opacity:1,offset:1}
+  ],{duration:520,easing:"linear",fill:"forwards"}));
+  hanoiFxTimers.push(setTimeout(()=>{flyer.style.display="none";screen.classList.remove("hanoi-fx-flying")},505));
+  hanoiFxTimers.push(setTimeout(()=>endHanoiCelebration(),1200));
+}
+function demoHanoiWin(perfect){endHanoiCelebration();const q=new URLSearchParams(location.search);q.set("scene","hanoi-near-win");history.replaceState(null,"","?"+q.toString());S.scene="hanoi-near-win";S.showWidgets=true;S.showHanoiCard=true;S.page="hanoi";S.overlay=null;S.screenOff=false;S.toast="";S.hanoi=hanoiNearWinPreset(perfect);$("scene-select").value=S.scene;render();hanoiTapPeg(1);hanoiTapPeg(2)}
 function recording(){const r=S.rec||{elapsed:0,paused:false,marks:[],failed:false},state=r.failed?"已停止":r.paused?"已暂停":"录音中";return`<section class="rec-view"><div class="rec-head"><button class="back-button" data-action="minimize-rec">${icon("back")}桌面</button><span class="rec-head-title">录音</span><span class="rec-head-status">${S.battery}% · ${S.settings.quality.split(" ")[0]}</span></div><div class="rec-body"><div class="rec-state ${r.failed?"failed":r.paused?"paused":""}"><i></i>${state}</div><div class="rec-time" data-rec-clock>${duration(r.elapsed)}</div><div class="rec-format">Ogg Opus · 16 kHz · 单声道 · ${S.settings.quality}</div><div class="level ${r.paused||r.failed?"paused":""}" data-level>${levels.map((h,i)=>`<i data-bar="${i}" style="height:${r.paused||r.failed?5:h}%"></i>`).join("")}</div><div class="mark-track">${r.marks.map((m,i)=>`<i class="mark-tick" style="left:${Math.min(96,8+i*20)}%"></i>`).join("")}<span class="mark-label">${r.marks.length?`◆ ${r.marks.map(duration).join(" · ")}`:"轻点“标记”记录重点"}</span></div><div class="rec-controls"><button class="rec-control" data-action="pause-rec" ${r.failed?"disabled":""}>${icon(r.paused?"play":"pause")}<span>${r.paused?"继续":"暂停"}</span></button><button class="rec-control" data-action="mark-rec" ${r.failed?"disabled":""}>${icon("mark")}<span>标记</span></button><button class="rec-control stop" data-action="stop-request" ${r.failed?"disabled":""}>${icon("stop")}<span>停止</span></button></div><p class="rec-hint">返回桌面不会停止录音 · 触屏停止需确认<br>录音键：单击停止 · 双击暂停 · 长按标记</p></div></section>`}
 function overlay(){if(!S.overlay)return"";if(S.overlay==="power")return`<div class="power-overlay">${icon("power")}<h2>即将关机…</h2><div class="power-count">2</div><p>继续按住电源键将关闭设备</p></div>`;
 if(S.overlay==="med-reminder"){const slot=medDueSlot()||medActiveSlot();if(!slot)return"";const quiet=S.rec?`<span class="med-quiet">${S.rec.paused?"录音已暂停":"录音中"} · 仅显示提醒，不播放提示音</span>`:"";const disabled=!medTimeValid();const remaining=slot.items.filter(i=>!medFinal(i.status)).length;const actionLabel=slot.items.length>1&&remaining>1?"全部已服用":"已服用";const block=medSnoozeBlock(slot);const count=Math.min(4,Math.max(1,slot.promptCount||1));return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:var(--amber-soft);color:var(--amber)">${icon("pill")}</div><h2>${slot.label}用药 · ${slot.items.length} 项</h2><p>${medItemLines(slot)}</p><div class="med-subnote">第 ${count}/4 次提醒${S.med.multiDue?` · 另有 ${S.med.multiDue} 个时段到点，按最早到点依次提醒`:""}${S.med.wokeFromOff?" · 已自动亮屏":""}</div>${quiet}${S.med.unsaved?`<span class="med-quiet">待保存 ${S.med.unsaved} 条 · 停止录音后自动保存</span>`:""}<div class="med-actions"><button class="primary" data-action="med-taken" ${disabled?"disabled":""}>${actionLabel}</button><button data-action="med-skip" ${disabled?"disabled":""}>跳过</button><button data-action="med-later" ${disabled||block?"disabled":""}>稍后 10 分钟</button></div>${block?`<div class="med-subnote">稍后不可用：${block}</div>`:""}<p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p></div></div>`}
@@ -690,7 +963,7 @@ if(S.overlay==="rec-error")return`<div class="overlay"><div class="dialog"><div 
 if(S.overlay==="manual-format")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>格式化存储卡？</h2><p>将清除卡上全部录音和其他数据，未同步录音将永久丢失。Mac 上已经保存的副本不会被此操作删除。</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">格式化</button></div></div></div>`;
 if(S.overlay==="formatting")return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:var(--amber-soft);color:var(--amber)">${icon("settings")}</div><h2>正在格式化…</h2><p>请勿断电或拔出存储卡。格式化完成前请保持设备开启。</p><div class="indeterminate"><i></i></div></div></div>`;
 const failed=S.overlay==="format-failed";return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>${failed?"格式化失败":"无法识别存储卡"}</h2><p>${failed?"卡上数据可能仍不可用。请检查存储卡后显式重试，不会自动循环擦写。":"格式化为 FAT32？卡上全部数据将被清除。取消不会写入存储卡。"}</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">${failed?"重试":"格式化"}</button></div></div></div>`}
-function render(){if(!S)return;applyTheme();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;updateReadout()}
+function render(){if(!S)return;applyTheme();if(hanoiFxActive&&(S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi)||S.toast||currentTheme!==hanoiFxTheme))endHanoiCelebration();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;updateReadout()}
 function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",hanoi:"汉诺塔（草案）",sync:"同步",settings:"设置",appearance:"外观",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.pendingReminder?" ｜ 用药提醒等待中":""}${S.med.unsaved?` ｜ 待保存 ${S.med.unsaved} 条`:""}${S.med.timeSuspect?" ｜ 时间异常":""}${S.screenOff?" ｜ 已熄屏":""}`}
 function startRec(){if(S.rec){S.page="rec";render();return}if(S.storage!=="mounted"){showToast(S.storage==="unavailable"?"无存储卡，无法开始录音":"请先检查存储卡");return}S.rec={elapsed:0,paused:false,marks:[],failed:false};S.page="rec";S.overlay=null;S.screenOff=false;render()}
 function stopRec(notice){if(!S.rec)return;S.files.unshift({name:`REC_${String(S.files.length+1).padStart(4,"0")}.OGG`,date:"12-08 14:32",seconds:Math.max(1,Math.floor(S.rec.elapsed)),size:"0.1 MB",synced:false});S.rec=null;S.overlay=null;S.page="home";const flushed=S.med.unsaved;S.med.unsaved=0;const tail=flushed?` · 已保存 ${flushed} 条暂存记录`:"";if(notice){S.toast=notice+tail;S.toastSticky=true;render()}else showToast("已保存录音"+tail)}
@@ -737,6 +1010,9 @@ $("key-boot").onclick=()=>showToast("BOOT 保留给下载／恢复，不分配�
 $("mac-connect").onclick=()=>{if(S.ble==="window"){S.ble="connected";showToast("已连接 Beecord Studio · 自动对时")}else if(["connected","download","wait"].includes(S.ble)){clearInterval(syncTimer);S.ble="window";S.windowRemaining=60;S.progress=0;showToast("连接断开，当前文件仍未同步；保留重连窗口")}else showToast("请先在同步页开启蓝牙")};
 $("mac-sync").onclick=()=>{if(S.ble!=="connected"){showToast("请先连接 Mac，且等待当前文件确认完成");return}if(!pending()){showToast("没有待同步录音");return}S.page="sync";S.ble="download";S.progress=0;render();syncTimer=setInterval(()=>{S.progress=Math.min(100,S.progress+10);if(S.progress===100){S.ble="wait";clearInterval(syncTimer);syncTimer=setTimeout(()=>{const f=S.files.find(f=>!f.synced);if(f)f.synced=true;S.ble="connected";S.progress=0;showToast("当前文件已确认同步")},900)}render()},240)};
 setInterval(()=>{if(!S)return;if(S.rec&&!S.rec.paused&&!S.rec.failed){S.rec.elapsed+=1;document.querySelectorAll("[data-rec-clock]").forEach(el=>el.textContent=duration(S.rec.elapsed));document.querySelectorAll("[data-bar]").forEach((el,i)=>{const wave=(S.rec.elapsed*7+i*11)%17;el.style.height=Math.min(100,levels[i]+wave-8)+"%"});updateReadout()}if(S.ble==="window"){S.windowRemaining=Math.max(0,S.windowRemaining-1);if(S.windowRemaining===0){S.ble="off";render()}else if(S.page==="sync"){const d=document.querySelector(".sync-description");if(d)d.textContent=`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`}}},1000);
+$("hanoi-play-perfect").onclick=()=>demoHanoiWin(true);
+$("hanoi-play-normal").onclick=()=>demoHanoiWin(false);
+initHanoiFxPool();
 applyScene(params.get("scene")||"home");
 </script>
 </body>
