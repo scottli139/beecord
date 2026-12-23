@@ -28,12 +28,3 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 # BSP 音频/外设初始化失败不触发 assert/ESP_ERROR_CHECK 硬重启（ES7210/ES8311 I2C 瞬时 NACK
 # 曾导致开机 assert panic），由板级封装返回错误码/NULL 后做限次重试；2.06 本阶段不改此项。
 CONFIG_BSP_ERROR_CHECK=n
-
-# P2 电源管理诊断编译项（仅 2.16 内部诊断构建）：编译 PM 与 tickless 供 pm locks / pm idlestat 诊断；
-# 启动保持 PM_DFS_INIT_AUTO=n。bit2 真轻睡因 build 638 触发“轻睡后 USB Serial/JTAG 掉线且不可自恢复”安全门禁，
-# 已在 lpm_service.c 的 LPM_P2_LIGHT_SLEEP_GATE_OPEN=0 从可执行 cap 关闭：全档位 esp_pm_configure 恒为 {240,240,false}。
-# PM_PROFILING=y 仅用于内部诊断读取 esp_pm_dump_locks 锁/模式统计（正式版发布前评估关闭，并整体评估 PM_ENABLE 去留）。
-CONFIG_PM_ENABLE=y
-CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
-CONFIG_PM_PROFILING=y
-# CONFIG_PM_DFS_INIT_AUTO is not set

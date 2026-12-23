@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.5.9] - 2026-12-23
+
+### Added
+
+- Add 2.16 screen-off low-power policy (`lpm_policy` plus RAM-only `pm` debug command, default `pm mode 1`): pause the LVGL worker on screen-off via `esp_lv_adapter_pause(0)` with gate protection and event-driven resume; power down the idle microphone after 3 s on screen-off with acquire/release guard in `buzz_recorder_start`, pre-open before the start beep, fuse protection and gain retention; quiesce idle I2S TX to release its `APB_FREQ_MAX` PM lock. Chip-level light sleep (P2 bit2) is gated off (`cap=0x03`, `cfgLS=0`), and `CONFIG_PM_ENABLE`, `CONFIG_FREERTOS_USE_TICKLESS_IDLE`, `CONFIG_PM_PROFILING` are removed from the 2.16 release `sdkconfig.defaults`.
+- Add event-driven GPIO `keyd` idle (`keyd_is_quiescent`, `ulTaskNotifyTake` with 200 ms fallback poll and `GPIO_INTR_ANYEDGE` wake) once keys are debounced idle, instead of continuous 10 ms polling.
+- Add DCDC rail baseline guard (`power_guard`), PMIC ADC debug-mux guard, VBAT/pct plausibility filtering before EMA/low-battery logic, 3.45 V low-voltage recording stop fallback, and a one-shot expected-poweroff flag so abnormal power loss still captures incident snapshots.
+- Add rotating power-history windows and diagnostics (`pwr reg`, `pwr mon`, `pwr rails`, `pwr slog` 1 Hz SD logger, RAM-only `pwr medmute` switch, `saveErrors` counter, and expanded `diag export`).
+
+### Fixed
+
+- Make recording stop idempotent via a `rec_intent` FSM with a post-stop cooldown, and move prompt beeps to a dedicated `beep_task` so stop no longer blocks behind tone playback or triggers an unintended new recording on rapid follow-up presses.
+- Cache mic and speaker handles as process-lifetime singletons (fixing per-beep leaks of multiple heap blocks), serialize `beep_play` with `s_spk_mux` and close handles on every exit path; set `CONFIG_BSP_ERROR_CHECK=n` on 2.16 so transient ES7210/ES8311 I2C NACKs return errors instead of assert-resetting, with close-rollback and bounded retries on open/gain failure and remembered gain.
+- Pass clicks through decorative child containers on 2.16 desktop home record button, widget cards and medication cards/rows; keep touch I2C at 400 kHz after 100 kHz caused CST9217 read failures.
+- Track 2.16 PWR via 100 ms 0x49 status polling with 2.5 s shutdown warning and release-to-cancel, running async pre-shutdown flush on the power task's internal SRAM stack.
+- Roll back power-history save metadata on NVS write failure and retry on the next sample interval.
+- Widen the 2.16 recording timer-to-format label gap to about 14 px to match the prototype.
+
+### Changed
+
+- Increment device firmware to 0.5.9 / build 640 for both boards. Beecord Studio remains at 0.5.4 / build 17, and the BuzzLink frame format and Appcast are unchanged.
+
+[0.5.9]: https://github.com/scottli139/beecord/releases/tag/v0.5.9
+
 ## [0.5.8] - 2026-12-20
 
 ### Fixed

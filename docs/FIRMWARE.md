@@ -2,7 +2,7 @@
 
 录音设备固件：ESP32-S3 上采集编码、TF 卡存储、经 BuzzLink 协议（BLE）同步到电脑。
 当前 2.06 为手表形态；2.16 为桌面摆件／桌面录音终端，不套用手表交互定位。
-当前发布版本：**0.5.2 / build 614**（2026-12-18；BuzzLink v0.6，支持 Studio 辅助的签名 A/B 更新）。2.16 保留硬件预览标识；设备不自行联网更新。
+当前发布版本：**0.5.9 / build 640**（2026-12-23；BuzzLink v0.6，支持 Studio 辅助的签名 A/B 更新；Studio 配套保持 0.5.4 / build 17）。2.16 保留硬件预览标识；设备不自行联网更新。
 2026-12-18：修复 2.16 用药提醒熄屏后仍显示但按钮无响应：熄屏黑层置顶覆盖浮层并禁用触摸，提醒事件到达时重新点亮并恢复触摸；2.06 同步重建至 0.5.2 / build 614，不含用药业务代码与入口。双板已从 0.5.1 完成真实 BLE OTA 到 0.5.2 / build 614，设备验签、首启健康与既有录音保留通过。
 2026-12-17：修复 2.16 底部导航将按钮下标误当页面枚举的问题，避免设置进入同步、同步进入用药；设置、同步与开启蓝牙已通过实机点击确认。
 2026-12-17：2.16 用药提醒（W1，BuzzLink v0.6）已随本版发布（后端、设备 UI、Studio 页面与实机验收）；
@@ -253,8 +253,9 @@ Flash 实测 **32MB**。自定义分区表 `partitions.csv`：
   - `lpm_service.c` 定义 `LPM_P2_LIGHT_SLEEP_GATE_OPEN 0`，`exec_cap_mask()` 不含 `LPM_MASK_PM_TICKLESS`（bit2），2.16 可执行 `cap=0x03`。
   - 所有档位（`pm mode 0/1/2` 与任意 `pm mask`）的 `effMask` 均只可能含 bit0/bit1，`out.pm_tickless_active` 恒为 `false`，`esp_pm_configure` 恒为 `{240,240,false}`（`cfgLS=0`，绝不进入真轻睡）；
     `pm autotest` 因 `has_p2_cap==false` 安全拒绝并返回错误，不进入 `mode 2` 轻睡。
-  - 2.16 `sdkconfig` 仍保留 `CONFIG_PM_ENABLE=y`、`CONFIG_FREERTOS_USE_TICKLESS_IDLE=y`、`CONFIG_PM_PROFILING=y`、`CONFIG_PM_DFS_INIT_AUTO` 未开（仅供 `pm locks` 等内部诊断观测；
-    正式对外发布前须评估关闭 `PM_PROFILING` 与整体 `PM_ENABLE`）；2.06 仍保持 `CONFIG_PM_ENABLE` 关闭。默认 RAM 档为 `pm mode 1`（`reqMode=1 effMask=0x03 cap=0x03`）。
+  - 2.16 build 639 内部诊断构建的 `sdkconfig.defaults` 曾保留 `CONFIG_PM_ENABLE=y`、`CONFIG_FREERTOS_USE_TICKLESS_IDLE=y`、`CONFIG_PM_PROFILING=y` 供 `pm locks`／`pm idlestat` 观测；
+    **正式版 build 640 起已从 `sdkconfig.defaults` 移除这三项**（恢复 `PM_ENABLE`／`TICKLESS_IDLE`／`PM_PROFILING` 均未开，`main/CMakeLists.txt` 也不再链入 `--wrap=vApplicationSleep`／`--wrap=esp_light_sleep_start`），
+    `LPM_P2_LIGHT_SLEEP_GATE_OPEN=0` 门禁常量保留双保险；`cap` 仍为 `0x03`（bit0/bit1 与 PM 编译开关无关），默认 RAM 档 `pm mode 1`（`reqMode=1 effMask=0x03 cfgLS=0`），`pm locks` 输出未编译 PM 提示分支。2.06 始终保持 `CONFIG_PM_ENABLE` 关闭。
 - **熄屏空闲 TX 通道幂等静默（`--wrap` 捕获，无 BSP 分叉、不动依赖锁）**：
   - 根因：BSP `bsp_audio_init` 开机即 `i2s_channel_enable(tx)`，其 `APB_FREQ_MAX` `pm_lock` 在纯关麦后引用计数仍为 1（`pm locks` 实测 TX 锁 `Active(count)=1`、`Time(%)=100%`），把 PM 卡在 `APB_MAX`。
   - 2.16 `board/CMakeLists.txt` 链入 `-Wl,--wrap=i2s_channel_enable`，`board.c` 的 `__wrap_i2s_channel_enable` 在每次真实 `enable` 时用 `i2s_channel_get_info` 判断 `dir==I2S_DIR_TX` 记录 TX 句柄并转发 `__real`；
