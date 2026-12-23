@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.10] - 2026-12-23
+
+### Fixed
+
+- Studio playback position now subtracts `playerNode.outputPresentationLatency` from the live `playerNode` time base and keeps paused snapshots from subtracting twice. The waveform playhead tracks audio actually presented at the output device instead of running ahead by the `AVAudioUnitTimePitch` lookahead plus output device latency (most noticeable over Bluetooth headsets).
+- Count only evicted unacknowledged medication records in firmware and simulator `dropped` (fully acknowledged day-shard rotation no longer increments it), and display the per-round `droppedDelta` in Studio's dropped banner instead of the cumulative counter.
+
+### Changed
+
+- Increment device firmware to 0.5.10 / build 641 for both boards and Beecord Studio to 0.5.10 / build 18. BuzzLink frame format is unchanged.
+
+[0.5.10]: https://github.com/scottli139/beecord/releases/tag/v0.5.10
+
 ## [0.5.9] - 2026-12-23
 
 ### Added
