@@ -21,7 +21,9 @@
 #include "sys/keyd.h"
 #include "ui_task.h"
 #ifdef BEECORD_HAS_MED
+#include "desk_icons.h"
 #include "desk_med.h"
+#include "desk_widgets.h"
 #include "desk_rec.h"
 #include "desk_shell.h"
 #include "desk_theme.h"
@@ -301,6 +303,9 @@ static void usage(const char *argv0)
            "  --expect-med-sync N     断言待同步条数\n"
            "  --expect-med-agg S:A    断言时段 S 聚合（taken/skipped/missed/missed_mixed/partial/pending/snoozed/upcoming/none）\n"
            "  --expect-med-page P     断言当前页（home/list/widgets/med/sync/settings/about/appearance/rec）\n"
+           "  --expect-widget-cards N 断言小组件当前卡片数\n"
+           "  --expect-wlist-peek PX  断言滚动列表未滚时第 3 卡露出高度 PX（容差 ±3px，且页脚内收）\n"
+           "  --expect-icons-pool-ok  断言线性图标缓冲池溢出计数为 0\n"
 #endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
@@ -332,6 +337,9 @@ int main(int argc, char **argv)
     int expect_med_agg_slot = -1;
     const char *expect_med_agg = NULL;
     const char *expect_med_page = NULL;
+    long expect_widget_cards = -1;
+    long expect_wlist_peek = -1;
+    bool expect_icons_pool_ok = false;
 #endif
     uint32_t frames_ms = 0; // 0 = 用场景默认
     for (int i = 1; i < argc; i++) {
@@ -426,6 +434,12 @@ int main(int argc, char **argv)
             expect_med_agg = colon + 1;
         } else if (strcmp(argv[i], "--expect-med-page") == 0 && i + 1 < argc) {
             expect_med_page = argv[++i];
+        } else if (strcmp(argv[i], "--expect-widget-cards") == 0 && i + 1 < argc) {
+            expect_widget_cards = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-wlist-peek") == 0 && i + 1 < argc) {
+            expect_wlist_peek = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-icons-pool-ok") == 0) {
+            expect_icons_pool_ok = true;
 #endif
         } else if (strcmp(argv[i], "--list-scenes") == 0) {
             for (uint32_t k = 0; k < sim_scene_count(); k++) {
@@ -525,6 +539,11 @@ int main(int argc, char **argv)
                     (unsigned)objects_before, (unsigned)objects_after);
             return 1;
         }
+        if (desk_icons_pool_overflow_count() != 0u) {
+            fprintf(stderr, "EXPECT FAIL: icons pool overflow after theme cycles=%lu\n",
+                    (unsigned long)desk_icons_pool_overflow_count());
+            return 1;
+        }
     }
 #endif
     if (key_name != NULL) {
@@ -577,7 +596,8 @@ int main(int argc, char **argv)
             have_expect = true;
         }
         if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
-            expect_med_agg != NULL || expect_med_page != NULL) {
+            expect_med_agg != NULL || expect_med_page != NULL || expect_widget_cards >= 0 ||
+            expect_wlist_peek >= 0 || expect_icons_pool_ok) {
             have_expect = true;
         }
 #endif
@@ -697,6 +717,40 @@ int main(int argc, char **argv)
                             expect_med_page, (int)cur, (int)rec_page);
                     fails++;
                 }
+            }
+            if (expect_widget_cards >= 0) {
+                const uint8_t cn = desk_widgets_sim_card_count();
+                if ((long)cn != expect_widget_cards) {
+                    fprintf(stderr, "EXPECT FAIL: widget-cards=%u want %ld\n",
+                            (unsigned)cn, expect_widget_cards);
+                    fails++;
+                }
+            }
+            if (expect_wlist_peek >= 0) {
+                lv_obj_t *list = desk_widgets_sim_list_obj();
+                lv_obj_t *card2 = desk_widgets_sim_card_obj(2u);
+                if (list == NULL || card2 == NULL || lv_obj_is_hidden(card2) ||
+                    !desk_widgets_sim_foot_inner_visible()) {
+                    fprintf(stderr, "EXPECT FAIL: wlist scroll state invalid (card2/foot)\n");
+                    fails++;
+                } else {
+                    lv_area_t la, ca;
+                    lv_obj_get_coords(list, &la);
+                    lv_obj_get_coords(card2, &ca);
+                    const int32_t peek = la.y2 < ca.y2 ? (la.y2 - ca.y1 + 1) : (ca.y2 - ca.y1 + 1);
+                    if (la.y1 > ca.y1 || peek < expect_wlist_peek - 3 ||
+                        peek > expect_wlist_peek + 3) {
+                        fprintf(stderr, "EXPECT FAIL: wlist peek=%ld (card2 y=%ld..%ld list y=%ld..%ld) want %ld\n",
+                                (long)peek, (long)ca.y1, (long)ca.y2, (long)la.y1, (long)la.y2,
+                                expect_wlist_peek);
+                        fails++;
+                    }
+                }
+            }
+            if (expect_icons_pool_ok && desk_icons_pool_overflow_count() != 0u) {
+                fprintf(stderr, "EXPECT FAIL: icons pool overflow=%lu\n",
+                        (unsigned long)desk_icons_pool_overflow_count());
+                fails++;
             }
 #endif
             if (expect_storage != NULL) {

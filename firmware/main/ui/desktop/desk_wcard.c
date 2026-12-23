@@ -63,7 +63,7 @@ uint32_t wcard_visual_width(uint8_t kind, uint8_t bean_count)
     case WCARD_VIS_MINIBAR:
         return 64u;
     case WCARD_VIS_MINIPEGS:
-        return 44u; // 3 底座各 12px 位于 x=0,16,32 → 右缘 44，柱条宽 8 间距 8
+        return 40u; // 3 列各 8px 间距 8px（x=0,16,32），12px 底座居中于列（左右各外延 2px）
     default:
         return 0u;
     }
@@ -98,6 +98,7 @@ void wcard_init(wcard_t *w, lv_obj_t *parent, desk_icon_t fallback_icon)
     lv_obj_set_clickable(w->icon_img, false);
     lv_obj_set_hidden(w->icon_img, true);
 
+    w->fallback_icon = fallback_icon;
     w->icon_linear = desk_icon_create(w->badge_box, fallback_icon, 24, D_TEXT);
     lv_obj_center(w->icon_linear);
 
@@ -188,8 +189,8 @@ void wcard_init(wcard_t *w, lv_obj_t *parent, desk_icon_t fallback_icon)
     lv_obj_set_hidden(w->bar_track, true);
 
     w->bar_fill = lv_obj_create(w->bar_track);
-    lv_obj_set_size(w->bar_fill, 0, 4);
-    lv_obj_set_style_radius(w->bar_fill, 2, 0);
+    lv_obj_set_size(w->bar_fill, 0, 8);
+    lv_obj_set_style_radius(w->bar_fill, 4, 0);
     plain_box(w->bar_fill);
     lv_obj_set_style_bg_opa(w->bar_fill, LV_OPA_COVER, 0);
 
@@ -237,8 +238,11 @@ void wcard_apply_theme(wcard_t *w, const wcard_model_t *m)
     lv_obj_set_style_bg_opa(w->card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(w->card, D_LINE, 0);
     lv_obj_set_style_border_width(w->card, D_CARD_BORDER ? 1 : 0, 0);
+    lv_obj_set_style_translate_y(w->badge_box, 0, 0);
+    lv_obj_set_style_translate_y(w->badge_box, 1, LV_STATE_PRESSED);
 
-    lv_obj_set_style_pad_column(w->body, 4, 0);
+    lv_obj_set_style_pad_row(w->body, 4, 0);
+    lv_obj_set_style_pad_column(w->body, 0, 0);
     lv_obj_set_style_pad_column(w->top_row, 8, 0);
     lv_obj_set_style_pad_column(w->main_row, 8, 0);
     lv_obj_set_style_pad_column(w->state_row, 4, 0);
@@ -251,6 +255,9 @@ void wcard_apply_theme(wcard_t *w, const wcard_model_t *m)
     ui_theme_apply_text(w->sub, FONT_MED_PLAN, D_TEXT2);
     ui_theme_apply_text(w->arrow, FONT_PAGE_TITLE, D_TEXT2);
     ui_theme_apply_text(w->desc, FONT_MED_PLAN, D_TEXT2);
+    if (w->icon_linear != NULL) {
+        desk_icon_update(w->icon_linear, w->fallback_icon, 24, D_TEXT);
+    }
 
     w->badge_valid = false;
     w->vis_valid = false;
@@ -375,14 +382,14 @@ static void render_visual(wcard_t *w, const wcard_visual_t *v)
             lv_obj_set_style_bg_color(w->bar_track, D_CARD2, 0);
             lv_obj_set_style_bg_opa(w->bar_track, LV_OPA_COVER, 0);
             uint8_t pct = v->bar_pct > 100u ? 100u : v->bar_pct;
-            uint32_t fill_w = ((uint32_t)pct * 60u) / 100u; // 内腔 60px（两侧各让 2px）
-            lv_obj_set_pos(w->bar_fill, 2, 2);
-            lv_obj_set_size(w->bar_fill, (int32_t)fill_w, 4);
-            lv_obj_set_style_bg_color(w->bar_fill, D_SYNC, 0);
+            uint32_t fill_w = ((uint32_t)pct * 64u) / 100u;
+            lv_obj_set_pos(w->bar_fill, 0, 0);
+            lv_obj_set_size(w->bar_fill, (int32_t)fill_w, 8);
+            lv_obj_set_style_bg_color(w->bar_fill, D_SUCCESS, 0);
             lv_obj_set_hidden(w->bar_fill, pct == 0u);
         } else if (kind == WCARD_VIS_MINIPEGS) {
             for (uint8_t p = 0; p < 3u; p++) {
-                lv_obj_set_pos(w->peg_base[p], (int32_t)(p * 16u), 24);
+                lv_obj_set_pos(w->peg_base[p], (int32_t)(p * 16u) - 2, 24);
                 lv_obj_set_style_bg_color(w->peg_base[p], D_CONTROL_BORDER, 0);
                 set_hidden_state(w->peg_base[p], false);
                 uint8_t h = v->peg_h[p] > WCARD_MAX_PEG_DISKS ? WCARD_MAX_PEG_DISKS : v->peg_h[p];
@@ -391,7 +398,7 @@ static void render_visual(wcard_t *w, const wcard_visual_t *v)
                     uint8_t d = v->peg_disks[p][i];
                     if (d < 1u) d = 1u;
                     if (d > 6u) d = 6u;
-                    lv_obj_set_pos(bar, (int32_t)(p * 16u + 2u), (int32_t)(20u - (uint32_t)i * 4u));
+                    lv_obj_set_pos(bar, (int32_t)(p * 16u), (int32_t)(20u - (uint32_t)i * 4u));
                     lv_obj_set_style_bg_color(bar, lv_color_hex(s_disk_hex[d - 1u]), 0);
                     set_hidden_state(bar, false);
                 }

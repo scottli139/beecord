@@ -267,6 +267,41 @@ flows: $(BIN)
 	$(BIN) --scene med-amend --act 200:6:5 --frames-ms 1500 \
 		--expect-med-agg 0:partial --expect-med-sync 3 \
 		--shot $(SHOTS)/flows/med-amend-item.bmp
+	# W1 贴纸卡与通用五槽卡列表：整卡热区（贴纸图标/主文案/进度豆）、1～2 卡不滚动、≥3 卡滚动与第 3/4 卡点击。
+	$(BIN) --scene wcard-med-due --ptr tap@200:60,135 --frames-ms 800 \
+		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wcard-tap-icon.bmp
+	$(BIN) --scene wcard-med-due --ptr tap@200:150,138 --frames-ms 800 \
+		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wcard-tap-title.bmp
+	$(BIN) --scene wcard-med-due --ptr tap@200:415,138 --frames-ms 800 \
+		--expect-widget-cards 1 --expect-med-page med --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wcard-tap-beans.bmp
+	$(BIN) --scene wcard-med-due --ptr down@200:240,150 --ptr up@600 --frames-ms 900 \
+		--expect-med-page med --shot $(SHOTS)/flows/wcard-press-release.bmp
+	$(BIN) --scene wlist-sim-3cards --frames-ms 800 \
+		--expect-widget-cards 3 --expect-wlist-peek 48 --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wlist-3cards-top.bmp
+	$(BIN) --scene wlist-sim-3cards --theme classic --frames-ms 800 \
+		--expect-widget-cards 3 --expect-wlist-peek 56 --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wlist-3cards-top-classic.bmp
+	$(BIN) --scene wlist-sim-3cards --ptr tap@200:240,370 --frames-ms 800 \
+		--expect-med-page list --shot $(SHOTS)/flows/wlist-3cards-tap-peek.bmp
+	$(BIN) --scene wlist-sim-3cards --ptr tap@200:240,270 --frames-ms 800 \
+		--expect-med-page sync --shot $(SHOTS)/flows/wlist-3cards-tap-second.bmp
+	$(BIN) --scene wlist-sim-3cards --ptr down@200:240,360 --ptr move@300:240,250 \
+		--ptr move@400:240,140 --ptr up@500 \
+		--ptr tap@1200:240,300 --frames-ms 1600 \
+		--expect-med-page list --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wlist-3cards-scroll-tap-third.bmp
+	$(BIN) --scene wlist-sim-4cards --ptr down@200:240,360 --ptr move@300:240,200 \
+		--ptr move@400:240,60 --ptr up@500 \
+		--ptr tap@1200:240,330 --frames-ms 1600 \
+		--expect-med-page settings --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wlist-4cards-scroll-tap-fourth.bmp
+	$(BIN) --scene wcard-med-done --theme porcelain --theme-cycles 100 --frames-ms 800 \
+		--expect-theme porcelain --expect-widget-cards 1 --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/wcard-theme-cycles-100.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

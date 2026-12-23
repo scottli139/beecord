@@ -15,7 +15,7 @@
 > 适用范围：**仅 2.16 桌面摆件／桌面录音终端**。2.06 手表不在本轮范围内，既不修改其原型，也不为其排期。
 > 产品边界：**录音仍是产品核心，小组件只是点缀**。小组件不属于 2.16 核心移植 P1～P5 的出口条件，
 > 不得挤占录音、存储、BuzzLink 同步、稳定性和双板回归资源。W2／W3 功能未确认不得开发或进生产；
-> 汉诺塔、首页 H1 与 W1 贴纸卡虽已获开发授权，但在实施计划评审确认前仍不得写产品代码，且未通过验收与发布前不得改写已发布状态。
+> 汉诺塔、首页 H1 与 W1 贴纸卡的实施计划已于 2026-12-23 经用户确认（“计划可以，按默认假设开始”），按 `WIDGET_H1_HANOI_FIRMWARE_PLAN.md` Phase 0～5 实施：Phase 0～2（模型／贴纸资产／字库、通用五槽 `desk_wcard` 与 W1 贴纸卡及多卡框架）已完成代码、宿主测试与 LVGL 仿真读图验收（见 `TESTING.md` §2.29）；首页 H1 与汉诺塔游戏页／特效在后续 Phase 推进。未通过 L4 实机验收与正式发布前，不改写已发布状态。
 
 ## 1. 优先级
 
@@ -44,7 +44,7 @@ P2 到货自检或核心端到端验收之前。若核心链路尚未稳定，�
 
 原型入口（均在原型 HTML 内，数据为排版 mock，不代表功能已实现）：
 
-- W1 新卡面视觉评审稿（**生产未改**）：[`prototype/desktop-2.16.html?scene=widgets-med`](prototype/desktop-2.16.html?scene=widgets-med)。注意此链接现已渲染新版贴纸卡供评审；生产固件当前运行的仍是 0.5.0 上线的旧版 22px 线性图标卡（源码对照 [`../firmware/main/ui/desktop/desk_widgets.c`](../firmware/main/ui/desktop/desk_widgets.c) 与实机点按／抓帧记录 `TESTING.md` §2.18），两者不要混淆。
+- W1 新卡面（**已获开发授权并在开发主线实现，尚未发布／实机验收**）：原型 [`prototype/desktop-2.16.html?scene=widgets-med`](prototype/desktop-2.16.html?scene=widgets-med)；开发主线 [`../firmware/main/ui/desktop/desk_widgets.c`](../firmware/main/ui/desktop/desk_widgets.c) 已切换为五槽贴纸卡（宿主仿真验收见 `TESTING.md` §2.29）。当前已发布正式版 `0.5.10` 及实机运行中的正式固件仍是旧版 22px 线性图标卡（点按／抓帧记录 `TESTING.md` §2.18），两者不要混淆。
 - 汉诺塔原型（玩法已通过，贴纸卡入口与特效细节待看图评审，暂不开发）：小组件双卡 [`?scene=widgets-hanoi`](prototype/desktop-2.16.html?scene=widgets-hanoi)、游戏初始局 [`?scene=hanoi`](prototype/desktop-2.16.html?scene=hanoi)、差一步手动触发特效 [`?scene=hanoi-near-win`](prototype/desktop-2.16.html?scene=hanoi-near-win)；其余场景与主题参数见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §8.3。
 - 多卡扩展版式预览（**仅版式机制验证，W2／W3 功能未确认，不建议作公开宣传图**）：[`?scene=widgets-three-preview`](prototype/desktop-2.16.html?scene=widgets-three-preview)、[`?scene=widgets-four-preview`](prototype/desktop-2.16.html?scene=widgets-four-preview)。
 - 旧网格／电源／水平仪存档：[`?scene=widgets&widgets=1`](prototype/desktop-2.16.html?scene=widgets&widgets=1)，仍属未确认旧草案（原型代码与像素均保持改前不变）。
@@ -156,7 +156,7 @@ P2 到货自检或核心端到端验收之前。若核心链路尚未稳定，�
 5. **浮层 z 序、特效层与 toast 约束**：游戏页面建在普通页面容器内，不挂 `lv_layer_top` 顶层。到点用药提醒在 `lv_layer_top` 覆盖游戏（高于底部导航、低于系统／关机／OTA 层），后台录音中提醒保持静默徽标；PWR 长按关机警告层、系统错误／OTA 浮层优先级高于提醒与游戏。熄屏黑层置顶于所有浮层之上。通关特效层同样建在普通页面容器内，位于底部导航下层（原型 `#fx-layer` `z-index:15` 低于 `.nav` 的 `20`，更远低于提醒浮层 `60`、关机层 `80`、toast `90`、熄屏黑层 `100`），纸屑裁剪在棋盘圆角卡片内、飞行皇冠仅在棋盘至反馈条固定通道内移动，永不盖按钮。特效层与所有特效子对象均不吃点击（`clickable=false`／原型 `pointer-events:none`），空闲时整个特效父层 `hidden`（原型 `display:none`），避免常驻空合成层改变基线抗锯齿绘制。任何游戏提示都走页内反馈条，避免可见 toast 触发 `screen_pwr_is_overlay_active()` 延迟熄屏暂停。
 6. **零常驻后台负载与固定对象池**：不新建 FreeRTOS 任务、不跑常驻 `lv_timer` 动画循环、不用 `LV_ANIM_REPEAT_INFINITE`、不额外轮询 I²C／IMU／PMIC。常规交互只在点击、撤销、重开、换肤或外壳刷新时更新 LVGL；唯一动态过程是通关一次性前台短编排：**首选用一个 33ms（对齐 `LV_DEF_REFR_PERIOD`）的定步 `lv_timer` 直接插值整条时间线**（内部按 `t_ms` 相位计算坐标／透明度／颜色，直接 `lv_obj_set_pos`／样式更新，不创建任何 `lv_anim` 对象，也不用 `ready_cb` 链——这样中断时只需 `lv_timer_delete` 一个句柄，杜绝多段回调链取消竞态），跑满固定步数自删（参数见 §6.6）。所有特效对象在页面创建时一次性预建、平时 `hidden` 复用：**固定 `20` 个纸屑小 `lv_obj`（池满 20，普通通关用 16 粒、完美通关用 20 粒）＋ `1` 个活动皇冠 `lv_image`（`40×40`）＋反馈条内 `1` 个静态皇冠 `lv_image`（`18×18`）**；全程零 `malloc`、禁止 `lv_obj_clean`（避免缓存悬空指针），结束时 `lv_anim_delete`／自删定时器并全部 `hidden(true)`。`apply_theme` 只更新样式并中止在播动画、直接按模型画静态结果，不重建叠对象。全部 `lv_*` 操作在持显示锁的 UI 上下文执行；切换页面、换肤 100 次、连续通关／打断 50 次对象总数恒定。动画过程中模型输入永不锁定。
 7. **子对象不吞点击**：三根柱的点击事件只挂在 3 个整列容器按钮上（原型实测按钮宽 `136.7–137.3px`、高 `154–164px`，6 层满叠抬起时圆盘顶边距棋盘外沿最小 `16px`）；内部圆盘、柱杆、底座、标签以及**纸屑、飞行皇冠、反馈条皇冠图标与小组件卡的徽章／贴纸图／进度豆／迷你三柱**等纯展示子对象都必须显式 `clickable=false`、`scrollable=false`（对齐 `TESTING.md` §2.18 的子容器吞点击教训，标签本身默认不可点也要保持）。原型已在空闲和庆祝飞行中分别做三柱 9×9 圆角内网格与卡面 9×9 网格命中审计，全部零死区。
-8. **构建隔离、图标与字体**：页面源文件只加入 2.16 `main/CMakeLists.txt` 的桌面源列表与 `firmware/sim/Makefile`，不为 2.06 编入游戏代码，也不需要新增协议宏。功能图标（如底部导航）仍走 `desk_icons` 2px 线性管线；**小组件卡徽章贴纸插画与皇冠不走 `desk_icons` 单色画布管线**，改用 `lv_image` 引用 Flash 静态 `RGB565A8` `lv_image_dsc_t`（平面布局：前 `w*h*2` B RGB565＋后 `w*h` B A8，`header.stride=w*2`、总字节 `w*h*3`；源 SVG 在 `docs/prototype/icons/` 与 HTML `<symbol>` 同源，尺寸与约 `21.1 KB` 汉诺塔位图 Flash 账见 `DESIGN_SYSTEM.md` §3A.1-E）。`badge.violet` 在 `desk_palette_t` 只新增 `badge_violet_bg`／`badge_violet_text` 两个字段（三主题值见 `DESIGN_SYSTEM.md` §3A.1-B）。所有 C 字符串字面量须通过 `fontcheck`：按原型全分支真实渲染文本核对，`charset.txt` 需补 **18 个汉字**：`压台圆塔大少戏撤来柱根汉游盘美诺选销`（补入后用 `gen.sh` 重新生成共享字体——`fontcheck` 只检查 `charset.txt`，即使这些字大多已在 `charset_med.txt`／可用 `ui_font_med*` 显示也不能绕过词表更新；动态时段名如“午餐后”用 `FONT_MED_PLAN` 字库，重开提示引号已用现有 `“”`）；共享字体增字会小幅改变 2.06 镜像体积，因此双板都要重新构建核量。
+8. **构建隔离、图标与字体**：页面源文件只加入 2.16 `main/CMakeLists.txt` 的桌面源列表与 `firmware/sim/Makefile`，不为 2.06 编入游戏代码，也不需要新增协议宏。功能图标（如底部导航）仍走 `desk_icons` 2px 线性管线；**小组件卡徽章贴纸插画与皇冠不走 `desk_icons` 单色画布管线**，改用 `lv_image` 引用 Flash 静态 `RGB565A8` `lv_image_dsc_t`（平面布局：前 `w*h*2` B RGB565＋后 `w*h` B A8，`header.stride=w*2`、总字节 `w*h*3`；源 SVG 在 `docs/prototype/icons/` 与 HTML `<symbol>` 同源，尺寸与约 `21.1 KB` 汉诺塔位图 Flash 账见 `DESIGN_SYSTEM.md` §3A.1-E）。`badge.violet` 在 `desk_palette_t` 只新增 `badge_violet_bg`／`badge_violet_text` 两个字段（三主题值见 `DESIGN_SYSTEM.md` §3A.1-B）。所有 C 字符串字面量须通过 `fontcheck`：按原型全分支真实渲染文本核对，`charset.txt` 需补 **21 个汉字**：`则压台圆塔多大少戏撤来柱根汉游盘美规诺选销`（补入后用 `gen.sh` 重新生成共享字体——`fontcheck` 只检查 `charset.txt`，即使这些字大多已在 `charset_med.txt`／可用 `ui_font_med*` 显示也不能绕过词表更新；动态时段名如“午餐后”用 `FONT_MED_PLAN` 字库，重开提示引号已用现有 `“”`）；共享字体增字会小幅改变 2.06 镜像体积，因此双板都要重新构建核量。
 
 ### 6.5 原型验证记录与后续实现门禁
 
@@ -181,7 +181,7 @@ P2 到货自检或核心端到端验收之前。若核心链路尚未稳定，�
 
 **后续用户明确启动开发后，进入固件实现的出口门槛（当前按用户决定暂不开发，均未执行）**：
 
-1. **宿主模型测试与字体／资产门禁**：`firmware/test_host` 新增独立模型套件并挂入 `Makefile` `TESTS`，覆盖上表全部规则分支、`n=1..6` 共 1,092 状态图穷举、128 步撤销上限、通关后撤销及最少步数判定（模型完全不包含动画状态）；`make -C firmware/test_host test`（含 `fontcheck`）全过，`charset.txt` 补齐 §6.4-8 的 18 个汉字并跑 `gen.sh` 后核量双板字体镜像；贴纸 SVG 与 HTML `<symbol>` 一致性、`RGB565A8` `data_size == w*h*3` 检查纳入脚本校验；CI `firmware-host-test` 通过。
+1. **宿主模型测试与字体／资产门禁**：`firmware/test_host` 新增独立模型套件并挂入 `Makefile` `TESTS`，覆盖上表全部规则分支、`n=1..6` 共 1,092 状态图穷举、128 步撤销上限、通关后撤销及最少步数判定（模型完全不包含动画状态）；`make -C firmware/test_host test`（含 `fontcheck`）全过，`charset.txt` 补齐 §6.4-8 的 21 个汉字并跑 `gen.sh` 后核量双板字体镜像；贴纸 SVG 与 HTML `<symbol>` 一致性、`RGB565A8` `data_size == w*h*3` 检查纳入脚本校验；CI `firmware-host-test` 通过。
 2. **宿主 LVGL 仿真与通用卡组件**：`sim` 加入与原型同名的汉诺塔场景、贴纸卡与双主题渲染，更新场景计数说明与 `sim_main`／`desk_console` 页码映射；若 W1 新卡面单独获批同步升级，须先经用户确认新基线再更新 `widgets-med` 基线，否则保持生产 W1 旧卡面不动。实现通用 Feature Card 组件时三主题用同一几何与 `desk_palette_t` token，按压 `LV_STATE_PRESSED` 生效，滚动列表 `LV_DIR_VER`、卡高固定 `126`；`make -C firmware/sim flows` 增加真实 `--ptr` 流程断言（含导航下标不等于枚举值回归断言、卡 9×9 圆角内点阵与三柱点阵零死区扫描、庆祝播放中点击／撤销／移出 C 盘／切页／换肤立即中止并落静态终态、重进不重播、对象池 100 次换肤与 50 次通关打断后对象数恒定且空闲特效层 `hidden`）；`make scenes flows themes` 与可选 `SANITIZE=1` 通过，新增截图读图无乱码／裁切、无偏色并与原型同场景核对。
 3. **双板构建与 CI**：按 `AGENTS.md` 各自 IDF 环境**串行**构建 2.06、2.16，确认 lock 文件无意外变动、`idf.py size` 镜像增量符合 4 MiB OTA 槽余量；CI `firmware-build`（含 OTA 矩阵）全绿；push 前按 `docs/OPENSOURCE_PLAN.md` §5 做开源隔离检查。
 4. **2.16 实机清单（L4，需用户配合触控与按键）**：

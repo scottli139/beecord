@@ -54,7 +54,7 @@
 11. **`desk_icons` 缓冲池隐患**：`desk_icons.c` `ICON_BUF_POOL=16`；`desk_icon_update` 按 `(icon,size,color)` 查池（导航换肤／高亮切换会占用新色键），池满分支返回新分配 `draw_buf` **但不入池**，后续 `desk_icon_recolor` 找不到、析构回调也不释放，会导致换色失效与 PSRAM 泄漏。计划会扩池至 32 并加池满计数断言，新图标一律“只建一次、`desk_icon_recolor` 原位换色”。
 12. **电平接口的 sim 副作用**：`sim_backend.c` 的 `buzz_recorder_level_peak()` 每次调用会 `level_call++`（与 `desk_rec.c` 的 `rec_poll` 共享序列），而 `buzz_recorder_level()` 只读当前值不递增。H1 主页电平读取必须避免与会话页争抢推进序号（选用只读接口或共享快照缓存，详见 §3.2）。
 13. **用药快照容量与标签宽度**：`MED_SNAPSHOT_SLOTS == 6`（`med_snapshot.h:13`），`local_time[6]`、`label[MED_LABEL_MAX+1]`（`MED_LABEL_MAX=24`，支持 Studio 自定义较长时段名）。因此进度豆“超过 5 个可见时段降级 `64×8` 细条”在 **6 个可见时段**时会真实触发，必须作为正式分支测试；状态行 `sub`（`label`）必须限宽省略防挤 `Visual`。
-14. **字库与 `fontcheck`**：`check_font_charset.py` 扫描 `main/ui/*.c` 与 `main/ui/desktop/*.c` 的字符串字面量对比 `charset.txt`，并校验 `num56/num64` 数字等宽居中。此前已按真实渲染文本算出汉诺塔＋新卡＋特效固定字面量需补 **18 个汉字**：`压台圆塔大少戏撤来柱根汉游盘美诺选销`（`H1` 单独为 0 新增字，合入汉诺塔后仍就这 18 字；实施时如有任何微调文案须重跑 `fontcheck` 验证）。`gen.sh` 中 `lv_font_conv` 目前写的是 `@latest`，本机 npx 缓存已有 **`1.5.3`**（路径 `~/.npm/_npx/236ee96d0cff1511/node_modules/lv_font_conv`），`vendor/` 下三个字库源文件（Regular、Bold、Montserrat）已齐。`gen.sh` 会重生成全部 `ui_font_cjk*` 共享字体（2.06 也链入这些文件），而 `ui_font_med13/16` 仅 2.16 链入。
+14. **字库与 `fontcheck`**：`check_font_charset.py` 扫描 `main/ui/*.c` 与 `main/ui/desktop/*.c` 的字符串字面量对比 `charset.txt`，并校验 `num56/num64` 数字等宽居中。此前已按真实渲染文本算出汉诺塔＋新卡＋特效固定字面量需补 **21 个汉字**：`则压台圆塔多大少戏撤来柱根汉游盘美规诺选销`（`H1` 单独为 0 新增字，合入汉诺塔后仍就这 21 字；实施时如有任何微调文案须重跑 `fontcheck` 验证）。`gen.sh` 中 `lv_font_conv` 目前写的是 `@latest`，本机 npx 缓存已有 **`1.5.3`**（路径 `~/.npm/_npx/236ee96d0cff1511/node_modules/lv_font_conv`），`vendor/` 下三个字库源文件（Regular、Bold、Montserrat）已齐。`gen.sh` 会重生成全部 `ui_font_cjk*` 共享字体（2.06 也链入这些文件），而 `ui_font_med13/16` 仅 2.16 链入。
 15. **仿真脚本计数硬编码**：`sim/Makefile` `themes` 目标末尾 echo 写死了 `（各 64 张 PNG）`（早已不是 64，新增场景后会继续失真），本次一并改成按实际 `ls | wc -l` 动态输出，避免再留过时数字；`sim` 场景数组在 `sim_scene.c`（现有桌面场景带 `#ifdef BEECORD_HAS_MED` 段）。
 
 ## 3. 总体实施阶段与依赖顺序
@@ -63,7 +63,7 @@
 
 | 阶段 | 目标 | 核心产出 | 出口门禁（全绿才过关） |
 |---|---|---|---|
-| **Phase 0** | 基线落盘、构建隔离骨架、字表与贴纸资产管线 | 提交原型基线提升（可选按 §1.2-4 确认）；`BEECORD_HAS_HANOI` CMake／sim 宏骨架；`charset.txt` 补 18 字并用固定 `lv_font_conv@1.5.3` 重生成字体；`gen_widget_icons.py` 与 `widget_icon_check.py`、贴纸 `widget_icons.c/.h` 入仓 | `fontcheck` 过、资产校验脚本过、18 字字形抽查无豆腐块、`git diff` 无依赖锁变动 |
+| **Phase 0** | 基线落盘、构建隔离骨架、字表与贴纸资产管线 | 提交原型基线提升（可选按 §1.2-4 确认）；`BEECORD_HAS_HANOI` CMake／sim 宏骨架；`charset.txt` 补 21 字并用固定 `lv_font_conv@1.5.3` 重生成字体；`gen_widget_icons.py` 与 `widget_icon_check.py`、贴纸 `widget_icons.c/.h` 入仓 | `fontcheck` 过、资产校验脚本过、21 字字形抽查无豆腐块、`git diff` 无依赖锁变动 |
 | **Phase 1** | 共享 UI 基础：palette 令牌、线性图标与池修复、通用五槽卡组件 | `desk_theme` 新增 violet 2 字段＋按压色 2 字段；`desk_icons` 新增线性图标、`ICON_BUF_POOL` 扩 32 与池满计数；通用五槽卡构造／渲染模块 `desk_wcard` 与通用列表 `desk_wlist`（或内聚在 `desk_widgets.c` 内，见 §3.3 取舍） | `sim scenes/themes` 既有场景无意外回归；卡片几何与状态样式单测场景渲染读图合格 |
 | **Phase 2** | **Part 2：W1 贴纸卡与通用小组件列表进固件** | `desk_widgets.c` 改为通用五槽卡＋W1 进度豆／6 时段细条／状态图标变体＋按压态；列表支持 1～2 不滚、≥3 纵滚（生产仅放已交付卡）；`sim` 新增 W1 新卡各状态与 3／4 模拟卡滚动测试场景和 flows | `test_host` 全绿；`sim` `scenes/themes/flows` 全绿＋W1 新卡截图读图与原型比对；`SANITIZE=1` 关键流程过；W1 27 场景业务断言零回退 |
 | **Phase 3** | **Part 1：首页 H1 进固件** | `desk_home.c` H1 改造（按压色、暂停修正卡、20 柱 5Hz 电平、统计徽章与细轨、最近行徽章与 pill、线性 BT 图标） | `test_host` 全绿；`sim` `scenes/themes/flows` 全绿（含暂停回主页显示 `已暂停`、电平 5Hz 活动与暂停归零、低电隐藏最近行、100 次换肤对象数不变、命中网格零死区）；ASan 关键 flows 过；H1 截图与 HTML 原型同场景比对并读图 |
@@ -87,11 +87,11 @@
 - `firmware/test_host/Makefile`：CFLAGS 是否加 `-DBEECORD_HAS_HANOI=1` 依模型头是否受宏保护决定（推荐 `hanoi_model.h` 本身纯类型与函数、不依赖宏，只在 CMake 源列表与 `desk_shell`／`desk_widgets` 引用处分 `#ifdef BEECORD_HAS_HANOI`，这样 `test_host` 测试模型无需宏即可编译）。
 
 #### 0.3 字表补字与可复现字体生成
-- 向 `firmware/tools/font_gen/charset.txt` 追加 18 个汉字（加注释标明为 2.16 贴纸卡与汉诺塔补充子集）：`压台圆塔大少戏撤来柱根汉游盘美诺选销`。
+- 向 `firmware/tools/font_gen/charset.txt` 追加 21 个汉字（加注释标明为 2.16 贴纸卡与汉诺塔补充子集）：`则压台圆塔多大少戏撤来柱根汉游盘美规诺选销`。
 - 将 `firmware/tools/font_gen/gen.sh` 的 `lv_font_conv@latest` 固定为缓存已验证版本 `lv_font_conv@1.5.3`，并加 `--offline`（或优先 `--offline`、失败再报错说明需联网）保证本机与后续重跑版本一致、不拉新版本重排格式。`gen.sh` 其余流程（词表去重＋ASCII、`--bpp 4 --no-compress`、med 字体单独用 `charset_med.txt`、`tabularize.py`、尾部单换行清理）保持不变。
 - 运行 `bash firmware/tools/font_gen/gen.sh` 后：
   - `make -C firmware/test_host fontcheck` 通过（含 `num56/num64` 等宽检查）；
-  - 检查 `git diff --stat -- main/ui/fonts/`：`ui_font_brand25.c`、`ui_font_num56.c`、`ui_font_num64.c` 应无实质变化（若有重新生成格式差异须核实原因）；`cjk10..18b` 各文件因新增字符进入 Unicode 排序导致后续字形索引顺移产生机械 diff 属预期，用脚本对比生成前后字符集合确认**新增字符恰好为预期 18 字集合（相对原 `cjk` 字库）且无旧字丢失**；
+  - 检查 `git diff --stat -- main/ui/fonts/`：`ui_font_brand25.c`、`ui_font_num56.c`、`ui_font_num64.c` 应无实质变化（若有重新生成格式差异须核实原因）；`cjk10..18b` 各文件因新增字符进入 Unicode 排序导致后续字形索引顺移产生机械 diff 属预期，用脚本对比生成前后字符集合确认**新增字符恰好为预期 21 字集合（相对原 `cjk` 字库）且无旧字丢失**；
   - `ui_font_med13/16` 因 `charset_med.txt` 未改且 `lv_font_conv` 版本一致应保持无 diff（验证固定版本确实消除了 `@latest` 漂移）。
 
 #### 0.4 贴纸 SVG → `RGB565A8` 资产生成器与零依赖校验器
@@ -161,7 +161,7 @@
   - 左徽章 `badge`：`48×48`、`radius 14`、`bg` 取徽章 token、`clickable=false`、不开 flex；内嵌 `40×40` `lv_image`（`sticker_img`）：设源、居中（`lv_obj_center` 或用 `lv_obj_align(..., LV_ALIGN_CENTER, 0, 0)`），`clickable=false`、`scrollable=false`。徽章按压下沉 `1px` 用 `LV_STATE_PRESSED` 不一定父子联动（不强求），主要按压反馈由卡面 `D_CARD2` 承担；若要徽章轻沉可加 `LV_OBJ_FLAG_EVENT_BUBBLE` 事件联动或省略（HTML 的 1px 下沉是锦上添花，按压底色变化已是主信号，文档说明以卡面按压色为准避免无谓事件复杂度）。
   - 右正文 `body`：`flex_grow=1`、宽 0、`height = LV_SIZE_CONTENT`（或固定 `102px` 内居中）column flex、`bg_opa=0`、`clickable=false`、行间距 `4px`（`pad_row=4`）。
     - 行 1 `top`（高 `24px`、row flex、`pad_column=8`）：`title`（`FONT_DESK_BODY_STRONG`、`D_TEXT`、`LV_LABEL_LONG_CLIP` 或省略）、`pill`（高 `24px`、padding 左右 `8px`、全圆角、`FONT_BODY_STRONG` 13px、`pill_fg` on `pill_bg`）、弹性空白 spacer（`flex_grow=1`、宽 0）＋`›`（`FONT_PAGE_TITLE`、`D_TEXT2`）。`›` 单独 label 或 spacer 保证 `pill` 紧贴标题、`›` 贴右。所有 label 与容器 `clickable=false`。
-    - 行 2 `main`（高 `28px`、row flex、`pad_column=8`、`justify=SPACE_BETWEEN`）：左 `state_row`（row flex、`pad_column=4`、宽 0 `flex_grow=1`、`LV_LABEL_LONG_DOT` 防挤压）放 `big`（`FONT_PAGE_TITLE` 18px）＋`sub`（`FONT_MED_PLAN` 13px 动态安全字体，因 `sub` 含用户时段名 `label`！**注意：固定文案 `步` 用 `FONT_BODY` 或统一 `FONT_MED_PLAN`——`ui_font_med13` 已覆盖全部固定文案所需字且含 18 个补字（除字表需核对：`charset_med.txt` 是否含全部 18 字——之前测过其中 16 个在 med 字库、只有 `「」` 不在；18 个汉字此前实测“全部在 `charset_med.txt` 中”！已验证 18 字全在 `charset_med.txt`，所以 `sub` 统一用 `FONT_MED_PLAN` 既能渲染动态时段名又能渲染固定中文后缀，而 `big` 若含中文状态词（如 `还没有用药计划`、`未开始`、`已通关`）用 `FONT_PAGE_TITLE`（`cjk18b` 经 `gen.sh` 补齐 18 字后全部覆盖）——字体分配安全无误，计划中明确这一对应关系）。右侧 `visual` 槽（固定高 `28px`、最大宽 `96px`、非 flex 手动坐标或内部 flex 按需，平时不用时 `hidden`）预建全部 Visual 子对象：`5` 个圆豆 `lv_obj`（`8×8` 圆形）、`1` 个 `64×8` 细条轨道＋填充条（2 个 `lv_obj`）、迷你三柱的 `3` 组底座与最多 `3×6=18` 个小色条（若 18 个小色条偏多，可用**每柱 1 个单色或分段色条柱**？不行，迷你三柱设计要按盘色分层，固定预建 `3` 底座 + 最多 `18` 小条共 21 个小 `lv_obj` 常驻 hidden 复用，对象数固定不增不减，PSRAM 中 21 个小对象很轻；或者简化为固定 `18` 槽位 `lv_obj` 按格子摆位置——就是 `18` 槽 + `3` 底座 = `21` 对象，创建一次隐藏复用即可）。
+    - 行 2 `main`（高 `28px`、row flex、`pad_column=8`、`justify=SPACE_BETWEEN`）：左 `state_row`（row flex、`pad_column=4`、宽 0 `flex_grow=1`、`LV_LABEL_LONG_DOT` 防挤压）放 `big`（`FONT_PAGE_TITLE` 18px）＋`sub`（`FONT_MED_PLAN` 13px 动态安全字体，因 `sub` 含用户时段名 `label`！**注意：固定文案 `步` 用 `FONT_BODY` 或统一 `FONT_MED_PLAN`——`ui_font_med13` 覆盖 `charset_med.txt`（已验证 21 个新增字全部在其中），`sub` 统一用 `FONT_MED_PLAN` 13px 同时兼容动态时段名与固定中文后缀；`big` 若含中文状态词用 `FONT_PAGE_TITLE`（`cjk18b` 已补全 21 字）——字体分配安全无误。右侧 `visual` 槽（固定高 `28px`、最大宽 `96px`、非 flex 手动坐标或内部 flex 按需，平时不用时 `hidden`）预建全部 Visual 子对象：`5` 个圆豆 `lv_obj`（`8×8` 圆形）、`1` 个 `64×8` 细条轨道＋填充条（2 个 `lv_obj`）、迷你三柱的 `3` 组底座与最多 `3×6=18` 个小色条（若 18 个小色条偏多，可用**每柱 1 个单色或分段色条柱**？不行，迷你三柱设计要按盘色分层，固定预建 `3` 底座 + 最多 `18` 小条共 21 个小 `lv_obj` 常驻 hidden 复用，对象数固定不增不减，PSRAM 中 21 个小对象很轻；或者简化为固定 `18` 槽位 `lv_obj` 按格子摆位置——就是 `18` 槽 + `3` 底座 = `21` 对象，创建一次隐藏复用即可）。
     - 行 3 `desc`（高 `18px` 单行）：`FONT_BODY` 13px（若含用户动态标签内容用 `FONT_MED_PLAN`——W1 `desc` 含 `next occurrence` 动态时段名 `下一次：今天 08:00 早餐后` 含时段 label！现有 `desk_widgets.c` 的 `s_desc` 用的正是 `FONT_MED_PLAN`／`FONT_MED_PLAN_LARGE`（`med13`/`med16`），**继续沿用 `FONT_MED_PLAN`（modern 用 13px 还是 16px？原型 `.w-desc` 是 13px，所以统一 `FONT_MED_PLAN` 13px 匹配原型排版与字宽**；`meta/sub` 原型 13px 同样 `FONT_MED_PLAN` 13px，保持三行高度不膨胀到 modern 16px）。这点对几何一致性很关键，写进实施注意。
 - **几何自检（组件创建或调试断言）**：所有 label 设置 `lv_label_set_long_mode(..., LV_LABEL_LONG_DOT)` 且 `state_row` 限宽不挤出右侧 Visual（`state_row` `flex_grow=1` 宽 0，`visual` 固定宽 `flex_grow=0`，LVGL flex 中 `state_row` 宽度被限制在剩余空间内，内部 label `LV_LABEL_LONG_DOT` 自动省略）；在 `sim` 里写布局检查辅助（`sim` 断言遍历可见控件坐标矩形检查重叠／超框，见 §5.3）。
 - **组件放置位置与文件归属**：独立 `desk_wcard.c/.h` 好处是通用卡逻辑和 W1 业务文案拼装解耦，`desk_widgets.c` 只负责根据 `med_snapshot_t` 和 `hanoi` 摘要算字符串／进度豆参数再喂给 `desk_wcard`；`widget_icons.c` 只存位图数据。文件只加进 2.16 CMake 桌面源列表与 `sim` `desk` `FW_SRCS`。
@@ -420,7 +420,7 @@ typedef struct {
 - **2.06**（IDF 5.4.x）：
   - 另起干净 shell `. ~/esp/esp-idf/export.sh`（不要在同一 shell 先 source 5.5 再 source 5.4 造成环境变量混杂——**两个板各开独立 Bash 子进程环境执行 source + build**，彻底隔离 `IDF_PATH`／`PATH`／`IDF_PYTHON_ENV_PATH`）；
   - `cd beecord/firmware`；`BOARD=esp32_s3_touch_amoled_2_06; B=build/h1w-2.06`；
-  - 同样用独立 `-B` 与项目既定 `SDKCONFIG` 机制执行 `set-target esp32s3` 和 `build`；核对 `idf.py size` 镜像增量（预期 2.06 只因共享 `cjk*` 字体多 18 字而有少量字体字节增长、无桌面代码链接进 2.06——用 `nm`／map 或 `idf.py size-components` 核对 `desk_hanoi`／`hanoi_model`／`desk_wcard`／`widget_icons` 符号在 2.06 ELF 中**零符号**！这是非常硬的 2.06 隔离证明：`grep` 2.06 `.map` 文件确认无 `hanoi_model`／`desk_hanoi`／`widget_icons` 任何符号，同时确认无 `ui_font_med` 链接进 2.06）。
+  - 同样用独立 `-B` 与项目既定 `SDKCONFIG` 机制执行 `set-target esp32s3` 和 `build`；核对 `idf.py size` 镜像增量（预期 2.06 只因共享 `cjk*` 字体多 21 字而有少量字体字节增长、无桌面代码链接进 2.06——用 `nm`／map 或 `idf.py size-components` 核对 `desk_hanoi`／`hanoi_model`／`desk_wcard`／`widget_icons` 符号在 2.06 ELF 中**零符号**！这是非常硬的 2.06 隔离证明：`grep` 2.06 `.map` 文件确认无 `hanoi_model`／`desk_hanoi`／`widget_icons` 任何符号，同时确认无 `ui_font_med` 链接进 2.06）。
 - 两个构建前后核对 `git status`：确认 `firmware/dependencies.lock`、根 `sdkconfig` 未发生意外修改（若锁文件因本地环境重解析变动，查明原因，非预期变动不提交）。
 - CI 工作流 `.github/workflows/` 现有 job（`firmware-host-test`、`firmware-build`、OTA 矩阵、Studio Swift 测试如不受改动但全绿）本地按 `TESTING.md` §2 对应范围跑齐；不 push 则云端 CI 不触发，计划如实写明“本地门禁已过、云端 CI 待 push 后验证”。
 
@@ -486,7 +486,7 @@ typedef struct {
 全部满足后才向用户汇报“固件实现完成、实机已验”：
 
 1. **代码与隔离**：Part 1／2／3 功能均按本文与已定稿原型实现；2.06 无桌面／汉诺塔符号、无新入口；BuzzLink 协议与 Studio 零改动；`dependencies.lock` 无非预期变动；开源隔离扫描 0 命中（含代码、注释、提交信息）。
-2. **字体与资产**：18 字补齐且 `fontcheck` 全绿；贴纸 `RGB565A8` 数组尺寸与 planar 布局经 `sim` 渲染图核对无偏色／无透明错误；`check_widget_icons.py` 入 `test_host` 门禁通过。
+2. **字体与资产**：21 字补齐且 `fontcheck` 全绿；贴纸 `RGB565A8` 数组尺寸与 planar 布局经 `sim` 渲染图核对无偏色／无透明错误；`check_widget_icons.py` 入 `test_host` 门禁通过。
 3. **宿主与仿真**：`test_host`（含新 `test_hanoi_model` 1,092 状态穷举与 128 步撤销）全绿；`sim` `desk` 的 `scenes`、`themes`、`flows` 全绿，W1 既有 27 场景与所有旧 flows 无回退，`watch` `flows` 全绿；`SANITIZE=1` 关键 flows 通过；新增与重拍截图全部读图检查并与 HTML 原型核对。
 4. **双板目标构建**：2.16 与 2.06 在各自正确工具链环境**串行**构建成功；2.06 `.map` 无新增桌面／汉诺塔符号；双板 `idf.py size` 增量合理且 2.16 满足 4 MiB 分区槽余量；CI 对应该范围的本地门禁全部通过（未 push 时如实注明云端 CI 未跑）。
 5. **实机验收**：第 §6.1 节 2.16 清单（含录音无污染回放、暂停回主页“已暂停”、庆祝后 30s 熄屏 LVGL 暂停与 3s 空闲关麦、7+ 中断场景、20 分钟内存审计）与 §6.1-7 的 2.06 冒烟通过，结果与日志证据写入 `TESTING.md` 及对应专题文档。若个别实机项因硬件配合条件未做，明确标为“未验收”而不写成完成。

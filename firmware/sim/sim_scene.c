@@ -12,6 +12,7 @@
 #include "desk_rec.h"
 #ifdef BEECORD_HAS_MED
 #include "desk_med.h"
+#include "desk_widgets.h"
 #include "screen_pwr.h"
 #include "sys/rtc.h"
 #include "med_model.h"
@@ -411,6 +412,85 @@ static void scene_widgets_med(void)
     desk_shell_navigate(DESK_PAGE_WIDGETS);
 }
 
+static void scene_wcard_med_due(void)
+{
+    med_scene_finish(med_scene_base());
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wcard_med_partial(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_snapshot_slot_t *s0 = &m->slots[0];
+    s0->items[0].status = MED_STATUS_TAKEN;
+    s0->items[0].updated_at_s = med_epoch_s(8, 5);
+    s0->final_count = 1u;
+    s0->agg = MED_AGG_PARTIAL;
+    m->pending_sync_count = 1u;
+    m->today_count = 1u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wcard_med_missed(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_MISSED, 9, 5, true);
+    med_scene_slot_taken(&m->slots[1], MED_AGG_TAKEN, 12, 40, false);
+    med_scene_slot_taken(&m->slots[2], MED_AGG_TAKEN, 18, 35, false);
+    m->today_count = 3u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wcard_med_done(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    med_scene_slot_taken(&m->slots[1], MED_AGG_TAKEN, 12, 40, false);
+    med_scene_slot_taken(&m->slots[2], MED_AGG_TAKEN, 18, 35, false);
+    m->today_count = 4u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wcard_med_6slots(void)
+{
+    med_snapshot_t *m = med_scene_base();
+    med_scene_slot_taken(&m->slots[0], MED_AGG_TAKEN, 8, 5, false);
+    med_scene_slot_taken(&m->slots[1], MED_AGG_SKIPPED, 12, 40, false);
+    med_slot_init(m, 3, "睡前", "21:00", 127, true);
+    med_item_init(&m->slots[3], 0, "镁", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    med_slot_init(m, 4, "睡前", "22:00", 127, true);
+    med_item_init(&m->slots[4], 0, "镁", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    med_slot_init(m, 5, "睡前", "23:40", 127, true);
+    med_item_init(&m->slots[5], 0, "镁", "1 片", MED_SNAPSHOT_STATUS_NONE, 0, false);
+    m->slot_count = 6u;
+    med_scene_finish(m);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wcard_med_paused_time(void)
+{
+    med_scene_finish(med_scene_base());
+    sim_backend_set_med_time(false, false);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wlist_sim_3cards(void)
+{
+    med_scene_finish(med_scene_base());
+    desk_widgets_sim_set_mock_tools(2u);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_wlist_sim_4cards(void)
+{
+    med_scene_finish(med_scene_base());
+    desk_widgets_sim_set_mock_tools(3u);
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
 static void scene_med_today(void)
 {
     med_scene_finish(med_scene_base());
@@ -752,6 +832,14 @@ static const sim_scene_t s_scenes[] = {
     { "ota-rollback", 1200, scene_ota_rollback },
 #ifdef BEECORD_HAS_MED
     { "widgets-med", 1200, scene_widgets_med },
+    { "wcard-med-due", 1200, scene_wcard_med_due },
+    { "wcard-med-partial", 1200, scene_wcard_med_partial },
+    { "wcard-med-missed", 1200, scene_wcard_med_missed },
+    { "wcard-med-done", 1200, scene_wcard_med_done },
+    { "wcard-med-6slots", 1200, scene_wcard_med_6slots },
+    { "wcard-med-paused-time", 1200, scene_wcard_med_paused_time },
+    { "wlist-sim-3cards", 1200, scene_wlist_sim_3cards },
+    { "wlist-sim-4cards", 1200, scene_wlist_sim_4cards },
     { "med-today", 1200, scene_med_today },
     { "med-multi-item", 1200, scene_med_multi_item },
     { "med-snoozed", 1200, scene_med_snoozed },
@@ -804,5 +892,8 @@ const sim_scene_t *sim_scene_find(const char *name)
 void sim_scene_apply(const sim_scene_t *scene)
 {
     sim_backend_reset();
+#ifdef BEECORD_HAS_MED
+    desk_widgets_sim_set_mock_tools(0u);
+#endif
     scene->setup();
 }

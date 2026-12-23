@@ -66,6 +66,7 @@ typedef struct {
     lv_obj_t *badge_box;
     lv_obj_t *icon_img;
     lv_obj_t *icon_linear;
+    desk_icon_t fallback_icon;
     lv_obj_t *body;
     lv_obj_t *top_row;
     lv_obj_t *title;

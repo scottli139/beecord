@@ -78,6 +78,19 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.29 2.16 通用五槽贴纸卡与 W1 贴纸卡固件宿主/仿真验收（开发版未发布，L4 实机待验，2026-12-23）
+
+- **范围与基线**：本地开发主线（未 push、未发版）落地 `WIDGET_H1_HANOI_FIRMWARE_PLAN.md` Phase 1～2：通用五槽 Feature Card 组件 `desk_wcard.{c,h}`（固定 `126px` 卡高、`48×48` 徽章底座＋`40×40` `RGB565A8` 贴纸 `lv_image`、标题＋`pill`＋`›`、大状态＋次级说明＋右侧 `Visual`、单行说明，全部子对象 `clickable=false`/`scrollable=false`，对象一次性预建、按脏检查更新、徽章按压 `D_CARD2`＋下沉 `1px`）与 `desk_widgets` 新 W1 贴纸卡／多卡列表。生产可见卡仍只有 W1；`W2/W3` 与模拟工具卡不进目标固件（mock 工具卡代码整体在 `#ifndef ESP_PLATFORM` 内）。汉诺塔入口卡待 Phase 4 接入；已发布正式版 `0.5.10` 仍为旧 W1 卡面，本节结果不表示已上线。
+- **W1 数据与卡面逻辑**：`allDone`（`cur == NULL && missed == 0 && time_ok`）切 `st-med-done` 笑眼绿勾贴纸，其余用 `st-med` 常态贴纸（含错过、时间未确认、时间异常均不切笑眼）；进度豆按可见时段映射（`TAKEN/SKIPPED` 及全终态无错过混合→绿实心，含 `MISSED`→主题红实心，`PENDING/SNOOZED` 与未全终态 `PARTIAL`→琥珀圈 `D_AMBER_SOFT`＋`2px D_ACCENT` 边，`UPCOMING`→`D_CONTROL_BORDER` 灰点，时间无效→空心灰圈）；`>5` 个可见时段切 `64×8` 迷你条（内填充 `pct*64/100 × 8`、绿色 `D_SUCCESS`）。到点 `cur` 选择跨天宽限优先、仅未全终态（`final_count < item_count`）时段并取首个命中，再回退首个 `UPCOMING`。
+- **列表规则与几何实测（`lv_obj_get_coords` 断言）**：`1～2` 卡 `scrollable=false`、卡间距 `12px`、外侧页脚钉底；`≥3` 卡 `LV_DIR_VER` 单列滚动、间距 `8px`、外侧页脚隐藏且列表末子对象内收页脚显示（不 reparent）、页头副标题显示 `N 项`、未滚时第 3 卡露出高度现代主题（暖瓷／石墨）实测 `48px`（断言容差 ±3px 通过）、classic 实测 `56px` 通过。第 3 卡露出区可直接点击进入对应页，滚到底后第 3／第 4 卡点击与内收页脚显示均通过。
+- **宿主测试**：`make -C firmware/test_host test` 全绿（含 `fontcheck` 21 个新增汉字覆盖、`widget_icon_check` 10 张 `RGB565A8` 贴纸资产校验、`test_hanoi_model` 49,808 checks／0 failed、既有各套件与 Ogg 双向校验）。
+- **LVGL 仿真与 flows**：
+  - `make -C firmware/sim BOARD=desk scenes`（76 张 PNG）与 `themes`（porcelain／graphite 各 72 张 PNG）全过；`make -C firmware/sim BOARD=desk flows` **45/45** 全过（新增 12 条 W1 贴纸卡与多卡列表 flows：贴纸图标／主文案／进度豆区域点击、按下松手点击、3 卡现代 48px 与 classic 56px 露出断言、点露出区第 3 卡→列表页、点第 2 卡→同步页、拖拽滚动后点第 3／第 4 卡到目标页、`wcard-med-done` 100 次换肤对象数不变且图标池零溢出）。
+  - `make -C firmware/sim BOARD=watch flows` 通过；`--theme-cycles 100` 在 `wcard-med-done` 上对象数 `431/431`（及对照场景 `451/451`）不变，`desk_icons_pool_overflow_count()==0`。
+  - **ASan**：`make -C firmware/sim BOARD=desk clean all SANITIZE=1` 干净重编后，desk **44/44** 条 flows 全部通过（0 AddressSanitizer 错误、0 expectation 失败；其后新增的第 45 条 classic peek flows 已在普通构建通过，后续 Phase 4/5 全量 ASan 将一并覆盖）。本机环境要点：Homebrew `libSDL2` 为 `sdl2-compat`，在 ASan 进程下 `dllinit` `dlopen("libSDL3.dylib")` 失败会弹模态 `NSAlert` 假死；需设 `DYLD_LIBRARY_PATH=/opt/homebrew/lib`，且因 SIP 会剥离 Apple 签名 `make` 进程的 `DYLD_*`，须由非受限 shell 或 `python3` 直接把该环境变量传给 `ui_sim` 子进程（本次用 Python 解析 `make -n ... flows` 命令列表逐条带超时直跑）。
+- **截图读图核验（布局改动必做）**：`wcard-med-due`（及 `widgets-med`）、`wcard-med-partial`、`wcard-med-missed`、`wcard-med-done`、`wcard-med-6slots`、`wcard-med-paused-time`、`wlist-sim-3cards/4cards` 在暖瓷与石墨（部分含 classic）下已逐张 `ReadMediaFile` 对照 `prototype-desktop-widgets-med-sticker-porcelain.png`、`prototype-desktop-widgets-med-done-sticker-porcelain.png`、`prototype-desktop-widgets-three-preview-porcelain.png`：卡 0 顶 `y=72`、2 卡次卡顶 `y=210`、3 卡次卡顶 `206` 与第 3 卡顶 `340` 露出至 `388`（48px）、`title`/`pill`/`big`/`sub`/`desc` 基线位置、徽章 `(37,111) 48×48`、进度豆起点 `x=403` 与 `y=134`、页脚与导航位置均对齐；贴纸无偏色、无 alpha 黑边，中文无豆腐块。期间修复两处自查缺陷：`desk_page_head_create` 返回的是 `meta` label（原误当 `head` 容器导致页头标题/右侧 meta 样式未刷新）与 `body` 纵向 flex 行距误写为 `pad_column`（已改 `pad_row=4`）；另避免用原地改像素的 `desk_icon_recolor` 处理共享池缓冲，统一用 `desk_icon_update` 切缓冲。
+- **未验收项**：2.16 L4 实机（W1 打卡返回后豆与贴纸联动、滚动触控手感、暖瓷/石墨切换、内存审计）与 2.06 本轮镜像冒烟尚未执行，统一在 Phase 5 实机验收；本节不构成发布声明。
+
 ### 2.28 2.16 BLE 百次射频启停与下载同步禁关复验（2026-12-23）
 
 - **对象与串口纪律**：2.16 正式版 `0.5.10 / build 641`（`ota_1`，设备名 `BCD-A0B6`），`board=2.16` 核对通过。测试在单一连续串口会话内完成；开串口触发的已知 `reset=11(USB)` 计入基线（等 ≥11s 落盘稳定后再开始），阶段内 `diag history` `nextSeq` 不变，无新增 SoC 复位。
