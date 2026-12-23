@@ -532,7 +532,7 @@ static void test_eviction_prefers_acked_shard_and_protects_today(void)
     CHECK_EQ_INT(med_store_merge_events(&s_st, &e5, 1, "2026-12-16", &w), MED_STORE_OK);
     CHECK(med_store_find_event(&s_st, evs[0].slot_id, evs[0].item_id, "2026-12-13") == NULL);
     CHECK(med_store_find_event(&s_st, evs[3].slot_id, evs[3].item_id, "2026-12-12") != NULL);
-    CHECK_EQ_INT(med_store_dropped(&s_st), 1);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0); // 已全确认分片轮换不计入 dropped
     CHECK_EQ_INT(med_store_event_count(&s_st), 4);
 
     // 全部确认后新增 today=12-17：剩余分片 12-12/12-14/12-15/12-16 均确认 → 淘汰最早 12-12
@@ -543,12 +543,66 @@ static void test_eviction_prefers_acked_shard_and_protects_today(void)
     CHECK(med_store_find_event(&s_st, evs[1].slot_id, evs[1].item_id, "2026-12-14") != NULL);
     CHECK(med_store_find_event(&s_st, e6.slot_id, e6.item_id, "2026-12-17") != NULL);
     CHECK_EQ_INT(med_store_event_count(&s_st), 4);
-    CHECK_EQ_INT(med_store_dropped(&s_st), 2);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0);
 
     init_store();
     CHECK_EQ_INT(med_store_event_count(&s_st), 4);
-    CHECK_EQ_INT(med_store_dropped(&s_st), 2);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0);
     CHECK(med_store_find_event(&s_st, e6.slot_id, e6.item_id, "2026-12-17") != NULL);
+}
+
+static void test_eviction_dropped_only_counts_unacked(void)
+{
+    io_reset();
+    init_store();
+    const char *today = "2026-12-15";
+    med_event_t w = {0};
+    // 12-11 两条（seq1/2），12-12/13/14 各一条（seq3/4/5），全部确认
+    const char *days[4] = {"2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"};
+    for (int d = 0; d < 4; d++) {
+        med_event_t e = make_event(1, 1, days[d], 1, 1797350700000LL);
+        CHECK_EQ_INT(med_store_merge_events(&s_st, &e, 1, today, &w), MED_STORE_OK);
+        if (d == 0) {
+            med_event_t e2 = make_event(1, 2, days[d], 1, 1797350700001LL);
+            CHECK_EQ_INT(med_store_merge_events(&s_st, &e2, 1, today, &w), MED_STORE_OK);
+        }
+    }
+    uint32_t acked = 0;
+    CHECK_EQ_INT(med_store_ack(&s_st, med_store_max_seq(&s_st), &acked), MED_STORE_OK);
+    CHECK_EQ_INT(acked, 5);
+
+    // 第 5 片 12-15（seq6，未确认）：第①档淘汰已全确认的 12-11（2 条），dropped 保持 0
+    med_event_t e15 = make_event(1, 1, "2026-12-15", 1, 1797350700002LL);
+    CHECK_EQ_INT(med_store_merge_events(&s_st, &e15, 1, today, &w), MED_STORE_OK);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0);
+    CHECK_EQ_INT(med_store_event_count(&s_st), 4);
+
+    // 再新增 12-16（seq7）：仍有已全确认的 12-12 可轮换，dropped 仍为 0
+    med_event_t e16 = make_event(1, 1, "2026-12-16", 1, 1797350700003LL);
+    CHECK_EQ_INT(med_store_merge_events(&s_st, &e16, 1, "2026-12-16", &w), MED_STORE_OK);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0);
+    CHECK_EQ_INT(med_store_event_count(&s_st), 4);
+
+    // 让 12-13、12-14 也各新增一条未确认记录，使当前 4 个非今日分片全部含未确认记录
+    med_event_t batch[2] = {
+        make_event(1, 9, "2026-12-13", 1, 1797350700004LL),
+        make_event(1, 9, "2026-12-14", 1, 1797350700005LL),
+    };
+    med_event_t winners[2] = {{0}, {0}};
+    CHECK_EQ_INT(med_store_merge_events(&s_st, batch, 2, "2026-12-16", winners), MED_STORE_OK);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 0);
+
+    // 新建第 5 片且排除今日/受影响日后无全确认候选 → 第②档淘汰最早未确认分片 12-13（2 条），dropped=2
+    med_event_t e12 = make_event(1, 1, "2026-12-12", 1, 1797350700006LL);
+    CHECK_EQ_INT(med_store_merge_events(&s_st, &e12, 1, "2026-12-16", &w), MED_STORE_OK);
+    CHECK_EQ_INT(med_store_dropped(&s_st), 2);
+    CHECK_EQ_INT(med_store_event_count(&s_st), 5);
+    CHECK(med_store_find_event(&s_st, e12.slot_id, e12.item_id, "2026-12-12") != NULL);
+    CHECK(med_store_find_event(&s_st, e15.slot_id, e15.item_id, "2026-12-15") != NULL);
+
+    init_store();
+    CHECK_EQ_INT(med_store_dropped(&s_st), 2);
+    CHECK_EQ_INT(med_store_event_count(&s_st), 5);
 }
 
 static void test_merge_atomic_rollback(void)
@@ -723,6 +777,7 @@ int main(void)
     RUN_TEST(test_day_capacity);
     RUN_TEST(test_eviction_order_and_dropped);
     RUN_TEST(test_eviction_prefers_acked_shard_and_protects_today);
+    RUN_TEST(test_eviction_dropped_only_counts_unacked);
     RUN_TEST(test_merge_atomic_rollback);
     RUN_TEST(test_shard_corrupt_diagnostic);
     RUN_TEST(test_clear_events);

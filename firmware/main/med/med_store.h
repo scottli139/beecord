@@ -56,7 +56,7 @@ typedef struct {
     uint32_t store_epoch;   // 每次事件存储被重置（损坏／清除）时 +1
     uint32_t next_seq;      // 下一个要分配的 seq（≥1）；maxSeq = next_seq - 1
     uint32_t acked_seq;     // 已确认水位（只在显式 ACK 时前进）
-    uint32_t dropped;       // 累计被容量淘汰的记录数
+    uint32_t dropped;       // 累计被淘汰的未确认记录数（已全确认分片轮换不计）
     uint32_t corrupt_count; // 损坏日分片诊断计数
 } med_store_meta_t;
 
@@ -131,8 +131,8 @@ uint32_t med_store_events_since(const med_store_t *st, uint32_t since_seq, uint3
 // - winners[count] 回填每条请求对应的设备侧胜者记录（含 seq）。
 // - 整包原子：任一保存失败（或单日分片满 24 条 → FULL）时不改变运行态，
 //   已写出的 blob 尽力恢复旧内容，返回 STORAGE/FULL。
-// - 需要新建分片且已满 4 片时按 §8.8.6 淘汰：先已全确认里最早的，再最早未确认分片，
-//   被淘汰分片记录数累加 dropped；today 分片永不淘汰。
+// - 需要新建分片且已满 4 片时按 §8.8.6 淘汰：先已全确认里最早的，再最早未确认分片；
+//   仅未确认分片被淘汰的记录数累加 dropped；today 分片永不淘汰。
 int med_store_merge_events(med_store_t *st, const med_event_t *in, uint8_t count,
                            const char *today, med_event_t *winners);
 

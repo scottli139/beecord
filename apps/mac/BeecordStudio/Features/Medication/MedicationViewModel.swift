@@ -535,10 +535,13 @@ final class MedicationViewModel {
                 ))
             }
             if outcome.droppedWarning {
-                result.append(MedicationBanner(
-                    id: "dropped", kind: .danger,
-                    text: "设备存储空间不足，\(outcome.dropped) 条较早记录未能同步到本机，内容无法恢复。请核对最近记录。"
-                ))
+                let text: String
+                if outcome.droppedDelta > 0 {
+                    text = "设备存储空间不足，\(outcome.droppedDelta) 条较早记录未能同步到本机，内容无法恢复。请核对最近记录。"
+                } else {
+                    text = "部分较早记录未能在设备上保留到同步完成，内容无法恢复。请核对历史记录。"
+                }
+                result.append(MedicationBanner(id: "dropped", kind: .danger, text: text))
             }
         }
         let pendingPlan = pendingPlanChange ? 1 : 0

@@ -336,7 +336,9 @@ extension SimEngine {
                 events.filter { $0.localDate == date }.allSatisfy { ($0.seq ?? 0) <= medication.ackedSeq }
             }
             let victim = allAcked.min() ?? candidates.min()!
-            droppedAdd &+= UInt32(events.filter { $0.localDate == victim }.count)
+            if !allAcked.contains(victim) {
+                droppedAdd &+= UInt32(events.filter { $0.localDate == victim }.count)
+            }
             events.removeAll { $0.localDate == victim }
             dates.remove(victim)
         }

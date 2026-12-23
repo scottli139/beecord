@@ -482,9 +482,58 @@ final class MedicationSyncTests: XCTestCase {
         let gapOutcome = try await f.sync.sync(deviceInfo: info)
         XCTAssertTrue(gapOutcome.droppedWarning)
         XCTAssertEqual(gapOutcome.dropped, 4)
+        XCTAssertEqual(gapOutcome.droppedDelta, 4)
         let afterGap = await f.store.deviceState(deviceID)
         XCTAssertEqual(afterGap?.lastDropped, 4)
         XCTAssertEqual(afterGap?.events.count, 2)
+
+        let steady = try await f.sync.sync(deviceInfo: info)
+        XCTAssertFalse(steady.droppedWarning)
+        XCTAssertEqual(steady.dropped, 4)
+        XCTAssertEqual(steady.droppedDelta, 0)
+        await f.client.disconnect()
+    }
+
+    func testDroppedDeltaReportsOnlyRoundIncrease() async throws {
+        let f = makeFixture()
+        let info = try await connectInfo(f)
+        let initial = try await f.sync.sync(deviceInfo: info)
+        XCTAssertFalse(initial.droppedWarning)
+        XCTAssertEqual(initial.droppedDelta, 0)
+
+        // 累计计数 0→3（含游标缺口）：本轮增量为 3
+        f.transport.mutateEngine { engine in
+            engine.faults.medicationCurrentDate = self.today
+            engine.medication.events = [self.deviceEvent(seq: 5, item: self.item2)]
+            engine.medication.nextSeq = 6
+            engine.medication.ackedSeq = 0
+            engine.medication.dropped = 3
+        }
+        let firstDrop = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(firstDrop.droppedWarning)
+        XCTAssertEqual(firstDrop.dropped, 3)
+        XCTAssertEqual(firstDrop.droppedDelta, 3)
+
+        // 累计计数 3→5（游标未落后、无缺口）：本轮增量只算新增的 2 条，而不是累计 5 条
+        f.transport.mutateEngine { engine in
+            engine.medication.events = [
+                self.deviceEvent(seq: 5, item: self.item2),
+                self.deviceEvent(seq: 7, item: self.itemID),
+            ]
+            engine.medication.nextSeq = 8
+            engine.medication.ackedSeq = 5
+            engine.medication.dropped = 5
+        }
+        let secondDrop = try await f.sync.sync(deviceInfo: info)
+        XCTAssertTrue(secondDrop.droppedWarning)
+        XCTAssertEqual(secondDrop.dropped, 5)
+        XCTAssertEqual(secondDrop.droppedDelta, 2)
+
+        // 无新增淘汰时下一轮不再告警，即使累计计数仍为 5
+        let steady = try await f.sync.sync(deviceInfo: info)
+        XCTAssertFalse(steady.droppedWarning)
+        XCTAssertEqual(steady.dropped, 5)
+        XCTAssertEqual(steady.droppedDelta, 0)
         await f.client.disconnect()
     }
 

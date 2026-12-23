@@ -455,7 +455,7 @@ Studio 只在本地持久化成功后发送 ACK。
   - `rem`：当前本地日的提醒簿记（`promptCount`、`nextPromptAt`、`snoozeUntil`、上次提示时间），≤ 256 B，
     日期切换时重置。
 - **保留策略**：当前本地日分片永不淘汰；其余按日期保留到总预算（目标 ≤ 6 KB，约 3 个历史日分片），
-  超限时按 §3.3 顺序淘汰整片并累加 `dropped`。
+  超限时按 §3.3 顺序淘汰整片，仅未确认分片被淘汰时累加 `dropped`。
 - **容量核算（2026-12-16 实测口径，§12）**：NVS 24 KB = 6 页 × 4096 B，entry 32 B，页头占 1 slot，
   GC 需保留 1 个空页 → 可用于 live 数据约 **630 slots（20,160 B）**。实测占用：`phy` 校准约 62 slots
   （BLE／RF 启动后写入）、med 固定部分（plan + meta + rem + 命名空间 + timectx）约 252 slots、

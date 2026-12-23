@@ -37,7 +37,10 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
     public var storeEpochChanged: Bool
     /// 设备序号回退且 storeEpoch 未变时触发游标归零重拉
     public var cursorRewound: Bool
+    /// 设备报告的累计未确认记录淘汰计数（协议字段，非本轮新增）。
     public var dropped: UInt32
+    /// 本轮对账新增的未确认记录淘汰条数（告警文案展示用）。
+    public var droppedDelta: UInt32
     public var droppedWarning: Bool
     public var conflict: MedicationPlanConflict?
     public var pulledEvents: Int
@@ -57,6 +60,7 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
         storeEpochChanged: Bool = false,
         cursorRewound: Bool = false,
         dropped: UInt32 = 0,
+        droppedDelta: UInt32 = 0,
         droppedWarning: Bool = false,
         conflict: MedicationPlanConflict? = nil,
         pulledEvents: Int = 0,
@@ -75,6 +79,7 @@ public struct MedicationSyncOutcome: Sendable, Equatable {
         self.storeEpochChanged = storeEpochChanged
         self.cursorRewound = cursorRewound
         self.dropped = dropped
+        self.droppedDelta = droppedDelta
         self.droppedWarning = droppedWarning
         self.conflict = conflict
         self.pulledEvents = pulledEvents
@@ -266,7 +271,7 @@ public actor MedicationSync {
             nowMs: now.epochMs
         )
         var pulledEvents = pull.pulled
-        let dropped = pull.dropped
+        var dropped = pull.dropped
         droppedWarning = pull.droppedWarning
 
         // ---------- 计划对账（不自动覆盖冲突） ----------
@@ -353,12 +358,15 @@ public actor MedicationSync {
                     nowMs: now.epochMs
                 )
                 pulledEvents += repull.pulled
+                dropped = repull.dropped
                 droppedWarning = repull.droppedWarning
             }
         }
 
         try await store.updateSyncedAt(deviceID: deviceID, epochMs: now.epochMs)
         let finalState = try await store.deviceState(deviceID) ?? refreshed
+        let baselineDropped = epochChanged ? state.dropped : previousDropped
+        let droppedDelta = dropped > baselineDropped ? dropped - baselineDropped : 0
         return MedicationSyncOutcome(
             supported: true,
             deviceID: deviceID,
@@ -369,6 +377,7 @@ public actor MedicationSync {
             storeEpochChanged: epochChanged,
             cursorRewound: cursorRewound,
             dropped: dropped,
+            droppedDelta: droppedDelta,
             droppedWarning: droppedWarning,
             conflict: conflict,
             pulledEvents: pulledEvents,

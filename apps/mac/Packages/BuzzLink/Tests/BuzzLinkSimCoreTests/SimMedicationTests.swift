@@ -435,11 +435,11 @@ final class SimMedicationTests: XCTestCase {
         XCTAssertTrue(dates.contains("2026-12-14"))
         XCTAssertTrue(dates.contains("2026-12-15"))
         XCTAssertTrue(dates.contains("2026-12-16"))
-        XCTAssertEqual(engine.medication.dropped, 1)
+        XCTAssertEqual(engine.medication.dropped, 0, "已全确认分片轮换不计入 dropped")
         let page = try call(&engine, .medEventsReq, json: "{\"sinceSeq\":0,\"limit\":12}")
         XCTAssertEqual((page["events"] as? [Any])?.count, 4)
         XCTAssertEqual(page["oldestSeq"] as? Int, 2) // 12-13 的 seq1 已被淘汰；剩余最小 seq=2
-        XCTAssertEqual(page["dropped"] as? Int, 1)
+        XCTAssertEqual(page["dropped"] as? Int, 0)
 
         // 今日分片不被淘汰：把剩余确认后继续推进日期
         _ = try call(&engine, .medEventsAckReq, json: "{\"throughSeq\":6}")
@@ -450,7 +450,57 @@ final class SimMedicationTests: XCTestCase {
         XCTAssertFalse(dates2.contains("2026-12-12"))
         XCTAssertTrue(dates2.contains("2026-12-14"))
         XCTAssertTrue(dates2.contains("2026-12-17"))
+        XCTAssertEqual(engine.medication.dropped, 0)
+    }
+
+    func testEvictionDroppedCountsOnlyUnacked() throws {
+        var engine = makeEngine()
+        engine.faults.medicationCurrentDate = "2026-12-15"
+        let item3 = "aabbccddeeff00112233445566778899"
+        let days = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]
+        for (i, day) in days.enumerated() {
+            _ = try call(&engine, .medEventPutReq, json: putJSON([
+                makeEvent(eventId: String(format: "%032x", i * 10 + 1), date: day),
+            ]))
+            if i == 0 {
+                _ = try call(&engine, .medEventPutReq, json: putJSON([
+                    makeEvent(eventId: "b1111111111111111111111111111111", itemId: item2, date: day),
+                ]))
+            }
+        }
+        _ = try call(&engine, .medEventsAckReq, json: "{\"throughSeq\":5}")
+        XCTAssertEqual(engine.medication.ackedSeq, 5)
+
+        // 12-15（seq6）触发第①档淘汰已全确认的 12-11（2 条）：dropped 保持 0
+        _ = try call(&engine, .medEventPutReq, json: putJSON([
+            makeEvent(eventId: "b2222222222222222222222222222222", date: "2026-12-15"),
+        ]))
+        XCTAssertEqual(engine.medication.dropped, 0)
+        XCTAssertEqual(engine.medication.events.count, 4)
+
+        // 12-16（seq7）触发第①档淘汰已全确认的 12-12：dropped 仍为 0
+        engine.faults.medicationCurrentDate = "2026-12-16"
+        _ = try call(&engine, .medEventPutReq, json: putJSON([
+            makeEvent(eventId: "b3333333333333333333333333333333", date: "2026-12-16"),
+        ]))
+        XCTAssertEqual(engine.medication.dropped, 0)
+
+        // 12-13、12-14 各加一条未确认记录，使非今日分片 12-13/12-14/12-15 全部未确认
+        _ = try call(&engine, .medEventPutReq, json: putJSON([
+            makeEvent(eventId: "b4444444444444444444444444444444", itemId: item3, date: "2026-12-13"),
+            makeEvent(eventId: "b5555555555555555555555555555555", itemId: item3, date: "2026-12-14"),
+        ]))
+        XCTAssertEqual(engine.medication.dropped, 0)
+
+        // 新建 12-12 第 5 片：无全确认候选，第②档淘汰最早未确认分片 12-13（2 条）→ dropped=2
+        _ = try call(&engine, .medEventPutReq, json: putJSON([
+            makeEvent(eventId: "b6666666666666666666666666666666", itemId: item3, date: "2026-12-12"),
+        ]))
         XCTAssertEqual(engine.medication.dropped, 2)
+        XCTAssertEqual(engine.medication.events.count, 5)
+        let page = try call(&engine, .medEventsReq, json: "{\"sinceSeq\":0,\"limit\":12}")
+        XCTAssertEqual(page["dropped"] as? Int, 2)
+        XCTAssertEqual(page["oldestSeq"] as? Int, 5)
     }
 
     func testStoreResetBumpsEpochAndClearsEventsKeepsPlan() throws {

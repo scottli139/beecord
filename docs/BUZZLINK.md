@@ -620,7 +620,7 @@ REQ 空 payload。RESP：
   `planVersion=0`、`planDigest="00000000"`；时间无效时 `localDate`／`localTime` 为空串。
 - `slotCount` = 计划时段总数；`bufferedCount` = 设备事件缓冲总条数；`todayCount` = 当前本地日分片条数；
   `unsavedCount` = 录音期未落盘条数；`maxSeq` = 已分配最大 seq（0=无记录）；`ackedSeq` = 已确认水位；
-  `oldestSeq` = 仍保留的最小 seq（0=无记录）；`dropped` = 累计被容量淘汰的记录数。
+  `oldestSeq` = 仍保留的最小 seq（0=无记录）；`dropped` = 累计被容量淘汰的未确认记录数（已全确认分片轮换不计）。
 
 #### 8.8.4 MED_PLAN_SET（0x62／0x63）
 

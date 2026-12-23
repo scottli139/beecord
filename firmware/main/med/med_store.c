@@ -940,7 +940,7 @@ int med_store_merge_events(med_store_t *st, const med_event_t *in, uint8_t count
             return MED_STORE_ERR_FULL;
         }
         const int si = shard_index(st, new_dates[victim]);
-        if (si >= 0) {
+        if (si >= 0 && !date_all_acked_final(st, new_dates[victim], pend, pend_n)) {
             dropped_add += st->shard_event_count[si];
         }
         if (evicted_n < MED_STORE_DAYS_MAX) {
