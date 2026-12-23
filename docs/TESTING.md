@@ -78,7 +78,125 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
-### 2.31 汉诺塔游戏页/贴纸入口卡与 L3 通关特效宿主仿真及 ASan 验收（开发版未发布，L4 实机待验，2026-12-24）
+### 2.32 2.16 三部分（首页 H1／贴纸卡 W1＋汉诺塔入口卡／汉诺塔与 L3 特效）与 2.06 实机 L4 验收（开发版未发布，2026-12-24）
+
+- **范围与边界**：验收对象为本地开发主线提交 `904942c`（前置本地提交依次为 `7d23024`、`6c69242`、`3ece40a`、`377808d`、`a9e19db`、`e39f2f4`、`58b2ac5`、`904942c`；全部仅本地提交、**未 push**）。本次未发版、未改版本号/tag/Appcast/`stable.json`/README 宣传，微雪公开项目页未改（公开版仍为 `0.5.8`，`0.5.9` 修订仍为待官方审核）；已发布正式固件版本仍为 `0.5.10`（2.06 测试前原槽为 `0.5.9/640`，测试后已恢复原槽）。因未 push，云端 CI 未触发；本地按变更范围执行并复跑了完整本地门禁、ASan、双板串行构建与实机验收。
+- **工具链、串行构建与 size/map/lock 核量（全部实跑通过）**：
+  - 2.06 用独立 shell `. ~/esp/esp-idf/export.sh`（`ESP-IDF v5.4.4`），2.16 用独立 shell `. activate_idf_880a203.sh`（`ESP-IDF v5.5.6`），5 组构建严格串行（不同 `idf.py` 从不并发），`BEECORD_OTA=ON` 且同用正式 RSA3072 签名配置（`BEECORD_OTA_SIGNING_KEY` 仅传路径）；分区表 `partitions_ota.csv` 最小 app 槽为 `factory` `0x10000` 大小 `0x400000`（4,194,304 B），4MiB 槽余量按下表 `.bin` 对齐后字节数计算：
+
+| 构建目录（`firmware/build/` 下） | 板型与宏 | `Total image size`（未对齐镜像字节） | `.bin` 字节与余量（对 4 MiB 槽） | `.bin` sha256 |
+|---|---|---|---|---|
+| `p5-prod-2.06`（当前 HEAD） | 2.06，`UI_INJECT=OFF` | 1,869,588 | 1,904,640 B／余 2,289,664 B | `4c11a500877ea604c6c94a9a59b3ab69f936d20d7a9653001abd71da90431ed4` |
+| `base-2.06`（基线 `b9e2d16` 同配置） | 2.06，`UI_INJECT=OFF` | 1,852,868 | 1,904,640 B／余 2,289,664 B | `8ae986e3946d41a5f2e2edca109c24dc69046af6ce61d51cc759cf46f656aa52` |
+| `p5-prod-2.16`（当前 HEAD） | 2.16，`UI_INJECT=OFF` | 2,960,716 | 3,018,752 B／余 1,175,552 B | `b4e4eb3fe3faa6134cb5a7edb693b0b1ab33291b8fa7df0edace7e44ed02e821` |
+| `p5-l4-2.16`（L4 触控注入构建） | 2.16，`UI_INJECT=ON` | 2,962,868 | 3,018,752 B／余 1,175,552 B | `01fce97fa14fa1b95b7175b4f1202145ee399b265659d19e1394dcbf309c0fac` |
+| `base-2.16`（基线 `b9e2d16` 同配置） | 2.16，`UI_INJECT=OFF` | 2,882,648 | 2,887,680 B／余 1,306,624 B | `0378601b8d0a6f8599ddc841d1828bf645f6c50f852baf02b0e19140af278ef8` |
+
+  - 同配置（`BEECORD_OTA=ON`＋同签名 key＋同锁文件、基线独立 worktree 与独立 `managed_components`）精确未对齐镜像增量：**2.06 增加 16,720 B**、**2.16 增加 78,068 B**（测试注入 CLI 另增 `2,152 B` 镜像字节，仅存在于 `p5-l4-2.16` 非生产测试构建）。2.16 生产 `.bin` 对 4 MiB 槽余量 **1,175,552 B（约 1.12 MiB）**；2.06 余量 **2,289,664 B**。
+  - 两个依赖锁 `firmware/dependencies.esp32_s3_touch_amoled_2_06.lock`（sha256 `71c0d79e0c6b6296b19541a4efa6b4e2ef29cc98b80ea1734e23763098b7758e`）与 `dependencies.esp32_s3_touch_amoled_2_16.lock`（sha256 `f94b4ca10388823dd8855fc6973dbb404ae9785919a52729471d77d4a3c1e40b`）构建前后完全一致；主仓 `git status --short` 无源码/配置残留；基线 worktree 用后已移除。
+  - `.map` 隔离核查：`p5-prod-2.06` 与 `base-2.06` 的 `hanoi|desk_wcard|widget_icons|wicon_|ui_font_med1`（大小写不敏感）命中均为 **0**（2.06 未链接任何新增汉诺塔/五槽卡/贴纸/用药字号符号）；2.16 生产镜像 `p5-prod-2.16` 的 `ui_inj_` 与 `desk_hanoi_debug_state` 命中均为 **0**（注入测试代码在 `BEECORD_UI_INJECT=OFF` 生产构建下零代码零符号），而 `p5-l4-2.16` 包含这些测试符号。
+- **本地门禁与 ASan 在最终代码 `904942c` 上复验全过**：
+  - `make -C firmware/test_host test` 退出码 0（`fontcheck` 456 个非 ASCII 字全过、`widget_icon_check` 10 张贴纸全过、`test_hanoi_model` **49,808 checks / 0 failed**（含 1..6 层 1,092 状态穷举与 128 步撤销）、Ogg/libopus/封装对拍等全绿）。
+  - `make -C firmware/sim BOARD=desk scenes` **90 张 PNG**、`themes` 暖瓷／石墨**各 90 张 PNG**（清理输出目录旧 PNG 后精确计数）全过；`BOARD=desk flows` **104 次 `ui_sim` 执行＋1 次 `cmp -s`＋45 个 `--expect-at` 检查点全过**；`BOARD=watch flows` 全过。
+  - `BOARD=desk clean all SANITIZE=1`（`-j4` 干净重编）后以非受限 Python 直接传 `DYLD_LIBRARY_PATH=/opt/homebrew/lib` 跑全部 **104/104** 条 desk flows：`passed=104 failed=0`、`bmp_cmp_ok=True`（`fx-settle-final.bmp` 与静态 `hanoi-won-static.bmp` 逐字节一致、0 AddressSanitizer 报告、0 期望失败）；随后恢复正常构建并复跑 desk flows（104/104）与 watch flows 均全过。
+- **实机刷写、备份与数据保护流程**：
+  - 刷写前用 esptool（`--before default_reset --after no_reset` 逐条调用，避免 esptool 4.14 单命令参数限制）读回分区表并解析断言 `factory=0x10000/0x400000`、`otadata=0xC10000/0x2000`，完整备份双板 `factory`（各 4 MiB）与 `otadata`（各 8 KiB）至持久目录 `` `~/beecord-artifacts/h1w-l4-backup-20261224/` ``。备份 sha256：2.16 `factory` `dd78685f8801517bb79c978709867065484bd7bad9684cbf40ef87166a76792b`／`otadata` `273c71ea9ce364d65d7c10fb8542b56be972768e3154c524539fea50be8e50a0`；2.06 `factory` `7f0950b65fcf4ba9a1cd53a01c36d93f66eb1787aa5436eb661b09c78ae6b740`／`otadata` `e3c88424f5fa9a56a4ca70ab45ef4c62448e9dd087cecf6e4565c0c1e4c38b30`（恢复写入前已重新逐项核对一致）。
+  - 2.16 刷 `p5-l4-2.16`（含测试触控注入 CLI）到 `factory`，2.06 刷 `p5-prod-2.06`（生产 OFF 构建）到 `factory`；各自 `write_flash` 报 `Hash of data verified` 且独立 `verify_flash` 报 `-- verify OK`，最后 `erase_region 0xC10000 0x2000` 清 `otadata` 并硬复位从 `factory` 启动（保留 NVS、TF 卡与 `ota_0`/`ota_1` 原内容不动）。启动核对：`diag` 最新条分别为 `slot=factory fw=0.5.10/641 board=2.16`（seq 304）与 `slot=factory fw=0.5.10/641 board=2.06`（seq 43）。
+  - 刷写、重开串口与 relay 重启产生的 `reset=11(USB)` 全部发生在窗口起点之前并计入 `diag` 基线 seq；刷机完成后各正式验收窗口起点基线 `max_seq` 在窗口起点用 `diag` 实测记录，窗口内断言 `diag_new_resets_since == []` 且日志无 `Guru Meditation`/`abort()`/`assert failed`/`Brownout`/`rst:0x`，全部正式窗口均满足。
+- **观测方法与首轮脚本失败复测关系（如实说明）**：
+  - 直接 `ui snapusb` 在 2.16 全屏 921 KB base64 刷屏超过 5s 时会饿死 `IDLE1` 触发**非致命 TWDT 告警级打印**（`task_wdt_isr` 直接 ROM 输出 `Backtrace:` 不经 `esp_log` 屏蔽、只告警不重启，与 §2.15/§2.28 既有记录一致），ROM 输出还会冲乱 base64 流；录音中把整帧 BMP 写 SD 再拉取也曾触发同类非致命告警并使传输变慢。早期几轮 `snapusb`/录音期重抓脚本因此出现 base64 串包与超时重试，产生若干告警级 TWDT 打印，但**全程 `diag` 无异常复位、无 panic**（当时 `diag` 仅新增开串口 `reset=11(USB)`）。
+  - 正式验收改用提示符严格对齐＋非阻塞增量读缓冲的常驻串口 relay（全程不反复开关串口），抓屏改为 `ui snap` 冻结到 SD 后只重拉同一文件并按 76 字符行严格重组到字节数精确；**下列正式验收窗口（H1 全窗与零快照功能窗、W1 窗、P3 汉诺塔玩法/FX 窗、FX 时序与中断矩阵/补充窗、后台录音窗、30s 电源窗、2.06 冒烟窗、20 分钟 soak 窗）实测 `twdt_nonfatal_count` 全部为 0**。保留的早期失败尝试原始日志与 JSON 已归档在证据目录备查，不以复测覆盖隐藏。
+  - 另查实 2.16 `board_display_lock(0)` 语义为无限等 `esp_lv_adapter` 锁（`timeout_ms==0 -> -1`），FX 渲染负载下单条 REPL 命令取锁延迟可达数百毫秒，跨多条独立命令按宿主时钟猜时点会错过窗口；因此 FX 时序与中断矩阵改用单次串行突发原生执行＋锁内原子 `hstate` 字段组合断言（如 `fx==1 && scopa==255 && flyh==1` 直接证明交接完成且特效仍激活），不依赖宿主机轮询间隔。首轮 P3 中 3 个基于逐条命令时点假设的未命中项与 P2 中 2 个穿过文字行的白色纵段测量脚本误差，均已用上述方法在同场景/同帧上重测通过并记录精确几何。
+
+- **Part 1：首页 H1 实机验收（20 项通过，2 项未自动验收）**
+  - 窗口基线 `base_seq=307`：`new_resets=[]`、`twdt_nonfatal_count=0`、`bad_log_markers=[]`、`icovf=0`；另附**无快照纯功能窗**（真实触控主按钮开录→会话暂停→回桌面→进会话恢复→停录）状态迁移全过且该窗同样 `twdt_nonfatal_count=0`、0 新增复位。
+  - 空闲暖瓷 H1：背景 `RGB565` 实测像素 `(247,247,255)`，主按钮琥珀外框 `x=24..455, y=158..233`（高 **76px**），`开始录音` 卡色采样点精确为 `action`（BMP 像素 `(247,166,33)`）；主按钮内区 9×9 共 **81 点 `hgrid`** 全部命中主按钮本身（`bad=0`、统一 `ref`）。
+  - 按压态：真实指针 `idown` 按住主按钮采集（`s_saved` 冻结帧）按钮背景精确变为 `D_ACTION_PRESSED` `E0961A` 对应像素 **`(231,150,24)`**（与空闲 `(247,166,33)` 不同），随后真实 `iup` 松开触发开录（`state=1`）并自动进会话页。
+  - 会话暂停与 H1 暂停态：会话暂停按钮区 81 点 `hgrid` `bad=0`，`itap` 点击后 `reclvl state=2`（暂停）；返回主页后 H1 显示 **`已暂停 · mm:ss`** 与 `双击录音键继续`（截图读图确认），卡背景 `D_NOTICE_BG` 像素 `(255,243,214)`，20 根电平柱全部压平为 3px 灰色（实测 20 组柱全 `h=3`、红像素 0），隔约 0.45s 两帧电平区裁剪 **0 像素差异**（静止不刷）。主页暂停态点主按钮按既定逻辑只回会话页（`state` 仍 2），再点会话「继续」按钮恢复 `state=1`。
+  - 电平跳动与放音响应：录音主页 H1 卡背景为 `D_DANGER_BG` `(255,231,231)`，右侧电平柱为 `D_RECORDING` 红（安静底噪下可见 20 根柱位，峰值随环境变化至 18/19px）；扬声器放 `1800 Hz` 测试音后柱高均值由 **3.75 升至 11.5**（峰值柱高到 20 上限），同录音会话 `rms_max` 实测达 **4258**（较底噪 4～8 显著跃升），所有柱高均在 3..20px 范围。停录后 H1 恢复空闲琥珀卡且电平柱隐藏、红色像素 0。
+  - 统计卡与最近行：存储徽章 `D_INFO_BG` 像素充足（≥575px）；待同步徽章随 `pending` 状态正确切换（`pending==0` 时绿底绿勾、`pending=7` 时杏色底同步图标，均实测像素命中）；存储细轨实测位于 `y=301`，数值文字墨底 `y=288`，**间距 13px（≥8px）**；最近行 `32×32` 徽章与状态 `pill` 在位（`已同步`／`待同步` 按文件同步态切换，读图正常）。统计卡/最近行均无新增点击拦截问题。
+  - 视觉读图（`ReadMediaFile` 已逐张查看）：`2.16_h1_idle.png`、`2.16_h1_press.png`、`2.16_h1_paused_a.png`、`2.16_h1_rec_tone.png`、`2.16_home_porcelain_restored_l4.png` 等——布局对齐、圆角/描边/图标清晰、中文无豆腐块、无重叠或偏色。
+  - **未自动验收项**：
+  - `h1_low_bat_and_no_card_recent_row_hidden`：电池满电且 USB 供电，未做放电低电或拔卡物理注入；sim flows 对应分支已覆盖
+  - `h1_physical_key3_double_resume_feel`：实体 KEY3 双击恢复/提示对应实体键手感未自动按键；暂停态“双击录音键继续”文案已截图读图确认，暂停/继续状态迁移经会话页真实触控通过
+
+- **Part 2：通用五槽贴纸卡与 W1 贴纸卡列表实机验收（14 项通过，1 项未自动验收）**
+  - 生产默认只显示 **2 张卡（W1 在前、汉诺塔在后），W2/W3 与占位“敬请期待”零出现**；同帧 BMP 用边框色 `D_LINE` 在非圆角处实测：卡 0 外框 `x=24..455, y=72..197`（宽 432、高 **126px**）、卡 1 外框 `x=24..455, y=210..335`（高 **126px**），两卡间距 **12px**；两卡 `n=2` 不滚动，页头右上无 `N 项` 副标题。
+  - 徽章与贴纸：W1 徽章 `D_AMBER_SOFT` 杏色 `48×48` 实测外框 `(37,111)..(84,158)`，汉诺塔徽章 `D_BADGE_VIOLET_BG` 淡紫 `48×48` 实测外框 `(37,249)..(84,296)`；内嵌 `40×40` 贴纸真实绘制（内框非徽章底色像素分别 >860、互异颜色数 106／77，不是纯色块也不是回退线性图标）。W1 进度豆（未到时灰点）与汉诺塔 `MINIPEGS` 迷你三柱按真实模型绘制。
+  - 零死区与真实触控导航：W1 与汉诺塔两卡内部各跑 `hgrid` 9×9 共 **81 点**（含徽章、贴纸、pill、进度豆/迷你柱、文案区），两卡均 `bad=0` 且 `ref` 为各自不同的整卡对象（装饰子对象 0 吞点击）。真实 `itap` 点 W1 贴纸徽章区与点 W1 卡体文字区均进入 `med` 吃药打卡页（截图读图确认 `‹ 小组件` 返回与睡前计划项显示），点底部导航「小组件」返回后 `hgrid` `ref` 精确回到原 W1 卡对象指针；真实 `itap` 点汉诺塔贴纸徽章区进入汉诺塔页。
+  - 页脚与边界：两卡模式外侧页脚在卡 1 底 `335` 与导航顶之间（实测墨带 `y=373..384`），读图确认文案 **`录音优先 · 游戏静音 · 提醒规则不变`**；底部五项导航「小组件」高亮正确。进出 `med` 前后 `med status` 输出逐字节不变（`planVersion=17` 未动），SD `.OGG` 文件零丢失，`icovf=0`，窗口 `base_seq=307` 内 `new_resets=[]`、`twdt_nonfatal_count=0`。
+  - 视觉读图：`2.16_widgets_2cards.png`、`2.16_w1_tap_sticker_to_med.png`、`2.16_hanoi_tap_sticker_to_hanoi.png`（后者亦为汉诺塔初始页）均清晰无重叠无豆腐块。
+  - **未自动验收项**：
+  - `w1_real_checkin_mutation_on_device`：为避免改动用户真实用药计划 v17 与打卡记录，实机未点真实吃药打卡/跳过按钮；W1 各状态进度豆/贴纸变体与模拟卡滚动联动由 sim scenes/flows 覆盖，实机验证 W1 真实计划卡面（下一项/时段豆/贴纸）与进入/返回页面
+
+- **Part 3：汉诺塔玩法、触控与入口进度卡实机验收（12 项通过，0 未自动验收项）**
+  - 三柱 **243/243 点**（A `x=52..143, y=88..217`、B `x=194..285`、C `x=336..427` 各 `9×9`）`hgrid` 全部 `bad=0`，三个 `ref` 指针互不相同且非空；柱杆/圆盘上部内框点阵同样 81/81 命中对应柱 `ref`。汉诺塔贴纸入口卡外观与汉诺塔页整体布局读图合格（与原型布局一致，难度选中 `4 层` 琥珀、撤销禁用态清晰）。
+  - 玩法分支（全部用真实 `itap` 点击＋锁内 `hstate` 断言）：0 步时 `3/4/5/6 层` 切换 `n` 跟随且 `moves=0`；两拍 A→B（先 `sel=0` 后 `moves=1, sel=-1`）；同柱再点取消选中；`moves=1` 时切难度被锁（`n` 仍 4）；非法大盘压小盘 `try_move` 拒绝后 **保留原选中 `sel=0`、`notice=1`（非法提示）、`moves` 不变**；点空柱 B → `sel=-1, notice=2`；撤销后 `moves=0, hist=0`；重开首次点击仅进入二次确认（`cf=1, moves=1` 棋局不动），点柱取消 `cf=0`，两次点重开确认执行后 `moves=0, cf=0`。
+  - 跨页保留与入口卡联动：`moves=1` 且选中 A（`sel=0`）时经底部导航离开到「桌面」再进「小组件」，汉诺塔入口卡实时变为 **`1 步`**（`4 层` pill 保留，`MINIPEGS` 迷你三柱同步更新，截图 `2.16_widgets_hanoi_inprogress_card.png` 读图确认）；从入口卡真实触控回汉诺塔页后（柱 A `ref` 指针精确一致）棋局 `moves=1` 保留而临时选中 `sel=-1` 已清，底部「小组件」高亮正确。
+
+- **L3 通关特效时序、中断矩阵、浮层 z 序与换肤实机验收（30 项通过，5 项未自动验收）**
+  - L3 时序（锁内原子 `hstate` 与原生串行突发）：3 层 7 步最少步完美序列 `[A→C, A→B, C→B, A→C, B→A, B→C, A→C]`；第 6 步后 `won=0, fx=0`；末手完成后起播确认（`won=1, moves=7`）：
+    - **前交接段**：`fx=1, tmrp=0, layh=0, flyh=0`（飞冠可见）、`sch=0, scopa=0`（静态皇冠槽位在布局内但不透明占位）、`vis=14` 粒可见纸屑、`badbox=0`；
+    - **交接重叠段**（`t≥500ms` 后静态皇冠亮而特效未停）：连续捕获 **7 个锁内原子样本**均为 `fx=1, tmrp=0, flyh=1, scopa=255, sch=0, layh=0`（活动皇冠已隐、静态皇冠 `opa=255` 点亮、FX 层仍在播）；
+    - **自然收尾（`t≥1200ms`）**：无中断纯 FX 窗口与复测窗均实测收尾后 `fx=0, tmrp=1`（单例定时器回暂停）、`layh=1`、`vis=0`、`flyh=1`、`won=1`、`sch=0, scopa=255`；`2.16_hanoi_won_static_after_fx.png` 读图确认金冠（完美通关）＋`完美通关！7 步` 绿反馈条单行、文字无跳变、纸屑全清无残留。
+  - **FX 中段实机帧**：在末手后同批立即 `ui snap` 捕获棋盘中段特效帧 `2.16_hanoi_fx_mid_real.png`：与静态通关帧棋盘区域差异像素 **2746**（>1000 硬阈值），`ReadMediaFile` 读图可见彩色纸屑与带星金冠在安全包络内（不碰柱标/页头/底部按钮、不越棋盘安全矩形），反馈条文字与静态帧位置一致；抓取返回后状态已自然收干净。纯游戏与纯 FX 多轮累计 **`spk_open` 硬件扬声器打开计数增量严格为 0**（`playErr=0`），从不弹游戏 toast（`desk_hanoi.c` 内零 `beep` 调用点）。
+  - **FX 中断矩阵实机通过 6 类（均要求先确认起播 `fx_pre=1` 或前态满足，注入中断后验证统一幂等收尾 `fx=0, tmrp=1, layh=1, vis=0`，并再隔 ≥1.2～1.4s 确认不恢复重播）**：
+    1. **撤销中断**：FX 中真实点「撤销」→ `moves` 退回 6、`won=0`、`fx=0`、层隐藏，1.4s 后仍不重播。
+    2. **移出 C 盘回未通关**：FX 中点 C 选中顶盘再点 A 把盘移出 C 柱 → `won=0` 触发 `stop_celebration`，`fx=0`、层隐藏，1.4s 后不重播。
+    3. **切导航离页再返回不重播**：FX 中点底部「桌面」离页立即 `fx=0`；再点底部「小组件」并**真实点汉诺塔贴纸卡**回汉诺塔页（`hgrid` 柱 A `ref` 指针精确匹配），`won=1`、静态皇冠 `scopa=255`，隔 1.4s 仍 `fx=0`。
+    4. **熄屏与唤醒不重播**：FX 中 `screen off`（真实 `screen_pwr_set_on(false)` 路径）→ `fx=0` 收尾且 `pm scrOff=1`；`screen on` 唤醒后 `won=1`、静态皇冠在、`fx=0`，再隔 1.2s 不重播。
+    5. **非破坏系统模态浮层覆盖／z 序／取消恢复**：FX 播放中通过设置行真实回调（`ui set 5`）打开「格式化存储卡？」确认层（开层距末手批量返回仅 `276.1ms`，估算 FX 年龄约 `446ms < 1200ms`，确为播放中被浮层中止而非自然结束）：`fx` 立即停止且 `pm ovly=1`（`desk_overlay_is_blocking` 为真）；浮层可见时在下方 A 柱/棋盘点对应屏幕位置 `(98,153)`、`(80,120)` 做真实 `itap` 注入触摸，下层游戏 `sel` 保持 `-1`、`moves` 不变、`won` 不变（**零穿透**，触摸被 `layer_top` 全屏遮罩拦截）；再用真实 `itap` 点左侧「取消」按钮坐标 **`(143,322)`** 命中取消回调（串口日志出现精确 toast 文案 `已取消，未写入存储卡`），取消后 `ovly` 回 0、`won=1` 静态皇冠保留、FX 保持 `idle` 不重播，且前后 `.OGG` 文件名集合与 `ls` 总文件数完全不变（**取消未写卡、零格式化副作用**，全程未执行 confirm）。
+    6. **后台开录进入会话中止与恢复**：FX 中 `rec start` 开录使录音会话生效 → 在远早于 1.2s 时点观测到 `fx=0, layh=1`，`reclvl state=1` 录音正常；`rec stop` 停录后回汉诺塔页 `won=1, fx=0` 不重播，等待停录 toast 消散后后续测试不受影响。
+  - **外观卡触控与暖瓷／石墨实机切换**：外观页暖瓷卡（卡 0）与石墨卡（卡 1）各 81 点 `hgrid` 均 `bad=0` 且为不同卡对象；真实 `itap` 点石墨卡切到石墨主题（NVS 经 `buzz_cmds` 服务任务保存），回主页 H1 深灰底像素 `(16,20,16)`（读图清晰、琥珀主按钮对比正常），汉诺塔页静态通关皇冠仍 `scopa=255`（`2.16_hanoi_won_static_graphite_l4.png` 读图正常）；再点暖瓷卡切回原暖瓷主题，主页背景像素恢复 `(247,247,255)`，`settings` `last save : ok`（恢复后原固件上亦复核暖瓷背景不变）。
+  - 各 FX 正式窗口（含补充窗与中断矩阵窗）均实测 `new_resets=[]`、`twdt_nonfatal_count=0`、`icovf=0`、`spk_playErr=0`。
+  - **未自动验收项**：
+  - `fx_low_bat_abort_and_prevent_l4`：电池满电且 USB 供电，未做放电低电物理注入；sim flows 已覆盖 <15% 播放中中止与预发阻断
+  - `fx_natural_med_reminder_overlay_abort_l4`：未改动真实用药计划 v17 或系统 RTC 强造提醒；同处 layer_top 且计入 desk_overlay_is_blocking 的手动格式化弹层已实测中止、遮挡拦截与取消恢复；用药浮层中止 sim flows 已覆盖
+  - `fx_physical_key3_double_and_pwr_click`：实体键物理双击无生产 CLI 键值注入（BEECORD_UI_INJECT 仅注入触控指针）；会话激活/离页/熄屏/浮层中断路径已实机验证，实体键双击与 PWR 单击留用户复核
+  - `fx_inpage_theme_change_abort_l4`：生产 UI 无留在汉诺塔本页内直接换肤的入口（换肤须先跳外观页，跳页已触发离页中止）；apply_theme 换肤中止条件已由 sim flows 覆盖
+  - `power_overlay_over_hanoi_l4`：关机警告层需 PWR 长按 4.5s 实体键触发，未自动注入实体键避免误关机；sim 场景 hanoi-power-overlay 已覆盖 z 序
+
+- **后台录音中游戏与 FX 无声音污染回放验收（6 项通过，1 项主观试听未自动验收）**
+  - 测试文件 `REC_20261224_020812_E758.OGG`：先开始录音并退出会话页到汉诺塔桌面页（`desk_rec_is_active=false`、录音持续在后台，`reclvl state=1` 且 `pm recIdle=0`），记录开录提示音结束后的 `spk_open` 基线 `=1`。随后约 **40.2s** 内在游戏页连续打了 **4 轮 3 层 7 步完美通关并完整播放 FX**（锁内 `hstate` 直接观测到 `fx==1` 起播 **3 次**，确认 FX 在后台录音期间真实运行播放了动画），并穿插撤销、移动、非法提示与重开操作。
+  - **硬件静音硬证据**：整个游戏＋FX 过程 `spk_open` 由 `1` 变为 `1`，**增量严格为 0**（4 轮各自相对基线增量序列 `[0, 0, 0, 0]` 全 0），`spk_playErr=0`、`icovf=0`；扬声器硬件从未因游戏/FX 打开过一次，且游戏全程无 toast。期间 `reclvl` 录音计时净增 **40,320 ms**，录音从未被暂停或打断。
+  - **文件与回放客观校验**：`rec stop` 后日志 `recording done` 记录 `frames=2275, dur=45500ms, read_errs=0, encode_errs=0`（SD 读与 Opus 编码错误计数均为 0）。用 `get` 原样拉回 **256,817 B**（与文件大小完全一致），运行仓库 `tools/ogg_check.py`：**69 页全部校验通过**（serial `0xe758b29d`，seq `0..68`，直连型 CRC32 `0x04C11DB7`）。`ffmpeg` 解码为 16 kHz 单声道 PCM 实测时长 **45.49s**（与记录时长差 <10ms）；排除首尾各约 4s 后的游戏中段 50ms 窗 RMS 均值 **5.1**（最大 9.6，纯环境底噪水平，无提示音脉冲），窄带纯音能量占比峰值 0.0697（<0.15，无提示音窄带纯音结构）。旧 `.OGG` 零丢失、窗口 0 新增复位、0 TWDT。
+  - **未自动验收项**：
+  - `bgrec_user_subjective_audition`：客观证据链已自动核验（扬声器零打开、Ogg CRC、时长与无提示音频谱）；主观回放试听留用户最终复核
+
+- **30s 自动熄屏 LVGL 暂停与空闲 3s 关麦验收（7 项通过，0 未验收项）**
+  - 前置核对 NVS `screen_off : 30 s` 未改，LPM `effMask=0x03 / cap=0x03`（LVGL 暂停与空闲关麦使能位均开；2.16 `pmCompiled=0` 符合正式版不编 `PM_ENABLE` 的既有约定）。在一轮 3 层 FX **播完并回到静态皇冠态**后进入纯静置测试。
+  - **零打扰 36s 静置单查窗口（期间零串口命令）**：最后一次 `screen on` 后立即纯睡 36s 再发唯一一次 `pm status`（及只读 `am`），实测 `scrOff=1`、`lvglPaused=1`、`lvglLp.paused=1`，`pauseCnt` 由 289 增至 **294**（自暂停发生）；麦由开转关：策略 `micOpen=0`、实时 `am mic_hwOpen=0`、`idleClose` 计数由 6 增至 **7**（`mic_close` 计数同步 +1、`idleClose_err=0`），同时游戏状态 `won=1` 保留、`fx=0` 未重播。随后 `screen on` 唤醒 `lvglPaused=0 / lp_paused=0 / scrOff=0` 正常恢复。该窗口 `new_resets=[]`、`twdt_nonfatal_count=0`。
+  - **关麦延迟精确测量与重开验证**：另起独立窗口让最后一次 `screen on` 紧接睡眠，熄屏后用无显示锁的实时 `am status` 轻量轮询捕获 `mic_hwOpen` 1→0 时刻，实测相对 30s 自动熄屏点的关麦落地延迟为 **4.63s**（3s 空闲阈值由策略判定，关麦 I²C/codec 序列由 `power_axp` 任务 1Hz `lpm_service_mic_actuator_tick` 在下一执行节拍落地，落在 3s 后首个执行节拍内属设计行为）；多静置 2s 麦持续保持关闭不抖动。唤醒后执行 `rec start` 麦立即正常重开（`mic_hwOpen=1`、`mic_open_fail=0`）并可正常录停保存。补充观察：熄屏后极早（<1s）查询或高频串口查询会因泵 kick 使 worker 短暂处理消息再自暂停（`pauseCnt`/`resumeCnt` 同步递增），故以零命令纯静置窗口单次读数作为稳态判据，结论一致可靠。
+
+- **内存／`diag`／稳定性长时审计（2.16 实机连续 1210.2s）**
+  - 方法：独立后台脚本连续跑满 **1210.2s（计划 1200s）**，每约 30s 采样一次 `heap`（内部/总空闲、最小内部、`largest internal`）、`am status`（`spk_open/playErr`、麦开失败计数、内部余量）、`pm status`（熄屏/暂停状态、LP `pauseCnt/resumeCnt`、`micIdle` 熔断与连续失败计数、`micLp idleClose` 计数与错误数）、`ui hstate`（图标池溢出 `icovf`）、`model`（存储状态与文件数）和 `diag`（`max_seq` 复位序号），全部逐条写入 `soak_samples.jsonl`。有效堆内存样本数 **35** 个。
+  - 活动强度：前 12 分钟循环执行换页（桌面/小组件/汉诺塔）、真实触控走子、周期性整轮 3 层通关与 FX、反复熄屏/亮屏低功耗进出（每轮熄屏留足时间触发空闲关麦与唤醒重开）以及暖瓷↔石墨切换（NVS 落盘路径），后段做稳态亮屏低频采样观察；结束时自动恢复暖瓷主题与亮屏主页。
+  - 内存稳定性：内部 RAM 起始 109,160 B／结束 109,068 B，前段中位数 109,060 B／末段中位数 109,072 B，全程各采样点 `int_free` 最小值 109,000 B、`min_internal`（FreeRTOS 历史最低水位）最低值 107,096 B（起始 `min_internal` 107,096 B，水位未被深探）；总堆空闲起始 7,909,720 B／结束 7,909,240 B（前/末段中位数 7,909,564／7,909,676 B）。内部与总内存均无单调下降趋势（判据阈值：末段中位差 ≥ -8,192 B 内部 RAM、≥ -32,768 B 总堆，实测通过）。
+  - 对象池／音频／看门狗与复位：全程图标缓冲池溢出计数 `icovf` 最大 **0**（64 槽池零溢出）；`spk_playErr` 增量 **0**、麦打开失败计数增量 **0**、空闲关麦错误增量 **0**、`mic_fused` 结束 **0**（空闲关麦未熔断，`micIdle consecFail` 全程最大 0）；LP `pauseCnt` 由 294 增至 685；窗口内 **`diag` 新增复位记录 0 条**（`max_seq` 保持窗口起点序号不变）、`bad_log_markers` 硬异常标记（`Guru Meditation`/`abort()`/`assert failed`/`Brownout`/`rst:0x`）**0 项**、非致命 TWDT 告警 **0** 次。
+  - **如实保留的共享 I²C／PMIC 边界观察（该项目总项按约定仍不关闭）**：本 20 分钟窗口内串口日志仍出现既有共享总线瞬态告警行计数——`I2C timeout` **2** 行、`AXP read failed`／`PWR IRQ read failed` 类告警 **0** 行、`rtc read time failed` **2** 行（与 AGENTS.md 及 §2.28 已记录的 2.16 共享 I²C／PMIC／RTC 间歇异常一致）。上述瞬态重试未引发任何 SoC 复位、崩溃、录音异常、存储错误或关麦熔断，但**不据此声称 2.16 长期稳定性或共享 I²C／PMIC 总项已关闭**。
+
+- **2.06 实机冒烟（11 项通过，0 未验收项）**
+  - 2.06 刷入生产 `UI_INJECT=OFF` 测试镜像 `p5-prod-2.06` 后从 `factory` 启动：`diag` 最新 `slot=factory fw=0.5.10/641 board=2.06`（本轮最终干净冒烟窗口基线 `base_seq=46`），窗口内 `new_resets=[]`、`twdt_nonfatal_count=0`、无 panic/异常复位标记。
+  - 手表主页与结束页 `ui snap`＋`get snap.bmp` 实机截图（`2.06_206_watch_home.png`、`2.06_206_watch_end.png`）均为 410×502 并读图正常：表盘大时钟、存储/待同步/最近录音三卡、底部 3 页分页点与提示文案清晰，**无桌面五项导航、无小组件/汉诺塔入口**；CLI `ui hstate` 与 `ui page hanoi` 均返回手表版 Usage 并以非零码 `0x1` 拒绝（不含 `hstate n=`、帮助文本不含 `hanoi`），与 `.map` 零相关符号一致。
+  - 录制约 3.3s 短录音并正常停录保存：新增 `.OGG`（`REC_20261224_021442_2A25.OGG`，拉回 18,901 B）`ogg_check` **7 页 CRC 全过**，原 `.OGG` 零丢失；BLE `off → on` 到 `state=discoverable, running=yes` 再 `ble off` 到 `off/no` 干净关闭，并恢复原 `ble=off` 状态；结束内部空闲堆 **93,712 B** 量级正常。
+
+- **测试后原固件与数据恢复（已执行并逐项核对通过）**
+  - 关闭 L4 relay 后用 esptool 把双板原完整 `factory` 备份与原 `otadata` 备份逐段写回（先重新校验备份 sha256 与刷前备份一致，写后 `write_flash` 自带哈希与独立 `verify_flash` 全部通过），硬复位恢复原槽位启动；校验用的临时串口会话在核对完毕后已全部关闭、释放 USB 串口供正常使用。
+  - 恢复后实测启动槽与版本：**2.16 回到 `slot=ota_1 fw=0.5.10/641 board=2.16`**（原 `0.5.10/641`），**2.06 回到 `slot=ota_1 fw=0.5.9/640 board=2.06`**（原 `0.5.9/640`）；恢复后主页截图确认 2.16 主题仍为原暖瓷（背景像素 `[247, 247, 255]`），NVS `screen_off` 保持原设置（2.16 `30 s`、2.06 `10 s`），原设置 `beep/mic_gain/rec_quality` 未改。
+  - 数据完整性：2.16 用药计划 **`planVersion=17`、`maxSeq=12, ackedSeq=10, oldestSeq=5` 与测试前完全一致**（实机测试未点真实打卡动作、未改 RTC），两板刷前原有 `.OGG` **全部保留、零缺失**（`missing_old_ogg` 均为空），TF 卡存储总量不变。
+  - 测试副产物如实说明：过程中为了验证录音启停与回放新增了若干短测试录音 `.OGG`（恢复后相对刷前基线新增计数：2.16 **12 个**、2.06 **3 个**；完整文件名清单见证据 `restore_verify.json`；恢复后 `ls` 总文件数 2.16 为 94（刷前 70）、2.06 为 9（刷前 2）），以及 `ui snap` 调试命令生成的 `/sdcard/snap.bmp` 截图文件——按“不擅自删除卡上文件”原则全部保留未删，用户可自行在列表或读卡器清理。`diag` 历史中保留了刷机与测试串口重开产生的若干 `reset=11(USB)` 记录（均 `reset=11(USB)`，无崩溃型复位记录）。
+
+- **验收汇总与证据位置**
+  - 合并去重后（各节断言名在组内唯一）非 soak 部分共 **100 个实测通过断言项、0 失败**；另有 **9 个未自动验收项**（低电物理放电/无卡拔卡未注入、实体 KEY3 双击/PWR 实体键手感与双击未自动按键、为避免改用户真实用药计划而未做实机打卡写动作与自然提醒弹窗强触发、关机警告层实体键长按未注入、本页内换肤无生产入口、后台录音主观试听待用户复核），已全部在上方各节逐条列明原因与对应 sim 覆盖；其中已自动完成的 L4 项目全部通过。
+  - 持久证据根目录（位于 gitignored 的 `beecord/build/`，不入库）：`build/verify-h1-widgets-hanoi-l4-20261224/`：
+    - `results/`：各阶段实测 `res_*.jsonl`／`.summary.json`、P2 同帧几何核对与合并表、`l4_consolidated_summary.json`、`restore_verify.json`（恢复后核对结果，归档时一并拷入）；
+    - `build-audits/` 与 `build_size_facts.json`：5 组构建 `size.txt`、`summary.txt`、环境版本、`map-audit.txt`、`locks-after.txt`、`progress.log`；
+    - `host-gates/`：`test_host` 最终日志、desk/watch sim `scenes/themes/flows` 与 `asan_desk_flows_904942c.log`、ASan 后普通复跑日志；
+    - `l4-snaps/`：实机 AMOLED/手表抓屏 `.bmp` 与对应 `.png`；`audio/`：后台录音验收 OGG 及 2.06 冒烟 OGG；`serial-compact/`：去除纯 base64 长行后的串口会话日志（保留全部命令回显、提示符、`I/W/E (ms)` 时间戳行与 `diag` 输出）；`tools-used/`：本轮测试脚本、relay 与备份刷机脚本副本；
+    - 原分区备份镜像与哈希清单保存在仓库外 `` `~/beecord-artifacts/h1w-l4-backup-20261224/` ``（含 `manifest.json`、`backup_summary.json`、`backups.sha256`）。
+  - 本节记录开发版测试验收事实，**不构成已发布声明**；汉诺塔仍只在 2.16 开发主线开放（默认 `BEECORD_HAS_HANOI=1`），W2/W3 未进生产，2.06 未新增任何桌面/汉诺塔/小组件功能。
+
+### 2.31 汉诺塔游戏页/贴纸入口卡与 L3 通关特效宿主仿真及 ASan 验收（开发版未发布，L4 实机已测见 §2.32，2026-12-24）
 
 - **范围与接线**：`WIDGET_H1_HANOI_FIRMWARE_PLAN.md` Phase 4（Part 3）在开发主线落地（未 push、未发版）。新增 `desk_hanoi.{c,h}`（只编入 2.16 `BEECORD_HANOI_SRCS` 与桌面 sim `FW_SRCS`）；`desk_shell.h` 在 `DESK_PAGE_APPEARANCE` 后、`DESK_PAGE_COUNT` 前追加 `DESK_PAGE_HANOI`（原枚举值不变）；`desk_shell.c` 在宏内创建页面、`nav_update` 将 `HANOI` 与 `MED` 一样归 `widgets` 高亮、`refresh_theme` 调 `desk_hanoi_apply_theme`、`100ms model_timer` 经 `desk_shell_render` 调 `desk_hanoi_render`；`desk_console` 支持 `ui page hanoi`（帮助串纯 ASCII/既有字）。小组件列表默认生产顺序为 **W1（slot 0）→ 汉诺塔（slot 1）**（`BEECORD_HAS_HANOI=1`），两卡 `n=2` 不滚动、页脚 `录音优先 · 游戏静音 · 提醒规则不变`；`WLIST_POOL=4` 不变，模拟工具卡只在 `#ifndef ESP_PLATFORM` 内最多插入 `0..2` 张于 W1 与汉诺塔之间（`W1 + 2 mock + 汉诺塔 = 4` 卡上限），W2/W3 仍零生产入口、零占位卡。既有 Phase 2 多卡 flows 相应更新为生产双卡预期与 `mock_tools=1/2` 组合，并继续全过。
 - **游戏页布局与命中几何（与 HTML 参考逐像素核对）**：页头高 `52/48`（modern/classic），左返回按钮高同页头、图标盒固定 16px 居中（`LV_SYMBOL_LEFT`）＋`小组件`（14px `FONT_SUBTITLE`／classic `FONT_CALLOUT`，`D_ACCENT`）——修正了 Montserrat symbol 标签盒仅约 9px 宽导致文字偏左 7px 的问题；右侧 `步数 X · 最少 M`（`FONT_CALLOUT`），后台录音/暂停时显示高 48px 透明按钮内嵌 34px `D_DANGER_BG` 胶囊（14px 线性 mic 图标＋`录音|暂停 mm:ss` label，点击 `desk_rec_show(true)` 只查看不停录；无录音时隐藏，meta 自然回最右）。内容区 column flex `pad_row=8`：棋盘 `flex_grow=1`（modern 实测外框 `y=72..236` 高 164、柱内内容高 `150`）、`pad_all=4`、`pad_column=6`，3 柱 `width=0, flex_grow=1`（实测柱宽约 `136.67px`），固定 `2px` 边选中只改色（`D_ACCENT` 边＋`D_AMBER_SOFT` 底）不跳动；柱杆 `top=4, h=ch-27`、底座宽 `72%` 位于 `ch-24`、标签高 18 贴底（`A/B` `D_TEXT2`、`C · 目标` `D_ACCENT`）；18 个圆盘槽（每柱预建 6 个复用）按 `width=40+11*size`、`barH`（n≤4:22／n=5:19／n=6:15）、`bottom=27+idx*(barH+gap)+(lifted?9:0)` 手动摆位，实测初始 A 柱底紫盘外框 `y=180..202` 与参考 PNG（内填 `181..200.5`）一致；所有圆盘/杆/底座/标签/徽章/反馈条/皇冠子对象全部 `clickable=false, scrollable=false`。反馈条高 32 单行、`s_win_crown` 18×18 用 `hidden`（未通关不占位，普通提示居中同 HTML）＋`opa` 0/255（通关飞行期 `hidden=false, opa=0` 占位）切换；完美通关用 `wicon_st_crown_perfect_18`（珊瑚宝石＋双小星），普通通关用 `wicon_st_crown_18`（纯金冠）。难度 4 按钮与操作 2 按钮高均 48；禁用直接用对象 `style_opa=107`（≈CSS `opacity:.42`）＋回调 `hanoi_can_change_level` 防御，**不用 `LV_STATE_DISABLED`**（避免 LVGL 默认主题禁用底色覆盖 `card2/active` 底色导致颜色偏蓝灰）。
@@ -102,9 +220,9 @@ cd firmware/test_host && make test
   - `make -C firmware/sim BOARD=watch flows` 通过。
   - **ASan**：`make -C firmware/sim BOARD=desk clean all SANITIZE=1`（`-j8`）干净重编后，以非受限 Python 直接子进程传 `DYLD_LIBRARY_PATH=/opt/homebrew/lib` 执行全部 **104/104** 条 desk flows **全过（0 AddressSanitizer 错误、0 期望失败）**，且 Python 内逐字节比对 `fx-settle-final.bmp` 与 `hanoi-won-static.bmp` 相等（`bmp_cmp_ok=True`）；随后已恢复正常构建并复跑 104/104 全过。
 - **截图读图核验（已逐张 `ReadMediaFile`）**：`widgets-hanoi`（暖瓷／石墨双贴纸卡对照 `prototype-desktop-widgets-hanoi-porcelain.png`、`prototype-desktop-widgets-hanoi-sticker-graphite.png`）、`widgets-hanoi-progress`（`12`＋`步`＋真实迷你三柱盘色）、`hanoi`（对照 `prototype-desktop-hanoi-graphite.png`）、`hanoi-selected`／`hanoi-invalid`（对照同名参考 PNG）、`hanoi-won`（对照 `prototype-desktop-hanoi-won-porcelain.png`）／`hanoi-won-normal`（普通金冠变体）、`hanoi-six`、`hanoi-recording`（胶囊＋后台录音文案）、`hanoi-med-reminder`（提醒层在 `layer_top` 盖住游戏且 `录音中 · 仅显示提醒，不播放提示音` 静默提示正常）、`hanoi-power-overlay`（关机警告全屏盖住游戏）、`hanoi-restart-confirm`（弯引号无缺字）、`hanoi-empty-notice` 及 FX 中段帧（对照 `prototype-desktop-hanoi-celebrate-porcelain.png`）均已读图核验：卡框/徽章/贴纸、圆盘色与堆叠、选中抬起与 2px 琥珀边、反馈条单行居中/皇冠变体、按钮禁用态、页头与五项导航均对齐，中文无豆腐块。迷你三柱经逐行像素比对与参考图完全一致（仅 RGB565 末位舍入差异）。
-- **未验收项**：2.16 L4 实机（三柱与整卡真实触控多点命中、撤销/重开/难度手感、FX 实机帧率与 1.2s 收尾、FX 中断全矩阵实机触发、后台录音中 Studio 同步回放确认无游戏音污染、FX 播完后 30s 自动熄屏 LVGL 暂停与 3s 空闲关麦实测、提醒/关机浮层 z 序与取消恢复、暖瓷/石墨实机切换对象与内存、20 分钟内存/`diag` 审计）与 2.06 实机冒烟统一在 Phase 5 执行；本节不表示已上线。
+- **L4 实机结果（2026-12-24 已执行，详见 §2.32）**：三柱 243/243 与入口卡 81/81 点零死区、玩法全分支、跨页保留、FX 前交接/交接重叠/1.2s 自然收尾、6 类可自动中断与非破坏模态浮层 z 序及真实触摸取消、后台录音 `spk_open` 增量 0 与 OGG/PCM 校验、FX 后 30s 熄屏 LVGL 暂停与 3s 空闲关麦、暖瓷/石墨切换恢复及 20 分钟内存/`diag` 审计均已实机通过；用药自然提醒浮层、关机警告实体键长按、低电物理放电、本页内换肤入口与实体键物理双击未自动注入（已明确列为未验收，sim 对应场景已覆盖）；用户主观回放试听留复核。本节及 §2.32 均不表示已上线。
 
-### 2.30 首页 H1 固件宿主与仿真验收（开发版未发布，L4 实机待验，2026-12-24）
+### 2.30 首页 H1 固件宿主与仿真验收（开发版未发布，L4 实机已测见 §2.32，2026-12-24）
 
 - **范围与基线**：`WIDGET_H1_HANOI_FIRMWARE_PLAN.md` Phase 3（Part 1）在开发主线 `desk_home.c` 落地 H1（未 push、未发版；已发布正式版 `0.5.10` 仍是旧主页）。时钟 `64px` `FONT_DISPLAY`（classic `FONT_TIMER`）与外框高度函数返回值均未改。
 - **实现要点与几何实测**：
@@ -120,9 +238,9 @@ cd firmware/test_host && make test
   - `make -C firmware/sim BOARD=watch flows` 通过。
   - **ASan**：`make -C firmware/sim BOARD=desk clean all SANITIZE=1`（`-j8`）干净重编后，经非受限 Python 直接子进程传 `DYLD_LIBRARY_PATH=/opt/homebrew/lib` 执行全部 **63/63** 条 desk flows **全过（0 AddressSanitizer 错误、0 期望失败）**；随后已恢复正常构建并复跑 63/63 全过。
 - **截图读图核验（布局改动必做）**：`home`、`home-recording`、`home-h1-paused`、`home-low`、`home-h1-all-synced` 在暖瓷/石墨及 `home`/`home-h1-paused` 在 classic 下已逐张 `ReadMediaFile` 对照 `prototype-desktop-home-h1-porcelain.png`、`prototype-desktop-home-h1-recording-porcelain.png`、`prototype-desktop-home-h1-paused-porcelain.png`、`prototype-desktop-home-h1-low-porcelain.png`、`prototype-desktop-home-h1-graphite.png`、`prototype-desktop-home.png`：各外框 y 坐标逐项相等，电平 20 柱起点 `x=313`、右缘 `411`、底边 `y=206`（柱底局部 `y=20`）与参考图一致，暂停 20 颗灰豆位置一致，统计徽章、SD 细轨、最近行徽章与状态 pill、顶栏 BT 图标对齐；无偏色、无重叠、无豆腐块（最近行文件名比参考图长系 sim 假后端文件 ID 命名差异，未触碰 pill）。`BLE` 标签字号按实测参考墨盒高修正为 12px（`FONT_CALLOUT`）。
-- **未验收项**：L4 实机 H1（按压手感、真实说话电平跳动、暂停回主页文案与扁平柱、KEY3 双击恢复、低电/无卡隐藏最近行、图标池长时稳定）与 2.06 冒烟统一在 Phase 5 执行；本节不表示已上线。
+- **L4 实机结果（2026-12-24 已执行，详见 §2.32）**：H1 空闲/按压色、触控开录、会话暂停回主页 `已暂停 · mm:ss` 与 20 柱压平静止、恢复与电平红条及测试音响应、统计徽章状态切换与细轨间距、最近行徽章与 pill、暖瓷/石墨切换恢复与 20 分钟图标池 `icovf=0` 内存审计均已实机通过；低电/无卡物理隐藏与实体 KEY3 双击手感未自动注入（sim 已覆盖低电/无卡分支，暂停文案已读图核对），实体键手感留用户复核。本节不表示已上线。
 
-### 2.29 2.16 通用五槽贴纸卡与 W1 贴纸卡固件宿主/仿真验收（开发版未发布，L4 实机待验，2026-12-23）
+### 2.29 2.16 通用五槽贴纸卡与 W1 贴纸卡固件宿主/仿真验收（开发版未发布，L4 实机已测见 §2.32，2026-12-23）
 
 - **范围与基线**：本地开发主线（未 push、未发版）落地 `WIDGET_H1_HANOI_FIRMWARE_PLAN.md` Phase 1～2：通用五槽 Feature Card 组件 `desk_wcard.{c,h}`（固定 `126px` 卡高、`48×48` 徽章底座＋`40×40` `RGB565A8` 贴纸 `lv_image`、标题＋`pill`＋`›`、大状态＋次级说明＋右侧 `Visual`、单行说明，全部子对象 `clickable=false`/`scrollable=false`，对象一次性预建、按脏检查更新、徽章按压 `D_CARD2`＋下沉 `1px`）与 `desk_widgets` 新 W1 贴纸卡／多卡列表。生产可见卡仍只有 W1；`W2/W3` 与模拟工具卡不进目标固件（mock 工具卡代码整体在 `#ifndef ESP_PLATFORM` 内）。汉诺塔入口卡待 Phase 4 接入；已发布正式版 `0.5.10` 仍为旧 W1 卡面，本节结果不表示已上线。
 - **W1 数据与卡面逻辑**：`allDone`（`cur == NULL && missed == 0 && time_ok`）切 `st-med-done` 笑眼绿勾贴纸，其余用 `st-med` 常态贴纸（含错过、时间未确认、时间异常均不切笑眼）；进度豆按可见时段映射（`TAKEN/SKIPPED` 及全终态无错过混合→绿实心，含 `MISSED`→主题红实心，`PENDING/SNOOZED` 与未全终态 `PARTIAL`→琥珀圈 `D_AMBER_SOFT`＋`2px D_ACCENT` 边，`UPCOMING`→`D_CONTROL_BORDER` 灰点，时间无效→空心灰圈）；`>5` 个可见时段切 `64×8` 迷你条（内填充 `pct*64/100 × 8`、绿色 `D_SUCCESS`）。到点 `cur` 选择跨天宽限优先、仅未全终态（`final_count < item_count`）时段并取首个命中，再回退首个 `UPCOMING`。
@@ -133,7 +251,7 @@ cd firmware/test_host && make test
   - `make -C firmware/sim BOARD=watch flows` 通过；`--theme-cycles 100` 在 `wcard-med-done` 上对象数 `431/431`（及对照场景 `451/451`）不变，`desk_icons_pool_overflow_count()==0`。
   - **ASan**：`make -C firmware/sim BOARD=desk clean all SANITIZE=1` 干净重编后，desk **44/44** 条 flows 全部通过（0 AddressSanitizer 错误、0 expectation 失败；其后新增的第 45 条 classic peek flows 已在普通构建通过，后续 Phase 4/5 全量 ASan 将一并覆盖）。本机环境要点：Homebrew `libSDL2` 为 `sdl2-compat`，在 ASan 进程下 `dllinit` `dlopen("libSDL3.dylib")` 失败会弹模态 `NSAlert` 假死；需设 `DYLD_LIBRARY_PATH=/opt/homebrew/lib`，且因 SIP 会剥离 Apple 签名 `make` 进程的 `DYLD_*`，须由非受限 shell 或 `python3` 直接把该环境变量传给 `ui_sim` 子进程（本次用 Python 解析 `make -n ... flows` 命令列表逐条带超时直跑）。
 - **截图读图核验（布局改动必做）**：`wcard-med-due`（及 `widgets-med`）、`wcard-med-partial`、`wcard-med-missed`、`wcard-med-done`、`wcard-med-6slots`、`wcard-med-paused-time`、`wlist-sim-3cards/4cards` 在暖瓷与石墨（部分含 classic）下已逐张 `ReadMediaFile` 对照 `prototype-desktop-widgets-med-sticker-porcelain.png`、`prototype-desktop-widgets-med-done-sticker-porcelain.png`、`prototype-desktop-widgets-three-preview-porcelain.png`：卡 0 顶 `y=72`、2 卡次卡顶 `y=210`、3 卡次卡顶 `206` 与第 3 卡顶 `340` 露出至 `388`（48px）、`title`/`pill`/`big`/`sub`/`desc` 基线位置、徽章 `(37,111) 48×48`、进度豆起点 `x=403` 与 `y=134`、页脚与导航位置均对齐；贴纸无偏色、无 alpha 黑边，中文无豆腐块。期间修复两处自查缺陷：`desk_page_head_create` 返回的是 `meta` label（原误当 `head` 容器导致页头标题/右侧 meta 样式未刷新）与 `body` 纵向 flex 行距误写为 `pad_column`（已改 `pad_row=4`）；另避免用原地改像素的 `desk_icon_recolor` 处理共享池缓冲，统一用 `desk_icon_update` 切缓冲。
-- **未验收项**：2.16 L4 实机（W1 打卡返回后豆与贴纸联动、滚动触控手感、暖瓷/石墨切换、内存审计）与 2.06 本轮镜像冒烟尚未执行，统一在 Phase 5 实机验收；本节不构成发布声明。
+- **L4 实机结果（2026-12-24 已执行，详见 §2.32）**：生产双贴纸卡（W1＋汉诺塔）几何、徽章与贴纸绘制、整卡与徽章/贴纸区零死区、W1 进入/返回 `med` 与计划零改动、汉诺塔入口卡与跨页进度联动、暖瓷/石墨切换恢复、内存审计及 2.06 生产测试镜像冒烟均已实机通过；为避免修改用户真实用药计划未在实机执行打卡写动作（各状态进度豆/贴纸变体与多卡滚动手感由 sim scenes/flows 覆盖）。本节不构成发布声明。
 
 ### 2.28 2.16 BLE 百次射频启停与下载同步禁关复验（2026-12-23）
 
