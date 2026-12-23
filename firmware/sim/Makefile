@@ -302,6 +302,61 @@ flows: $(BIN)
 	$(BIN) --scene wcard-med-done --theme porcelain --theme-cycles 100 --frames-ms 800 \
 		--expect-theme porcelain --expect-widget-cards 1 --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-theme-cycles-100.bmp
+	# 首页 H1：外框几何、按压色、暂停“已暂停”修正、KEY3 双击暂停/继续、电平微柱状态、细轨间距、9×9 命中网格与池容量。
+	$(BIN) --scene home --theme porcelain --frames-ms 800 \
+		--expect-home-meter hidden --expect-home-title "开始录音" --expect-home-btn-bg F5A623 \
+		--expect-home-recent visible --expect-home-grid --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/home-h1-idle.bmp
+	$(BIN) --scene home --theme classic --frames-ms 800 \
+		--expect-home-meter hidden --expect-home-btn-bg F5A623 --expect-home-grid \
+		--expect-icons-pool-ok --shot $(SHOTS)/flows/home-h1-classic.bmp
+	$(BIN) --scene home --theme porcelain --ptr down@200:240,196 --frames-ms 500 \
+		--expect-home-btn-bg E0961A --shot $(SHOTS)/flows/home-h1-idle-pressed.bmp
+	$(BIN) --scene home --theme porcelain --ptr tap@200:240,196 --frames-ms 1500 \
+		--expect-rec recording --expect-med-page rec --shot $(SHOTS)/flows/home-h1-tap-start-rec.bmp
+	$(BIN) --scene home-recording --theme porcelain --frames-ms 1000 \
+		--expect-home-meter active --expect-home-title "录音中" --expect-home-btn-bg FBE4E3 \
+		--expect-home-grid --expect-icons-pool-ok --shot $(SHOTS)/flows/home-h1-rec-meter.bmp
+	$(BIN) --scene home-recording --theme graphite --frames-ms 1000 \
+		--expect-home-meter active --expect-home-title "录音中" --expect-home-btn-bg 3B1D22 \
+		--expect-home-grid --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/home-h1-rec-meter-graphite.bmp
+	$(BIN) --scene home-recording --theme porcelain --ptr down@200:240,196 --frames-ms 500 \
+		--expect-home-btn-bg F8DAD8 --shot $(SHOTS)/flows/home-h1-rec-pressed.bmp
+	$(BIN) --scene home-recording --theme graphite --ptr down@200:240,196 --frames-ms 500 \
+		--expect-home-btn-bg 472125 --shot $(SHOTS)/flows/home-h1-rec-pressed-graphite.bmp
+	$(BIN) --scene home-recording --theme porcelain --key key3-double --frames-ms 1500 \
+		--expect-rec paused --expect-home-title "已暂停" --expect-home-meter flat \
+		--expect-home-btn-bg FFF0D4 --expect-home-grid \
+		--shot $(SHOTS)/flows/home-h1-key3-pause.bmp
+	$(BIN) --scene home-h1-paused --theme porcelain --key key3-double --frames-ms 1500 \
+		--expect-rec recording --expect-home-title "录音中" --expect-home-meter active \
+		--shot $(SHOTS)/flows/home-h1-key3-resume.bmp
+	$(BIN) --scene home-h1-paused --theme porcelain --ptr down@200:240,196 --frames-ms 500 \
+		--expect-home-btn-bg FCE4B4 --expect-home-meter flat \
+		--shot $(SHOTS)/flows/home-h1-paused-pressed.bmp
+	$(BIN) --scene home-h1-paused --theme graphite --frames-ms 1000 \
+		--expect-home-meter flat --expect-home-title "已暂停" --expect-home-grid \
+		--expect-icons-pool-ok --shot $(SHOTS)/flows/home-h1-paused-graphite.bmp
+	$(BIN) --scene home-recording --theme porcelain --ptr tap@200:240,196 --frames-ms 1200 \
+		--expect-med-page rec --expect-rec recording \
+		--shot $(SHOTS)/flows/home-h1-rec-tap-open-session.bmp
+	$(BIN) --scene home-low --theme porcelain --frames-ms 800 \
+		--expect-home-recent hidden --expect-home-meter hidden --expect-home-grid \
+		--shot $(SHOTS)/flows/home-h1-low.bmp
+	$(BIN) --scene home-no-card --theme porcelain --frames-ms 800 \
+		--expect-home-recent hidden --expect-home-meter hidden --expect-home-btn-bg ECECEF \
+		--expect-home-grid --shot $(SHOTS)/flows/home-h1-no-card.bmp
+	$(BIN) --scene home-h1-all-synced --theme porcelain --frames-ms 800 \
+		--expect-home-recent visible --expect-home-meter hidden --expect-home-grid \
+		--shot $(SHOTS)/flows/home-h1-all-synced.bmp
+	$(BIN) --scene home-recording --theme classic --act 200:7:1 --act 400:7:2 --act 600:7:0 \
+		--act 800:7:1 --act 1000:7:2 --act 1200:7:0 --frames-ms 1500 \
+		--expect-home-meter active --expect-home-grid --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/home-h1-3theme-pool.bmp
+	$(BIN) --scene home-recording --theme porcelain --theme-cycles 100 --frames-ms 800 \
+		--expect-home-meter active --expect-home-grid --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/home-h1-theme-cycles-100.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

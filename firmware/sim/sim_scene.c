@@ -47,6 +47,23 @@ static void scene_home_recording(void)
     desk_shell_navigate(DESK_PAGE_HOME);
 }
 
+static void scene_home_h1_paused(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_PAUSED, SCENE_REC_ELAPSED_MS, s_scene_marks, 1);
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
+static void scene_home_h1_all_synced(void)
+{
+    device_snapshot_t *s = sim_backend_edit();
+    for (uint32_t i = 0; i < s->file_count; i++) {
+        s->files[i].synced = true;
+    }
+    s->pending_count = 0u;
+    sim_backend_commit();
+    desk_shell_navigate(DESK_PAGE_HOME);
+}
+
 static void scene_home_low(void)
 {
     // 低电 12%：经 PWR 消息路径写入（与实机 power_axp 同一入口）
@@ -797,6 +814,8 @@ static const sim_scene_t s_scenes[] = {
     { "home-charging", 1200, scene_home_charging },
     { "home-unset", 1200, scene_home_unset },
     { "home-recording", 1200, scene_home_recording },
+    { "home-h1-paused", 1200, scene_home_h1_paused },
+    { "home-h1-all-synced", 1200, scene_home_h1_all_synced },
     { "home-low", 1200, scene_home_low },
     { "home-no-card", 1200, scene_home_no_card },
     { "home-recovered", 1200, scene_home_recovered },

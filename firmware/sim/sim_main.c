@@ -21,6 +21,7 @@
 #include "sys/keyd.h"
 #include "ui_task.h"
 #ifdef BEECORD_HAS_MED
+#include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_med.h"
 #include "desk_widgets.h"
@@ -31,6 +32,9 @@
 #endif
 
 #ifdef BEECORD_HAS_MED
+// LVGL 内部同源函数（lv_indev.c 导出但未进公共头）：返回指定屏幕坐标下最上层可点击对象。
+lv_obj_t *lv_indev_search_obj(lv_obj_t *obj, lv_point_t *point);
+
 static uint32_t object_tree_count(lv_obj_t *obj)
 {
     if (obj == NULL) {
@@ -305,7 +309,12 @@ static void usage(const char *argv0)
            "  --expect-med-page P     断言当前页（home/list/widgets/med/sync/settings/about/appearance/rec）\n"
            "  --expect-widget-cards N 断言小组件当前卡片数\n"
            "  --expect-wlist-peek PX  断言滚动列表未滚时第 3 卡露出高度 PX（容差 ±3px，且页脚内收）\n"
-           "  --expect-icons-pool-ok  断言线性图标缓冲池溢出计数为 0\n"
+           "  --expect-icons-pool-ok  断言线性图标缓冲池溢出计数为 0（并打印池占用数）\n"
+           "  --expect-home-meter M  断言主页电平状态（hidden|flat|active）\n"
+           "  --expect-home-title S  断言主页录音卡标题包含子串 S\n"
+           "  --expect-home-btn-bg RRGGBB 断言录音卡当前状态实际解析背景色（十六进制 RGB）\n"
+           "  --expect-home-recent H 断言最近行显隐（visible|hidden）\n"
+           "  --expect-home-grid     断言主按钮圆角内 9x9 命中网格零死区且装饰不吞点击\n"
 #endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
@@ -340,6 +349,11 @@ int main(int argc, char **argv)
     long expect_widget_cards = -1;
     long expect_wlist_peek = -1;
     bool expect_icons_pool_ok = false;
+    const char *expect_home_meter = NULL;
+    const char *expect_home_title = NULL;
+    const char *expect_home_btn_bg = NULL;
+    const char *expect_home_recent = NULL;
+    bool expect_home_grid = false;
 #endif
     uint32_t frames_ms = 0; // 0 = 用场景默认
     for (int i = 1; i < argc; i++) {
@@ -440,6 +454,16 @@ int main(int argc, char **argv)
             expect_wlist_peek = strtol(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--expect-icons-pool-ok") == 0) {
             expect_icons_pool_ok = true;
+        } else if (strcmp(argv[i], "--expect-home-meter") == 0 && i + 1 < argc) {
+            expect_home_meter = argv[++i];
+        } else if (strcmp(argv[i], "--expect-home-title") == 0 && i + 1 < argc) {
+            expect_home_title = argv[++i];
+        } else if (strcmp(argv[i], "--expect-home-btn-bg") == 0 && i + 1 < argc) {
+            expect_home_btn_bg = argv[++i];
+        } else if (strcmp(argv[i], "--expect-home-recent") == 0 && i + 1 < argc) {
+            expect_home_recent = argv[++i];
+        } else if (strcmp(argv[i], "--expect-home-grid") == 0) {
+            expect_home_grid = true;
 #endif
         } else if (strcmp(argv[i], "--list-scenes") == 0) {
             for (uint32_t k = 0; k < sim_scene_count(); k++) {
@@ -597,7 +621,9 @@ int main(int argc, char **argv)
         }
         if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
             expect_med_agg != NULL || expect_med_page != NULL || expect_widget_cards >= 0 ||
-            expect_wlist_peek >= 0 || expect_icons_pool_ok) {
+            expect_wlist_peek >= 0 || expect_icons_pool_ok || expect_home_meter != NULL ||
+            expect_home_title != NULL || expect_home_btn_bg != NULL ||
+            expect_home_recent != NULL || expect_home_grid) {
             have_expect = true;
         }
 #endif
@@ -747,10 +773,117 @@ int main(int argc, char **argv)
                     }
                 }
             }
-            if (expect_icons_pool_ok && desk_icons_pool_overflow_count() != 0u) {
-                fprintf(stderr, "EXPECT FAIL: icons pool overflow=%lu\n",
+            if (expect_icons_pool_ok) {
+                fprintf(stderr, "[sim] icons pool: used=%u overflow=%lu\n",
+                        (unsigned)desk_icons_pool_used_count(),
                         (unsigned long)desk_icons_pool_overflow_count());
-                fails++;
+                if (desk_icons_pool_overflow_count() != 0u) {
+                    fprintf(stderr, "EXPECT FAIL: icons pool overflow=%lu\n",
+                            (unsigned long)desk_icons_pool_overflow_count());
+                    fails++;
+                }
+            }
+            if (expect_home_meter != NULL) {
+                lv_obj_t *m = desk_home_sim_meter_obj();
+                bool ok = m != NULL;
+                if (ok && strcmp(expect_home_meter, "hidden") == 0) {
+                    ok = lv_obj_is_hidden(m);
+                } else if (ok && (strcmp(expect_home_meter, "flat") == 0 ||
+                                 strcmp(expect_home_meter, "active") == 0)) {
+                    const bool want_flat = strcmp(expect_home_meter, "flat") == 0;
+                    const lv_color_t want_c = want_flat ? D_CONTROL_BORDER : D_RECORDING;
+                    ok = !lv_obj_is_hidden(m);
+                    int32_t first_h = -1;
+                    bool all_same = true;
+                    for (uint8_t b = 0; b < 20u; b++) {
+                        lv_obj_t *bar = desk_home_sim_meter_bar(b);
+                        if (bar == NULL) { ok = false; break; }
+                        const int32_t bh = lv_obj_get_height(bar);
+                        const int32_t bx = lv_obj_get_x(bar);
+                        const int32_t by = lv_obj_get_y(bar);
+                        const lv_color_t bc = lv_obj_get_style_bg_color(bar, LV_PART_MAIN);
+                        if (bx != (int32_t)(b * 5u) || by != 20 - bh || by < 0 ||
+                            bh < 3 || bh > 20) {
+                            ok = false;
+                        }
+                        if (bc.red != want_c.red || bc.green != want_c.green ||
+                            bc.blue != want_c.blue) {
+                            ok = false;
+                        }
+                        if (first_h < 0) first_h = bh;
+                        else if (bh != first_h) all_same = false;
+                    }
+                    if (!want_flat && all_same) ok = false;
+                } else {
+                    ok = false;
+                }
+                if (!ok) {
+                    fprintf(stderr, "EXPECT FAIL: home-meter want %s\n", expect_home_meter);
+                    fails++;
+                }
+            }
+            if (expect_home_title != NULL) {
+                const char *t = lv_label_get_text(desk_home_sim_record_title_label());
+                if (t == NULL || strstr(t, expect_home_title) == NULL) {
+                    fprintf(stderr, "EXPECT FAIL: home-title got '%s' want substr '%s'\n",
+                            t != NULL ? t : "(null)", expect_home_title);
+                    fails++;
+                }
+            }
+            if (expect_home_btn_bg != NULL) {
+                const uint32_t v = (uint32_t)strtoul(expect_home_btn_bg, NULL, 16);
+                const uint8_t r = (uint8_t)((v >> 16) & 0xFFu);
+                const uint8_t g = (uint8_t)((v >> 8) & 0xFFu);
+                const uint8_t bl = (uint8_t)(v & 0xFFu);
+                lv_obj_t *btn = desk_home_sim_record_btn();
+                const lv_color_t got = lv_obj_get_style_bg_color(
+                    btn, (lv_style_selector_t)(LV_PART_MAIN | lv_obj_get_state(btn)));
+                if (got.red != r || got.green != g || got.blue != bl) {
+                    fprintf(stderr, "EXPECT FAIL: home-btn-bg got #%02X%02X%02X want #%06lX\n",
+                            got.red, got.green, got.blue, (unsigned long)(v & 0xFFFFFFul));
+                    fails++;
+                }
+            }
+            if (expect_home_recent != NULL) {
+                lv_obj_t *rec = desk_home_sim_recent_obj();
+                const bool want_hidden = strcmp(expect_home_recent, "hidden") == 0;
+                if (rec == NULL || (strcmp(expect_home_recent, "visible") != 0 &&
+                                    !want_hidden)) {
+                    fprintf(stderr, "EXPECT FAIL: bad home-recent arg %s\n",
+                            expect_home_recent);
+                    fails++;
+                } else if (lv_obj_is_hidden(rec) != want_hidden) {
+                    fprintf(stderr, "EXPECT FAIL: home-recent want %s\n",
+                            expect_home_recent);
+                    fails++;
+                }
+            }
+            if (expect_home_grid) {
+                lv_obj_t *btn = desk_home_sim_record_btn();
+                lv_area_t a;
+                lv_obj_get_coords(btn, &a);
+                int bad = 0;
+                for (int r = 0; r < 9; r++) {
+                    for (int c = 0; c < 9; c++) {
+                        lv_point_t pt = {
+                            .x = (int16_t)(a.x1 + 14 + ((a.x2 - a.x1 - 28) * c) / 8),
+                            .y = (int16_t)(a.y1 + 14 + ((a.y2 - a.y1 - 28) * r) / 8),
+                        };
+                        lv_obj_t *hit = lv_indev_search_obj(lv_scr_act(), &pt);
+                        if (hit != btn) bad++;
+                    }
+                }
+                lv_obj_t *scard = lv_obj_get_parent(desk_home_sim_storage_value_label());
+                lv_area_t ta, va;
+                lv_obj_get_coords(desk_home_sim_storage_bar_track(), &ta);
+                lv_obj_get_coords(desk_home_sim_storage_value_label(), &va);
+                const int32_t bar_gap = (int32_t)(ta.y1 - va.y2);
+                if (bad != 0 || lv_obj_is_clickable(desk_home_sim_recent_obj()) ||
+                    (scard != NULL && lv_obj_is_clickable(scard)) || bar_gap < 8) {
+                    fprintf(stderr, "EXPECT FAIL: home grid dead=%d clickable leak or bar_gap=%ld (<8)\n",
+                            bad, (long)bar_gap);
+                    fails++;
+                }
             }
 #endif
             if (expect_storage != NULL) {

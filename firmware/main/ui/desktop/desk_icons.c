@@ -424,7 +424,7 @@ static const icon_path_t *path_of(desk_icon_t icon)
 
 // draw_buf 池：canvas 析构不释放 draw_buf；按 (icon,size,color) 复用，避免动态
 // 重建页面/提醒层时反复分配泄漏（同时保持 canvas 析构对 draw_buf 的安全引用）。
-#define ICON_BUF_POOL 32u
+#define ICON_BUF_POOL 64u
 typedef struct {
     bool used;
     desk_icon_t icon;
