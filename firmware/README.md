@@ -50,7 +50,7 @@ idf.py -B "$BUILD_DIR" -DBEECORD_BOARD="$BOARD" build
 
 镜像为 `build/esp32_s3_touch_amoled_2_16/beecord-amoled-2.16.bin`，Flash 配置为 16MB，
 分区表为 `boards/esp32_s3_touch_amoled_2_16/partitions.csv`。
-首轮实机已打通显示、触控、TF、短录音与 RTC；独立 CLI 的 BLE 同步主链路、NimBLE host PSRAM 内存修复、KEY3 与 PWR 短按、30 秒熄屏唤醒已复验。PWR 双击未启用；PWR 长按 2.5s 关机警告与预断电落盘已在本地诊断版实现并通过基础实体测试，2.16 熄屏面板低功耗（默认 Display Off + dummy draw，`screen mode` 可切换，不持久化）已完成基础验收、待纯电池功耗对照与正式发布验收；完整 Studio 界面矩阵和稳定性验收仍未完成，
+首轮实机已打通显示、触控、TF、短录音与 RTC；独立 CLI 的 BLE 同步主链路、NimBLE host PSRAM 内存修复、KEY3 与 PWR 短按、30 秒熄屏唤醒已复验。PWR 双击未启用；PWR 长按 2.5s 关机警告（倒计时 3→2→1）与预断电落盘已随正式固件启用，并通过实机专项验收（弹出、松手取消不关机、6s 硬断电后 `pwr_inc` 不被覆盖，见 [TESTING.md](../docs/TESTING.md) §2.14）。2.16 熄屏面板低功耗（默认 Display Off + dummy draw，`screen mode` 可切换，不持久化）已随正式固件发布，仪器级纯电池功耗对照仍未测；完整 Studio 界面矩阵和稳定性验收仍未完成，
 不能写成已支持，也不要把此镜像烧入 2.06。实测记录见 `docs/HARDWARE_PORT_AMOLED_2_16.md` 附录 A。
 
 2.16 镜像包含用药提醒 W1（BuzzLink v0.6，编译宏 `BEECORD_HAS_MED`）；2.06 镜像不含用药业务代码与入口。

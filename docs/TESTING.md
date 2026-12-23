@@ -78,6 +78,26 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.28 2.16 BLE 百次射频启停与下载同步禁关复验（2026-12-23）
+
+- **对象与串口纪律**：2.16 正式版 `0.5.10 / build 641`（`ota_1`，设备名 `BCD-A0B6`），`board=2.16` 核对通过。测试在单一连续串口会话内完成；开串口触发的已知 `reset=11(USB)` 计入基线（等 ≥11s 落盘稳定后再开始），阶段内 `diag history` `nextSeq` 不变，无新增 SoC 复位。
+- **连续 100 次 BLE 射频启停：通过 100/100**：
+  - 每次 `ble off` 等至 `state=off / running=no`，`ble on` 等至 `state=discoverable / running=yes`；关耗时均值 **0.164s**（min 0.128／max 0.308），开耗时均值 **0.150s**（min 0.124／max 0.204）。
+  - 100 次循环内 **0 新增 1Hz 电池采样失败**（`pwr` 的 `err` 计数维持基线 1 不变；该次失败发生在开串口复位后约 5.8s 的开机初始化段）、0 `power:`／RTC 告警日志、0 `PANIC`／看门狗／BOD／`Backtrace:`。结束后自动恢复 `ble off`。
+- **下载中同步禁关实机命中：通过**：
+  - 测试自动录 60s 临时 WAV（1,916,972B，共 8558 块，`chunkLen=224`）作负载，不占用用户录音；三次禁关验证均发生在下载中段（前约 6%～21% 进度区间）。
+  - 下载中发 **2 次 REPL `ble off`** 均被底层拒绝：BLE 保持 `state=connected / running=yes`，设备 `sent` 526→1163→1764，客户端连续序号块 475→1200→1800 持续增长。
+  - **同步页真实按钮点击事件**（`ui ble` → LVGL 点击回调 → `buzz_cmds_set_ble(false)`）同样被拒绝：BLE 保持连接，`sent` 1764→6282，客户端接收块 1800→6325。
+  - 实时截图（`ui snapusb`）经读图核对：同步页按钮灰置显示 **“同步中，暂不可关”**，顶部“正在同步／连接与下载期间保持蓝牙开启”，画面捕获时进度 **90%**。
+  - 中止与清理：客户端在设备已收完全部 8558 块（41.323s）、正处于等待 `DL_END` 确认阶段时发协议 `DL_ABORT`（返回 `status=2`，未发 `DL_END_REQ`，未打同步标记），随后 `FILE_DELETE` 返回 `status: ok` 删除临时 WAV。收尾核对：`ls` 与测试前 **70 个文件逐文件名与大小完全一致**、`pending=0` 不变、设置与用药计划（`planVersion=17`、`maxSeq=10` 等）不变、BLE 恢复 `off`、屏幕恢复熄屏低功耗（`reqMode=1`、`cap=0x03`）。
+- **如实保留的电源／I²C 边界观察（稳定性总项仍不关闭）**：
+  - 两轮在下载外的 BLE 广播窗口／活动转换瞬间观察到少量瞬态 I²C 重试：百次启停轮测试后接一次 `ble on`＋CLI `list`＋`ble off` 与跳页后，`I2C_DIAG` 由 `[4,0,4]` 变为 `[11,5,6]`，单次 REPL `pwr rails`／`pwr detail` 各失败一次（`sampleErr=259`、`ADC=FF` 为 `0x30` 读失败占位，同帧 `DCDC=0F001228466400` 正确；1Hz 缓存采样 `err` 未增加），随后恢复。禁关轮在下载开始前广播窗口（up 91.76s）有 1 次 `PERCENT` 读取失败跳过当次 1Hz 采样（之后 `pwr` 的 `err` 计数保持不变，全程 `133 ok / 1 err`），另在录音中有 1 次 `PWR IRQ read failed` 自恢复；下载与禁关验证期间无 `power:` 告警。
+  - 禁关轮结束后的 15s 恢复观察（4 次间隔 5s 采样）`pwr detail` 全部 `rc=ESP_OK sampleErr=0`、`ADC_VALID=0x3D`、`ADC_DEBUG=0`、`DCDC=0F001228466400`，`pwr rails` 全部 `drift=0`；全程无轨漂移、无欠压／异常复位。
+  - `ui snapusb` 本次导出耗时约 37s，期间每约 5s 出现一次 `Backtrace:`（共 6 次）——与本文 §2.15 记录的 `ui snapusb` 触发告警级看门狗诊断打印（只告警不重启，诊断回溯不走 `esp_log` 故未被日志级别屏蔽）一致；6 次全部落在 `BEGIN/END SNAPUSB` 区间内，下载阶段本身未出现 `Backtrace:`。导出 BMP 字节数精确（691,254B）且读图完整。
+- **证据位置**（本机未跟踪 `beecord/build/` 目录）：
+  - 百次启停与首跑会话：`build/verify-ble-p5-20261223/`（`ble_cycles.jsonl` 100 行全 ok、`serial_full.log`、`report.json`；首轮提示符解析中断归档在 `attempt1_prompt_parser_bug/`）。
+  - 禁关专项与恢复观察：`build/verify-ble-guard-20261223/`（`report.json`、`serial_full.log`、`sync_guard_snapshot.png/.bmp`、`client_stdout.log` 与测试脚本）。
+
 ### 2.27 v0.5.10 联合发布与 Studio 播放位置/用药误报修复验收（2026-12-23）
 
 - 最终源码 `cabe0c918310cfadd27c83b63e7dbc575a3e48ac`（tag `v0.5.10`）。Studio `0.5.10 / build 18`，双板固件 `0.5.10 / build 641`。

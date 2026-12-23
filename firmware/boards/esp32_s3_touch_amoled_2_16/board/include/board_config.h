@@ -26,7 +26,8 @@
 #define BOARD_SD_D0 GPIO_NUM_3
 
 // 保持 BSP 默认 400kHz：实机验证降到 100kHz 后 CST9217 驱动频繁读失败并触发硬件复位，
-// 手感发涩需多点几次；共享总线稳定性改由电源轨守护、ADC 防误写和 I2C 探活退避保证。
+// 手感发涩需多点几次；电源轨守护、ADC 防误写和 I2C 探活退避用于缓解共享总线异常、降低电源轨
+// 被错写与崩溃风险，但不能消除全部共享 I2C／PMIC 间歇异常。
 #define BOARD_TOUCH_SCL_SPEED_HZ CONFIG_BSP_I2C_CLK_SPEED_HZ
 #define BOARD_TOUCH_RST_GPIO GPIO_NUM_40
 #define BOARD_TOUCH_INT_GPIO GPIO_NUM_11
