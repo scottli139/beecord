@@ -1,10 +1,10 @@
 # Beecord 发布镜像
 
-> 当前状态：**双板固件 v0.5.8 / build 618 已发布（2026-12-20），Beecord Studio 保持 v0.5.4 / build 17**。
-> 生产 `channels/stable.json*` 已切换到 0.5.8（`cb4000cd…8cfc` / `281d0f4d…c344`）；`channels/appcast.xml` 保持 v0.5.4。
+> 当前状态：**双板固件 v0.5.9 / build 640 已发布（2026-12-23），Beecord Studio 保持 v0.5.4 / build 17**。
+> 生产 `channels/stable.json*` 已切换到 0.5.9（`19c31a39…561c` / `03a733cc…4f27`）；`channels/appcast.xml` 保持 v0.5.4。
 > 7 项固件资产由受保护的 `modelscope-mirror.yml -f firmware_only=true` 工作流直传 ModelScope，并已通过自有 `/dl/`
-> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。本轮仅固件变更，双板构建、固件宿主测试与双板 0.5.7→0.5.8 真实 OTA 均已通过；
-> mac-test 经确认跳过（自动触发 run 已取消）。微雪项目页已更新并**提交审核，待官方审核**。方案见
+> 与 ModelScope 的完整下载、SHA-256 和逐字节复核。本轮仅固件变更，双板构建、固件宿主测试与双板 0.5.8→0.5.9 真实线上 OTA 均已通过；
+> mac-test 经确认跳过（自动触发 run 已取消）。微雪项目页已更新并**提交审核，待官方审核**（公开页仍展示已发布的 0.5.8）。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -29,6 +29,10 @@
   DMG、appcast 与 Markdown 发布说明在 GitHub 和 ModelScope 保持同字节。详见 [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md)。
 
 ## 当前发布清单
+
+- v0.5.9（双板固件构建 640，Studio 保持 0.5.4 / build 17）稳定性与熄屏省电更新：录音停止幂等与提示音独立任务、音频句柄单例与播音泄漏修复、2.16 音频初始化容错与桌面点击命中修复、电源轨／共享 I²C／NVS 落盘加固；2.16 默认熄屏 LVGL 暂停与空闲 3s 关麦，双板按键空闲事件化唤醒；P2 轻睡因 USB Serial/JTAG 门禁关闭，正式版不编译 `PM_ENABLE`。
+  最终 `firmware-build` run `51225914669`、`firmware-host-test` run `51225914655` 均通过；mac-test run `51225914595` 按固件专用发布方案跳过并取消（`apps/` 未改动）。Release 7 项资产已发布为 Latest（`2026-12-23T02:24:28Z`）；受保护镜像 run `51227128629` 直传 ModelScope `v0.5.9/`，在 Latest 公开前先完成 `/dl/` 与 ModelScope 7 项资产完整下载、`SHA256SUMS.txt` 与逐字节复核；生产 stable 切换为 `19c31a39…561c` / `03a733cc…4f27`，Appcast 保持 0.5.4（SHA `7b400bfa…d8f3`）。
+  双板真实线上 OTA 均通过：2.16 官方 0.5.8/618→0.5.9 耗时 464.383s，最终 `ota_0 / 0.5.9 / 640 / idle`，`storageTotal`、SD 70 项与用药计划 v17（`storeEpoch=1, maxSeq=10`）保留；2.06 官方 0.5.8/618→0.5.9 耗时 330.695s，最终 `ota_1 / 0.5.9 / 640 / idle`，设置与 SD 0 文件保留。切渠道前双板另已通过本地候选生产签名 BLE OTA（2.06 用 399.281s、2.16 用 580.536s）。微雪项目页已更新 0.5.9 正文与双板合并镜像默认映射并**已提交审核，待官方审核**（公开页继续展示已发布的 0.5.8），证据见 `../docs/beecord/waveshare-upload-10/`。
 
 - v0.5.8（双板固件构建 618，Studio 保持 0.5.4 / build 17）热修复发布：修复 2.16 录音列表在清空／存储不可用／格式化分支后返回桌面或切页时访问已释放 LVGL 行对象的崩溃（清理列表时重置 `s_rows[]` 并加空指针保护）；保留 0.5.7 的 LVGL PSRAM 堆与主页日期调整；2.06 同步版本号重建。
   最终 `firmware-build` run `50633204126`、`firmware-host-test` run `50633204106` 均通过；mac-test run `50633204057` 按用户决定跳过并取消（本轮仅固件变更，Studio 未改动）。Release 7 项资产已发布为 Latest（`2026-12-20T13:52:45Z`）；受保护镜像 run `50633794305` 直传 ModelScope `v0.5.8/`，`/dl/` 与 ModelScope 的 7 项资产完整下载与摘要复核通过；生产 stable 切换为 `cb4000cd…8cfc` / `281d0f4d…c344`，Appcast 保持 0.5.4。
@@ -279,7 +283,7 @@ OTA 清单中的 BIN 是签名的**应用程序镜像**，包含应用描述和�
 ```bash
 gh workflow run modelscope-mirror.yml -f tag=v0.5.0
 # 仅固件发布时使用 7 项资产，不要求 Studio DMG / Appcast：
-gh workflow run modelscope-mirror.yml -f tag=v0.5.8 -f firmware_only=true
+gh workflow run modelscope-mirror.yml -f tag=v0.5.9 -f firmware_only=true
 ```
 
 默认仍校验 10 项 App＋固件资产；`firmware_only=true` 只校验双板 OTA／USB 镜像、清单／签名与 `SHA256SUMS.txt`。

@@ -1,8 +1,16 @@
 # Beecord Studio 正式发布流程
 
-> 状态：**双板固件 v0.5.8 / build 618 已发布（2026-12-20）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
+> 状态：**双板固件 v0.5.9 / build 640 已发布（2026-12-23）；Beecord Studio 保持 v0.5.4 / build 17，Appcast 不变**。
 > 下载入口统一为 `beecord.beeuc.com/dl/`，后续固定版本镜像默认通过受保护的 `modelscope-mirror.yml` 工作流发布。
 > 本文是生产发布操作清单；staging 版本、密钥和 feed 仅用于验证，不进入正式发布。
+
+v0.5.9 固件执行记录：
+- 源码提交 `0610d2d975b4afb93e03816abb3234116b9729eb`（tag `v0.5.9`；发布准备提交 `8d3ee44`）。双板固件为 `0.5.9 / build 640`：停止录音幂等与提示音独立任务（双板）、音频句柄单例复用与播音堆泄漏修复（双板）、2.16 音频 BSP 硬断言关闭与开麦失败回滚限次重试、2.16 桌面卡片装饰子项点击穿透修复、DCDC 电压轨守护与共享 I²C／PMIC 容错及 3.45V 低压停录兜底、电源历史 NVS 写失败回滚重试与 `saveErrors` 计数、2.16 PWR 2.5s 警告与松手取消、2.16 录音时长间距修正；熄屏省电方面，2.16 默认 `pm mode 1` 启用熄屏 LVGL 暂停与空闲约 3s 关麦（双参数同步不误重开、I²S TX 空闲静默），双板 `keyd` 空闲改为事件唤醒；**P2 芯片级轻睡因首拍轻睡致 USB Serial/JTAG 不可恢复断链已门禁关闭**（`LPM_P2_LIGHT_SLEEP_GATE_OPEN=0`），正式版 2.16 移除了 `sdkconfig.defaults` 中的 `PM_ENABLE`／`TICKLESS_IDLE`／`PM_PROFILING`。Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。
+- 本轮仅固件／文档变更，`apps/` 零改动，按用户批准方案跳过 mac-test（自动触发 run `51225914595` 已取消）。最终 `firmware-build` run `51225914669`、`firmware-host-test` run `51225914655` 均通过；双板在全新独立构建目录用各自 IDF（2.06 v5.4.4／2.16 v5.5.6）与 `BEECORD_OTA=ON` 生产 RSA-3072 密钥构建，`espsecure verify_signature --version 2`、合并 USB 镜像逐段校验（应用段与 OTA 包逐字节一致，拼法与 v0.5.8 官方合并包逐字节同构）、独立 Ed25519 清单验签、`validate_firmware_manifest.py` 与 7 项资产 `SHA256SUMS.txt`（SHA-256 `202d60be…d7c1`）均通过。
+- Release 只包含双板 OTA／USB 镜像、清单／签名与校验文件共 7 项资产，已发布为 Latest（`2026-12-23T02:24:28Z`）。流程采用零空窗顺序：先建 draft 传 7 资产，受保护镜像 run `51227128629` 使用 `firmware_only=true` 完成 GitHub 全量下载、元数据与摘要校验后直传 ModelScope `v0.5.9/`；在 Release 仍为 draft、线上 `stable.json` 仍为 0.5.8 时即完成 `/dl/` 固定路径与 ModelScope 直连的 7 项资产完整下载、逐字节一致、`SHA256SUMS.txt`、清单与独立 Ed25519 验签（本机直连 GitHub 资产 CDN 因本地网络超时未下通，GitHub 侧字节由镜像 runner 全量下载核对与 Release 元数据 `digest` 双重确认），随后再将 Release 设为 Latest 并切换 `stable.json*`，保证用户一发现新版本，固定版本下载地址已全部就绪。
+- 生产 `channels/stable.json*` 已切换到本次清单（SHA-256 `19c31a39…561c` / `03a733cc…4f27`），ModelScope 直连与 `/dl/` 均返回同字节；切换前线上 0.5.8 渠道已完整备份在 `build/channel-backup-pre-v0.5.9/`；`channels/appcast.xml` 在 ModelScope 与 `/dl/` 两侧均保持 v0.5.4 原字节（SHA-256 `7b400bfa…d8f3`）。
+- 切渠道前双板本地生产签名 BLE OTA（本地候选清单喂包，不碰线上渠道）已从官方 0.5.8/618 全部通过：2.06 官方 0.5.8/618（`ota_0`）→0.5.9/640（`ota_1`）用 399.281s，2.16 官方 0.5.8/618（`ota_1`）→0.5.9/640（`ota_0`）用 580.536s；两板设置、既有 SD 文件与 2.16 用药计划（`planVersion=17`）均保留，测试录音全删净。随后双板完成真实生产线上 OTA：2.16 官方 0.5.8/618（`ota_1`）→0.5.9/640（`ota_0`）线上 OTA 用 **464.383s**（包 SHA-256 `500620d5…17ee9` 验签一致），确认 `ota_0 / 0.5.9 / 640 / idle`，`storageTotal=63833325568`、SD 70 项与用药计划 `v17`（`storeEpoch=1, maxSeq=10`）保留；2.06 官方 0.5.8/618（`ota_0`）→0.5.9/640（`ota_1`）线上 OTA 用 **330.695s**，确认 `ota_1 / 0.5.9 / 640 / idle`，设置与 SD 原 0 文件保留（录音与计划在各自升级后均另经 BLE INFO_GET/LIST 核验）。
+- 微雪项目页：更新前核实 0.5.8 已公开（后台 `已发布`、公开页正文为 0.5.8，`待审核 0`）；直接更新正文版本段与双板 0.5.9 合并镜像（各自卡片默认绑定本型号新包，服务端 `sha256`／`size`／`product_ids` 与本地完全一致，重载后正文与标题简介持久化一致），页面确认 **`已提交审核，待官方审核`**（不是已公开；公开页继续展示已发布的 0.5.8）。证据在 `../docs/beecord/waveshare-upload-10/`；固件专用 tag 触发的 `studio-release` run `51226932751` 已取消，未修改 Appcast。
 
 v0.5.8 固件执行记录：
 - 源码提交 `21dac9b`（tag `v0.5.8`）。双板固件为 `0.5.8 / build 618`，2.16 修复录音列表清空／存储不可用／格式化后返回桌面或切页的 LVGL 行对象 use-after-free 崩溃（`desk_list.c` 清理列表时清空 `s_rows[]` 并加空指针保护）；保留 0.5.7 的 LVGL PSRAM 堆与主页日期调整；2.06 同步版本号重建；Studio 保持 `0.5.4 / build 17`，不生成新 Appcast 或 DMG。
