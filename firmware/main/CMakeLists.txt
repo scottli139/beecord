@@ -149,6 +149,9 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_IMAGE_NAME="${BEECOR
 if(BEECORD_DIAG_TEST_COMMANDS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_DIAG_TEST_COMMANDS=1)
 endif()
+if(BEECORD_UI_INJECT)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_UI_INJECT=1)
+endif()
 
 # 2.16 桌面端默认熄屏 30s（ux-desktop-2.16.md §4.5；settings.c 缺省 10s 保持手表不变）
 if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")

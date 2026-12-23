@@ -26,6 +26,11 @@ void desk_hanoi_fill_wcard_model(wcard_model_t *m, char *state, size_t state_cap
                                  char *desc, size_t desc_cap);
 uint32_t desk_hanoi_card_sig(void);
 
+#if defined(BEECORD_UI_INJECT) && defined(ESP_PLATFORM)
+// L4 实机只读诊断（仅 BEECORD_UI_INJECT 构建编入）：16 个 int32 槽见 .c 注释
+void desk_hanoi_debug_state(int32_t *out, size_t n);
+#endif
+
 #ifndef ESP_PLATFORM
 // 仿真测试只读查询与预设辅助（不进目标固件编译与符号表）
 const hanoi_model_t *desk_hanoi_sim_model(void);

@@ -1175,6 +1175,56 @@ void desk_hanoi_render(void)
     render_hanoi_now(false);
 }
 
+#if defined(BEECORD_UI_INJECT) && defined(ESP_PLATFORM)
+#include "board.h"
+#include "desk_icons.h"
+
+void desk_hanoi_debug_state(int32_t *out, size_t n)
+{
+    if (out == NULL || n < 16u) {
+        return;
+    }
+    board_display_lock(0);
+    out[0] = s_h.n;
+    out[1] = (int32_t)s_h.moves;
+    out[2] = hanoi_is_won(&s_h) ? 1 : 0;
+    out[3] = s_sel;
+    out[4] = s_confirm_reset ? 1 : 0;
+    out[5] = s_notice;
+    out[6] = s_h.hist_count;
+    out[7] = s_fx_active ? 1 : 0;
+    out[8] = (s_fx_timer != NULL && lv_timer_get_paused(s_fx_timer)) ? 1 : 0;
+    out[9] = (s_fly_crown == NULL || lv_obj_is_hidden(s_fly_crown)) ? 1 : 0;
+    out[10] = (s_win_crown == NULL || lv_obj_is_hidden(s_win_crown)) ? 1 : 0;
+    out[11] = s_win_crown != NULL ? (int32_t)lv_obj_get_style_opa(s_win_crown, LV_PART_MAIN) : 0;
+    out[12] = (s_fx_layer == NULL || lv_obj_is_hidden(s_fx_layer)) ? 1 : 0;
+    int32_t vis = 0;
+    int32_t bad_box = 0;
+    if (s_fx_layer != NULL && !lv_obj_is_hidden(s_fx_layer) && s_board != NULL) {
+        lv_area_t ba;
+        lv_obj_get_coords(s_board, &ba);
+        for (uint8_t i = 0u; i < H_FX_CONFETTI; i++) {
+            lv_obj_t *p = s_confetti[i];
+            if (p == NULL || lv_obj_is_hidden(p) ||
+                lv_obj_get_style_bg_opa(p, LV_PART_MAIN) == 0) {
+                continue;
+            }
+            vis++;
+            lv_area_t pa;
+            lv_obj_get_coords(p, &pa);
+            if (pa.x1 < ba.x1 + 18 || pa.x2 > ba.x2 - 18 ||
+                pa.y1 < ba.y1 + 18 || pa.y2 > ba.y2 - 22) {
+                bad_box++;
+            }
+        }
+    }
+    out[13] = vis;
+    out[14] = bad_box;
+    out[15] = (int32_t)desk_icons_pool_overflow_count();
+    board_display_unlock();
+}
+#endif
+
 #ifndef ESP_PLATFORM
 const hanoi_model_t *desk_hanoi_sim_model(void) { return &s_h; }
 int desk_hanoi_sim_selected(void) { return s_sel; }

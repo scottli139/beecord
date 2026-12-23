@@ -21,6 +21,146 @@
 
 static const char *TAG = "desk_console";
 
+#if defined(BEECORD_UI_INJECT)
+#include <unistd.h>
+#include "lvgl.h"
+#include "desk_hanoi.h"
+
+lv_obj_t *lv_indev_search_obj(lv_obj_t *obj, lv_point_t *point);
+
+static lv_indev_t *s_inj_indev;
+static volatile int32_t s_inj_x;
+static volatile int32_t s_inj_y;
+static volatile uint32_t s_inj_until_tick;
+static volatile bool s_inj_hold;
+
+static void ui_inj_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    bool down = s_inj_hold;
+    if (down && (int32_t)(lv_tick_get() - s_inj_until_tick) >= 0) {
+        down = false;
+        s_inj_hold = false;
+    }
+    data->point.x = (int16_t)s_inj_x;
+    data->point.y = (int16_t)s_inj_y;
+    data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static int ui_inj_ensure_indev(void)
+{
+    board_display_lock(0);
+    if (s_inj_indev == NULL) {
+        s_inj_indev = lv_indev_create();
+        if (s_inj_indev != NULL) {
+            lv_indev_set_type(s_inj_indev, LV_INDEV_TYPE_POINTER);
+            lv_indev_set_read_cb(s_inj_indev, ui_inj_read_cb);
+            lv_indev_set_display(s_inj_indev, lv_display_get_default());
+        }
+    }
+    board_display_unlock();
+    return s_inj_indev != NULL ? 0 : 1;
+}
+
+static int cmd_ui_inject(int argc, char **argv)
+{
+    if (strcmp(argv[1], "hstate") == 0) {
+#if defined(BEECORD_HAS_HANOI)
+        int32_t st[16];
+        desk_hanoi_debug_state(st, 16u);
+        printf("hstate n=%ld moves=%ld won=%ld sel=%ld cf=%ld notice=%ld hist=%ld "
+               "fx=%ld tmrp=%ld flyh=%ld sch=%ld scopa=%ld layh=%ld vis=%ld badbox=%ld icovf=%ld\n",
+               (long)st[0], (long)st[1], (long)st[2], (long)st[3], (long)st[4], (long)st[5],
+               (long)st[6], (long)st[7], (long)st[8], (long)st[9], (long)st[10], (long)st[11],
+               (long)st[12], (long)st[13], (long)st[14], (long)st[15]);
+        return 0;
+#else
+        printf("hstate unsupported\n");
+        return 1;
+#endif
+    }
+    if (strcmp(argv[1], "itap") == 0 && argc >= 4) {
+        if (screen_pwr_is_off()) {
+            printf("itap rejected: screen off\n");
+            return 1;
+        }
+        if (ui_inj_ensure_indev() != 0) {
+            return 1;
+        }
+        const int x = atoi(argv[2]);
+        const int y = atoi(argv[3]);
+        int hold_ms = argc >= 5 ? atoi(argv[4]) : 120;
+        if (x < 0 || x >= 480 || y < 0 || y >= 480) {
+            printf("itap coord out of range\n");
+            return 1;
+        }
+        if (hold_ms < 40) hold_ms = 40;
+        if (hold_ms > 1000) hold_ms = 1000;
+        s_inj_x = x;
+        s_inj_y = y;
+        s_inj_hold = true;
+        s_inj_until_tick = lv_tick_get() + (uint32_t)hold_ms;
+        usleep((useconds_t)(hold_ms + 180) * 1000u);
+        printf("itap done x=%d y=%d hold=%d\n", x, y, hold_ms);
+        return 0;
+    }
+    if (strcmp(argv[1], "idown") == 0 && argc >= 4) {
+        if (screen_pwr_is_off()) {
+            printf("idown rejected: screen off\n");
+            return 1;
+        }
+        if (ui_inj_ensure_indev() != 0) {
+            return 1;
+        }
+        const int x = atoi(argv[2]);
+        const int y = atoi(argv[3]);
+        s_inj_x = x;
+        s_inj_y = y;
+        s_inj_hold = true;
+        s_inj_until_tick = lv_tick_get() + 15000u; // 15s 安全兜底防卡按压
+        printf("idown armed x=%d y=%d\n", x, y);
+        return 0;
+    }
+    if (strcmp(argv[1], "iup") == 0) {
+        s_inj_hold = false;
+        usleep(180000);
+        printf("iup done\n");
+        return 0;
+    }
+    if (strcmp(argv[1], "hgrid") == 0 && argc >= 7) {
+        const int x = atoi(argv[2]);
+        const int y = atoi(argv[3]);
+        const int w = atoi(argv[4]);
+        const int h = atoi(argv[5]);
+        const int inset = atoi(argv[6]);
+        if (w <= 2 * inset || h <= 2 * inset || inset < 0) {
+            printf("hgrid bad rect\n");
+            return 1;
+        }
+        board_display_lock(0);
+        lv_point_t cpt = { .x = (int16_t)(x + w / 2), .y = (int16_t)(y + h / 2) };
+        lv_obj_t *ref = lv_indev_search_obj(lv_scr_act(), &cpt);
+        int ok = 0;
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+                lv_point_t pt = {
+                    .x = (int16_t)(x + inset + ((w - 2 * inset) * c) / 8),
+                    .y = (int16_t)(y + inset + ((h - 2 * inset) * r) / 8),
+                };
+                if (lv_indev_search_obj(lv_scr_act(), &pt) == ref) {
+                    ok++;
+                }
+            }
+        }
+        board_display_unlock();
+        printf("hgrid ref=%p ok=%d total=81 bad=%d\n", (void *)ref, ok, 81 - ok);
+        return (ref != NULL && ok == 81) ? 0 : 1;
+    }
+    printf("Usage: ui itap <x> <y> [ms] | ui idown <x> <y> | ui iup | ui hgrid <x> <y> <w> <h> <inset>\n");
+    return 1;
+}
+#endif
+
 static int cmd_screen(int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "mode") == 0) {
@@ -98,6 +238,13 @@ static int cmd_ui(int argc, char **argv)
         ui_debug_touch_dump();
         return 0;
     }
+#if defined(BEECORD_UI_INJECT)
+    if (argc >= 2 && (strcmp(argv[1], "itap") == 0 || strcmp(argv[1], "idown") == 0 ||
+                      strcmp(argv[1], "iup") == 0 || strcmp(argv[1], "hgrid") == 0 ||
+                      strcmp(argv[1], "hstate") == 0)) {
+        return cmd_ui_inject(argc, argv);
+    }
+#endif
     if (argc >= 3 && strcmp(argv[1], "page") == 0) {
         // 调试导航：ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|rec
         if (!ui_is_ready()) {
