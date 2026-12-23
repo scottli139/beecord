@@ -52,6 +52,12 @@ typedef struct {
     lv_opa_t toast_opa;
     lv_opa_t scrim_opa;
     bool card_border;
+    // 小组件贴纸徽章与 H1 按压令牌（DESIGN_SYSTEM §3A.1-B／§3A.2）
+    lv_color_t badge_violet_bg;
+    lv_color_t badge_violet_text;
+    lv_color_t action_pressed;
+    lv_color_t danger_card_pressed;
+    lv_color_t notice_card_pressed;
 } desk_palette_t;
 
 const desk_palette_t *desk_theme_palette(void);
@@ -115,6 +121,11 @@ uint16_t desk_theme_sync_button_height(void);
 #define D_TOAST_OPA (desk_theme_palette()->toast_opa)
 #define D_SCRIM_OPA (desk_theme_palette()->scrim_opa)
 #define D_CARD_BORDER (desk_theme_palette()->card_border)
+#define D_BADGE_VIOLET_BG (desk_theme_palette()->badge_violet_bg)
+#define D_BADGE_VIOLET_TEXT (desk_theme_palette()->badge_violet_text)
+#define D_ACTION_PRESSED (desk_theme_palette()->action_pressed)
+#define D_DANGER_CARD_PRESSED (desk_theme_palette()->danger_card_pressed)
+#define D_NOTICE_CARD_PRESSED (desk_theme_palette()->notice_card_pressed)
 
 #ifdef __cplusplus
 }

@@ -47,7 +47,8 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/ui_toast.c $(FW)/ui/screen_pwr.c $(FW)/ui/ui_rec.c \
            $(FW)/ui/desktop/desk_task.c $(FW)/ui/desktop/desk_shell.c \
            $(FW)/ui/desktop/desk_home.c $(FW)/ui/desktop/desk_list.c \
-           $(FW)/ui/desktop/desk_widgets.c $(FW)/ui/desktop/desk_med.c \
+           $(FW)/ui/desktop/desk_widgets.c $(FW)/ui/desktop/desk_wcard.c \
+           $(FW)/ui/desktop/desk_med.c \
            $(FW)/ui/desktop/desk_sync.c $(FW)/ui/desktop/desk_settings.c \
            $(FW)/ui/desktop/desk_appearance.c \
            $(FW)/ui/desktop/desk_rec.c $(FW)/ui/desktop/desk_overlay.c \

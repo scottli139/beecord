@@ -24,6 +24,9 @@ static const desk_palette_t s_palettes[DESK_THEME_COUNT] = {
         .control_border = HEX(0x4A4A50), .toast_bg = HEX(0x2C2C2E),
         .toast_border = HEX(0x414146), .scrim = HEX(0x000000), .amber_soft = HEX(0x342A16),
         .toast_opa = 248, .scrim_opa = 194, .card_border = false,
+        .badge_violet_bg = HEX(0x2A2440), .badge_violet_text = HEX(0xC4B5FD),
+        .action_pressed = HEX(0xE0961A), .danger_card_pressed = HEX(0x3B1B1E),
+        .notice_card_pressed = HEX(0x3D3216),
     },
     [DESK_THEME_PORCELAIN] = {
         .bg = HEX(0xF7F7F8), .card = HEX(0xFFFFFF), .card2 = HEX(0xECECEF),
@@ -39,6 +42,9 @@ static const desk_palette_t s_palettes[DESK_THEME_COUNT] = {
         .control_border = HEX(0xC5C5CA), .toast_bg = HEX(0xFFFFFF),
         .toast_border = HEX(0xC5C5CA), .scrim = HEX(0x101014), .amber_soft = HEX(0xFFF0D4),
         .toast_opa = 248, .scrim_opa = 97, .card_border = true,
+        .badge_violet_bg = HEX(0xEEEAFE), .badge_violet_text = HEX(0x5B3EC8),
+        .action_pressed = HEX(0xE0961A), .danger_card_pressed = HEX(0xF8DAD8),
+        .notice_card_pressed = HEX(0xFCE4B4),
     },
     [DESK_THEME_GRAPHITE] = {
         .bg = HEX(0x141416), .card = HEX(0x242427), .card2 = HEX(0x323237),
@@ -54,6 +60,9 @@ static const desk_palette_t s_palettes[DESK_THEME_COUNT] = {
         .control_border = HEX(0x55555D), .toast_bg = HEX(0x323236),
         .toast_border = HEX(0x55555D), .scrim = HEX(0x000000), .amber_soft = HEX(0x382D17),
         .toast_opa = 248, .scrim_opa = 168, .card_border = false,
+        .badge_violet_bg = HEX(0x2C2547), .badge_violet_text = HEX(0xC9BCFF),
+        .action_pressed = HEX(0xE0961A), .danger_card_pressed = HEX(0x472125),
+        .notice_card_pressed = HEX(0x47391C),
     },
 };
 

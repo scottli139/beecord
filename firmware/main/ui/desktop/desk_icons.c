@@ -345,6 +345,44 @@ static void draw_capsule(raster_t *r)
     }
 }
 
+// H1 线性补充图标（2px 圆头描边、无填充块）：SD 外框＋3 针脚、蓝牙符文、5 柱声波、对勾、暂停双线
+static const pt_t s_sd_outline_pts[] = {
+    { 6.5f, 3 }, { 14.5f, 3 }, { 19, 7.5f }, { 19, 19.5f },
+    { 18, 21 }, { 6, 21 }, { 5, 20 }, { 5, 5 }, { 6.5f, 3 },
+};
+static const pt_t s_sd_pin1_pts[] = { { 8.5f, 7 }, { 8.5f, 10 } };
+static const pt_t s_sd_pin2_pts[] = { { 11.5f, 7 }, { 11.5f, 10 } };
+static const pt_t s_sd_pin3_pts[] = { { 14.5f, 7 }, { 14.5f, 10 } };
+static const polyline_t s_sd_lines[] = {
+    { s_sd_outline_pts, 9 }, { s_sd_pin1_pts, 2 }, { s_sd_pin2_pts, 2 }, { s_sd_pin3_pts, 2 },
+};
+static const icon_path_t s_sd_path = { .lines = s_sd_lines, .line_count = 4 };
+
+static const pt_t s_bt_pts[] = {
+    { 7, 7 }, { 17, 17 }, { 12, 22 }, { 12, 2 }, { 17, 7 }, { 7, 17 },
+};
+static const polyline_t s_bt_lines[] = { { s_bt_pts, 6 } };
+static const icon_path_t s_bt_path = { .lines = s_bt_lines, .line_count = 1 };
+
+static const pt_t s_w1_pts[] = { { 4, 10 }, { 4, 14 } };
+static const pt_t s_w2_pts[] = { { 8, 6 }, { 8, 18 } };
+static const pt_t s_w3_pts[] = { { 12, 3 }, { 12, 21 } };
+static const pt_t s_w4_pts[] = { { 16, 7 }, { 16, 17 } };
+static const pt_t s_w5_pts[] = { { 20, 10 }, { 20, 14 } };
+static const polyline_t s_wave_lines[] = {
+    { s_w1_pts, 2 }, { s_w2_pts, 2 }, { s_w3_pts, 2 }, { s_w4_pts, 2 }, { s_w5_pts, 2 },
+};
+static const icon_path_t s_wave_path = { .lines = s_wave_lines, .line_count = 5 };
+
+static const pt_t s_check_pts[] = { { 5.5f, 12.5f }, { 9.5f, 16.5f }, { 18.5f, 7.5f } };
+static const polyline_t s_check_lines[] = { { s_check_pts, 3 } };
+static const icon_path_t s_check_path = { .lines = s_check_lines, .line_count = 1 };
+
+static const pt_t s_p1_pts[] = { { 9, 5 }, { 9, 19 } };
+static const pt_t s_p2_pts[] = { { 15, 5 }, { 15, 19 } };
+static const polyline_t s_pause_lines[] = { { s_p1_pts, 2 }, { s_p2_pts, 2 } };
+static const icon_path_t s_pause_path = { .lines = s_pause_lines, .line_count = 2 };
+
 static const icon_path_t *path_of(desk_icon_t icon)
 {
     switch (icon) {
@@ -368,6 +406,16 @@ static const icon_path_t *path_of(desk_icon_t icon)
         return &s_nav_sync_path;
     case DESK_ICON_NAV_SETTINGS:
         return &s_nav_gear_path;
+    case DESK_ICON_SD:
+        return &s_sd_path;
+    case DESK_ICON_BT:
+        return &s_bt_path;
+    case DESK_ICON_WAVE:
+        return &s_wave_path;
+    case DESK_ICON_CHECK:
+        return &s_check_path;
+    case DESK_ICON_PAUSE:
+        return &s_pause_path;
     case DESK_ICON_POWER:
     default:
         return &s_power_path;
@@ -376,7 +424,7 @@ static const icon_path_t *path_of(desk_icon_t icon)
 
 // draw_buf 池：canvas 析构不释放 draw_buf；按 (icon,size,color) 复用，避免动态
 // 重建页面/提醒层时反复分配泄漏（同时保持 canvas 析构对 draw_buf 的安全引用）。
-#define ICON_BUF_POOL 16u
+#define ICON_BUF_POOL 32u
 typedef struct {
     bool used;
     desk_icon_t icon;
@@ -385,6 +433,8 @@ typedef struct {
     lv_draw_buf_t *buf;
 } icon_buf_entry_t;
 static icon_buf_entry_t s_icon_bufs[ICON_BUF_POOL];
+static uint32_t s_pool_overflow;
+
 
 static lv_draw_buf_t *icon_buf_lookup(desk_icon_t icon, uint16_t size, lv_color_t color)
 {
@@ -505,7 +555,8 @@ static lv_draw_buf_t *icon_buf_new(desk_icon_t icon, uint16_t size, lv_color_t c
             return draw_buf;
         }
     }
-    return draw_buf; // 池满：仍返回可用缓冲（不覆盖，极端情况退化为原分配）
+    s_pool_overflow++; // 池满兜底不入池：计数暴露给 sim 断言必须为 0（避免不可回收缓冲静默累积）
+    return draw_buf;
 }
 
 static void icon_canvas_delete_cb(lv_event_t *e)
@@ -584,4 +635,20 @@ lv_obj_t *desk_symbol_create(lv_obj_t *parent, const char *symbol, const lv_font
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_color(label, color, 0);
     return label;
+}
+
+uint32_t desk_icons_pool_overflow_count(void)
+{
+    return s_pool_overflow;
+}
+
+uint32_t desk_icons_pool_used_count(void)
+{
+    uint32_t n = 0;
+    for (uint8_t i = 0; i < ICON_BUF_POOL; i++) {
+        if (s_icon_bufs[i].used) {
+            n++;
+        }
+    }
+    return n;
 }

@@ -24,6 +24,11 @@ typedef enum {
     DESK_ICON_NAV_LIST,   // 底部导航：录音
     DESK_ICON_NAV_SYNC,   // 底部导航：同步
     DESK_ICON_NAV_SETTINGS, // 底部导航：设置
+    DESK_ICON_SD,      // 存储卡（H1 存储卡徽章）
+    DESK_ICON_BT,      // 蓝牙符文（H1 顶栏线性状态）
+    DESK_ICON_WAVE,    // 声波竖条（H1 最近录音徽章）
+    DESK_ICON_CHECK,   // 对勾（已同步／完成线性图标）
+    DESK_ICON_PAUSE,   // 暂停双竖线（H1 暂停状态圆底）
 } desk_icon_t;
 
 // 创建图标（size 为边长 px；颜色即描边／填充色；返回 canvas 对象）
@@ -34,6 +39,9 @@ void desk_icon_recolor(lv_obj_t *canvas, lv_color_t color);
 void desk_icon_update(lv_obj_t *canvas, desk_icon_t icon, uint16_t size, lv_color_t color);
 
 // 创建 LV_SYMBOL 图标标签（font 须含符号字形，如 &lv_font_montserrat_20）
+uint32_t desk_icons_pool_overflow_count(void);
+uint32_t desk_icons_pool_used_count(void);
+
 lv_obj_t *desk_symbol_create(lv_obj_t *parent, const char *symbol, const lv_font_t *font,
                              lv_color_t color);
 
