@@ -214,6 +214,10 @@ CI 门禁 `mac-test`（GitHub Actions，macos-26 + Xcode 26.6）执行 SwiftPM �
    `allowsHitTesting(false)`：事件监听与鼠标命中解耦，否则原生承载层会拦截 Canvas 的点击和拖动。
 5. **自然播完（2026-12-02）**：后端 seek 回 0 并保持 `paused`，显式 `stop()` 才进入 `idle`；
    再次播放不重新载入文件。Mock 状态机与真实 AVAudioEngine UITest 均覆盖“播完→不切换录音→重播”。
+6. **播放进度延迟补偿（0.5.10）**：`AVAudioEngineBackend.currentPosition()` 以 `playerTime` 为基础减去实时读取的
+   `playerNode.outputPresentationLatency`（涵盖下游 `AVAudioUnitTimePitch` 缓冲延迟与当前输出设备呈现延迟），
+   `PlaybackPositionTracker` 只对实时 `playerTime` 分支扣减一次并做非负钳制；暂停快照直接返回、不二次扣减。
+   修复此前进度比实际发声超前导致波形提前越过指示线的问题。
 
 ### 5.2 SyncEngine
 

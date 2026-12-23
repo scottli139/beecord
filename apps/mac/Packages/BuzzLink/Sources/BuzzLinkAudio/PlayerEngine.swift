@@ -243,10 +243,15 @@ struct PlaybackPositionTracker: Equatable {
         pausedPosition = nil
     }
 
-    func position(playerTime: AVAudioTime?, fallbackSampleRate: Double) -> TimeInterval {
+    func position(
+        playerTime: AVAudioTime?,
+        fallbackSampleRate: Double,
+        presentationLatency: TimeInterval = 0
+    ) -> TimeInterval {
         if let pausedPosition { return pausedPosition }
         guard let playerTime, playerTime.sampleRate > 0 else { return offset }
-        return offset + Double(playerTime.sampleTime) / playerTime.sampleRate
+        let latency = presentationLatency.isFinite && presentationLatency > 0 ? presentationLatency : 0
+        return max(0, offset + Double(playerTime.sampleTime) / playerTime.sampleRate - latency)
     }
 }
 
@@ -323,7 +328,8 @@ public final class AVAudioEngineBackend: AudioPlaybackBackend, @unchecked Sendab
             .flatMap { playerNode.playerTime(forNodeTime: $0) }
         return positionTracker.position(
             playerTime: playerTime,
-            fallbackSampleRate: audioFile.processingFormat.sampleRate
+            fallbackSampleRate: audioFile.processingFormat.sampleRate,
+            presentationLatency: playerNode.outputPresentationLatency
         )
     }
 
