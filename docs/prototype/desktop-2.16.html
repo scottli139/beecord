@@ -452,7 +452,7 @@ body.theme-porcelain .dialog{box-shadow:0 12px 32px rgba(16,16,20,.16)}
 .appearance-copy span{display:block;margin-top:6px;color:var(--text2);font-size:13px;line-height:1.45}
 .appearance-check{width:22px;height:22px;flex:none;color:var(--amber)}
 .appearance-note{margin-top:12px;color:var(--text2);font-size:13px;line-height:1.55;text-align:center}
-/* 首页 H1 视觉升级预览（独立场景 home-v2-h1*，不作用于任何已确认核心基线场景）。
+/* 首页 H1 正式原型视觉（作用于 home 与全部 home-* 主页场景，以及对应状态对照场景）。
    外框沿用 .home-content 与既有高度（modern clock 100/rec 76/stats 70/recent 64；classic 84/68/62/54），卡内新增元素按 4px 刻度。 */
 .h1-statusbar{display:flex;align-items:center;justify-content:space-between}
 .h1-ble{display:inline-flex;align-items:center;gap:4px;color:var(--text2);font-size:12px;line-height:16px}
@@ -625,7 +625,7 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 </div>
 </section>
 <section class="panel-card">
-<h2>首页 H1 视觉升级预览（独立评审场景）</h2>
+<h2>首页 H1 基线状态对照（H1 已并入 home）</h2>
 <div class="scene-groups">
 <button class="panel-button" data-scene="home-v2-h1">H1 · 空闲常态</button>
 <button class="panel-button" data-scene="home-v2-h1-recording">H1 · 录音中电平</button>
@@ -634,7 +634,7 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 <button class="panel-button" data-scene="home-v2-h1-synced">H1 · 全部已同步</button>
 <button class="panel-button" data-scene="home">回到原 home 基线</button>
 </div>
-<p style="margin-top:10px">H1 预览默认显示生产五项导航；原 <code>home</code> 等 30 个核心基线场景完全未改。在 H1 录音页面试点面板 <code>KEY3 · 双击</code> 可在“录音中 ↔ 已暂停”间切换，观察标题、颜色与电平柱归零变化；统计卡与最近行本版仅展示不可点。</p>
+<p style="margin-top:10px">H1 已并入正式原型 <code>home</code> 基线：<code>home</code> 与 6 个 <code>home-*</code> 核心主页场景均使用 H1 布局和生产五项导航。上面按钮保留常用状态直达对照（“空闲常态”与 <code>home</code> 一致）。按 <code>KEY3 · 双击</code> 可原地切换“录音中 ↔ 已暂停”；统计卡与最近行本版仅展示不可点。生产固件未改。</p>
 </section>
 <section class="panel-card">
 <h2>外观评审（P0 已确认 · P3 已落地）</h2>
@@ -662,7 +662,7 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 </div>
 </section>
 <section class="panel-card"><h2>当前状态</h2><div class="status-readout" id="status-readout">—</div></section>
-<section class="panel-card"><h2>原型边界</h2><ul><li>首页 H1 预览（<code>home-v2-h1*</code>）只借用仪表化图形与状态胶囊，不放卡通贴纸；外框高度与坐标同生产主页，补充主按钮按压色、暂停态“已暂停”修正、录音电平微柱与统计卡线性图标徽章。仍只改原型，固件未动，30 个核心基线场景逐像素未变。</li><li>本轮视觉评审稿：小组件通栏卡改用“48px 徽章底座＋贴纸插画＋大数字小单位＋右侧图形小件”五槽模板；贴纸插画仅用于小组件徽章槽与通关反馈，底部导航／按钮／页头功能图标仍为 2px 线性。生产固件未改，W1 卡面若上生产需单独评审拍板。</li><li>多小组件扩展规则：工具／提醒类在前、娱乐类在后；1～2 张卡不滚动，≥3 张卡列表内部纵向滚动、页脚与底部导航固定。三张／四张扩展预览场景仅验证版式与排序，W2／W3 功能本身仍未确认。</li><li>汉诺塔通关特效为纯 HTML 原型演示：完全静音、约 1.2 秒自动落终态、固定 20 粒对象池复用；撤销、切页、熄屏、浮层覆盖、换肤立即中止，只保留静态皇冠，不重播。后续须用户明确启动开发指令才可写固件代码。</li><li>生产固件自 W1 起固定显示五项导航（桌面／录音／小组件／同步／设置）；原型仅在小组件场景或显式 <code>widgets=1</code> 时显示第五项，用于保留已确认的四项导航核心基线截图。</li><li>吃药打卡 W1 已随固件发布；W2／W3 未确认；汉诺塔原型与规则已于 2026-12-23 评审通过，但用户决定暂不启动开发，三者均不新增到当前生产小组件页。</li><li>汉诺塔已评审原型采用纯触控点柱：RAM 棋局、撤销上限 128 步、无游戏提示音、不豁免 30 秒自动熄屏；实体录音键与全局浮层优先级不变。后续须用户明确启动开发指令才可写固件代码。</li><li>录音中提醒只显示不发声；高于提醒的系统浮层不被遮挡。</li><li>补登与回改按单项进行，不覆盖同组其他项；未到时不能提前打卡。</li><li>录音期间打卡暂存并显示“待保存”，停止录音后自动保存。</li><li>时间异常（跳变）与未对时同样暂停提醒并禁用操作。</li><li>首版无设备端播放、转写和删除；数据均为 mock。</li><li>提示音、计划内容与时间均为排版 mock。</li></ul></section>
+<section class="panel-card"><h2>原型边界</h2><ul><li>首页 H1 已于 2026-12-23 提升为正式原型 <code>home</code> 基线：<code>home</code> 与 6 个 <code>home-*</code> 核心主页场景均使用 H1 布局与生产五项导航（含主按钮按压色、暂停态“已暂停”修正、录音电平微柱、统计卡线性徽章与容量细轨）；其余 23 个核心场景保持原基线不变，生产固件未改。</li><li>本轮视觉评审稿：小组件通栏卡改用“48px 徽章底座＋贴纸插画＋大数字小单位＋右侧图形小件”五槽模板；贴纸插画仅用于小组件徽章槽与通关反馈，底部导航／按钮／页头功能图标仍为 2px 线性。生产固件未改，W1 卡面若上生产需单独评审拍板。</li><li>多小组件扩展规则：工具／提醒类在前、娱乐类在后；1～2 张卡不滚动，≥3 张卡列表内部纵向滚动、页脚与底部导航固定。三张／四张扩展预览场景仅验证版式与排序，W2／W3 功能本身仍未确认。</li><li>汉诺塔通关特效为纯 HTML 原型演示：完全静音、约 1.2 秒自动落终态、固定 20 粒对象池复用；撤销、切页、熄屏、浮层覆盖、换肤立即中止，只保留静态皇冠，不重播。后续须用户明确启动开发指令才可写固件代码。</li><li>生产固件自 W1 起固定显示五项导航（桌面／录音／小组件／同步／设置）；原型仅在小组件场景或显式 <code>widgets=1</code> 时显示第五项，用于保留已确认的四项导航核心基线截图。</li><li>吃药打卡 W1 已随固件发布；W2／W3 未确认；汉诺塔原型与规则已于 2026-12-23 评审通过，但用户决定暂不启动开发，三者均不新增到当前生产小组件页。</li><li>汉诺塔已评审原型采用纯触控点柱：RAM 棋局、撤销上限 128 步、无游戏提示音、不豁免 30 秒自动熄屏；实体录音键与全局浮层优先级不变。后续须用户明确启动开发指令才可写固件代码。</li><li>录音中提醒只显示不发声；高于提醒的系统浮层不被遮挡。</li><li>补登与回改按单项进行，不覆盖同组其他项；未到时不能提前打卡。</li><li>录音期间打卡暂存并显示“待保存”，停止录音后自动保存。</li><li>时间异常（跳变）与未对时同样暂停提醒并禁用操作。</li><li>首版无设备端播放、转写和删除；数据均为 mock。</li><li>提示音、计划内容与时间均为排版 mock。</li></ul></section>
 </aside>
 </main>
 <script>
@@ -679,7 +679,7 @@ const p2=n=>String(Math.max(0,Math.floor(n))).padStart(2,"0");
 function duration(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?p2(h)+":":"")+p2(m)+":"+p2(x)}
 const sceneGroups=[
 ["桌面",[["home","桌面 · 常态"],["home-charging","桌面 · 充电中"],["home-unset","桌面 · 未对时"],["home-recording","桌面 · 后台录音"],["home-low","桌面 · 低电"],["home-no-card","桌面 · 无存储卡"],["home-recovered","桌面 · 断电恢复"]]],
-["首页 H1 视觉升级预览（评审稿，核心基线未改）",[["home-v2-h1","首页 H1 · 空闲常态"],["home-v2-h1-recording","首页 H1 · 录音中（电平柱）"],["home-v2-h1-paused","首页 H1 · 已暂停（状态修正）"],["home-v2-h1-low","首页 H1 · 低电提醒"],["home-v2-h1-synced","首页 H1 · 全部已同步"]]],
+["主页 H1 状态对照（H1 已并入 home 基线）",[["home-v2-h1","主页对照 · 空闲常态（同 home）"],["home-v2-h1-recording","主页对照 · 录音中"],["home-v2-h1-paused","主页对照 · 已暂停"],["home-v2-h1-low","主页对照 · 低电"],["home-v2-h1-synced","主页对照 · 全部已同步"]]],
 ["录音",[["rec","录音 · 进行中与标记"],["rec-paused","录音 · 已暂停"],["rec-stop","录音 · 停止确认"],["rec-error","录音 · 异常停止"]]],
 ["录音列表",[["list","列表 · 多页滚动"],["list-empty","列表 · 空态"],["list-long","列表 · 长文件名"],["list-no-card","列表 · 无存储卡"]]],
 ["同步",[["sync-off","同步 · 已关闭"],["sync-window","同步 · 60 秒窗口"],["sync-connected","同步 · 已连接"],["sync-download","同步 · 下载中"],["sync-wait","同步 · 等待完成确认"],["sync-error","同步 · 开启失败"]]],
@@ -717,7 +717,7 @@ function hanoiPreset(n,count){const h=freshHanoi(n);for(const [f,t] of hanoiCano
 // 差一步预设：perfect=true 为 4 层 14 步（B→C 后 15 步完美通关）；false 插入真实 B→A→B 两步往返，使 B→C 后 17 步普通通关。
 function hanoiNearWinPreset(perfect=true){const h=freshHanoi(4),seq=hanoiCanonical(4);for(const [f,t] of seq.slice(0,8))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");if(!perfect){if(hanoiTryMove(h,1,0)!=="ok"||hanoiTryMove(h,0,1)!=="ok")throw new Error("往返预设失败")}for(const [f,t] of seq.slice(8,14))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");return h}
 const sticker=(id,vb="0 0 48 48",cls="w-sticker")=>`<svg class="${cls}" viewBox="${vb}" aria-hidden="true"><use href="#${id}"/></svg>`;
-function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,widgetListMode:"",homeV2:false,showWidgets:false,pendingReminder:false}}
+function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需"},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,widgetListMode:"",showWidgets:false,pendingReminder:false}}
 const MED_TODAY="12-08",MED_DOW=1; // 设备 mock 今天：12-08 周二（0=周一 … 6=周日）
 function newMedSlot(id,label,time,items,opt={}){return{id,label,time,daysMask:opt.daysMask===undefined?127:opt.daysMask,enabled:opt.enabled!==false,crossDay:!!opt.crossDay,dateLabel:opt.dateLabel||"",items:items.map(([id,name,dose,status])=>({id,name,dose,status:status||"notdue",auto:false,updatedAt:""})),snoozed:false,snoozeBlocked:"",promptCount:0,updatedAt:""}}
 function freshMed(){return{timeValid:true,timeSuspect:false,synced:true,pendingSync:0,unsaved:0,selectedSlot:0,view:"main",amendMode:"amend",amendItem:-1,timeChanged:false,planUpdated:false,wokeFromOff:false,multiDue:0,slots:[
@@ -727,7 +727,7 @@ newMedSlot("dinner","晚餐后","18:30",[["ca","钙片","1 片","notdue"]]),
 newMedSlot("bed","睡前","23:40",[["mg","镁","1 片","notdue"]],{enabled:false})
 ]}}
 function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);toastTimer=null;formatTimer=null;syncTimer=null}
-function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name.startsWith("home-v2-");S.homeV2=name.startsWith("home-v2-");
+function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name==="home"||name.startsWith("home-");
 if(name==="home-unset")S.timeValid=false;
 if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
 if(name==="home-low")S.battery=12;
@@ -803,15 +803,10 @@ function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.to
 function statusbar(){const bleOn=["connected","download","wait"].includes(S.ble),bleWindow=S.ble==="window";return`<div class="statusbar"><div class="status-group"><i class="status-dot ${bleOn?"on":bleWindow?"window":""}"></i><span>${bleOn?"BLE 已连接":bleWindow?"BLE 可连接":"BLE"}</span></div><div class="status-group"><span>${S.battery}%</span><span class="battery ${S.battery<15?"low":""}"><i style="width:${S.battery}%"></i></span>${S.charging?`<span class="charging-mark" title="充电中" aria-label="充电中">${icon("charge")}</span>`:""}</div></div>`}
 function nav(active){const items=[["home","home","桌面"],["list","list","录音"],["sync","sync","同步"],["settings","settings","设置"]];if(S.showWidgets)items.splice(2,0,["widgets","widgets","小组件"]);return`<nav class="nav ${S.showWidgets?"five":""}" aria-label="主导航">${items.map(([page,ic,label])=>`<button data-page="${page}" class="${active===page?"active":""}" aria-current="${active===page?"page":"false"}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`}
 function pageHead(title,count=""){return`<div class="page-head"><h1 class="page-title">${title}${count?`<span class="page-subtitle">${count}</span>`:""}</h1><span class="page-meta">${S.battery}% · ${S.ble==="off"?"BLE 关闭":"BLE 开启"}</span></div>`}
-function homeBaseline(){let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
-const unavailable=S.storage!=="mounted";
-const record=S.rec?`<button class="record-button active" data-action="open-rec"><span class="record-icon">${icon("mic")}</span><span><b>录音中 · <span data-rec-clock>${duration(S.rec.elapsed)}</span></b><small>返回录音页查看、暂停或标记</small></span><span class="record-arrow">›</span></button>`:`<button class="record-button ${unavailable?"unavailable":""}" data-action="start-rec" aria-disabled="${unavailable}"><span class="record-icon">${icon("mic")}</span><span><b>开始录音</b><small>${unavailable?"请先检查存储卡":"轻点开始，或按录音键"}</small></span><span class="record-arrow">›</span></button>`;
-const recent=S.storage==="mounted"?S.files[0]:null;return`<section class="view">${statusbar()}<div class="home-content"><div class="clock"><div class="clock-time">${S.timeValid?"14:32:08":"--:--:--"}</div><div class="clock-date">${S.timeValid?"12月8日 周二":"未对时 · 连接 Studio 自动对时"}</div></div>${notice}${record}<div class="stats"><div class="stat"><div class="stat-label">存储</div><div class="stat-value ${unavailable?"danger":""}">${S.storage==="mounted"?"38% 可用":S.storage==="unavailable"?"无存储卡":"需检查"}</div></div><div class="stat"><div class="stat-label">待同步</div><div class="stat-value">${S.storage==="mounted"?pending()+" 条":"--"}</div></div></div><div class="recent">${icon("list")}<div class="recent-main"><b>${recent?recent.name:S.storage==="mounted"?"还没有录音":"存储不可用"}</b><span>${recent?`${recent.date} · ${duration(recent.seconds)}`:S.storage==="mounted"?"轻点上方按钮录下第一段":"检查存储卡后可读取录音"}</span></div>${recent?`<span class="${recent.synced?"sync-check":"file-state"}">${recent.synced?"✓ 已同步":"待同步"}</span>`:""}</div></div></section>${nav("home")}`}
-function home(){if(S.homeV2)return homeH1();return homeBaseline()}
 const H1_BAR_COUNT=20;
 function h1MeterHeights(phase,flat){if(flat)return Array.from({length:H1_BAR_COUNT},()=>3);return Array.from({length:H1_BAR_COUNT},(_,i)=>{const w=Math.abs(Math.sin(phase*.83+i*.55))*.65+Math.abs(Math.sin(phase*1.91-i*.37))*.35;return 3+Math.round(w*17)})}
 let h1MeterPhase=params.has("meterPhase")?(parseInt(params.get("meterPhase"),10)||0):0;
-function h1MeterActive(){return !!(S&&S.page==="home"&&S.homeV2&&S.rec&&!S.rec.paused&&!S.rec.failed&&!S.screenOff&&!S.overlay)}
+function h1MeterActive(){return !!(S&&S.page==="home"&&S.rec&&!S.rec.paused&&!S.rec.failed&&!S.screenOff&&!S.overlay)}
 function h1MeterHtml(){
   const active=h1MeterActive(),hs=h1MeterHeights(h1MeterPhase,!active);
   return`<span class="h1-meter${active?"":" paused"}" aria-hidden="true">${hs.map(h=>`<i data-h1-bar style="height:${h}px"></i>`).join("")}</span>`;
@@ -834,7 +829,7 @@ function h1RecentHtml(){
   if(!recent)return`<div class="recent h1-recent"><span class="h1-recent-badge">${icon("wave")}</span><div class="recent-main"><b>还没有录音</b><span>轻点上方按钮录下第一段</span></div></div>`;
   return`<div class="recent h1-recent"><span class="h1-recent-badge">${icon("wave")}</span><div class="recent-main"><b>${recent.name}</b><span>${recent.date} · ${duration(recent.seconds)}</span></div><span class="h1-sync-pill ${recent.synced?"ok":"pending"}">${recent.synced?"✓ 已同步":"待同步"}</span></div>`;
 }
-function homeH1(){
+function home(){
   let notice="";if(S.battery<15)notice=`<div class="notice">${icon("alert")}<span>电量偏低，请连接电源</span></div>`;else if(S.storage!=="mounted")notice=`<div class="notice danger">${icon("alert")}<span>${S.storage==="unavailable"?"无存储卡，录音暂不可用":"存储卡需要检查，录音暂不可用"}</span></div>`;else if(S.toastSticky)notice="";
   return`<section class="view h1-home">${h1Statusbar()}<div class="home-content"><div class="clock"><div class="clock-time">${S.timeValid?"14:32:08":"--:--:--"}</div><div class="clock-date">${S.timeValid?"12月8日 周二":"未对时 · 连接 Studio 自动对时"}</div></div>${notice}${h1RecButton()}${h1StatsHtml()}${h1RecentHtml()}</div></section>${nav("home")}`;
 }
@@ -951,7 +946,7 @@ function startHanoiCelebration(){
     {transform:`translate(${sx}px,${sy}px) scale(1)`,opacity:1,offset:.46,easing:"cubic-bezier(.45,0,.55,1)"},
     {transform:`translate(${ex}px,${ey}px) scale(.45)`,opacity:1,offset:1}
   ],{duration:520,easing:"linear",fill:"forwards"}));
-  hanoiFxTimers.push(setTimeout(()=>{flyer.style.display="none";screen.classList.remove("hanoi-fx-flying")},505));
+  hanoiFxTimers.push(setTimeout(()=>{flyer.style.display="none";screen.classList.remove("hanoi-fx-flying")},500));
   hanoiFxTimers.push(setTimeout(()=>endHanoiCelebration(),1200));
 }
 function demoHanoiWin(perfect){endHanoiCelebration();const q=new URLSearchParams(location.search);q.set("scene","hanoi-near-win");history.replaceState(null,"","?"+q.toString());S.scene="hanoi-near-win";S.showWidgets=true;S.showHanoiCard=true;S.page="hanoi";S.overlay=null;S.screenOff=false;S.toast="";S.hanoi=hanoiNearWinPreset(perfect);$("scene-select").value=S.scene;render();hanoiTapPeg(1);hanoiTapPeg(2)}
@@ -988,7 +983,7 @@ const actions={
 "theme-select":el=>selectTheme(el.dataset.theme),
 "level-calibrate":()=>{if(S.rec)return;S.level={pitch:0,roll:0,calibrated:true};showToast("已校准当前位置")},
 "hanoi-peg":el=>hanoiTapPeg(Number(el.dataset.peg)),
-"hanoi-diff":el=>{const n=Number(el.dataset.level);if(!Number.isInteger(n)||n<3||n>6)return;if(S.hanoi.moves>0&&!hanoiWon(S.hanoi))return;S.hanoi=freshHanoi(n);render()},
+"hanoi-diff":el=>{const n=Number(el.dataset.level);S.hanoi.confirmReset=false;if(!Number.isInteger(n)||n<3||n>6)return;if(S.hanoi.moves>0&&!hanoiWon(S.hanoi))return;S.hanoi=freshHanoi(n);render()},
 "hanoi-undo":()=>{if(hanoiUndo(S.hanoi)){S.hanoi.selected=null;S.hanoi.notice="";S.hanoi.confirmReset=false}render()},
 "hanoi-reset":()=>{const h=S.hanoi;if(h.moves>0&&!hanoiWon(h)&&!h.confirmReset){h.confirmReset=true;h.selected=null;h.notice=""}else S.hanoi=freshHanoi(h.n);render()},
 "format-manual":()=>{if(S.rec||["download","wait"].includes(S.ble)){showToast("录音或同步中，暂不可格式化");return}if(S.storage!=="mounted"){showToast("无可用存储卡，无法格式化");return}S.overlay="manual-format";render()},

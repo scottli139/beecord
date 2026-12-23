@@ -1,6 +1,7 @@
-# Beecord UX 设计系统（Design System）v1.51
+# Beecord UX 设计系统（Design System）v1.52
 
-> 状态：**v1.51（2026-12-23：2.16 首页 H1 精致仪表化独立预览原型）**：用户认可首页 H1 方向并决定先试原型。新增 §3A.2 首页 H1 预览规范（外框几何零位移、主按钮按压态、暂停态“已暂停”修正、录音电平微柱、统计卡线性徽章与容量细轨、最近行状态 pill 与线性图标徽章，以及 `ICON_BUF_POOL` 容量约束），并在 `ux-desktop-2.16.md` §4.8／§8.5 补 5 个独立预览场景与 7 张参考图。**H1 原型视觉已于当日经用户看图确认定稿（原型评审通过）**；只改 HTML 原型与文档，30 个核心基线场景像素未变、生产固件未改。
+> 状态：**v1.52（2026-12-23：H1 正式提升为原型 home 基线）**：按用户明确指令，首页 H1 已正式并入 `prototype/desktop-2.16.html` 的唯一 `home()` 主渲染器：`home` 与 6 个 `home-*` 核心主页场景更新为 H1 布局并默认显示生产五项导航（核心场景数仍为 30），其余 23 个非主页核心场景保持原基线不变；6 张正式主页基线 PNG 已重拍入库并读图核验（暖瓷常态与低电和 H1 参考图逐字节一致）。提升后 CDP 复验 `90/90` 项通过（含 252 个场景×主题组合冒烟、非主页基线像素／弹窗本体核对）。**只改 HTML 原型、截图与文档，生产固件仍未改，固件实现须用户另行明确下令**。
+> v1.51（2026-12-23：2.16 首页 H1 精致仪表化独立预览原型）：用户认可首页 H1 方向并决定先试原型。新增 §3A.2 首页 H1 预览规范（外框几何零位移、主按钮按压态、暂停态“已暂停”修正、录音电平微柱、统计卡线性徽章与容量细轨、最近行状态 pill 与线性图标徽章，以及 `ICON_BUF_POOL` 容量约束），并在 `ux-desktop-2.16.md` §4.8／§8.5 补 5 个独立预览场景与 7 张参考图。**H1 原型视觉已于当日经用户看图确认定稿（原型评审通过）**；只改 HTML 原型与文档，30 个核心基线场景像素未变、生产固件未改。
 > v1.50（2026-12-23：2.16 小组件贴纸徽章卡、通用多卡扩展与通关特效原型）：用户认可“软糖贴纸风”卡面与“棋盘内彩纸＋皇冠入槽”静音限时通关方向，并确认按后续更多小组件扩展。新增 §3A.1 五槽位通用卡模板、4 组徽章色令牌、多卡排序与滚动规则、SVG→`RGB565A8` 单一图源资产管线与 L0–L3 愉悦反馈分级；§1.4／§1.5 与 §6 相应条款补充受控槽位与白名单事件边界。全部贴纸参考截图已保存在 `docs/images/` 供后续文档与配图复用（使用边界见 §3A.1-H）。**当前全部为 HTML 原型评审稿，生产固件未改**：W1 用药卡面若进生产须单独评审拍板；W2／W3 功能本身仍未确认（扩展预览场景只验证版式）；汉诺塔继续暂缓固件开发，须用户明确下达启动开发指令才可写固件代码。
 > v1.49（2026-12-20：2.16 蓝牙启动崩溃与主页日期观感修复）：2.16 的 LVGL 对象/文本/样式堆迁至 PSRAM（`ui/desktop/lv_mem_esp.c`），修复主题版内部 RAM 耗尽导致 BLE 启动时 `Malloc failed`／堆损坏崩溃；主页暖瓷／石墨日期改为 16/400、时间与日期间距 16px。宿主 553 checks、仿真操作流与 2.16 实机蓝牙启停／连接通过，已随 v0.5.7 热修复发布，详见 `TESTING.md` §2.10 与 `HARDWARE_PORT_AMOLED_2_16.md`。
 > v1.48（2026-12-20：2.16 外观主题 P3 完成实机功能验证）：实机确认设置／外观页渲染、点击石墨切换与 toast、重启恢复 `theme=2` 持久化；修复 P2 遗留的 `apply_theme` 栈上大快照溢出（改共享 PSRAM 快照、2.16 主任务栈 8192）与 LVGL PSRAM 栈直写 NVS 断言（持久化改经 `buzz_cmds` 服务任务与设备通知）；实机状态保留，验证后曾恢复原 0.5.5；随后按要求保留 P3 测试固件完成 30 分钟 UI 稳定性冒烟（无 PANIC／WDT／重启，内存稳定；复现既有共享 I²C／PMIC 异常）。AMOLED 功耗与长期稳定性仍未验收，Studio 远程选择未开放。
@@ -401,7 +402,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 ## 3A. 2.16 桌面组件规范（核心已确认，小组件草案未确认）
 
-> 本节核心规范已经用户评审，可作为 2.16 核心 LVGL 实现基线；W1 用药提醒已实现（见本节末与 ux-desktop §4.6），其余小组件草案未确认、不显示。小组件贴纸卡面、多卡扩展与通关特效为 v1.50 新增原型评审稿（§3A.1），尚未改生产固件。
+> 本节核心规范已经用户评审，可作为 2.16 核心 LVGL 实现基线；W1 用药提醒已实现（见本节末与 ux-desktop §4.6），其余小组件草案未确认、不显示。小组件贴纸卡面、多卡扩展与通关特效为 v1.50 新增原型评审稿（§3A.1），尚未改生产固件。主页原型基线自 v1.52 起已提升为 §3A.2 的 H1 定稿（含生产五项导航；生产固件同样未改）。
 > 完整流程、实体键验证门槛与场景入口见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) 和
 > [`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)。2.16 是桌面录音终端，不继承手表的表盘、隐藏横滑、抬腕或佩戴语义。
 
@@ -410,12 +411,12 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 
 | 组件 | 候选规格 | 备注 |
 |---|---|---|
-| 状态栏 | h28，12px；BLE 点 7px，电池 21×11 | 未对时、无卡和低电必须有文字，不只换颜色 |
+| 状态栏 | h28，12px；主页 H1 基线左侧为 14px 线性蓝牙图标＋状态文字，右侧电量与 21×11 电池壳 | 未对时、无卡和低电必须有文字，不只换颜色；H1 图标走单色线性 `desk_icons` |
 | 桌面大时间 | Montserrat 56/200，HH:MM:SS，等宽数字 | 未对时显示 `--:--:--`，不伪造时间 |
 | 固定底部导航 | h64，五项等宽；20px 图标＋11px 中文；当前项琥珀 | 桌面／录音／小组件／同步／设置；不依赖横滑；小组件页当前只承载 W1 用药卡 |
 | 小组件卡片 | W1 用药通栏卡已上线（生产仍为 22px 线性图标旧卡面）；新贴纸五槽位通栏卡为 v1.50 原型评审稿 | 生产固件未改；新卡面、多卡排序滚动与徽章令牌见 §3A.1。W1 卡面进生产需单独拍板；W2／W3 未确认、汉诺塔暂缓开发；旧两列网格仅存档 |
 | 页面标题 | 15/600，标题区 h48 | 列表／同步／设置；返回目标同样至少 48px 高 |
-| 主页录音主按钮 | h68，r16，琥珀底墨黑字 | 录音中改为红边状态卡，显示计时并提供返回录音页入口 |
+| 主页录音主按钮 | h68（现代主题 76），r16，琥珀底墨黑字；H1 按压色与录音电平微柱 | 空闲按压底 `#E0961A`；录音中红边浅红底状态卡＋右侧 20 柱实时电平；暂停显示“已暂停”（原型基线已提升为 H1，固件未实现，详见 §3A.2） |
 | 录音计时 | Montserrat 56/200；REC 红点；格式摘要 11px | 暂停时停计时、电平归零并取消闪烁 |
 | 录音操作 | 三枚等高等宽按钮，h64；暂停／标记／停止 | 触屏停止弹确认；候选实体键单击直接停止 |
 | 文件行 | h64，r12；文件名 13＋元信息 12；同步状态独立列 | 长文件名单行省略；纵向复用滚动；首版无播放／删除 |
@@ -584,12 +585,12 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 3. **未上线功能不当已支持宣传**：汉诺塔处于“原型认可、开发暂缓”，W2／W3 未确认，W1 贴纸卡面尚未改生产固件。在它们真正随正式版固件发布前，对外正式功能画廊仍以现有已交付功能（录音、同步、用药提醒等）的固件仿真／实机图为主；本批图可放在“设计规划／原型预览”小节或明确标注设计预览的附图中。
 4. 若后续需要把本批图嵌入新的拼图 HTML（放 `docs/images/src/`），排版完成后同样要渲染 PNG 并用读图工具逐张检查清晰、无截断、无乱码后再定稿（遵循全局文档插图规则）。
 
-### 3A.2 2.16 首页 H1 视觉升级（原型已定稿通过评审，核心基线未改）
+### 3A.2 2.16 首页 H1 视觉升级（正式原型 home 基线；生产固件未改）
 
-> **状态与边界**：2026-12-23 用户决定先试首页 **H1 精致仪表化**原型（包含 H2 的主按钮按压态、暂停态修正、录音电平微柱与状态胶囊，再加统计卡轻图形），并于当日看图确认 **H1 原型视觉定稿通过评审**。定稿设计基线已落在 `prototype/desktop-2.16.html` 的 5 个独立场景（`home-v2-h1`、`home-v2-h1-recording`、`home-v2-h1-paused`、`home-v2-h1-low`、`home-v2-h1-synced`）及对应参考图中。**§3A 上方核心规格表与 30 个核心场景截图基线仍保持原基线、生产固件未改**；在用户明确下令替换正式 `home` 原型基线或开始固件实现前，不得据此改 `desk_home.c` 或覆盖 `home` 基线截图。
+> **状态与边界**：H1 于 2026-12-23 经用户看图确认定稿后，用户当日进一步明确指令“把 H1 提升为正式原型 home 基线”，现已正式并入 `prototype/desktop-2.16.html`：**唯一的 `home()` 主渲染器即本节 H1 布局**（旧双轨 `homeBaseline`／`S.homeV2` 已移除）。核心 30 场景中的 **7 个主页场景（`home` 与 6 个 `home-*`）现为 H1 正式原型基线并默认显示生产五项导航**；其余 **23 个非主页核心场景保持原基线不变**。§3A 上方主页相关规格行已同步指向本节。`home-v2-h1*` 五个场景保留为非核心的状态直达对照。**生产固件 `desk_home.c` 未改，固件实现须用户明确启动开发指令**。
 
 - **首页为什么不照搬小组件贴纸**：首页是录音工具主界面兼桌面时钟，保留 `64px` 大时间与琥珀主按钮的信任感；所有功能图标继续使用 **2px 单色线性 `desk_icons`**（蓝牙符文 `i-bt`、SD 卡 `i-sd`、声波 `i-wave` 为新补线性路径），软色徽章底只作为线性图标的容器，不放彩色卡通插画。
-- **外框几何不动**：沿用 `.home-content` 与原各块 `flex-basis/height`（暖瓷／石墨 `clock 100 / rec 76 / stats 70 / recent 64`，最近行 `margin-top:auto` 距导航顶 `12px`；经典 `84/68/62/54`），所有图形放进原盒子内部。低电／无卡提醒条与自动隐藏最近行规则不变。H1 预览场景默认显示生产五项导航，核心 `home` 基线仍保留四项截图不动。
+- **外框几何不动**：沿用 `.home-content` 与原各块 `flex-basis/height`（暖瓷／石墨 `clock 100 / rec 76 / stats 70 / recent 64`，最近行 `margin-top:auto` 距导航顶 `12px`；经典 `84/68/62/54`），所有图形放进原盒子内部。低电／无卡提醒条与自动隐藏最近行规则不变。核心主页场景（`home` 与 `home-*`）现已默认显示生产五项导航并重拍正式基线截图；其余 23 个非主页核心场景继续默认四项预览以保留各自原基线。
 
 | 组件位 | H1 规格与 token（4px 刻度新增内部间距） | 固件 `FONT_*`／palette／对象映射 |
 |---|---|---|
@@ -600,7 +601,7 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | 最近行／顶栏 | 最近行左 `32×32`（`radius 10`）`card2` 徽章内 `18×18` 线性声波图标，右 `24px` 高 `pill`（`✓ 已同步` 绿底／`待同步` `card2` 底）；顶栏 `14px` 线性 BT 图标＋原状态文字 | `pill` 字 `FONT_CALLOUT`（12px Regular），对比度：`✓ 已同步` 暖瓷／石墨为 `5.54/6.73:1`，`待同步` 经典／暖瓷／石墨分别为 `4.99/5.54/6.47:1`（均 ≥4.5:1）；所有内部装饰子对象 `clickable=false` |
 
 - **`ICON_BUF_POOL` 实现注意（源码依据 `desk_icons.c`）**：池目前固定 16 槽常驻，而导航 `desk_icon_update` 按 `(icon,size,color)` 多色键查找会多占池槽；池满后的兜底分配不入池、不被 `desk_icon_recolor` 找到也不在析构释放，长期有 PSRAM 泄漏与换色失效风险。H1 后续获准进固件时：先实测池占用并视情况把池扩到 24～32 槽（并保证创建出的 canvas 生命周期受控），所有新增徽章图标都只在创建时 `desk_icon_create` 一次、换肤统一 `desk_icon_recolor` 原位改色，禁止换肤时反复调 `desk_icon_update` 新增池项。
-- **验证摘要（HTML 原型证据）**：无头 Chrome CDP 真实鼠标测试 `52/52` 通过、JS 异常 0；9 个核心／相邻基线场景 × 暖瓷／石墨共 18 组解码 BMP 像素与改前逐字节一致；5 个 H1 场景 × 3 主题内部零重叠、进度轨间距达标；真实按住变色松手开录、会话页暂停回主页显示 `已暂停` 且电平归零静止、KEY3 双击往返切换正常；H1 全分支渲染字符对 `charset.txt` 缺字为 0。详细记录与 7 张已存 `docs/images/` 的参考图见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.8，场景直达参数见 §8.5。
+- **验证摘要（HTML 原型证据）**：提升前定稿阶段 CDP 测试 `52/52` 通过（含 18 组像素基线一致与 `charset.txt` 零新增字）。**提升为正式基线后的最新复验为 `90/90` 项通过、JS 异常 0**：84 场景 × 3 主题共 252 组合冒烟零失败；23 个非主页核心场景与旧网格／W1 相邻基线在像素级核对下无意外变化（仅 3 个以主页为底图的半透明格式化弹窗底层主页随 H1 预期更新，对话框 DOM 与内缩 4px 内部像素差均为 0）；7 个正式主页核心场景 × 3 主题布局全过；`home` 与对照场景 HTML 完全一致；纯 `scene=home` 真实按压开录、暂停回主页显示 `已暂停` 验证通过。6 张正式基线 PNG 已重拍覆盖并读图检查。详细记录见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.8-C／D，场景直达参数见 §7 与 §8.5。
 
 ## 3B. 2.16 外观主题（P0 已确认，P1／P2／P3 已实现并完成实机功能验证）
 
@@ -842,17 +843,17 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | [`design-system/ds-tokens.png`](design-system/ds-tokens.png) | 色彩 / 字体 / 间距圆角 / 动效令牌 |
 | [`design-system/ds-mac-components.png`](design-system/ds-mac-components.png) | Mac 组件库（含状态与关键测量） |
 | [`design-system/ds-watch-components.png`](design-system/ds-watch-components.png) | 手表组件库（410×502 1:1 解剖 + 组件） |
-| 2.16 桌面核心原型（已确认）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；30 个核心场景已确认 |
+| 2.16 桌面核心原型（主页 7 场景已升 H1，其余 23 场景原基线）：[主页](images/prototype-desktop-home.png) · [录音](images/prototype-desktop-recording.png) · [列表](images/prototype-desktop-list.png) · [同步](images/prototype-desktop-sync.png) · [设置](images/prototype-desktop-settings.png) · [手动格式化](images/prototype-desktop-format-settings.png) · [未识别卡格式化](images/prototype-desktop-format-confirm.png) | 480×480 逻辑尺寸、2× PNG；核心共 30 个场景，主页链接已重拍为 H1＋五项导航，非主页链接图保持原基线 |
 | 2.16 小组件草案：W1 吃药打卡已实现（[原型](images/prototype-desktop-medication.png)）；[入口](images/prototype-desktop-widgets.png) · [录音中提醒](images/prototype-desktop-medication-recording.png) · [电源](images/prototype-desktop-power.png) · [水平仪](images/prototype-desktop-level.png) 仍为未确认草案、不显示 | 生产界面显示第五项“小组件”导航，页面只承载 W1 用药卡；不纳入 2.06 |
-| 2.16 首页 H1 精致仪表化预览（v1.51 评审稿，非实机；截图已存 `docs/images/`）：[空闲暖瓷](images/prototype-desktop-home-h1-porcelain.png) · [空闲石墨](images/prototype-desktop-home-h1-graphite.png) · [录音电平暖瓷](images/prototype-desktop-home-h1-recording-porcelain.png) · [录音电平石墨](images/prototype-desktop-home-h1-recording-graphite.png) · [已暂停修正](images/prototype-desktop-home-h1-paused-porcelain.png) · [低电收起最近行](images/prototype-desktop-home-h1-low-porcelain.png) · [全部已同步](images/prototype-desktop-home-h1-synced-porcelain.png) | 源原型 `prototype/desktop-2.16.html` 的 `home-v2-h1*` 场景；30 核心基线与生产固件未改，规格见 §3A.2 |
+| 2.16 首页 H1 正式原型基线与状态对照图（v1.52，非实机；截图已存 `docs/images/`）：[空闲暖瓷](images/prototype-desktop-home-h1-porcelain.png) · [空闲石墨](images/prototype-desktop-home-h1-graphite.png) · [录音电平暖瓷](images/prototype-desktop-home-h1-recording-porcelain.png) · [录音电平石墨](images/prototype-desktop-home-h1-recording-graphite.png) · [已暂停对照](images/prototype-desktop-home-h1-paused-porcelain.png) · [低电收起最近行](images/prototype-desktop-home-h1-low-porcelain.png) · [全部已同步](images/prototype-desktop-home-h1-synced-porcelain.png) | 已与正式 `home` 基线共用 `prototype/desktop-2.16.html` 的唯一 `home()` 主渲染器（暖瓷空闲、低电与正式基线 PNG 逐字节一致）；生产固件未改，规格见 §3A.2 |
 | 2.16 小组件贴纸五槽位卡与通关特效原型（v1.50 评审稿，非实机；截图已存 `docs/images/`）：[W1 常态](images/prototype-desktop-widgets-med-sticker-porcelain.png) · [W1 已处理变体](images/prototype-desktop-widgets-med-done-sticker-porcelain.png) · [汉诺塔双卡暖瓷](images/prototype-desktop-widgets-hanoi-porcelain.png) · [双卡石墨](images/prototype-desktop-widgets-hanoi-sticker-graphite.png) · [通关特效中段帧](images/prototype-desktop-hanoi-celebrate-porcelain.png) · [普通通关 17 步](images/prototype-desktop-hanoi-won-normal-porcelain.png) · [最优通关静态](images/prototype-desktop-hanoi-won-porcelain.png) · [三卡预览（仅内部评审）](images/prototype-desktop-widgets-three-preview-porcelain.png) · [四卡滚到底石墨（仅内部评审）](images/prototype-desktop-widgets-four-preview-scrolled-graphite.png) | 源原型 `prototype/desktop-2.16.html`，贴纸 SVG 源在 `prototype/icons/`；生产固件未改，README／微雪配图使用边界见 §3A.1-H |
 | 用药提醒截图（2026-12-17，UI 测试模拟设备 BCD-DEMO，示例药品名）：[计划与记录](images/studio-medication-plan.png) · [计划与记录深色](images/studio-medication-plan-dark.png) · [近 7 天历史](images/studio-medication-history.png) · [计划编辑](images/studio-medication-editor.png) · [计划编辑深色](images/studio-medication-editor-dark.png) · [编辑校验失败](images/studio-medication-editor-validation.png) · [版本冲突](images/studio-medication-conflict.png) · [冲突确认](images/studio-medication-conflict-confirm.png) · [回改确认](images/studio-medication-amend.png) · [回改确认深色](images/studio-medication-amend-dark.png) · [离线待同步深色](images/studio-medication-offline-dark.png) | 浅色 + 深色；布局与状态对照用 |
 | 用药提醒 2.16 实机抓帧：[今日计划](images/2.16/med-today-live.png) · [稍后状态](images/2.16/med-snoozed-live.png) · [时间可疑](images/2.16/med-time-suspect-live.png) | 480×480 实机帧；与 ux-desktop §4.6 对照 |
 | 用药提醒设备与 Studio 拼图：[med-gallery.png](images/med-gallery.png) | 排版源 `images/src/render-med-gallery.html`；微雪 gallery-06 素材（暖瓷今日计划／石墨稍后 10 分钟为 2.16 宿主仿真示例，Studio 为模拟设备截图） |
 | 2.16 桌面双主题六宫格（微雪 gallery-05 素材）：宿主仿真 [暖瓷主页](images/2.16/p2-home-porcelain.png) · [石墨录音库](images/2.16/p2-list-graphite.png) · [石墨同步](images/2.16/p2-sync-connected-graphite.png) ＋ 实机抓帧 [暖瓷设置](images/2.16/p3-live-settings-porcelain.png) · [暖瓷外观](images/2.16/p3-live-appearance-porcelain.png) · [石墨外观](images/2.16/p3-live-appearance-graphite.png) | 排版源 `images/src/render-desktop-2.16-gallery.html`，输出 `images/desktop-2.16-gallery.png`；图注区分宿主仿真与实机抓帧 |
 | 用药提醒宿主仿真补充（**非实机**）：[空态](images/2.16/med-empty-sim.png) · [逐项补登](images/2.16/med-backfill-sim.png) · [逐项回改](images/2.16/med-amend-sim.png) · [录音中静音提醒](images/2.16/med-reminder-recording-sim.png) | 仅状态对照；实机帧见 ux-desktop §4.6 |
-| **P0 已确认**：暖瓷 [主页](images/prototype-desktop-home-porcelain.png) · [录音](images/prototype-desktop-recording-porcelain.png) · [列表](images/prototype-desktop-list-porcelain.png) · [同步](images/prototype-desktop-sync-porcelain.png) · [设置](images/prototype-desktop-settings-porcelain.png) · [外观](images/prototype-desktop-appearance-porcelain.png) · [保存失败](images/prototype-desktop-appearance-save-failed-porcelain.png) · [用药](images/prototype-desktop-medication-porcelain.png) · [提醒](images/prototype-desktop-med-reminder-porcelain.png) · [格式化](images/prototype-desktop-format-confirm-porcelain.png) · [低电](images/prototype-desktop-home-low-porcelain.png) · [72px 时间](images/prototype-desktop-home-clock72-porcelain.png) | 候选浅色，480×480 逻辑尺寸、2× PNG；非实机 |
-| **P0 已确认**：石墨 [主页](images/prototype-desktop-home-graphite.png) · [录音](images/prototype-desktop-recording-graphite.png) · [列表](images/prototype-desktop-list-graphite.png) · [同步](images/prototype-desktop-sync-graphite.png) · [设置](images/prototype-desktop-settings-graphite.png) · [外观](images/prototype-desktop-appearance-graphite.png) · [用药](images/prototype-desktop-medication-graphite.png) · [提醒](images/prototype-desktop-med-reminder-graphite.png) · [格式化](images/prototype-desktop-format-confirm-graphite.png) · [低电](images/prototype-desktop-home-low-graphite.png) | 候选深色，480×480 逻辑尺寸、2× PNG；非实机 |
+| **P0 已确认**：暖瓷 [主页](images/prototype-desktop-home-porcelain.png) · [录音](images/prototype-desktop-recording-porcelain.png) · [列表](images/prototype-desktop-list-porcelain.png) · [同步](images/prototype-desktop-sync-porcelain.png) · [设置](images/prototype-desktop-settings-porcelain.png) · [外观](images/prototype-desktop-appearance-porcelain.png) · [保存失败](images/prototype-desktop-appearance-save-failed-porcelain.png) · [用药](images/prototype-desktop-medication-porcelain.png) · [提醒](images/prototype-desktop-med-reminder-porcelain.png) · [格式化](images/prototype-desktop-format-confirm-porcelain.png) · [低电](images/prototype-desktop-home-low-porcelain.png) · [72px 时间](images/prototype-desktop-home-clock72-porcelain.png) | 候选浅色，480×480 逻辑尺寸、2× PNG；非实机；其中主页常规／低电／72px 对照三张主页图已随 H1 基线重拍，其余非主页图未变 |
+| **P0 已确认**：石墨 [主页](images/prototype-desktop-home-graphite.png) · [录音](images/prototype-desktop-recording-graphite.png) · [列表](images/prototype-desktop-list-graphite.png) · [同步](images/prototype-desktop-sync-graphite.png) · [设置](images/prototype-desktop-settings-graphite.png) · [外观](images/prototype-desktop-appearance-graphite.png) · [用药](images/prototype-desktop-medication-graphite.png) · [提醒](images/prototype-desktop-med-reminder-graphite.png) · [格式化](images/prototype-desktop-format-confirm-graphite.png) · [低电](images/prototype-desktop-home-low-graphite.png) | 候选深色，480×480 逻辑尺寸、2× PNG；非实机；其中主页常规与低电两张主页图已随 H1 基线重拍，其余非主页图未变 |
 | **P1 已完成技术试验**：暖瓷 [主页](images/2.16/p1-home-porcelain.png) · [设置](images/2.16/p1-settings-porcelain.png)；石墨 [主页](images/2.16/p1-home-graphite.png) · [设置](images/2.16/p1-settings-graphite.png)；[独立录音屏经典回退](images/2.16/p1-rec-stop-classic.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P2 已完成全页面迁移**：暖瓷 [主页](images/2.16/p2-home-porcelain.png) · [停止确认](images/2.16/p2-rec-stop-porcelain.png) · [列表](images/2.16/p2-list-porcelain.png) · [同步](images/2.16/p2-sync-connected-porcelain.png) · [用药](images/2.16/p2-med-today-porcelain.png) · [OTA](images/2.16/p2-ota-receive-porcelain.png) · [关于页滚动后](images/2.16/p2-about-scroll-porcelain.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P2 已完成全页面迁移**：石墨 [主页](images/2.16/p2-home-graphite.png) · [停止确认](images/2.16/p2-rec-stop-graphite.png) · [列表](images/2.16/p2-list-graphite.png) · [同步](images/2.16/p2-sync-connected-graphite.png) · [用药](images/2.16/p2-med-today-graphite.png) · [OTA](images/2.16/p2-ota-receive-graphite.png) · [关于页滚动后](images/2.16/p2-about-scroll-graphite.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
