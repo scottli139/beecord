@@ -511,7 +511,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
 | **M5 端到端联调** | 录音→同步→Studio 全链路 + 表盘 UI + 按需 BLE | **M5.1~M5.5 已完成**；M5.6 真实场景、性能与稳定性验收尚未收官 |
 | **M6 打磨** | 持久化索引、功耗、吞吐与长期稳定性优化 | 后续按验收结果立项 |
 | **2.16 桌面适配专项** | 独立桌面 UX、480×480 原型、IDF 5.5 / BSP、独立镜像与双板回归 | **验证中**：首轮实机基础链路与短录音已通过，触控／刷新／列表／LVGL 栈问题有修复记录；NimBLE host PSRAM 修复及独立 CLI 的 BLE 主链路已复验；KEY3 与 PWR 短按、30 秒熄屏唤醒、PWR 长按 2.5s 警告／松手取消／6s 硬断电已通过；PWR 双击仍未启用；下一步完整 Studio 界面矩阵、长录与稳定性验收 |
-| **2.16 小组件** | W1 吃药打卡（已发布）→ W2 电源状态／诊断 → W3 水平仪（后两项未开发）；汉诺塔原型已评审通过，暂不开发 | W1 已随固件 0.5.0 上线，生产固定显示第五项“小组件”导航与用药卡；W2／W3 未确认、汉诺塔经用户拍板暂缓开发，均不在生产显示入口，2.06 不排期，见 [小组件专项规划](WIDGETS_AMOLED_2_16.md) |
+| **2.16 小组件与桌面小游戏** | W1 吃药打卡（已发布）→ W2 电源状态／诊断 → W3 水平仪（后两项未确认开发）；汉诺塔已随 0.5.11 发布 | 生产固定显示第五项“小组件”导航；0.5.11 起小组件页上屏 W1 贴纸卡＋汉诺塔贴纸卡（0.5.0～0.5.10 为 W1 单卡），首页 H1 与汉诺塔仅 2.16，W2／W3 不上屏，2.06 不排期，见 [小组件专项规划](WIDGETS_AMOLED_2_16.md) |
 
 ## 设备文件删除（BuzzLink v0.4，2026-12-07）
 
@@ -540,10 +540,10 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   2.16 实机复测通过——新固件 `sync marks loaded: 0/96`、旧 256 项（8,450 B）blob 装载迁移为 `96/96`、
   满容量整表重写成功且 NVS 无 Invalid 条目；内部 RAM 空闲较旧固件增加约 5.6 KB。
 
-## 用药提醒（W1，BuzzLink v0.6，仅 2.16 开发构建）
+## 用药提醒（W1，BuzzLink v0.6，仅 2.16；已随 0.5.0 发布）
 
-> 状态（2026-12-17）：P1–P4 已落地，P5 端到端验收见 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §12.6–§12.8；
-> **未随正式版本发布**；2.06 不编入 med 业务代码、不增加入口；`BEEP_EVT_MEDICATION` 实机听辨仍待用户确认。
+> 状态（2026-12-24 更新）：P1–P5 已完成，W1 已随固件 0.5.0 发布，P5 端到端验收见 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) §12.6–§12.8；
+> 0.5.11 起小组件入口升级为 W1 贴纸卡并新增汉诺塔贴纸卡（本节下文“小组件页只显示 W1 吃药卡”为 W1 首版描述）；2.06 不编入 med 业务代码、不增加入口；`BEEP_EVT_MEDICATION` 实机听辨仍待用户确认。
 > 设计与验收口径以 [MEDICATION_PLAN.md](MEDICATION_PLAN.md) 与 [BUZZLINK.md](BUZZLINK.md) §8.8 为准。
 
 - **协议与能力**：`INFO.med = {"supported":true}`；控制通道新增 `0x60..0x6B`（`MED_STATE/PLAN_SET/PLAN_GET/EVENTS/ACK/EVENT_PUT` 及响应），
@@ -572,7 +572,7 @@ make -C firmware/test_host test          # 本机 clang；CI 用 `make CC=gcc`�
   24×24/2 px 线框并缓存于 PSRAM。REPL 提供只读 `med status`（不打印药品名）与测试动作
   `med taken|skipped <slot> [item]`／`med snooze <slot>`（回改需显式 item；整时段只作用于未终态项）；
   `ui page widgets|med` 可切页；独立 CLI `tools/buzzlink_cli.py med state|plan-get|plan-set|events|ack|put`。
-  仿真 64 个场景（其中 27 个 med，另含 P3 外观页与保存失败场景）与 9 条 med 操作流通过。
+  W1 落地时仿真 64 个场景（其中 27 个 med，另含 P3 外观页与保存失败场景）与 9 条 med 操作流通过；当前 `ui_sim` 共 90 个场景（含贴纸卡、多卡列表与汉诺塔场景）。
 - **验证与限制**：宿主 `make -C firmware/test_host test`（32 个程序，含 `test_med_model/proto/store/store_esp/service`）全绿；
   2.16（IDF 5.5.6）与 2.06（IDF 5.4.4）目标构建通过；2.06 实机冒烟（刷机/启动/录音/BLE 开关/下载三方 CRC，
   `INFO` 无 `med` 字段）通过；P5 实机完成计划/冲突/ACK 纪律/`storeEpoch` 重置（`MedicationLiveTests` 四阶段）、

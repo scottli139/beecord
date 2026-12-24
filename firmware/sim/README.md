@@ -8,7 +8,7 @@
 
 | BOARD | 板型 | 页面 | 分辨率 | 输出目录 |
 |---|---|---|---|---|
-| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（64 个场景，含 30 个已确认核心场景、2 个外观主题场景与 27 个用药场景） | 480×480 | `build/sim-2.16/` |
+| `desk`（默认） | 2.16 桌面 | `main/ui/desktop/`（90 个场景，含 30 个核心场景、外观主题场景、用药与小组件贴纸卡场景、通用多卡列表场景与 16 个汉诺塔／入口场景） | 480×480 | `build/sim-2.16/` |
 | `watch` | 2.06 手表 | `main/ui/`（scr_*/ui_task，录音页等） | 410×502 | `build/sim-2.06/` |
 
 ## 构建与运行
@@ -16,9 +16,9 @@
 ```bash
 cd firmware/sim
 make                 # 构建 ../../build/sim-2.16/ui_sim（clang，SDL2 经 pkg-config）
-make scenes          # 无头渲染全部 64 个场景（含 27 个用药场景与 2 个外观主题场景）→ ../../build/sim-2.16/shots/*.bmp/.png
+make scenes          # 无头渲染全部 90 个场景（含用药、小组件贴纸卡、多卡与汉诺塔场景）→ ../../build/sim-2.16/shots/*.bmp/.png
 make flows           # 2.16 五导航、列表、格式化、外观主题与用药操作流回归（真实事件路径 + 断言）
-make themes          # 暖瓷／石墨各渲染全部 64 个场景 → build/sim-2.16/shots/{porcelain,graphite}/
+make themes          # 暖瓷／石墨各渲染全部 90 个场景 → build/sim-2.16/shots/{porcelain,graphite}/
 make run             # 交互模式（480×480 SDL 窗口）
 
 make BOARD=watch            # 构建 ../../build/sim-2.06/ui_sim（410×502）
@@ -61,7 +61,7 @@ RGB565 BMP（与固件 `ui_snapshot` 同一 RGB565→RGB888 换算）。
 P3 新增：`--saved-theme porcelain|graphite` 预置持久化值验证启动恢复；`--theme-save-fail` 注入主题写入失败；
 `--expect-saved-theme` 断言持久化值（写失败时运行态已切换但持久化保持旧值）。
 `--act ms:7:id` 经真实 UI 调试消息路径换肤（0=classic、1=porcelain、2=graphite），`--theme-cycles N`
-在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make themes` 生成暖瓷／石墨各 64 张场景；`make flows` 已包含启动外观、跨页换肤、关于页双主题滚动、外观页卡片切换与保存失败反馈，以及 100 次连续切换（当前为 257/257 个对象）。
+在截图前连续切换 N 次并恢复初始主题，同时断言切换前后 LVGL 对象树节点数一致。`make themes` 生成暖瓷／石墨各 90 张场景；`make flows` 已包含启动外观、跨页换肤、关于页双主题滚动、外观页卡片切换与保存失败反馈，以及 100 次连续切换（当前为 257/257 个对象）。
 
 ```bash
 B=../../build/sim-2.16/ui_sim

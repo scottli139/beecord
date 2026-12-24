@@ -27,6 +27,7 @@ OpenAI 兼容云端转写。
 核心目标是帮助需要长期按时服药的人解决容易忘记吃药，以及忘记自己是否已经吃过药的困扰。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 2.16 还支持**暖瓷／石墨双主题**，可在设置 → 外观即时切换并保存，默认暖瓷；2.06 保持原有外观。
+随固件 **0.5.11** 起，2.16 新增**首页 H1**（首页实时电平微柱、明确的“已暂停”卡与电平归零静止、存储细轨与状态徽章）、**卡通贴纸小组件**（W1 用药贴纸卡＋汉诺塔贴纸入口卡，通用五槽卡组件）与**汉诺塔静音小游戏**（3～6 层、两拍移动、最优金冠／普通皇冠与约 1.2 秒静音通关特效）；这些仅 2.16 提供，2.06 保持既有手表功能与外观。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
 显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
 间歇异常及长期稳定性仍未关闭，不将首启健康检查通过等同于长期硬件验收完成。
@@ -49,6 +50,7 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 - **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection. A separate SDL2-based simulator runs the actual 2.16 LVGL desktop pages and captures 480×480 frame buffers.
 - **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
 - **Stay on top of medication** — on the 2.16 desktop terminal, scheduled reminders and one-tap taken / skipped / snooze records help you remember a dose and confirm whether you have already taken it (2.16 only; not a medical device).
+- **Make the desk terminal feel alive** — on 2.16 (released in firmware 0.5.11), Home H1 adds a live level meter and explicit paused state around the 64px clock and one-tap record button, and cartoon-sticker widget cards pair medication with a silent 3–6 level Hanoi mini game whose 1.2 s crown-and-confetti win celebration never interrupts recording.
 
 ## What makes Beecord more than a demo
 
@@ -65,9 +67,10 @@ Beecord is a complete, inspectable recorder stack — device firmware, BLE proto
 | Area | Status | Capabilities |
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
-| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting, OTA and porcelain/graphite appearance themes are implemented (appearance flow verified on device); shared-I²C/PMIC and long-run reliability remain open |
+| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting, OTA and porcelain/graphite appearance themes are implemented (appearance flow verified on device); Home H1 (live level meter, explicit paused state, storage bar and sync badges) released in 0.5.11; shared-I²C/PMIC and long-run reliability remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
 | Medication reminders (2.16 only) | Implemented, released in 0.5.0 | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
+| Widgets and Hanoi game (2.16 only) | Implemented, released in 0.5.11 | Cartoon-sticker cards for medication and Hanoi on a reusable five-slot card view (W2 power and W3 level remain undecided drafts, not shown); two-tap Hanoi (3–6 levels), undo/restart, silent 1.2 s crown-and-confetti win FX, recording-first mute and clean interrupt handling; the 2.06 watch has no medication or Hanoi entry |
 | Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
 | Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
 | Recording library | Implemented | Local organization, multi-select and local batch deletion, rename/delete, recording metadata, Finder access |
@@ -109,6 +112,37 @@ The 2.06 watch has no medication entry point, and reminders do not wake a powere
 
 These screenshots use example medication names, and the device name is redacted.
 
+### Home H1, sticker widgets and Hanoi (2.16)
+
+Released in firmware **0.5.11** for the 2.16 desktop terminal (2.06 keeps its watch UI and has no medication or Hanoi entry). Home H1 keeps the 64px clock and amber one-tap record button while adding press feedback, an explicit paused card with a flat meter, a live 20-bar level meter while recording, storage and sync badges with a free-space bar, and a recent-file status pill. The widget page uses a reusable five-slot sticker card for medication and Hanoi; W2 power and W3 level directions remain undecided drafts and are not shown.
+
+<p align="center">
+  <img src="docs/images/2.16/h1-home-porcelain.png" width="270" alt="Home H1 idle in porcelain on host LVGL simulator">
+  <img src="docs/images/2.16/h1-home-recording-porcelain.png" width="270" alt="Home H1 recording with live level meter on host LVGL simulator">
+  <img src="docs/images/2.16/h1-home-graphite.png" width="270" alt="Home H1 idle in graphite on host LVGL simulator">
+</p>
+
+*Host-simulated 480×480 frames of real firmware C pages, fonts and LVGL 9.6; clock, battery and file names are sample data. See the [six-state Home H1 overview sheet](docs/images/h1-home-gallery-en.png) for paused and all-synced states.*
+
+Sticker cards pair a cartoon badge illustration with a status pill, progress dots and a compact visual (Hanoi mini pegs or completion beans). The production list shows two cards without scrolling and keeps a fixed reminder that recording comes first, games stay silent, and reminder rules do not change. Both card backgrounds switch cleanly with porcelain and graphite themes.
+
+<p align="center">
+  <img src="docs/images/2.16/widgets-sticker-porcelain.png" width="270" alt="Default two sticker cards on host LVGL simulator">
+  <img src="docs/images/2.16/widgets-sticker-done-porcelain.png" width="270" alt="Medication all-done and Hanoi cards on host LVGL simulator">
+  <img src="docs/images/2.16/widgets-sticker-won-porcelain.png" width="270" alt="Hanoi won card with crown sticker on host LVGL simulator">
+</p>
+
+*Host-simulated frames with example schedule data (medication cards show time-slot labels only, never medication names). For mixed host-sim and on-device tiles, open the [widget card overview sheet](docs/images/widgets-sticker-gallery-en.png).*
+
+Hanoi supports 3–6 disks with two-tap moves: tap a source peg, then a target peg; tap the source again to deselect, undo or restart with a two-tap confirm, and change levels before moving (levels lock while a game is in progress). An optimal win earns a gold crown and 20 confetti pieces, while a normal win still gets a crown and 16 pieces. The 1.2 s celebration never plays beeps, and undoing, moving a disk out, leaving the page, switching theme, screen-off, medication reminders or low battery stop the animation cleanly onto the right static crown state. While recording in the background, a timer capsule shows elapsed time and the game stays muted.
+
+<p align="center">
+  <img src="docs/images/hanoi-win-fx-porcelain.gif" width="360" alt="Hanoi perfect win celebration FX in porcelain, host LVGL simulation of real firmware">
+  <img src="docs/images/hanoi-win-fx-graphite.gif" width="360" alt="Hanoi perfect win celebration FX in graphite, host LVGL simulation of real firmware">
+</p>
+
+*Win celebration sequence rendered frame-by-frame from the real firmware C page on the host LVGL simulator (not camera footage). See the [Hanoi and FX overview sheet](docs/images/hanoi-gallery-en.png) for static gameplay, on-device captures, normal-win and silent-recording states.*
+
 ## How it works
 
 ![Beecord workflow: record on the watch, synchronize with BuzzLink, play and transcribe in Studio, then export locally](docs/images/flow.png)
@@ -144,7 +178,7 @@ In Xcode:
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
 
-For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 64 scenes (including the 30 approved core scenes, 2 appearance scenes and the 27 medication scenes) to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
+For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 90 scenes (core recorder and appearance scenes, medication and widget-card scenes, and Hanoi scenes) to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
 
 Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification and resume are supported. For slow or failed downloads, verified China-friendly mirrors, offline package URLs, SHA-256 values, and the current import scope, see [模型下载慢、失败与离线导入](docs/MODEL_DOWNLOADS.md). The current import button accepts the FireRed archive and then downloads Silero VAD and punctuation models online; it is not yet a full offline installation path for all three models.
 
@@ -170,7 +204,7 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio and were released with 0.5.0 for the 2.16 desktop terminal only; the 2.06 image contains no medication code or entry point. The 2.16 desktop UI supports porcelain (default) and graphite appearance themes with persistent selection under Settings → Appearance; 2.06 keeps its existing appearance. The widget page currently hosts only the W1 medication card, while the other widget prototypes remain undecided drafts and are not shown. It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio and were released with 0.5.0 for the 2.16 desktop terminal only; the 2.06 image contains no medication code or entry point. The 2.16 desktop UI supports porcelain (default) and graphite appearance themes with persistent selection under Settings → Appearance; 2.06 keeps its existing appearance. With firmware 0.5.11 the widget page hosts the W1 sticker card and the Hanoi sticker card on a shared five-slot card component, while W2 power and W3 level remain undecided drafts and are not shown (0.5.0–0.5.10 showed only the W1 card). It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
 
 ## Privacy and data control
 
@@ -187,7 +221,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
-- Medication reminders (W1) shipped in 0.5.0 for the 2.16 desktop terminal; the 2.06 watch has no medication entry point and none is scheduled. The remaining widget directions (power diagnostics, level tool) stay undecided drafts. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
+- Medication reminders (W1) shipped in 0.5.0 for the 2.16 desktop terminal, and Home H1, sticker widget cards and the Hanoi mini game ship in 0.5.11; the 2.06 watch has none of these entries. The remaining widget directions (power diagnostics, level tool) stay undecided drafts and are not shown. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 

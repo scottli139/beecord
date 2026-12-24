@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.11] - 2026-12-24
+
+### Added
+
+- Add 2.16 Home H1: explicit press colors on the main button, an explicit paused card (`已暂停 · mm:ss`) with flat gray meter bars (fixing non-idle states all reading as recording), a live 20-bar level meter while recording on Home (sampled every 200 ms from `buzz_recorder_level_peak`, refreshed only while the screen is on and Home is visible, with no new task or timer), linear-icon badges on storage and pending-sync cards with a 4 px storage free-space bar, and a waveform badge plus status pill on the recent file row. Outer home geometry is unchanged and decorative children do not intercept touches.
+- Add 2.16 five-slot sticker widget cards (`desk_wcard`) backed by RGB565A8 sticker assets (`st-med`, `st-med-done`, `st-hanoi`, `st-hanoi-won`), badge pills, progress beans and compact visuals, with zero-dead-zone full-card hit testing and a generic scrollable list layout for three or more cards. Production shows the medication and Hanoi cards without scrolling; W2 power and W3 level cards remain undecided and are not shown.
+- Add 2.16 Hanoi mini game (`hanoi_model` plus `desk_hanoi`): 3–6 levels, two-tap source/target moves, re-tap source to deselect, inline feedback bar without toasts or sounds, undo, two-step restart confirm, mid-game level lock, and state preservation across page switches. Add the silent 1.2 s L3 win celebration (C-peg disk settle bounce, 20 confetti pieces for an optimal win or 16 for a normal win, 40→28→18 px crown flight with 500 ms handoff to the banner crown, safe-bounds clamping, and byte-identical settled frame versus direct static render) and cover the interrupt matrix (undo, move out, navigation away/back, theme switch, screen off/on, medication reminder with click-through guard, power overlay, KEY3, low battery). Keep the game and FX beep-free and show a recording timer capsule during background recording.
+
+### Changed
+
+- Increment device firmware to 0.5.11 / build 642 for both boards. The 2.06 image is rebuilt at the shared version without medication or Hanoi code. Beecord Studio remains at 0.5.10 / build 18, the Appcast and BuzzLink frame format are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.5.11]: https://github.com/scottli139/beecord/releases/tag/v0.5.11
+
 ## [0.5.10] - 2026-12-23
 
 ### Fixed
