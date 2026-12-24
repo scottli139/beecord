@@ -1,11 +1,11 @@
 # Beecord 发布镜像
 
-> 当前状态：**双板设备固件 v0.5.12 / build 643 已发布（2026-12-24，固件专用更新）**；Beecord Studio 保持 v0.5.10 / build 18。
-> 生产 `channels/stable.json*` 为 0.5.12（`b908d391…f4ec9` / `b5f81a11…5a84`）；`channels/appcast.xml` 保持 v0.5.10（`6b5b1de7…e589`）不变。
-> 7 项固件资产在 draft 核验元数据后由本机已登录的 `ms-hub upload`（`RELEASE_MIRRORS.md` 标准步骤 4 方式，不带 `--sync`）直传 ModelScope `v0.5.12/`
-> （`modelscope-mirror.yml` run `51531261519` 因 Environment 审批未完成已取消、未上传），并通过 ModelScope 直连与自有 `/dl/` 在 Latest／切渠道前的匿名完整下载、`SHA256SUMS.txt`、清单与独立 Ed25519 验签及逐字节复核；4 个公开 `stable.json*` URL 与 GitHub `latest/download` 均已核对一致。`firmware-build`（run `51526265379`）与 `firmware-host-test`（run `51525488754`，前置同代码提交）均通过；`apps/` 零改动，`mac-test` 按用户明确决定跳过（run `51526265299` 为 `cancelled`，不记为通过）。
-> 本地候选 BLE OTA（2.16 `0.5.11/642→0.5.12/643`）与真实生产线上 BLE OTA（2.16 官方 `0.5.11/642 → 0.5.12/643`，485.914s）均通过，数据／设置／用药计划保留；2.06 仅版本号重建，本轮未做候选或线上 OTA（仍为官方 `0.5.11/642`）。
-> 微雪项目页本轮**未修改**（用户决定不打断在审的 `0.5.11`）：后台仍 `0.5.11` 待审核，公开页仍为已发布的 `0.5.9`。方案见
+> 当前状态：**双板设备固件 v0.6.1 / build 644 已发布（2026-12-25，固件专用更新）**；Beecord Studio 保持 v0.5.10 / build 18。
+> 生产 `channels/stable.json*` 为 0.6.1（`e0242821…0cbd22` / `b7c3d373…a519`）；`channels/appcast.xml` 保持 v0.5.10（`6b5b1de7…e589`）不变。
+> 7 项固件资产在 draft 核验 API `size`／`digest` 后由本机已登录 `zhongmou` 的 `ms-hub upload`（`--no-cache`、不带 `--sync`）直传 ModelScope `v0.6.1/`
+> （`Committed 7, Failed 0, Deleted 0`；本轮未触发 `modelscope-mirror.yml`），并在 Release 仍为 draft、`stable.json` 仍为 `0.5.12` 时完成 ModelScope 直连与自有 `/dl/` 双侧匿名全量下载、逐字节比对、`SHA256SUMS.txt`、清单校验与 CryptoKit 独立 Ed25519 验签（全部通过）及 302 目标核对；4 个公开 `stable.json*` URL 与 GitHub `latest/download` 清单／签名均已核对逐字节一致。`firmware-build`（run `51623718404`，4 任务全过）与 `firmware-host-test`（run `51623718532`）在 `85a762a` 均通过；`apps/` 零改动，`mac-test` 按既定批准跳过（run `51623718401` 为 `cancelled`，不记为通过）。
+> 切渠道前双板本地候选 BLE OTA（2.06 `314.707s`、2.16 `490.681s`）与切渠道后**双板**真实生产线上 BLE OTA（2.16 官方 `0.5.12/643 ota_1 → 0.6.1/644 ota_0` 用 `482.008s`、2.06 官方 `0.5.11/642 ota_0 → 0.6.1/644 ota_1` 用 `312.120s`，线上包 SHA-256 与正式包一致）均通过，数据／设置／用药计划保留。
+> 微雪项目页已撤回 `0.5.12` 待审修订并更新为 `0.6.1`（新封面＋节拍器产品小节与插图）重新提交审核，当前 `pending`「待官方审核」，公开页仍为已发布的 `0.5.11（build 642）`。方案见
 > [APP_UPDATE_PLAN.md](APP_UPDATE_PLAN.md) 和 [APP_UPDATE_RELEASE.md](APP_UPDATE_RELEASE.md)。
 
 ## 渠道分工
@@ -31,6 +31,7 @@
 
 ## 当前发布清单
 
+- v0.6.1（双板固件构建 644，Studio 保持 `0.5.10 / build 18`）2.16 机械风节拍器与并发稳定性固件专用更新：仅 2.16 新增机械风节拍器（39 档刻度配重滑块 40～208 BPM、五档铃拉杆含无铃、三档音量、发条圆钮启停、连续 PCM 预合成与 DMA 相位锚定、5B 独立发声、录音硬互斥、保亮与熄屏硬阻断、参数合并持久化，生产小组件三卡「吃药打卡 → 节拍器 → 汉诺塔」），修复 `beep_play_get_diag` 锁车队与 2.16 LVGL worker 零 tick 自旋；2.06 同步版本号重建、零节拍器符号。Release `v0.6.1`（tag 目标提交 `85a762a`，功能提交 `9d79008`）仅含 7 项固件资产且已公开为 Latest；`firmware-build` run `51623718404` 与 `firmware-host-test` run `51623718532` 均 `completed success`，`mac-test` 按用户既定批准跳过（run `51623718401` `cancelled`，不记为通过），`studio-release` run `51625346331` 已取消（`steps=[]`）。7 项资产经本机 `ms-hub upload` 传至 ModelScope `v0.6.1/`（`Committed 7, Failed 0`），切 Latest／切渠道前两侧匿名下载逐字节一致并通过 `SHA256SUMS.txt`、清单结构与 CryptoKit 独立验签；清单 `e0242821…0cbd22`／`.sig` `b7c3d373…a519`；生产 `channels/stable.json*` 已切至 0.6.1 且 4 个公开 URL 同字节，Appcast 保持 `0.5.10`（`6b5b1de7…e589`）不变。切渠道前双板本地候选 OTA（2.06 314.707s、2.16 490.681s）与双板线上 OTA（2.16 482.008s 至 `0.6.1/644` `ota_0`、2.06 312.120s 至 `0.6.1/644` `ota_1`）均通过且数据／设置／用药计划保留。微雪项目页已撤回 `0.5.12` 待审并更新为 `0.6.1` 与新封面重新提交审核（当前待官方审核，公开页仍为 `0.5.11`）。完整记录见 [`APP_UPDATE_RELEASE.md`](APP_UPDATE_RELEASE.md) v0.6.1 执行记录与 [TESTING.md](TESTING.md) §2.37。
 - v0.5.12（双板固件构建 643，Studio 保持 `0.5.10 / build 18`）2.16 自动显示方向与设置开关固件专用更新：2.16 按 QMI8658 重力在 0°／180° 间自动保持人眼正立（插线 USB 朝上或朝下均可正看、平放保持、唤醒首帧同步），设置页「自动旋转」开关默认开并以 NVS `bee_cfg/autorot` 持久化（关闭固定默认正立方向）；2.06 仅同步版本号重建、无该功能与开关。Release 仅含 7 项固件资产且已公开为 Latest（tag 提交 `d9cc7d3`）；`firmware-build` run `51526265379` 与 `firmware-host-test` run `51525488754`（前置同代码提交 `aae60b0`）通过，`mac-test` 按用户批准跳过（run `51526265299` `cancelled`，不记为通过）。7 项资产经本机 `ms-hub upload` 传至 ModelScope `v0.5.12/`，两侧匿名下载逐字节一致、清单 `b908d391…f4ec9`／`.sig` `b5f81a11…5a84` 独立验签通过；生产 `channels/stable.json*` 已切至 0.5.12 且 4 个公开 URL 同字节，Appcast 保持 `0.5.10`（`6b5b1de7…e589`）不变。2.16 已完成本地候选 BLE OTA 与真实生产线上 BLE OTA（485.914s 至 `0.5.12/643` `ota_1`）；2.06 本轮未做 OTA。微雪项目页未改动（`0.5.11` 仍在审核中，公开页仍为 `0.5.9`）。完整记录见 [`APP_UPDATE_RELEASE.md`](APP_UPDATE_RELEASE.md) v0.5.12 执行记录。
 - v0.5.9（双板固件构建 640，Studio 保持 0.5.4 / build 17）稳定性与熄屏省电更新：录音停止幂等与提示音独立任务、音频句柄单例与播音泄漏修复、2.16 音频初始化容错与桌面点击命中修复、电源轨／共享 I²C／NVS 落盘加固；2.16 默认熄屏 LVGL 暂停与空闲 3s 关麦，双板按键空闲事件化唤醒；P2 轻睡因 USB Serial/JTAG 门禁关闭，正式版不编译 `PM_ENABLE`。
   最终 `firmware-build` run `51225914669`、`firmware-host-test` run `51225914655` 均通过；mac-test run `51225914595` 按固件专用发布方案跳过并取消（`apps/` 未改动）。Release 7 项资产已发布为 Latest（`2026-12-23T02:24:28Z`）；受保护镜像 run `51227128629` 直传 ModelScope `v0.5.9/`，在 Latest 公开前先完成 `/dl/` 与 ModelScope 7 项资产完整下载、`SHA256SUMS.txt` 与逐字节复核；生产 stable 切换为 `19c31a39…561c` / `03a733cc…4f27`，Appcast 保持 0.5.4（SHA `7b400bfa…d8f3`）。
