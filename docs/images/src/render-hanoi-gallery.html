@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 2.16 Showcase Gallery</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;color:#f4f4f6;
+    background:radial-gradient(900px 650px at 0% 100%,rgba(245,166,35,.10),transparent 65%),
+      radial-gradient(900px 650px at 100% 0%,rgba(46,110,246,.12),transparent 70%),#0e1014;
+    font:24px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .brand{position:absolute;left:76px;top:64px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:700;letter-spacing:.2px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#ffd06b,#eda014);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:7px}
+  .brand-mark i{display:block;width:4px;border-radius:2px;background:#171717}
+  .brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:16px}.brand-mark i:nth-child(3){height:21px}.brand-mark i:nth-child(4){height:16px}.brand-mark i:nth-child(5){height:9px}
+  .eyebrow{position:absolute;left:78px;top:148px;color:#f5a623;font-size:18px;font-weight:600;letter-spacing:3px}
+  h1{position:absolute;left:72px;top:186px;width:760px;font-size:68px;line-height:1.17;letter-spacing:-2px;font-weight:700}
+  .lead{position:absolute;left:78px;top:372px;width:740px;color:#b8bbc5;font-size:25px;line-height:1.75}
+  .flow{position:absolute;left:78px;top:500px;width:730px}
+  .step{display:flex;align-items:center;margin-bottom:26px}
+  .num{flex:none;width:46px;height:46px;border:1px solid rgba(245,166,35,.48);border-radius:14px;color:#f5a623;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-right:20px}
+  .step strong{display:block;font-size:23px;font-weight:600;color:#ececf0;white-space:nowrap}
+  .step small{display:block;margin-top:2px;font-size:18px;color:#8e939f;white-space:nowrap}
+  .step > div{min-width:0}
+  .foot{position:absolute;left:78px;bottom:62px;width:740px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:17px;line-height:1.75;color:#858b97}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:repeat(3,280px);grid-template-rows:repeat(2,344px);gap:24px;align-content:center}
+  .card{padding:10px;border-radius:20px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 40px rgba(0,0,0,.36)}
+  .card img{display:block;width:260px;height:260px;border-radius:12px;background:#000}
+  .caption{height:44px;display:flex;align-items:center;padding:0 6px;font-size:16px;font-weight:600;color:#dfe2e9;letter-spacing:.2px;white-space:nowrap}
+  .caption .ct{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:#dfe2e9;font-weight:600;letter-spacing:0}
+  .caption .sub{margin-left:auto;font-size:12px;color:#8e95a2;font-weight:500;letter-spacing:0;padding-left:6px;flex:none;white-space:nowrap}
+  .tag{display:block;padding:0 6px;font-size:12px;color:#8e95a2;white-space:nowrap}
+  .tag b{color:#f5a623;font-weight:600}
+  .foot .fl{display:block;white-space:nowrap}
+</style>
+</head>
+<body>
+  <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i><i></i></span>Beecord</div>
+  <div class="eyebrow" id="eyebrow"></div>
+  <h1 id="h1"></h1>
+  <div class="lead" id="lead"></div>
+  <div class="flow" id="flow"></div>
+  <div class="foot" id="foot"></div>
+  <div class="grid" id="cardGrid"></div>
+  <pre id="layoutCheck" style="display:none"></pre>
+<script>
+
+const params = new URLSearchParams(location.search);
+const lang = params.get("lang") === "en" ? "en" : "zh";
+const useLiveDefault = false;
+const COPY = {"zh": {"eyebrow": "2.16 · HANOI & CELEBRATION FX", "h1": "轻点挪盘，<br>金冠加冕。", "lead": "3～6 层难度、点起点再点目标两步移动；<br>最优通关触发皇冠飞行与三柱彩带喷泉。", "steps": [["两拍玩法，误触可撤", "再点起点取消选中；非法移动保留选中，对局中锁定层数"], ["最优金冠，普通也鼓励", "最优步数给金冠与 20 片彩带；普通通关给皇冠与 16 片"], ["1.2 秒 L3 庆祝特效", "皇冠飞行后交接反馈条金冠，彩带收在棋盘安全区内"], ["录音优先，全程静音", "后台录音显示计时胶囊与静音提示，撤销／切页安全中断特效"]], "foot": ["每格画面均为真实固件 C 页面、字体与 LVGL 9.6 渲染，下方标签注明“宿主仿真”或“实机抓帧”；", "中段帧为 1.2s 动画的一瞬（完整动态见 GIF 动图） · 游戏与特效全程静音，录音优先"]}, "en": {"eyebrow": "2.16 · HANOI & WIN FX", "h1": "Two taps to move.<br>A crown to win.", "lead": "3 to 6 disks, tap source then target.<br>Perfect wins launch a crown flight and confetti burst.", "steps": [["Forgiving two-tap play", "Tap source again to deselect; invalid moves keep selection; level locked mid-game"], ["Gold crown for a perfect run", "Optimal moves earn a gold crown and 20 confetti pieces; normal wins get 16"], ["1.2s L3 celebration FX", "Flying crown hands off to the banner crown; confetti stays inside safe bounds"], ["Recording comes first", "Silent play under recording with a timer capsule; safe interrupts on exit or undo"]], "foot": ["Real firmware C pages and LVGL 9.6; each tag states host sim or live capture;", "Mid-FX tiles freeze the 1.2s animation (see GIFs) · Game and FX play no beeps"]}};
+const c = COPY[lang];
+document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+document.getElementById("eyebrow").textContent = c.eyebrow;
+document.getElementById("h1").innerHTML = c.h1;
+document.getElementById("lead").innerHTML = c.lead;
+document.getElementById("flow").innerHTML = c.steps.map((s, i) =>
+  `<div class="step"><span class="num">0${i + 1}</span><div><strong>${s[0]}</strong><small>${s[1]}</small></div></div>`
+).join("");
+document.getElementById("foot").innerHTML = c.foot.map(x => `<span class="fl">${x}</span>`).join("");
+const useLive = params.get("live") !== "0";
+const hCards = [
+  useLive
+    ? { img: "../2.16/hanoi-board-porcelain-live.png", capZh: "实机对局 · 5 步", sub: "ON DEVICE", tagZh: "<b>实机抓帧</b> · 暖瓷", capEn: "On-device · 5 moves", tagEn: "<b>Live</b> · Porcelain" }
+    : { img: "../2.16/hanoi-board-porcelain.png", capZh: "对局进行 · 5 层 12 步", sub: "PLAY", tagZh: "宿主仿真 · 暖瓷", capEn: "Mid-game · 5 levels", tagEn: "Sim · Porcelain" },
+  { img: "../2.16/hanoi-fx-crown-fly-porcelain.png", capZh: "通关特效 · 皇冠飞行", sub: "FLYING", tagZh: "宿主仿真 · 特效中段", capEn: "FX · Crown in flight", tagEn: "Sim · Mid-FX" },
+  { img: "../2.16/hanoi-fx-confetti-porcelain.png", capZh: "通关特效 · 彩带全开", sub: "CONFETTI", tagZh: "宿主仿真 · 特效关键帧", capEn: "FX · Confetti burst", tagEn: "Sim · Peak FX" },
+  useLive
+    ? { img: "../2.16/hanoi-won-perfect-porcelain-live.png", capZh: "完美通关 · 金冠定格", sub: "ON DEVICE", tagZh: "<b>实机抓帧</b> · 金冠", capEn: "On-device gold crown", tagEn: "<b>Live</b> · Won" }
+    : { img: "../2.16/hanoi-won-perfect-porcelain.png", capZh: "最优通关 · 15 步金冠", sub: "PERFECT", tagZh: "宿主仿真 · 暖瓷", capEn: "Perfect · 15 moves", tagEn: "Sim · Porcelain" },
+  { img: "../2.16/hanoi-won-normal-porcelain.png", capZh: "普通通关 · 17 步皇冠", sub: "NORMAL", tagZh: "宿主仿真 · 暖瓷", capEn: "Normal · 17 moves", tagEn: "Sim · Porcelain" },
+  { img: "../2.16/hanoi-recording-silent-porcelain.png", capZh: "后台录音 · 静音对局", sub: "SILENT", tagZh: "宿主仿真 · 录音优先", capEn: "Silent while recording", tagEn: "Sim · Recording-first" },
+];
+const cards = hCards.map(c => ({ img: c.img, cap: lang === "en" ? c.capEn : c.capZh, sub: c.sub, tag: lang === "en" ? c.tagEn : c.tagZh }));
+
+document.getElementById("cardGrid").innerHTML = cards.map(c =>
+  `<div class="card"><img src="${c.img}" alt="${c.cap}"><div class="caption"><span class="ct">${c.cap}</span><span class="sub">${c.sub}</span></div><div class="tag">${c.tag}</div></div>`
+).join("");
+
+function runLayoutCheck() {
+  const issues = [];
+  const h1 = document.getElementById("h1");
+  h1.innerHTML.split("<br>").forEach((p, i) => {
+    const d = document.createElement("div");
+    d.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-family:" + getComputedStyle(h1).fontFamily + ";font-size:" + getComputedStyle(h1).fontSize + ";font-weight:" + getComputedStyle(h1).fontWeight + ";letter-spacing:" + getComputedStyle(h1).letterSpacing + ";line-height:1";
+    d.innerHTML = p;
+    document.body.appendChild(d);
+    if (d.getBoundingClientRect().width > h1.clientWidth) issues.push({ el: "h1line" + i, w: d.getBoundingClientRect().width, max: h1.clientWidth });
+    d.remove();
+  });
+  const lead = document.getElementById("lead");
+  const cs = getComputedStyle(lead); const lh = parseFloat(cs.lineHeight); const leadLines = Math.round(lead.getBoundingClientRect().height / lh);
+  if (leadLines > 2 || lead.getBoundingClientRect().bottom > document.getElementById("flow").getBoundingClientRect().top) {
+    issues.push({ el: "lead", lines: leadLines, bottom: lead.getBoundingClientRect().bottom });
+  }
+  const flowRight = document.getElementById("flow").getBoundingClientRect().right;
+  document.querySelectorAll(".step").forEach((s, i) => {
+    const sm = s.querySelector("small");
+    const st = s.querySelector("strong");
+    if (sm.getBoundingClientRect().right > flowRight + 1 || st.getBoundingClientRect().right > flowRight + 1) {
+      issues.push({ el: "step" + i, smRight: sm.getBoundingClientRect().right, stRight: st.getBoundingClientRect().right, flowRight });
+    }
+  });
+  const flow = document.getElementById("flow");
+  const foot = document.getElementById("foot");
+  if (flow.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) {
+    issues.push({ el: "flow-foot-gap", fb: flow.getBoundingClientRect().bottom, ft: foot.getBoundingClientRect().top });
+  }
+  document.querySelectorAll(".foot .fl").forEach((el, i) => {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      issues.push({ el: "foot" + i, sw: el.scrollWidth, cw: el.clientWidth });
+    }
+  });
+  document.querySelectorAll(".caption").forEach((el, i) => {
+    const ctEl = el.querySelector(".ct");
+    const t = ctEl.getBoundingClientRect();
+    if (ctEl.scrollWidth > ctEl.clientWidth + 1) {
+      issues.push({ el: "caption-ellipsis" + i, sw: ctEl.scrollWidth, cw: ctEl.clientWidth });
+    }
+    const r = el.querySelector(".sub").getBoundingClientRect();
+    if (t.right > r.left - 4 || r.right > el.getBoundingClientRect().right + 1) {
+      issues.push({ el: "caption" + i, tRight: t.right, rLeft: r.left, rRight: r.right, cRight: el.getBoundingClientRect().right });
+    }
+  });
+  document.querySelectorAll(".card img").forEach((im, i) => {
+    if (!im.complete || im.naturalWidth !== 480 || im.naturalHeight !== 480) {
+      issues.push({ el: "img" + i, complete: im.complete, nw: im.naturalWidth, nh: im.naturalHeight });
+    }
+  });
+  document.getElementById("layoutCheck").textContent = JSON.stringify({ ok: issues.length === 0, issues });
+}
+window.addEventListener("load", () => setTimeout(runLayoutCheck, 50));
+
+</script>
+</body>
+</html>

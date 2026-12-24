@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 2.16 Showcase Gallery</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;color:#f4f4f6;
+    background:radial-gradient(900px 650px at 0% 100%,rgba(245,166,35,.10),transparent 65%),
+      radial-gradient(900px 650px at 100% 0%,rgba(46,110,246,.12),transparent 70%),#0e1014;
+    font:24px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .brand{position:absolute;left:76px;top:64px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:700;letter-spacing:.2px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#ffd06b,#eda014);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:7px}
+  .brand-mark i{display:block;width:4px;border-radius:2px;background:#171717}
+  .brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:16px}.brand-mark i:nth-child(3){height:21px}.brand-mark i:nth-child(4){height:16px}.brand-mark i:nth-child(5){height:9px}
+  .eyebrow{position:absolute;left:78px;top:148px;color:#f5a623;font-size:18px;font-weight:600;letter-spacing:3px}
+  h1{position:absolute;left:72px;top:186px;width:760px;font-size:68px;line-height:1.17;letter-spacing:-2px;font-weight:700}
+  .lead{position:absolute;left:78px;top:372px;width:740px;color:#b8bbc5;font-size:25px;line-height:1.75}
+  .flow{position:absolute;left:78px;top:500px;width:730px}
+  .step{display:flex;align-items:center;margin-bottom:26px}
+  .num{flex:none;width:46px;height:46px;border:1px solid rgba(245,166,35,.48);border-radius:14px;color:#f5a623;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-right:20px}
+  .step strong{display:block;font-size:23px;font-weight:600;color:#ececf0;white-space:nowrap}
+  .step small{display:block;margin-top:2px;font-size:18px;color:#8e939f;white-space:nowrap}
+  .step > div{min-width:0}
+  .foot{position:absolute;left:78px;bottom:62px;width:740px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:17px;line-height:1.75;color:#858b97}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:repeat(3,280px);grid-template-rows:repeat(2,344px);gap:24px;align-content:center}
+  .card{padding:10px;border-radius:20px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 40px rgba(0,0,0,.36)}
+  .card img{display:block;width:260px;height:260px;border-radius:12px;background:#000}
+  .caption{height:44px;display:flex;align-items:center;padding:0 6px;font-size:16px;font-weight:600;color:#dfe2e9;letter-spacing:.2px;white-space:nowrap}
+  .caption .ct{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:#dfe2e9;font-weight:600;letter-spacing:0}
+  .caption .sub{margin-left:auto;font-size:12px;color:#8e95a2;font-weight:500;letter-spacing:0;padding-left:6px;flex:none;white-space:nowrap}
+  .tag{display:block;padding:0 6px;font-size:12px;color:#8e95a2;white-space:nowrap}
+  .tag b{color:#f5a623;font-weight:600}
+  .foot .fl{display:block;white-space:nowrap}
+</style>
+</head>
+<body>
+  <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i><i></i></span>Beecord</div>
+  <div class="eyebrow" id="eyebrow"></div>
+  <h1 id="h1"></h1>
+  <div class="lead" id="lead"></div>
+  <div class="flow" id="flow"></div>
+  <div class="foot" id="foot"></div>
+  <div class="grid" id="cardGrid"></div>
+  <pre id="layoutCheck" style="display:none"></pre>
+<script>
+
+const params = new URLSearchParams(location.search);
+const lang = params.get("lang") === "en" ? "en" : "zh";
+const useLiveDefault = false;
+const COPY = {"zh": {"eyebrow": "2.16 · HOME H1", "h1": "桌面首页，<br>状态有声。", "lead": "64px 大时钟与琥珀主按钮不变，<br>新增录音电平微柱、轻徽章与状态胶囊。", "steps": [["按压反馈即时可见", "主按钮圆角内 9×9 网格零死区，轻点或录音键开录"], ["首页电平微柱", "录音中 20 柱电平起伏；暂停归零静止并显示“已暂停”"], ["存储细轨与同步徽章", "SD 存储蓝色细轨；待同步琥珀、全部已同步切绿勾"], ["最近录音与状态胶囊", "声波线性图标徽章，右侧待同步／✓ 已同步胶囊"]], "foot": ["画面为真实固件 C 页面、字体与 LVGL 9.6 渲染的宿主仿真（480×480 帧缓冲），非实机拍照；", "时间、电量、存储与文件名为仿真示例数据 · 2.16 长期稳定性仍在验收；AI 纪要功能尚未开放"]}, "en": {"eyebrow": "2.16 · HOME H1", "h1": "Home H1:<br>record at a glance.", "lead": "Keep the 64px clock and amber one-tap record.<br>Add a live meter, badges and sync status pills.", "steps": [["Immediate press feedback", "Zero dead zones across the button; tap or press KEY3 to record"], ["Live level meter on Home", "20 red bars animate while recording and freeze flat when paused"], ["Storage bar and sync badges", "Blue free-space bar; amber pending sync turns into a green check"], ["Recent file with status pill", "Waveform badge with a pending or synced status pill on the right"]], "foot": ["Host sim frames rendered by real firmware C pages, fonts and LVGL 9.6;", "Sample clock, battery and files · Long-run stability still under verification"]}};
+const c = COPY[lang];
+document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+document.getElementById("eyebrow").textContent = c.eyebrow;
+document.getElementById("h1").innerHTML = c.h1;
+document.getElementById("lead").innerHTML = c.lead;
+document.getElementById("flow").innerHTML = c.steps.map((s, i) =>
+  `<div class="step"><span class="num">0${i + 1}</span><div><strong>${s[0]}</strong><small>${s[1]}</small></div></div>`
+).join("");
+document.getElementById("foot").innerHTML = c.foot.map(x => `<span class="fl">${x}</span>`).join("");
+const CARDS = [{"img": "../2.16/h1-home-porcelain.png", "capZh": "空闲 · 一键开录", "sub": "IDLE", "tagZh": "宿主仿真 · 暖瓷", "capEn": "Idle · One-tap record", "tagEn": "Sim · Porcelain"}, {"img": "../2.16/h1-home-recording-porcelain.png", "capZh": "录音中 · 电平微柱", "sub": "METER", "tagZh": "宿主仿真 · 暖瓷", "capEn": "Recording · Live meter", "tagEn": "Sim · Porcelain"}, {"img": "../2.16/h1-home-paused-porcelain.png", "capZh": "已暂停 · 电平归零静止", "sub": "PAUSED", "tagZh": "宿主仿真 · 暖瓷", "capEn": "Paused · Flat meter", "tagEn": "Sim · Porcelain"}, {"img": "../2.16/h1-home-graphite.png", "capZh": "石墨 · 空闲双主题", "sub": "GRAPHITE", "tagZh": "宿主仿真 · 石墨", "capEn": "Graphite · Idle", "tagEn": "Sim · Graphite"}, {"img": "../2.16/h1-home-recording-graphite.png", "capZh": "石墨 · 录音电平微柱", "sub": "LIVE METER", "tagZh": "宿主仿真 · 石墨", "capEn": "Graphite · Recording", "tagEn": "Sim · Graphite"}, {"img": "../2.16/h1-home-synced-porcelain.png", "capZh": "全部已同步 · 绿勾与胶囊", "sub": "SYNCED", "tagZh": "宿主仿真 · 暖瓷", "capEn": "All synced · Check pill", "tagEn": "Sim · Porcelain"}];
+const cards = CARDS.map(c => ({ img: c.img, cap: lang === "en" ? c.capEn : c.capZh, sub: c.sub, tag: lang === "en" ? c.tagEn : c.tagZh }));
+
+document.getElementById("cardGrid").innerHTML = cards.map(c =>
+  `<div class="card"><img src="${c.img}" alt="${c.cap}"><div class="caption"><span class="ct">${c.cap}</span><span class="sub">${c.sub}</span></div><div class="tag">${c.tag}</div></div>`
+).join("");
+
+function runLayoutCheck() {
+  const issues = [];
+  const h1 = document.getElementById("h1");
+  h1.innerHTML.split("<br>").forEach((p, i) => {
+    const d = document.createElement("div");
+    d.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-family:" + getComputedStyle(h1).fontFamily + ";font-size:" + getComputedStyle(h1).fontSize + ";font-weight:" + getComputedStyle(h1).fontWeight + ";letter-spacing:" + getComputedStyle(h1).letterSpacing + ";line-height:1";
+    d.innerHTML = p;
+    document.body.appendChild(d);
+    if (d.getBoundingClientRect().width > h1.clientWidth) issues.push({ el: "h1line" + i, w: d.getBoundingClientRect().width, max: h1.clientWidth });
+    d.remove();
+  });
+  const lead = document.getElementById("lead");
+  const cs = getComputedStyle(lead); const lh = parseFloat(cs.lineHeight); const leadLines = Math.round(lead.getBoundingClientRect().height / lh);
+  if (leadLines > 2 || lead.getBoundingClientRect().bottom > document.getElementById("flow").getBoundingClientRect().top) {
+    issues.push({ el: "lead", lines: leadLines, bottom: lead.getBoundingClientRect().bottom });
+  }
+  const flowRight = document.getElementById("flow").getBoundingClientRect().right;
+  document.querySelectorAll(".step").forEach((s, i) => {
+    const sm = s.querySelector("small");
+    const st = s.querySelector("strong");
+    if (sm.getBoundingClientRect().right > flowRight + 1 || st.getBoundingClientRect().right > flowRight + 1) {
+      issues.push({ el: "step" + i, smRight: sm.getBoundingClientRect().right, stRight: st.getBoundingClientRect().right, flowRight });
+    }
+  });
+  const flow = document.getElementById("flow");
+  const foot = document.getElementById("foot");
+  if (flow.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) {
+    issues.push({ el: "flow-foot-gap", fb: flow.getBoundingClientRect().bottom, ft: foot.getBoundingClientRect().top });
+  }
+  document.querySelectorAll(".foot .fl").forEach((el, i) => {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      issues.push({ el: "foot" + i, sw: el.scrollWidth, cw: el.clientWidth });
+    }
+  });
+  document.querySelectorAll(".caption").forEach((el, i) => {
+    const ctEl = el.querySelector(".ct");
+    const t = ctEl.getBoundingClientRect();
+    if (ctEl.scrollWidth > ctEl.clientWidth + 1) {
+      issues.push({ el: "caption-ellipsis" + i, sw: ctEl.scrollWidth, cw: ctEl.clientWidth });
+    }
+    const r = el.querySelector(".sub").getBoundingClientRect();
+    if (t.right > r.left - 4 || r.right > el.getBoundingClientRect().right + 1) {
+      issues.push({ el: "caption" + i, tRight: t.right, rLeft: r.left, rRight: r.right, cRight: el.getBoundingClientRect().right });
+    }
+  });
+  document.querySelectorAll(".card img").forEach((im, i) => {
+    if (!im.complete || im.naturalWidth !== 480 || im.naturalHeight !== 480) {
+      issues.push({ el: "img" + i, complete: im.complete, nw: im.naturalWidth, nh: im.naturalHeight });
+    }
+  });
+  document.getElementById("layoutCheck").textContent = JSON.stringify({ ok: issues.length === 0, issues });
+}
+window.addEventListener("load", () => setTimeout(runLayoutCheck, 50));
+
+</script>
+</body>
+</html>

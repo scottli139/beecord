@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Beecord 2.16 Showcase Gallery</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{width:1920px;height:1080px;overflow:hidden;position:relative;color:#f4f4f6;
+    background:radial-gradient(900px 650px at 0% 100%,rgba(245,166,35,.10),transparent 65%),
+      radial-gradient(900px 650px at 100% 0%,rgba(46,110,246,.12),transparent 70%),#0e1014;
+    font:24px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+  .brand{position:absolute;left:76px;top:64px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:700;letter-spacing:.2px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#ffd06b,#eda014);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:7px}
+  .brand-mark i{display:block;width:4px;border-radius:2px;background:#171717}
+  .brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:16px}.brand-mark i:nth-child(3){height:21px}.brand-mark i:nth-child(4){height:16px}.brand-mark i:nth-child(5){height:9px}
+  .eyebrow{position:absolute;left:78px;top:148px;color:#f5a623;font-size:18px;font-weight:600;letter-spacing:3px}
+  h1{position:absolute;left:72px;top:186px;width:760px;font-size:68px;line-height:1.17;letter-spacing:-2px;font-weight:700}
+  .lead{position:absolute;left:78px;top:372px;width:740px;color:#b8bbc5;font-size:25px;line-height:1.75}
+  .flow{position:absolute;left:78px;top:500px;width:730px}
+  .step{display:flex;align-items:center;margin-bottom:26px}
+  .num{flex:none;width:46px;height:46px;border:1px solid rgba(245,166,35,.48);border-radius:14px;color:#f5a623;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-right:20px}
+  .step strong{display:block;font-size:23px;font-weight:600;color:#ececf0;white-space:nowrap}
+  .step small{display:block;margin-top:2px;font-size:18px;color:#8e939f;white-space:nowrap}
+  .step > div{min-width:0}
+  .foot{position:absolute;left:78px;bottom:62px;width:740px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);font-size:17px;line-height:1.75;color:#858b97}
+  .grid{position:absolute;left:952px;top:54px;width:888px;height:972px;display:grid;grid-template-columns:repeat(3,280px);grid-template-rows:repeat(2,344px);gap:24px;align-content:center}
+  .card{padding:10px;border-radius:20px;background:linear-gradient(155deg,#23262e,#17191f);border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 40px rgba(0,0,0,.36)}
+  .card img{display:block;width:260px;height:260px;border-radius:12px;background:#000}
+  .caption{height:44px;display:flex;align-items:center;padding:0 6px;font-size:16px;font-weight:600;color:#dfe2e9;letter-spacing:.2px;white-space:nowrap}
+  .caption .ct{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:#dfe2e9;font-weight:600;letter-spacing:0}
+  .caption .sub{margin-left:auto;font-size:12px;color:#8e95a2;font-weight:500;letter-spacing:0;padding-left:6px;flex:none;white-space:nowrap}
+  .tag{display:block;padding:0 6px;font-size:12px;color:#8e95a2;white-space:nowrap}
+  .tag b{color:#f5a623;font-weight:600}
+  .foot .fl{display:block;white-space:nowrap}
+</style>
+</head>
+<body>
+  <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i><i></i></span>Beecord</div>
+  <div class="eyebrow" id="eyebrow"></div>
+  <h1 id="h1"></h1>
+  <div class="lead" id="lead"></div>
+  <div class="flow" id="flow"></div>
+  <div class="foot" id="foot"></div>
+  <div class="grid" id="cardGrid"></div>
+  <pre id="layoutCheck" style="display:none"></pre>
+<script>
+
+const params = new URLSearchParams(location.search);
+const lang = params.get("lang") === "en" ? "en" : "zh";
+const useLiveDefault = true;
+const COPY = {"zh": {"eyebrow": "2.16 · WIDGETS", "h1": "贴纸卡片，<br>一点即达。", "lead": "卡通贴纸、状态徽章与进度豆组成通栏卡，<br>当前生产上屏用药与汉诺塔两张卡。", "steps": [["贴纸插画双主题适配", "圆润胶囊与汉诺塔贴纸，暖瓷柔色徽章、石墨白边深底"], ["状态与进度一眼看懂", "下一项时间、已完成变体、汉诺塔步数与通关皇冠卡"], ["整卡统一热区", "点贴纸、点文案或点进度豆都进入对应页面，零死区"], ["通用五槽卡组件", "列表支持多卡滚动扩展；当前生产保持双卡免滚动"]], "foot": ["每格画面均为真实固件 C 页面、字体与 LVGL 9.6 渲染，下方标签注明“宿主仿真”或“实机抓帧”；", "用药卡仅显示时段标签、不含具体药名 · 用药提醒不构成医疗建议，AI 纪要功能尚未开放"]}, "en": {"eyebrow": "2.16 · WIDGETS", "h1": "Sticker cards,<br>one tap away.", "lead": "Cartoon stickers, badges and progress dots.<br>Two production cards today: medication and Hanoi.", "steps": [["Theme-aware stickers", "Soft badge tint on Porcelain and crisp white sticker border on Graphite"], ["Status and progress at a glance", "Next slot, all-done and Hanoi win cards with progress dots"], ["One card-wide hit target", "Sticker, title and progress dots all open the card page with no dead zones"], ["Reusable five-slot card view", "List supports scrolling for more cards; production shows two without scroll"]], "foot": ["Real firmware C pages and LVGL 9.6; each tag states host sim or live capture;", "Slot labels only, no drug names · Not medical advice · AI summaries not open"]}};
+const c = COPY[lang];
+document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+document.getElementById("eyebrow").textContent = c.eyebrow;
+document.getElementById("h1").innerHTML = c.h1;
+document.getElementById("lead").innerHTML = c.lead;
+document.getElementById("flow").innerHTML = c.steps.map((s, i) =>
+  `<div class="step"><span class="num">0${i + 1}</span><div><strong>${s[0]}</strong><small>${s[1]}</small></div></div>`
+).join("");
+document.getElementById("foot").innerHTML = c.foot.map(x => `<span class="fl">${x}</span>`).join("");
+const BASE = [{"img": "../2.16/widgets-sticker-porcelain.png", "capZh": "默认双卡 · 下一项提醒", "sub": "DEFAULT", "tagZh": "宿主仿真 · 暖瓷", "capEn": "Default · Next dose", "tagEn": "Sim · Porcelain"}, {"img": "../2.16/widgets-sticker-done-porcelain.png", "capZh": "吃药打卡 · 今日已处理", "sub": "DONE", "tagZh": "宿主仿真 · 完成态", "capEn": "Medication · All done", "tagEn": "Sim · Done"}, {"img": "../2.16/widgets-sticker-won-porcelain.png", "capZh": "汉诺塔卡 · 已通关皇冠", "sub": "WON", "tagZh": "宿主仿真 · 通关态", "capEn": "Hanoi · Won card", "tagEn": "Sim · Won"}, {"img": "../2.16/widgets-sticker-graphite.png", "capZh": "石墨双卡 · 贴纸白边", "sub": "GRAPHITE", "tagZh": "宿主仿真 · 石墨", "capEn": "Graphite · Stickers", "tagEn": "Sim · Graphite"}];
+const LIVEC = [{"img": "../2.16/widgets-sticker-porcelain-live.png", "capZh": "实机暖瓷 · 贴纸双卡", "sub": "ON DEVICE", "tagZh": "<b>实机抓帧</b> · 暖瓷", "capEn": "Live · Porcelain", "tagEn": "<b>Live</b> · Porcelain"}, {"img": "../2.16/widgets-sticker-graphite-live.png", "capZh": "实机石墨 · 贴纸双卡", "sub": "ON DEVICE", "tagZh": "<b>实机抓帧</b> · 石墨", "capEn": "Live · Graphite", "tagEn": "<b>Live</b> · Graphite"}];
+const FBC = [{"img": "../2.16/widgets-sticker-progress-porcelain.png", "capZh": "汉诺塔卡 · 12 步进度", "sub": "PROGRESS", "tagZh": "宿主仿真 · 进度态", "capEn": "Hanoi · Progress", "tagEn": "Sim · Progress"}, {"img": "../2.16/widgets-sticker-won-graphite.png", "capZh": "通关皇冠卡 · 石墨", "sub": "WON DARK", "tagZh": "宿主仿真 · 石墨", "capEn": "Hanoi · Won graphite", "tagEn": "Sim · Graphite"}];
+const tail = (params.get("live") || (useLiveDefault ? "1" : "0")) === "1" ? LIVEC : FBC;
+const cards = BASE.concat(tail).map(c => ({ img: c.img, cap: lang === "en" ? c.capEn : c.capZh, sub: c.sub, tag: lang === "en" ? c.tagEn : c.tagZh }));
+
+document.getElementById("cardGrid").innerHTML = cards.map(c =>
+  `<div class="card"><img src="${c.img}" alt="${c.cap}"><div class="caption"><span class="ct">${c.cap}</span><span class="sub">${c.sub}</span></div><div class="tag">${c.tag}</div></div>`
+).join("");
+
+function runLayoutCheck() {
+  const issues = [];
+  const h1 = document.getElementById("h1");
+  h1.innerHTML.split("<br>").forEach((p, i) => {
+    const d = document.createElement("div");
+    d.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-family:" + getComputedStyle(h1).fontFamily + ";font-size:" + getComputedStyle(h1).fontSize + ";font-weight:" + getComputedStyle(h1).fontWeight + ";letter-spacing:" + getComputedStyle(h1).letterSpacing + ";line-height:1";
+    d.innerHTML = p;
+    document.body.appendChild(d);
+    if (d.getBoundingClientRect().width > h1.clientWidth) issues.push({ el: "h1line" + i, w: d.getBoundingClientRect().width, max: h1.clientWidth });
+    d.remove();
+  });
+  const lead = document.getElementById("lead");
+  const cs = getComputedStyle(lead); const lh = parseFloat(cs.lineHeight); const leadLines = Math.round(lead.getBoundingClientRect().height / lh);
+  if (leadLines > 2 || lead.getBoundingClientRect().bottom > document.getElementById("flow").getBoundingClientRect().top) {
+    issues.push({ el: "lead", lines: leadLines, bottom: lead.getBoundingClientRect().bottom });
+  }
+  const flowRight = document.getElementById("flow").getBoundingClientRect().right;
+  document.querySelectorAll(".step").forEach((s, i) => {
+    const sm = s.querySelector("small");
+    const st = s.querySelector("strong");
+    if (sm.getBoundingClientRect().right > flowRight + 1 || st.getBoundingClientRect().right > flowRight + 1) {
+      issues.push({ el: "step" + i, smRight: sm.getBoundingClientRect().right, stRight: st.getBoundingClientRect().right, flowRight });
+    }
+  });
+  const flow = document.getElementById("flow");
+  const foot = document.getElementById("foot");
+  if (flow.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) {
+    issues.push({ el: "flow-foot-gap", fb: flow.getBoundingClientRect().bottom, ft: foot.getBoundingClientRect().top });
+  }
+  document.querySelectorAll(".foot .fl").forEach((el, i) => {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      issues.push({ el: "foot" + i, sw: el.scrollWidth, cw: el.clientWidth });
+    }
+  });
+  document.querySelectorAll(".caption").forEach((el, i) => {
+    const ctEl = el.querySelector(".ct");
+    const t = ctEl.getBoundingClientRect();
+    if (ctEl.scrollWidth > ctEl.clientWidth + 1) {
+      issues.push({ el: "caption-ellipsis" + i, sw: ctEl.scrollWidth, cw: ctEl.clientWidth });
+    }
+    const r = el.querySelector(".sub").getBoundingClientRect();
+    if (t.right > r.left - 4 || r.right > el.getBoundingClientRect().right + 1) {
+      issues.push({ el: "caption" + i, tRight: t.right, rLeft: r.left, rRight: r.right, cRight: el.getBoundingClientRect().right });
+    }
+  });
+  document.querySelectorAll(".card img").forEach((im, i) => {
+    if (!im.complete || im.naturalWidth !== 480 || im.naturalHeight !== 480) {
+      issues.push({ el: "img" + i, complete: im.complete, nw: im.naturalWidth, nh: im.naturalHeight });
+    }
+  });
+  document.getElementById("layoutCheck").textContent = JSON.stringify({ ok: issues.length === 0, issues });
+}
+window.addEventListener("load", () => setTimeout(runLayoutCheck, 50));
+
+</script>
+</body>
+</html>
