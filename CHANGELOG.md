@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.1] - 2026-12-25
+
+### Added
+
+- Add a 2.16 mechanical-style metronome widget (W5, 2.16 only): 39-mark tempo scale with a draggable weight slider (push up to slow down, pull down to speed up, 40–208 BPM with tempo term labels), ±1/±10 buttons with native disabled state at limits, crown-style start/stop button, five-position bell lever (`无铃 / 2 拍 / 3 拍 / 4 拍 / 6 拍`), bell-off mode keeping bar beat count while every beat sounds a plain tick, and 3 volume levels (`低 / 中 / 高` mapped to codec volume 35/60/85, cycled in `中 → 高 → 低` order). Parameters persist in a single packed `u32` (`bee_cfg/metro_cfg`) written once on stop or page leave (kept in RAM and retried on write failure, no toast).
+- Add continuous pre-synthesized PCM metronome playback on the singleton speaker session (`beep_play` stream task): tick is 20 ms (1950/3150/780 Hz metallic plus short wood-body and transient components), bell is 80 ms (2450/3699/6443 Hz brass partials, -40 dB tail); sample-exact `960000/bpm` remainder-accumulator period with zero `sin`/allocation in the streaming loop, DMA backpressure pacing, and pendulum/beat-dot phase anchored to the speaker enable timestamp and DMA ring lead-in so visual beat dots and bell chimes switch on the same beat boundary. Entry is the third production widget card in order `medication -> metronome -> Hanoi` (scrollable 3-card branch with page header `3 项` and third-card peek); W2/W3 remain excluded.
+
+### Fixed
+
+- Enforce hard recording-first mutual exclusion across UI keys, KEY3, medication paths and direct `buzz_recorder_start` calls: atomic start guard set before cue beep or mic acquire, synchronous bounded metronome stop and speaker close confirmation (`300 ms`) before recording prompt/mic acquire, bottom-layer guard inside `buzz_recorder_start`, and per-slice recheck inside the speaker mutex so no PCM is written once recording is busy. Starting metronome during recording or pause is refused with inline feedback and zero speaker open calls; recording end never auto-resumes it.
+- Keep metronome sound independent of the system beep switch (5B): metronome ignores `beep_is_enabled`, toggling the global switch mid-run does not interrupt it, and silent system beeps do not preempt it; only actually sounding `beep_play` tones preempt the stream cleanly (`BEEP_PREEMPT`, bounded idle wait, no overlapping sound, no auto-resume).
+- Add screen wake hold during metronome runs (`screen_pwr` atomic hold mask without touching persistent `SETTINGS_SCREEN_OFF_S` or resetting activity), stopping cleanly on screen-off with close confirmation and leaving parameters on the page without auto-resume on wake. Reject `metro start` while the screen is off at the service entry (`METRONOME_START_BLOCKED_SCREEN`, `reason=SCREEN_OFF`, no speaker open, no store write) and recheck screen state before each PCM write.
+- Fix a lock-convoy stall on audio speaker mutex `s_spk_mux`: `beep_play_get_diag()` previously took `s_spk_mux` with `portMAX_DELAY` from `console_repl` (`metro status` / `metro start` printout) and from `lpm_service` background tick (`power` task), so under stream slice contention both the serial REPL and the power/LPM task blocked indefinitely once the stream stalled on `s_spk_mux`. Convert speaker counters to C11 atomics and make `beep_play_get_diag()` completely lock-free; add an anomaly-only slow I2S write warning (>=200 ms) and a stream session end log.
+- Fix 2.16 LVGL worker zero-tick spin starving `IDLE0`: at `CONFIG_FREERTOS_HZ=100` `pdMS_TO_TICKS(1)` truncates to 0 ticks, so `esp_lv_adapter` 0.6.4 `lvgl_worker` with default `task_min_delay_ms=1` called `ulTaskNotifyTake(..., 0)` (never blocks) whenever `lv_timer_handler()` returned `<10 ms`, letting `lvgl` spin on CPU0 during label layout/drawing until screen-off paused it. Clamp `task_min_delay_ms` in 2.16 `board/display.c` to at least one RTOS tick.
+
+### Changed
+
+- Increment device firmware to 0.6.1 / build 644 for both boards. The 2.06 image is rebuilt at the shared version with zero `metronome` symbols, no metronome UI or setting and unchanged watch behavior. Beecord Studio remains at 0.5.10 / build 18, the Appcast and BuzzLink frame format are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.6.1]: https://github.com/scottli139/beecord/releases/tag/v0.6.1
+
 ## [0.5.12] - 2026-12-24
 
 ### Added
