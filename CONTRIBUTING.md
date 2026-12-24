@@ -54,7 +54,10 @@ third gate below.
 
 Select the required checks using [TESTING.md §2](docs/TESTING.md). **Documentation- and image-only
 changes do not require the automated suites below**: run the relative-link/asset checks, render and
-inspect affected images, and pass `git diff --check`. Code, test code, protocol vectors, and mixed
+inspect affected images, and pass `git diff --check`. Changes to product-facing README copy or poster
+`COPY` strings must also run `python3 tools/check_product_copy.py` and
+`python3 -m unittest discover -s tools -p 'test_product_copy.py' -v` so internal design codes,
+component names and release notes do not leak into product copy. Code, test code, protocol vectors, and mixed
 changes still need their relevant suites. CI continues to run the complete workflows regardless of
 which checks were necessary locally.
 

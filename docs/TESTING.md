@@ -25,7 +25,8 @@ L1-L3 全部不依赖硬件，任何贡献者本机可跑；L4 由维护者在�
 
 | 变更范围 | 提交前必须完成的检查 |
 |---|---|
-| 纯 Markdown 文档、发布说明（不含协议向量） | 相对链接与引用检查、`git diff --check`；**不跑 Swift／Xcode／固件自动化测试** |
+| 纯 Markdown 文档、发布说明（不含 README 产品文案与海报 `COPY`，不含协议向量） | 相对链接与引用检查、`git diff --check`；**不跑 Swift／Xcode／固件自动化测试** |
+| README 产品文案或海报 `COPY` 文案 | `python3 tools/check_product_copy.py` + `python3 -m unittest discover -s tools -p 'test_product_copy.py' -v`（查内部代号、构件／测试词、产品小节版本与发版流水账、README 链接锚点及海报 `COPY` 字符串）；改海报文字另需重渲并过 `layoutCheck`＋读图检查；**不跑 Swift／Xcode／固件自动化测试** |
 | 图片、截图、封面、HTML 排版源 | 受影响素材重新渲染并 ReadMediaFile 读图，检查乱码／裁切／布局与文件引用；**不跑产品自动化测试** |
 | 固件 C、CMake、sdkconfig、组件依赖或分区配置 | `make -C firmware/test_host test` + 对应目标 `idf.py build`；涉及硬件行为时追加 L4 |
 | SwiftPM 源码或其测试代码 | `swift test`；影响 Studio 集成时再加 Xcode 门禁 |

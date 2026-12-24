@@ -246,7 +246,7 @@ The detailed firmware milestones and Studio design history remain in the [docume
 
 ### Test gates
 
-Select suites by change scope using [TESTING.md §2](docs/TESTING.md). Documentation- and image-only changes do not require these automated suites; use link/asset checks, render and inspect affected images, and pass `git diff --check`. CI still runs the complete workflows.
+Select suites by change scope using [TESTING.md §2](docs/TESTING.md). Documentation- and image-only changes do not require these automated suites; use link/asset checks, render and inspect affected images, and pass `git diff --check`. Product-facing README copy and gallery poster `COPY` text changes must also pass `python3 tools/check_product_copy.py` and `python3 -m unittest discover -s tools -p 'test_product_copy.py' -v`. CI still runs the complete workflows.
 
 For changes that need automated coverage, run the relevant commands from the repository root. None of them requires the watch board:
 
