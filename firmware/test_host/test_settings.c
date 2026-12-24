@@ -64,6 +64,7 @@ static void test_defaults_match_current_behavior(void)
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 10u);
     CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 0u);
     CHECK(settings_get_u8(SETTINGS_THEME) == 1u); // 暖瓷默认
+    CHECK(settings_get_u8(SETTINGS_AUTO_ROTATE) == 1u); // 自动旋转默认开
 }
 
 static void test_set_get_roundtrip(void)
@@ -86,6 +87,7 @@ static void test_persist_and_reload(void)
     settings_set_u8(SETTINGS_SCREEN_OFF_S, 60u);
     settings_set_u8(SETTINGS_BLE_MODE, 1u);
     settings_set_u8(SETTINGS_THEME, 2u);
+    settings_set_u8(SETTINGS_AUTO_ROTATE, 0u);
     // 模拟重启：重新 init + load（同一块后端内存）
     settings_init(&s_store, NULL);
     CHECK(settings_get_u8(SETTINGS_REC_QUALITY) == 0u); // 载入前是默认
@@ -94,6 +96,7 @@ static void test_persist_and_reload(void)
     CHECK(settings_get_u8(SETTINGS_SCREEN_OFF_S) == 60u);
     CHECK(settings_get_u8(SETTINGS_BLE_MODE) == 1u);
     CHECK(settings_get_u8(SETTINGS_THEME) == 2u);
+    CHECK(settings_get_u8(SETTINGS_AUTO_ROTATE) == 0u); // 持久化关闭重启后保持
     CHECK(settings_get_float(SETTINGS_MIC_GAIN_DB) == 33.0f); // 未写过→默认
 }
 
@@ -106,6 +109,7 @@ static void test_load_missing_key_keeps_default(void)
     settings_load_all();
     CHECK(settings_get_u8(SETTINGS_REC_QUALITY) == 1u);
     CHECK(settings_get_u8(SETTINGS_BEEP_ENABLED) == 1u); // 其余默认
+    CHECK(settings_get_u8(SETTINGS_AUTO_ROTATE) == 1u); // 无 autorot 键时保持默认开
 }
 
 static void test_load_short_value_rejected(void)
@@ -176,6 +180,10 @@ static void test_set_u8_out_of_range_rejected(void)
     CHECK(settings_get_u8(SETTINGS_THEME) == 1u);
     settings_set_u8(SETTINGS_THEME, 2u); // 石墨合法
     CHECK(settings_get_u8(SETTINGS_THEME) == 2u);
+    settings_set_u8(SETTINGS_AUTO_ROTATE, 2u);
+    CHECK(settings_get_u8(SETTINGS_AUTO_ROTATE) == 1u);
+    settings_set_u8(SETTINGS_AUTO_ROTATE, 0u);
+    CHECK(settings_get_u8(SETTINGS_AUTO_ROTATE) == 0u);
 }
 
 static void test_set_gain_range_and_finite(void)

@@ -38,6 +38,10 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_hanoi.c"
         "ui/desktop/widget_icons.c")
     set(BEECORD_HANOI_INCLUDES "hanoi")
+    # 屏幕方向自动 0°/180° 翻转（QMI8658 重力判定 + MADCTL 硬件翻转）：仅 2.16 编入
+    set(BEECORD_ORIENT_SRCS
+        "sys/orient_policy.c"
+        "sys/orient_service.c")
 else()
     set(BEECORD_UI_FORM_SRCS
         "ui/ui_task.c"
@@ -53,6 +57,7 @@ else()
     set(BEECORD_MED_INCLUDES "")
     set(BEECORD_HANOI_SRCS "")
     set(BEECORD_HANOI_INCLUDES "")
+    set(BEECORD_ORIENT_SRCS "")
 endif()
 
 idf_component_register(SRCS "main.c"
@@ -129,6 +134,7 @@ idf_component_register(SRCS "main.c"
                             ${BEECORD_UI_FORM_SRCS}
                             ${BEECORD_MED_SRCS}
                             ${BEECORD_HANOI_SRCS}
+                            ${BEECORD_ORIENT_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
                                     "audio"

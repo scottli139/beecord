@@ -69,6 +69,15 @@ bool board_display_low_power_supported(void)
     return false;
 }
 
+bool board_display_rotation_supported(void)
+{
+#ifdef BOARD_UI_FORM_DESK
+    return true;
+#else
+    return false;
+#endif
+}
+
 esp_err_t board_display_dummy_draw_set(bool enable)
 {
     (void)enable;

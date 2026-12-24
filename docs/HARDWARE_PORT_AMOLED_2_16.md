@@ -387,3 +387,37 @@ python3 firmware/tools/bringup_2_16.py console --port /dev/cu.usbmodemXXXX
 - 用户实测发现点击“设置”进入同步页，同步按钮无法进入正确业务页。根因是新增 `DESK_PAGE_MED` 后页面枚举后移，而导航回调仍把按钮下标直接转换成 `desk_page_t`：设置下标 4 被解释为 `DESK_PAGE_SYNC`，同步下标 3 被解释为 `DESK_PAGE_MED`。修复为通过 `s_nav_defs[index].page` 映射，不再让页面顺序隐式等于按钮顺序。
 - 仿真使用真实 LVGL pointer indev 重现“设置→同步”；修复后桌面、录音、小组件、同步、设置五个导航中心均逐按钮断言目标页面，完整操作流和宿主测试通过。同步页“开启蓝牙”也通过指针切换为等待 Mac 连接，截图已逐张检查。
 - 开发测试镜像已刷入 2.16 并恢复 NVS，35 个 TF 卡文件与全部设置保持一致，INFO 为 `0.5.0 / 612 / factory`、`med.supported=true`。用户实际点击“设置”“同步”“开启蓝牙”，确认页面与按钮恢复正常。该实机结果只证明导航修复，不关闭共享 I²C、PMIC／PWR 或长期可靠性限制。
+
+### A.13 自动显示方向（QMI8658 重力判定 0°/180°，2026-12-24 实机验收，本地未提交）
+
+- **定位与范围**：2.16 是桌面摆件／录音终端（非穿戴设备）。固定正立方向在“USB 朝下插线”时画面正立，但把设备倒过来（USB 朝上）就会倒置。本功能用板载 QMI8658 加速度计重力方向做 **0°/180° 两档自动翻转**（不做 90°/270° 旋转）。**设置页提供「自动旋转」开关行（默认开，NVS `bee_cfg/autorot` 持久化）**：行位于「熄屏时间」之下、「录音质量」之上，右侧显示 `开 ›`／`关 ›`；开启时策略为 AUTO 按重力自动选方向，关闭时固定默认正立方向（`inverted=0`，`MADCTL 0xA0`，USB 朝下为正立）不再随重力翻转。开关状态只写独立新 NVS 键 `autorot`（u8 `0/1`，默认 `1`；老版本无此键自动用默认开），不改 BuzzLink 协议与 `device_snapshot_t` 字段；切换经 `buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_AUTO_ROTATE)` 投递到服务任务写 NVS 并调 `orient_service_set_auto_enabled()`，写失败复用 `DEVICE_NOTICE_SETTING_SAVE_FAILED` 提示，不在 LVGL 任务写 Flash。串口 `orient auto|0|180` 仅为临时 RAM 调试覆盖、不写 NVS，重启后恢复设置页开关保存的值（`orient` 状态行含 `auto_cfg` 显示持久化开关值）。板级接口 `board_display_rotation_supported()` 决定该行是否显示（2.16 为 true，不支持板隐藏该行），2.06 走 `scr_shell.c` 设置页不显示该行；跨模块调用由 `#ifdef BOARD_AUTO_ROTATION` 包裹，宏只在 2.16 `board_config.h` 定义；2.06 仅有 `board.h` 新接口桩，`sim` 不编译本服务（sim 在桩中支持 `supported()` 与模拟设置值用于 UI 测试）。
+- **代码入口**：纯逻辑判定在 `firmware/main/sys/orient_policy.{c,h}`（无 ESP 依赖，宿主单测 `test_orient_policy.c` 覆盖）；IMU 后台任务、策略应用与串口 `orient` 命令在 `firmware/main/sys/orient_service.{c,h}`；显示 MADCTL 与唤醒恢复在 2.16 `board/display.c`；触摸映射在 2.16 `board/touch.c`；熄屏唤醒钩子在 `main/ui/screen_pwr.c`；服务启动在 `main/ui/desktop/desk_task.c`。
+- **方向与面板 MADCTL 映射（实机标定并经用户确认）**：
+  - 屏幕朝人、**USB 朝下**（顶部三键在上，左 BOOT／中 PWR／右 KEY3）：基准正立 `inverted=0`，MADCTL `0xA0`（`MY=1, MV=1, MX=0`），重力加速度 `ay > 0`。
+  - 屏幕朝人、**USB 朝上**（三键在下）：翻转 `inverted=1`，MADCTL `0x60`（MX 与 MY 相对 `0xA0` 同时取反、MV 保持 1），重力 `ay < 0`（实测约 `-7746 ~ -8173` LSB；±4g 下 1g≈8192 LSB）。
+  - `apply_panel_mirror(inverted)` 调 `esp_lcd_panel_mirror(s_panel, inverted, !inverted)`。策略默认映射 `up_axis=1 (ay)`、`up_sign=+1`；判据 `u = raw[up_axis] * up_sign`，满足 `|u| > 0` 且 `2*u² >= norm²`（即与竖直夹角约小于 45°）时归类正/倒，否则视为过渡／平放保持当前方向；AUTO 需连续 4 个一致样本（10Hz 采样下约 400ms）才翻转，中途落入保持区或回到当前方向立即清候选计数。
+- **触摸同步与数学依据**：`board_touch_set_inverted(inverted)` 将 `mirror_x` 与 `mirror_y` 同时按 `flip ^ BOARD_TOUCH_MIRROR_*` 设置（即相对基准同反），`swap_xy`（本板为 1）不变。CST9217 驱动未实现硬件 `set_mirror_*` 回调，`esp_lcd_touch_get_data` 走软件调整且顺序为 `mirror_x → mirror_y → swap_xy`；在 `x_max == y_max == 480` 正方形屏上可严格推出：相对基准输出 `(x0, y0)`，同反两个 mirror 后输出恰为 `(480 - x0, 480 - y0)`（即逻辑坐标旋转 180°）。该调整必须在 LVGL 锁内进行（`board_display_rotation_set` 的所有调用点均持 LVGL 锁），与 LVGL indev 读取互斥。
+- **QMI8658 初始化与共享 I²C 经验（排障要点）**：
+  - 候选地址 `{0x6B, 0x6A}`，本机实机稳定在线 `0x6B`；I²C 时钟用 `CONFIG_BSP_I2C_CLK_SPEED_HZ`（400kHz）。`i2c_master_probe` 与 `WHO_AM_I` 读超时**必须给 200ms**（首轮用 50ms 实测误报 `ESP_ERR_TIMEOUT`，200ms 后稳定一次上线）。
+  - 显式寄存器配置：`CTRL1=0x40`（地址自增＋小端）、`CTRL7=0`、`CTRL2=0x16`（±4g、125Hz Normal）、`CTRL5=0x03`（LPF 使能）、`CTRL7=0x01`（仅开加速度计）。默认**不做软复位**，启动先丢弃 3 帧再尝试读取 15 次取合幅值合理样本；仅在离线退避（1.5s→3s→10s）重试且每第 3 次失败时才允许一次 `with_reset` 软复位（`RST_RESULT` 轮询上限 600ms）。
+  - 锁纪律：`s_imu_io_mu` 只保护 IMU 设备句柄与 IMU I²C 事务（内不拿策略锁或 LVGL 锁）；`s_mu` 只护策略状态与缓存（叶子锁，内不拿任何其它锁）；`apply_direction_display` 自行获取 LVGL 锁（200ms 超时）后调用 `board_display_rotation_set`；IMU 读取失败不调用 `i2c_master_bus_reset`、不清策略方向，仅计数退避。
+- **LVGL PARTIAL 渲染切 MADCTL 的两条铁律（本次踩坑记录）**：
+  1. **切 MADCTL 后必须让全屏各层重绘**：LVGL 采用 `PARTIAL`（40 行 buffer）渲染，只刷脏区域。早期版本只切 `MADCTL` 不重绘，导致亮屏倒置设备时只有局部内容（如时间数字）翻转、其余旧像素方向不变；用户按 PWR 两次（熄屏再亮屏全屏刷新）后画面恢复正常。现方案：当非 dummy draw 且面板非休眠时，对 `lv_screen_active()`、`lv_layer_top()`、`lv_layer_bottom()`、`lv_layer_sys()` 调 `lv_obj_invalidate(...)`，并对非空 `lv_display_get_refr_timer(s_disp)` 调 `lv_timer_ready(...)`，把全屏标脏与立即刷新交给 LVGL worker 处理。
+  2. **严禁在非 LVGL worker 任务调用 `lv_refr_now`**：首版修复曾在 `orient_task`（栈 4096B，LVGL worker 栈 16384B）里直接调同步渲染 `lv_refr_now`，结果启动后约 5～8 秒触发栈溢出／`PANIC` 重启循环（`diag` 历史 seq 333～338 多条 `reset=4(PANIC)`，间隔约 8s），随后系统卡死、USB 外设从 Mac 总线彻底消失。改为纯标脏（`lv_obj_invalidate`＋`lv_timer_ready` 仅改标志位与 timer 就绪字段，不在调用方栈上做渲染）后，由 LVGL worker 在自有 16KB 栈上重绘，问题根除。`lv_timer_ready` 内部仅改 `last_run` 并唤醒 LVGL handler，非 LVGL 任务在持 LVGL 锁下调用安全。
+- **熄屏与面板唤醒协同**：
+  - AUTO 模式下熄屏期间暂停方向翻转（保持熄屏前 `inverted`），避免黑屏无意义写 `MADCTL` 和消耗脏标记。
+  - `screen_pwr_set_on(true)` 在 LVGL 锁内、面板退出低功耗／黑层处理之后且 `lv_display_trigger_activity` 之前调用 `orient_service_on_screen_wake()`：在线 AUTO 时读最多 3 次加速度（单次超时 100ms，取 ≥2 个有效样本均值）立即 `classify` 更新目标方向，随后直接 `board_display_rotation_set(target_inv)`。因此点亮屏幕的首帧就是当前姿态对应的正立方向。
+  - mode 1（Deep Standby）唤醒会由 `board_display_panel_sleep_set(false)` 重跑面板 init 表，把 `0x36`（MADCTL）覆盖回 `0xA0`（串口出现 `co5300_spi: The 36h command has been used and will be overwritten...` 警告）；已在 `panel_sleep_set(false)` 成功后补调 `apply_panel_mirror(board_display_rotation_get())` 恢复当前 MADCTL，随后的 wake 钩子再按最新物理姿态校准。mode 2（`disp_on_off`＋dummy draw）与 mode 1 均已实机验证首帧正立。
+- **`orient` 串口命令**（REPL `beecord>` 下执行；其中 `auto|0|180|map` 为临时调试覆盖、不改持久化开关值）：
+
+  ```text
+  orient                 # 等价 status，打印当前方向与 IMU 状态单行
+  orient auto            # 自动模式（默认）
+  orient 0 / orient 180  # 手动锁定正立 / 倒立
+  orient map <0-2> <±1>  # 调试：设置重力 up 轴（0=ax,1=ay,2=az）与符号
+  orient reinit [reset]  # 手动重连 IMU（可选软复位），打印 probe/who/xyz 诊断
+  ```
+
+  状态行字段示例：`orient: mode=auto inverted=1 disp_inv=1 imu=online addr=0x6B map=1,1 acc=-610,-7746,2237 up=-7746 i2c_err=1 scr_off=0 auto_cfg=1 lv_pt=51,54 lv_pressed=1`。其中 `auto_cfg` 为设置页「自动旋转」持久化运行值（`1` 开／`0` 关），`mode` 为当前策略模式（手动 `orient 0/180` 覆盖时两者可短暂不同，重启后恢复 `auto_cfg` 对应的模式）；`lv_pt`/`lv_pressed` 读自 `lv_indev_get_next(NULL)`（观测前尝试取 LVGL 锁 100ms，超时则本行省略 `lv_pt` 字段，属观测端保护而非功能异常）。设置页调试下标 `ui set 6` 触发「自动旋转」行点击（`ui set 0..5` 固定保持原含义）。
+- **当前实机固件状态与还原方式**：2.16 `ota_0`（`0x410000`）现为本次本地未提交的 RSA3072 签名构建（含重力自动方向与设置页「自动旋转」开关；`fw_version.h` 未改，版本字符串仍显示 `0.5.11/642`），2.06 未改动仍为正式 `0.5.11/642`。刷写前已备份原正式 `ota_0` 全分区镜像与 `otadata` 到本机 `beecord/build/verify-orient-20261224/`（`ota0_before.bin` sha256 `7b410468e166689bb403e2aa59970e2b7c1c7f2a8def17f043a4d4eb5ffd37dc`，`otadata_before.bin` sha256 `4dd571d9f7f6bce94052353955d863580e9120b2148621e6ec305b55e18f9c01`）；如需还原正式 `0.5.11/642`，在 esptool 下把 `ota0_before.bin` 写回 `0x410000` 即可（无需动 `otadata`／NVS／TF）。详细测试证据与未验证项见 [`TESTING.md`](TESTING.md) §2.34（初版无设置开关）与 §2.35（设置页开关与持久化），UI 规格见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.5。
+- **排障补充（USB 串口编号与断电恢复）**：macOS 的 `/dev/cu.usbmodemXXXXX` 编号由 USB 物理端口位置决定而非设备固定序列号——本次 2.16 插到原 2.06 物理口时同样枚举为 `/dev/cu.usbmodem11101`，而 2.06 的 `USB Serial Number` 为 `B8:1F:3F:D8:34:38`、2.16 为 `F8:5B:1B:8D:A0:B4`。编写自动刷机脚本必须按 `ioreg`／`list_ports` 的 `serial_number`（或 `esptool read_mac`）匹配目标板，不能只靠排除固定端口名。另外设备因崩溃循环或电池供电导致 PMIC 锁死、屏幕全黑且 USB 不枚举时，拔插一次 USB 未必复位（电池仍在给 SoC／PMIC 供电）；本次用户执行“拔 USB＋长按 PWR 一分钟以上彻底放电＋静置后重新接 USB”后恢复上电枚举（进 ROM 下载模式时屏幕本来就是全黑的，不能凭屏幕黑判断芯片未上电，应以 Mac USB 树是否出现 `0x303a` 设备为准）。

@@ -84,6 +84,7 @@ static uint8_t s_theme_persisted = 1u; // 持久化值（写失败保持旧值�
 static bool s_setting_save_ok = true;
 static bool s_theme_save_fail;
 #endif
+static uint8_t s_auto_rotate_setting = 1u; // 自动旋转模拟持久运行值，默认开
 
 // ---------- 基础 ----------
 
@@ -662,6 +663,9 @@ esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting)
             s_snap.ble_window_remaining_s = 0;
         }
         break;
+    case BUZZ_LOCAL_SETTING_AUTO_ROTATE:
+        s_auto_rotate_setting = s_auto_rotate_setting == 0u ? 1u : 0u;
+        break;
     default:
         return ESP_ERR_INVALID_ARG;
     }
@@ -1050,6 +1054,9 @@ uint8_t settings_get_u8(settings_id_t id)
     if (id == SETTINGS_THEME) {
         return s_theme_setting;
     }
+    if (id == SETTINGS_AUTO_ROTATE) {
+        return s_auto_rotate_setting;
+    }
 #else
     (void)id;
 #endif
@@ -1060,6 +1067,12 @@ uint8_t settings_get_u8(settings_id_t id)
 void settings_set_u8(settings_id_t id, uint8_t value)
 {
     s_setting_save_ok = true;
+    if (id == SETTINGS_AUTO_ROTATE) {
+        if (value <= 1u) {
+            s_auto_rotate_setting = value;
+        }
+        return;
+    }
     if (id != SETTINGS_THEME || (value != 1u && value != 2u)) {
         return;
     }

@@ -31,6 +31,7 @@ typedef enum {
     SETTINGS_TIME_CONTEXT,    // 起录元数据用：最近一次成功 TIME_SET 的偏移与有效标志
     SETTINGS_BLE_MODE,        // u8：0=按需（默认，开机全关）1=常开；临时开关不持久化
     SETTINGS_THEME,           // u8：仅 2.16 外观主题 1=暖瓷（默认）2=石墨；0=classic 仅调试
+    SETTINGS_AUTO_ROTATE,     // u8：0/1（1=自动旋转开，默认；0=固定默认正立方向，仅支持板显示）
     SETTINGS_ID_COUNT
 } settings_id_t;
 

@@ -78,6 +78,80 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.35 2.16 设置页“自动旋转”开关（默认开、NVS 持久化）实现与实机验收（2026-12-24，未提交／未发布）
+
+- **关系与范围**：在 §2.34 初版重力自动方向（当时为 RAM 态 `auto` 无开关）之上，按用户要求新增设置页「自动旋转」开关且缺省为开。遵循「UI 原型先行」：先改 `prototype/desktop-2.16.html`（`S.settings.autoRotate` 默认 `true`、新增行与点击切换、`?scene=settings-auto-rotate-off` 评审场景）与 `ux-desktop-2.16.md` §4.5，用无头 Chrome 以 2× 渲染 960×960 开／关原型图（`images/prototype-desktop-settings-auto-rotate-{on,off}.png`）并读图检查无截断、无重叠，用户回复「确认」后才写固件代码。历史 `prototype-desktop-settings*.png` 三张 P0 基线图未重拍。全部改动仍未 commit／push，云端 CI 未触发。
+
+- **实现要点**：
+  - **存储与默认值**：`settings.h` 新增 `SETTINGS_AUTO_ROTATE`（枚举加在 `SETTINGS_ID_COUNT` 前末尾，既有键枚举值不变），`settings.c` 默认 `1`（开）、`u8_value_valid` 仅放行 `0/1`；`settings_esp.c` NVS `bee_cfg` 下新增独立短键 `"autorot"`（`nvs_get_u8/set_u8`），老版本无此键 `load` 返回负值自动保持默认 `1`，无需 NVS 迁移，不碰任何既有键。
+  - **切换通路**：`buzz_cmds.h` 本地枚举追加 `BUZZ_LOCAL_SETTING_AUTO_ROTATE`（仅本地 UI 使用，非协议字段），`buzz_cmds_cycle_setting` 范围上限同步放宽；`handle_local_setting` 在 `buzz` 服务任务内翻转 `settings_set_u8(SETTINGS_AUTO_ROTATE, next)` 并调 `orient_service_set_auto_enabled(next != 0u)`（`#ifdef BOARD_AUTO_ROTATION` 保护），随后复用公共尾部 `refresh_model(false)` 与写失败 `DEVICE_NOTICE_SETTING_SAVE_FAILED` 通知。**不在 LVGL 任务内写 Flash**，不改 `device_snapshot_t` 与 BuzzLink 帧格式。
+  - **策略与持久化联动**：`orient_service_set_auto_enabled(true)` 设 `ORIENT_MODE_AUTO`（清候选计数，由后台约 0.4s 采样确认方向）；`false` 设 `ORIENT_MODE_FORCE_0` 并立即 `apply_direction_display(false)` 固定默认正立 `MADCTL 0xA0`（写显示前释放策略锁、自取 LVGL 锁 200ms，无锁顺序嵌套）。`orient_service_start` 启动时读 `settings_get_u8(SETTINGS_AUTO_ROTATE)`，`0` 则初始置 `FORCE_0` 并应用初始方向。`orient` 状态行追加 `auto_cfg` 字段，保留原前缀与字段顺序。`orient auto|0|180` 保持临时调试覆盖不写 NVS。
+  - **设置行 UI 与调试下标兼容**：`ROW_AUTO_ROTATE` 追加在枚举末尾使原 `0..7` 行枚举值不变；`desk_settings_create` 在视觉顺序上把「自动旋转」创建在「熄屏时间」之后（flex 列表排第 3 行），不支持 `board_display_rotation_supported()` 时 `lv_obj_set_hidden(..., true)` 隐藏不占位；`desk_settings_render` 直接读内存 `settings_get_u8` 渲染 `开 ›`／`关 ›`。`desk_settings_debug_click` 改为显式映射表 `{APPEARANCE, SCREEN_OFF, QUALITY, BEEP, BLE_MODE, FORMAT, AUTO_ROTATE}`——`ui set 0..5` 含义 100% 不变，`ui set 6` 专指新开关；`desk_console.c` 同步 `ui set` 范围与提示（提示里的 `auto-rotate` 用英文避免引入额外汉字）。2.06 不编译 `desk_settings.c`（走 `scr_shell.c`），设置页完全不变。
+  - **字库补字**：首轮 `fontcheck` 检出 `desk_console.c` 缺 `支`、`旋` 两字；将串口帮助文本改用 `auto-rotate` 后「支」无需入屏字库，`tools/font_gen/charset.txt` 仅补「旋」一字并用项目 `tools/font_gen/gen.sh`（离线缓存）重生成字库。已逐文件用脚本断言 10 个 `ui_font_cjk*.c` 的 `--symbols` 相对原 HEAD **差集严格只有「旋」1 字、无删字**，`Opts` 注释行模板保持与 HEAD 一致，未变字库（`ui_font_med13.c` 等）还原无 diff。
+
+- **本地自动化门禁（全部实跑通过）**：
+  - `make -C firmware/test_host test` 退出码 0：`fontcheck` 通过（**UI 中文字符 457 个全收录**、数字占位与等宽检查通过）、`widget_icon_check` 通过；`test_settings` 新增断言（默认开 `1`、写 `0` 后模拟重启 `load_all` 保持 `0`、缺键保持默认 `1`、非法值 `2` 拒绝保留原值）及其余全部宿主测试 `0 failed`（`test_orient_policy` 211 checks 0 failed，Ogg 对拍通过）。
+  - sim：`BOARD=desk flows` 与 `BOARD=watch flows` 均退出码 0。desk flows 新增 4 条断言并配 `--expect-auto-rotate` 检查器（在 `sim_main.c` 实现）：默认开为 `1`（`--shot auto-rotate-default-on.bmp`）、`--act 200:3:6`（即 `ui set 6` 消息）切到 `0` 且不离开设置页、连点两次回到 `1`、石墨主题下切到 `0`。既有 4 条 `--act 200:3:5` 手动格式化 flow 全部通过，证明 `ui set 5` 仍映射格式化未串行；`ui set` 唯一像素级 `cmp -s` 为汉诺塔帧、不受设置页新增行影响。新增 flow 截图已转 PNG 并读图检查：「自动旋转」第 3 行 `开 ›`／`关 ›` 显示正常、「旋」字形清晰无豆腐块、底部五项导航完整。
+  - 目标构建（严格串行）：2.16（IDF 5.5.6，`build/release-0.5.11-2.16`）与 2.06（IDF 5.4，`build/release-0.5.11-2.06`）`idf.py build` 均通过。最终刷入 2.16 的 RSA 签名 bin 大小 `3,018,752 B`（`0x2E1000`，槽余量 `1,175,552 B`），sha256 **`f530faecd59a5df4c78770e8f7ee4be49b44aa19aa6373956016a6af6d50fbdd`**（固件 `esp_app_desc` 内嵌链接时刻 `compile_time`，每次重链 sha256 会不同，此处记录 14:02 最终构建并实刷的这一份）。`apps/` 未改，未跑 SwiftPM／Xcode（不记为通过）。
+  - 隔离与静态检查：`git diff --check`（`beecord/` 与外层根仓）均通过；终检对 `git diff -U0` 的全部新增行以及全部未跟踪新文件做了不区分大小写禁词子串扫描（含上述三处初扫命中修正后的复扫），结果为 **0 命中**；文档引用的 6 张新增图片路径逐一核对存在并已读图检查。
+
+- **L4 实机验收（刷写 2.16 `ota_0` `0x410000`，`Hash of data verified`，未动 `otadata`／NVS／TF）**：
+  - **默认开启恢复（通过）**：设备 NVS 原本无 `autorot` 键，新固件首启读 `orient` 为 `mode=auto inverted=1 disp_inv=1 imu=online addr=0x6B i2c_err=0 scr_off=0 auto_cfg=1`（此时物理 USB 朝上，自动翻正为 `inverted=1`），确认缺省为开。
+  - **设置页布局与原型同场景视觉对比（通过）**：进 `ui page settings` 用 `ui snapusb` 抓 480×480 实机帧——按严格 76 字符纯 base64 行重组，解码字节数与 `BEGIN SNAPUSB size=691254` **精确相等**（`691254 B`、BMP 头 `BM`），跳过了 2 行非致命 TWDT 告警的 ROM `Backtrace:` 行（与 §2.32 已记录的全屏 base64 慢刷屏现象一致，只告警打印不重启，下述 `diag` 证实无异常复位）。开态、关态实机抓帧分别转 PNG 并与同尺寸原型图 `montage` 并排对比，已读图检查：外观／熄屏时间／自动旋转／录音质量／提示音行序、行框 y 位置、圆角、文案与右侧 `开 ›`／`关 ›` 颜色均与原型一致。归档图在 `docs/images/2.16/settings-auto-rotate-{on,off}-live.png` 与 `settings-auto-rotate-compare-{on,off}.png`。
+  - **关闭开关与「关」状态重启持久化（通过）**：在设置页发 `ui set 6`（经 `desk_settings_debug_click` 映射到 `ROW_AUTO_ROTATE` → 真实 `LV_EVENT_CLICKED` 回调 → `buzz_cmds` 队列）后约 1.5s 读 `orient`：`mode=0 inverted=0 disp_inv=0 ... auto_cfg=0`，立即切为固定默认方向。随后 `__QUIT__` 退出守护并重开串口触发一次 `reset=11(USB)` SoC 重启，重启后读 `orient` 仍为 **`auto_cfg=0 mode=0 inverted=0 disp_inv=0`**，确认 NVS 中的「关」值跨重启保持并恢复固定方向策略。
+  - **关闭固定不跟转 + 真实手指点按切回开启（通过，用户目视确认）**：在 `auto_cfg=0` 状态下请用户将设备由 USB 朝下翻 180° 成 USB 朝上，用户确认屏幕画面固定不动、不再随重力翻转（符合固定正立基准方向的定义）；随后用户**用手指点按设置页「自动旋转」那一行**，右侧由 `关 ›` 变为 `开 ›`，画面在约 0.5～1s 内自动翻转成人眼正立方向。用户明确回复「正常，符合预期」。之后读 `orient` 确认已回到 `auto_cfg=1 mode=auto`。
+  - **「开」状态重启持久化（通过）**：再次关守护重开触发 `reset=11(USB)` 重启，READY 后读 `orient` 为 **`auto_cfg=1 mode=auto`**，开启状态跨重启保持。
+  - **复位与 I²C 健康核对（通过）**：读 `diag` 完整 16 条历史，最新序号为 `[339]`～`[343]`，全部为本轮刷机及三次守护重启测试产生的预期 **`reset=11(USB)`**；最后一条 `reset=4(PANIC)` 仍停在修复 `lv_refr_now` 之前的旧事故序号 `[338]`，说明从 13:23:31 至今整个重力方向＋设置开关验收过程（含两次 `snapusb` 非致命 TWDT 告警打印、多次 MADCTL 翻转与 NVS 写入）**零 panic、零异常复位、零欠压复位**。本轮开关测试全程 IMU `i2c_err=0`。测试后已将低功耗模式确认保持默认 `screen mode=2`、开关保持默认开启 `auto_cfg=1`（`auto`）、屏幕点亮停留在设置页显示「开 ›」，所有串口守护经 `__QUIT__` 优雅退出并确认进程结束，最后查 `ioreg` 确认 2.16 序列号 `F8:5B:1B:8D:A0:B4` 仍在 USB 总线上在线未掉电。
+
+- **未验证／遗留边界（如实保留）**：
+  - `ui set 5` 格式化映射由 sim 的 4 条 flow 验证；实机未逐一点击 `ui set 0..5`（避免实机弹出格式化确认层产生误触风险），实机只触发了 `ui set 6`。
+  - 2.06 仅做目标构建通过验证（2.06 不编 `desk_settings.c`、串口 `buzz_cmds.c` 新分支有宏隔离），未对 2.06 刷机回归设置页。
+  - 设置写 NVS 失败的 toast（`DEVICE_NOTICE_SETTING_SAVE_FAILED`）复用既有设置公共尾部逻辑，本次未在实机注入 NVS 写失败故障；sim 中该开关的 `buzz_cmds_cycle_setting` 桩直接翻转模拟运行值，未模拟 NVS 写失败分支。
+  - 本开关为设备本地设置，未提供 Studio 远程查看／修改入口（BuzzLink 协议未改）；开关与 `orient` 临时调试覆盖叠加时的长时间混用未做专项压力（语义上重启即恢复开关持久化值，已实测）。
+  - 本轮改动尚未 commit／push，版本号仍标 `0.5.11/642`（本地未发布构建）；如需回正式版，可将 `build/verify-orient-20261224/ota0_before.bin` 写回 `0x410000`。
+
+### 2.34 2.16 自动显示方向（重力 0°/180°）本地实机验收（2026-12-24，未提交／未发布）
+
+- **范围与版本边界**：验收对象为本地未 commit 改动（叠加在正式 `0.5.11` 提交 `ca421a2` 之后的源码树上；`fw_version.h` 未改，版本字符串仍为 `0.5.11/642`）。改动文件：`firmware/boards/board_api/include/board.h`、2.06／2.16 各自 `board/display.c` 与 `board/touch.c`、2.16 `board/include/board_config.h`（新增 `BOARD_AUTO_ROTATION`）、`firmware/main/CMakeLists.txt`、`firmware/main/ui/desktop/desk_task.c`、`firmware/main/ui/screen_pwr.c`、`firmware/test_host/Makefile`，新增 `firmware/main/sys/orient_policy.{c,h}`、`orient_service.{c,h}`、`firmware/test_host/test_orient_policy.c`。`apps/`（Studio）零改动。
+- **刷写与备份**：2.16 分区为 `partitions_ota.csv`（`ota_0@0x410000`），刷前 `otadata` 两 entry 均 `VALID`、原启动槽为 `ota_0`。用 esptool 把 RSA-3072 签名镜像 `beecord-amoled-2.16.bin`（`3,018,752 B`／`0x2E1000`，对 4 MiB 槽余量 `1,175,552 B`，sha256 `cc4d16a81f0f469b787eb76da48bf0d8c2892f6e3457882952c92264d92bcba9`）写入 `0x410000`（`--flash_mode dio --flash_size keep --flash_freq 80m`），报 `Hash of data verified`；未改 `otadata`、未擦 NVS、未动 TF 卡。原正式 `ota_0` 全量镜像备份与 `otadata` 备份在 `beecord/build/verify-orient-20261224/`（`ota0_before.bin` sha256 `7b410468…`、`otadata_before.bin` sha256 `4dd571d9…`）。2.06 全程未刷机，仍为正式 `0.5.11/642`。
+- **本地自动化门禁（全部实跑通过）**：
+  - `make -C firmware/test_host test` 退出码 0：新增 `test_orient_policy` **211 checks / 0 failed**（覆盖正倒判据、45° 边界、过渡保持区、连续 4 样本确认、中途打断清候选、强制 0/180 模式、轴映射设置与运行中方向切换），其余宿主套件与 Ogg/libopus 对拍全绿。
+  - `make -C firmware/sim BOARD=desk flows` 与 `BOARD=watch flows` 均通过（`BOARD_AUTO_ROTATION` 未定义，行为不变）。
+  - 2.16 目标构建（IDF 5.5.6，`. activate_idf_880a203.sh`）与 2.06 目标构建（IDF 5.4，`~/esp/esp-idf/export.sh`）**严格串行** `idf.py build` 均通过；刷入 2.16 的 bin 为 `display.c` 最终标脏版编译后产物（13:24 刷写，刷前重跑 `idf.py build` 确认无漏编）。
+  - `git -C beecord diff --check` 干净；按项目开源隔离禁词清单对全部改动与新增文件做不区分大小写子串检查 **0 命中**（禁词字面量清单属私有隔离规范，不在公开仓内列出）。因未 commit／push，云端 CI 未触发；`apps/` 未改故未跑 SwiftPM／Xcode `mac-test`（不记为通过）。
+- **观测方法与失败固件史（如实记录）**：
+  - 首轮把 `lv_refr_now` 直接放进 `orient_task` 的版本在实机上启动约 5～8 秒触发 `reset=4(PANIC)` 连续重启（`diag` 历史 seq `333`～`338`），随后系统卡死、2.16 USB 从 Mac 总线消失，屏幕无法点亮。用户按“拔 USB、长按 PWR 一分钟以上放电、静置后重接 USB”恢复上电枚举（13:24 在总线看到 `USB Serial Number=F8:5B:1B:8D:A0:B4`），核对 MAC 后刷入改为纯标脏的修正固件恢复。
+  - 排障中发现 macOS `/dev/cu.usbmodem11101` 编号跟随物理 USB 口而非板子：2.16 插到原 2.06 口时也枚举为 `usbmodem11101`。首轮按固定端口名排除 `11101` 的监听脚本存在漏刷风险，后改为 `list_ports` 核对 `serial_number`＋`esptool read_mac` 确认 `f8:5b:1b:8d:a0:b4` 再写 `0x410000`（对 2.06 的 `B8:1F:3F:D8:34:38` 完全不碰），一次刷写成功。
+  - 正式验收全程使用**单一常驻串口守护会话**（`key3_serial_daemon.py` 打开一次串口，后续命令只读写其命令文件与日志文件，不重复开关串口），避免反复打开 USB 串口触发预期外 `reset=11(USB)`。观测结束时发 `__QUIT__` 让守护进程优雅关闭串口并确认进程退出，随后核对 `ioreg` 中 2.16 序列号仍在线（未因关串口复位或掉线）。
+- **L4 实机验收结果（通过项均有日志／直读数据／用户目视三方中至少两项佐证）**：
+  - **启动与运行稳定性（通过）**：修正后固件自 13:23:31 启动至验收结束（约 20 分钟）持续运行，`diag` 历史记录保持 `nextSeq=340`（即本次运行内除最初上电／开串口的预期记录外**无新增重启**），日志无 `PANIC`／`Guru`／`Backtrace`／`abort`。IMU 在启动后约 6.8s 由后台任务上线（`QMI8658 online at 0x6B (bg, rst=0)`，无软复位）。
+  - **亮屏自动正↔倒与平放保持（通过）**：连续采样抓到完整往返——平放桌面 `acc≈(-670,190,8025)`（`az` 占主导）保持 `inverted=0` 不翻；翻成 USB 朝上 `up=-7354` 触发 `I (77630) orient: auto rotate -> 1 (apply=ESP_OK)`（`inverted=1 disp_inv=1`）；翻回 USB 朝下 `up=+8073` 触发 `I (88630) orient: auto rotate -> 0 (apply=ESP_OK)`（`inverted=0 disp_inv=0`）。**用户目视确认每次翻转后整屏内容（时间、卡片、底部导航）一起转正，无局部残留旧方向**（首版“仅时间翻转、按 PWR 两次全刷后正常”的现象已消除），翻转中无花屏或卡死。
+  - **触摸映射精度（通过，同步按住法）**：先排除固定时间窗采样与操作节奏错开的干扰（早期 60s 窗口抓到的 `(81,459)` 等底部坐标经核对为用户尚未开始目标按压时落在底部导航区的触点，非映射错误）。改用“用户按住目标字样不动并回复确认→2 秒内连续采样”的同步方法，驱动直读 `ui touch`（`esp_lcd_touch_get_data`）与 LVGL `lv_indev_get_point` 对照：
+
+    | 显示状态 | 物理摆放与用户按压目标 | `inverted` / `disp_inv` | 驱动直读 `(x,y)`（4 次） | LVGL `pt` |
+    |---|---|---|---|---|
+    | 正立基准 | USB 朝下，按左上角 `BLE` 字样 | `0 / 0` | `(47,59)` | `(47,59)` |
+    | 正立基准 | USB 朝下，按右上角 `100%` 字样 | `0 / 0` | `(417,50)` | `(417,50)` |
+    | 180° 翻转 | USB 朝上，按人眼左上 `BLE` 字样 | `1 / 1` | `(51,54)` | `(51,54)` |
+    | 180° 翻转 | USB 朝上，按人眼右上 `100%` 字样 | `1 / 1` | `(406,65)`／`(405,66)` | 与直读一致 |
+
+    四角代表点均准确落在目标位置且正／倒方向下一致（非镜像偏移）；所按 `BLE` 与 `100%` 为非按钮区域，无误触跳页干扰。触摸直读在 10Hz IMU 采样并发下全部 `read=ESP_OK (get=ESP_OK)`。
+  - **熄屏换向唤醒（默认 mode 2，通过）**：
+    - 正→倒（熄屏前 `inverted=1`，用户熄屏状态翻成 USB 朝下）：点亮前读 `scr_off=1`、`up=+8345` 而 `inverted` 保持 `1`（熄屏期不翻）；`screen on` 后立刻读已为 `inverted=0 disp_inv=0 scr_off=0`。用户确认**点亮第一眼即正，无先倒后正**。
+    - 倒→正（熄屏前 `inverted=0`，用户翻成 USB 朝上后**按实体 PWR 键**点亮）：日志 `I (885860) power: PWR short press IRQ` → `I (885920) screen_pwr: screen on (low power wake)`（60ms 完成唤醒流程），用户确认点亮第一眼正立。
+  - **Deep Standby（mode 1）唤醒与模式恢复（通过，附既有交互现象说明）**：
+    - `screen mode 1` 后单按 PWR 熄屏换向再单按 PWR 点亮：用户确认画面方向正立（内部 `inverted`／`disp_inv` 已同步）。唤醒日志出现 `co5300_spi ... 36h command ... overwritten` 警告（init 表重写 `0x36`），但 MADCTL 恢复逻辑与 wake 方向同步生效，画面无局部方向混杂。
+    - **连按 PWR 导致的“点不亮”假象（非本次引入的缺陷）**：一次测试中用户在面板唤醒 init 表执行约 0.8s 未完成时连续快按 PWR 4 次以上，串口日志出现 4 次 `screen on (low power wake)` 后仅隔 **0.12～0.2s** 即接 `screen off (lp mode 1)`（如 `941080 on`→`941220 off`、`943280 on`→`943420 off`、`944920 on`→`945060 off`）。原因是排队累积的 PWR 短按事件在屏幕刚亮时连续执行了熄屏。设备全程未死机（`orient` 命令秒回、`i2c_err` 不变），随后用单条 `screen on` 及后续严格单按 PWR 均一次点亮正常。测试完成后已切回默认 `screen mode=2`（查询确认 `mode=2 supported=1`）。
+  - **手动锁定与连续切换压力（通过）**：`orient 180` → `mode=180 inverted=1 disp_inv=1`；`orient 0` → `mode=0 inverted=0 disp_inv=0`（均在当前 USB 朝上物理姿态下 `apply=ESP_OK`）；`orient auto` 后约 1s 内由 AUTO 采样自动回到与姿态一致的 `inverted=1 disp_inv=1`。随后 20 轮共 **40 次连续交替 `orient 180`／`orient 0`**，`apply` 全部 `ESP_OK`，无 panic、无 LVGL 锁失败日志；内部 RAM `free=105832 B`、`min=105328 B` 与压测前持平无泄漏，`orient` 任务栈高水位余量 `hwm=2088 B`（总 4096 B，余量 >50%），LVGL 任务 `hwm=8904 B`。
+  - **60 秒静置与 I²C 计数观察（通过）**：压测后 60 秒 6 次采样 `imu=online addr=0x6B` 恒定，`i2c_err` 保持为 `1` 无增长，`diag` 保持 `nextSeq=340` 无新增复位。IMU `i2c_err` 在约前 14 分钟累计由 `0` 变过 `1`（数千次读取中 1 次瞬时失败并已自恢复），后续 ≥5 分钟未再增加；IMU 采样期间 `CST9217` 未出现 `Trigger hardware reset` 或驱动层读取失败日志。
+  - **数据／设置／RTC 与收尾状态（通过）**：未擦 NVS，`model`／截图确认用户外观主题保持暖瓷正常；`ls` 核对 TF 卡既有 `.OGG`／`.CSV` 等文件保留（未做任何删除或格式化；卡上历史 `snap.bmp` 按不擅删原则未动）。彻底断电恢复后 RTC 出现 `OS=1` 停走（属掉电停振既有现象），已用 `rtc set <epochMs> 480` 校准并经读回校验通过（随后 `ui snapusb` 抓屏 `build/verify-orient-20261224/snap1.png` 已转 PNG 并 ReadMediaFile 读图检查：480×480 暖瓷主页清晰正立、时间显示 `13:33:42` 与当时本地时间一致）。收尾时设备留在 `orient mode=auto`、默认 `screen mode=2`、亮屏状态，串口守护与临时监听脚本全部退出。证据文件在 `beecord/build/verify-orient-20261224/`（`serial_216.log`、`flash_216_safe.log`、`touch_samples.txt`、`touch_ble_a.txt`、`snap1.bmp`/`snap1.png` 与备份 bin）。
+- **未验证／遗留边界（不写成已关闭）**：
+  - 本次为 esptool 串口直刷 `ota_0` 验证，**未走 BuzzLink BLE OTA 升级路径验证**，未 bump 版本号或 build 号，未 commit／push／发版；如需回正式版可写回备份 `ota0_before.bin` 至 `0x410000`。
+  - 仅覆盖 0°／180°，不含 90°／270° 横屏；方向偏好与锁定状态**不持久化**（重启恢复 `auto`），Studio／App 端无方向设置入口。
+  - 触摸只实测了 `BLE`／`100%` 四个代表按压点，未在翻转态下做全屏按钮网格逐点命中（如汉诺塔拖拽、列表长距离滚动手感）与长时间主观体验验收。
+  - 未做小时级长录、BLE 大流量下载／OTA 与 10Hz IMU 采样并发下的长时间共享 I²C／PMIC 稳定性 A/B 对照，也未做仪器功耗 A/B（10Hz I²C 读取本身有功耗开销，未接电流表量化）。
+  - `orient` 状态行中的 `lv_pt` 在 `board_display_lock(100)` 100ms 未拿到 LVGL 锁时会省略该字段（高频 0.3s 轮询叠加 UI 重绘时偶见，已确认属观测端超时保护，非触摸功能丢失）。
+
 ### 2.33 固件 0.5.11 发布、生产渠道切换与双板线上 OTA 验收（2026-12-24）
 
 - **范围与版本**：发布对象为提交 `ca421a24cec5901101d0f5e1ee0c54c1cb62dff9`（tag `v0.5.11`；其中包含已测固件代码提交 `904942c` 与纯图片／README／版本发布准备提交，固件产品代码自 L4 验收提交后无逻辑改动，仅 `fw_version.h` 升为 `0.5.11 / build 642`）。双板固件 `0.5.11/642` 已公开发布为 GitHub Latest（`v0.5.11`，7 项固件资产），生产 `stable.json*` 已切换到该签名清单；Beecord Studio 保持 `0.5.10 / build 18`、Appcast 未改（SHA-256 `6b5b1de7…` 前后一致），BuzzLink 帧格式不变。

@@ -4,6 +4,8 @@
 #include "sdkconfig.h"
 
 #define BOARD_UI_FORM_DESK 1
+// 屏幕方向自动 0°/180° 翻转（QMI8658 重力判定 + CO5300 MADCTL 硬件翻转）；2.06 与宿主仿真不定义
+#define BOARD_AUTO_ROTATION 1
 #define BOARD_NAME "ESP32-S3-Touch-AMOLED-2.16"
 #define BOARD_MODEL_SHORT "2.16"
 #define BOARD_LCD_H_RES 480

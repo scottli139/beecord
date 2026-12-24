@@ -25,6 +25,9 @@
 #ifdef BOARD_UI_FORM_DESK
 #include "desktop/desk_overlay.h"
 #endif
+#ifdef BOARD_AUTO_ROTATION
+#include "orient_service.h"
+#endif
 
 static const char *TAG = "screen_pwr";
 
@@ -201,6 +204,10 @@ bool screen_pwr_set_on(bool on)
                 lv_indev_enable(s_indev, true);
             }
         }
+#ifdef BOARD_AUTO_ROTATION
+        // 已持 LVGL 锁：在恢复帧流/首帧渲染前按当前姿态同步 MADCTL 与触摸映射
+        orient_service_on_screen_wake();
+#endif
         lv_display_trigger_activity(lv_display_get_default());
         s_off = false;
         ESP_LOGI(TAG, "%s", was_lp ? "screen on (low power wake)" : "screen on");

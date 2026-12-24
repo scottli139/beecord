@@ -23,6 +23,7 @@ void board_display_unlock(void);
 esp_err_t board_display_brightness_init(void);
 void board_display_brightness_set(uint8_t brightness);
 bool board_display_low_power_supported(void);
+bool board_display_rotation_supported(void);
 esp_err_t board_display_dummy_draw_set(bool enable);
 esp_err_t board_display_panel_sleep_set(bool sleep);
 esp_err_t board_display_panel_display_set(bool on);

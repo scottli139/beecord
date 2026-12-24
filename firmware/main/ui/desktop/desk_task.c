@@ -32,6 +32,9 @@
 #include "desk_sync.h"
 #include "desk_theme.h"
 #include "screen_pwr.h"
+#ifdef BOARD_AUTO_ROTATION
+#include "orient_service.h"
+#endif
 #include "sys/keyd.h"
 #include "sys/keyd_gpio.h"
 #include "sys/power.h"
@@ -317,6 +320,16 @@ esp_err_t ui_init(void)
     lv_timer_create(msg_pump, 50, NULL);
 
     ESP_RETURN_ON_ERROR(desk_console_register(), TAG, "console register failed");
+
+#ifdef BOARD_AUTO_ROTATION
+    // 屏幕方向自动翻转服务：内部失败仅告警，不影响桌面 UI 主流程
+    {
+        const esp_err_t orient_ret = orient_service_start();
+        if (orient_ret != ESP_OK) {
+            ESP_LOGW(TAG, "orient service start failed (%s)", esp_err_to_name(orient_ret));
+        }
+    }
+#endif
 
     s_ready = true;
     ESP_LOGI(TAG, "UI up (desktop, LVGL task prio %d, 5-page nav)", UI_TASK_PRIO);

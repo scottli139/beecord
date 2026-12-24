@@ -287,8 +287,10 @@ static int cmd_ui(int argc, char **argv)
     }
     if (argc >= 3 && strcmp(argv[1], "set") == 0) {
         const int index = atoi(argv[2]);
-        if (index < 0 || index > 5) {
-            printf("设置项越界：0=外观 1=熄屏 2=质量 3=提示音 4=蓝牙模式 5=格式化\n");
+        const bool has_rot = board_display_rotation_supported();
+        if (index < 0 || index > (has_rot ? 6 : 5)) {
+            printf("设置项越界：0=外观 1=熄屏 2=质量 3=提示音 4=蓝牙模式 5=格式化%s\n",
+                   has_rot ? " 6=auto-rotate" : "");
             return 1;
         }
         const ui_msg_t msg = { .src = UI_MSG_SRC_DEBUG, .code = 3, .value = index };
@@ -323,7 +325,7 @@ static int cmd_ui(int argc, char **argv)
                "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"
                "  ui scroll <y>  列表滚动到 Y 坐标（虚拟列表验收）\n"
-               "  ui set <0-5>  触发设置行点击（0外观/1熄屏/2质量/3提示音/4蓝牙/5格式化）\n");
+               "  ui set <0-6>  触发设置行点击（0外观/1熄屏/2质量/3提示音/4蓝牙/5格式化，6auto-rotate）\n");
         return 1;
     }
     if (!ui_is_ready()) {

@@ -19,6 +19,9 @@
 #include "buzz_sdcard.h"
 #include "buzz_server.h"
 #include "sys/beep.h"
+#ifdef BOARD_AUTO_ROTATION
+#include "sys/orient_service.h"
+#endif
 #include "sys/power_axp.h"
 #include "sys/rtc.h"
 #include "sys/rtc_pcf.h"
@@ -434,6 +437,16 @@ static void handle_local_setting(buzz_local_setting_t setting)
         settings_set_u8(SETTINGS_BLE_MODE, (uint8_t)next);
         ble_policy_change_mode(next);
         break;
+    }
+    case BUZZ_LOCAL_SETTING_AUTO_ROTATE: {
+#ifdef BOARD_AUTO_ROTATION
+        const uint8_t next = settings_get_u8(SETTINGS_AUTO_ROTATE) == 0u ? 1u : 0u;
+        settings_set_u8(SETTINGS_AUTO_ROTATE, next);
+        (void)orient_service_set_auto_enabled(next != 0u);
+        break;
+#else
+        return;
+#endif
     }
     default:
         return;
@@ -1134,7 +1147,7 @@ esp_err_t buzz_cmds_request_refresh(void)
 
 esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting)
 {
-    if (setting > BUZZ_LOCAL_SETTING_BLE_MODE) {
+    if (setting > BUZZ_LOCAL_SETTING_AUTO_ROTATE) {
         return ESP_ERR_INVALID_ARG;
     }
     return post_local_item(BUZZ_CMDS_ITEM_SETTING, (uint8_t)setting);

@@ -30,3 +30,8 @@ esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
     };
     return esp_lcd_touch_new_i2c_ft5x06(*out_io, &tp_cfg, out_touch);
 }
+
+void board_touch_set_inverted(bool inverted)
+{
+    (void)inverted;
+}

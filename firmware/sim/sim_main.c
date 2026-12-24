@@ -19,6 +19,7 @@
 #include "sim_pointer.h"
 #include "sim_scene.h"
 #include "sys/keyd.h"
+#include "sys/settings.h"
 #include "ui_task.h"
 #ifdef BEECORD_HAS_MED
 #include "desk_home.h"
@@ -654,6 +655,7 @@ static void usage(const char *argv0)
            "  --saved-theme T       启动前预置持久化主题（porcelain|graphite，仅桌面）\n"
            "  --theme-save-fail     主题写入 NVS 注入失败（仅桌面）\n"
            "  --expect-saved-theme T  断言持久化主题（porcelain|graphite，仅桌面）\n"
+           "  --expect-auto-rotate 0|1 断言自动旋转设置值（仅桌面）\n"
            "  --theme-cycles N      截图前连续切换 N 次并恢复初始主题（仅桌面）\n"
            "  --expect-theme T      断言最终有效主题（仅桌面）\n"
            "  --act ms:code:value   定时投递 UI_MSG_SRC_DEBUG（2=列表滚动 3=设置 4=格式化 7=换肤）\n"
@@ -721,6 +723,7 @@ int main(int argc, char **argv)
     bool theme_save_fail = false;
     const char *expect_theme = NULL;
     const char *expect_saved_theme = NULL;
+    int expect_auto_rotate = -1;
     uint32_t theme_cycles = 0;
     int expect_med_overlay = -1;
     long expect_med_unsaved = -1;
@@ -819,6 +822,14 @@ int main(int argc, char **argv)
             expect_theme = argv[++i];
         } else if (strcmp(argv[i], "--expect-saved-theme") == 0 && i + 1 < argc) {
             expect_saved_theme = argv[++i];
+        } else if (strcmp(argv[i], "--expect-auto-rotate") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "0") == 0 || strcmp(v, "1") == 0) {
+                expect_auto_rotate = v[0] - '0';
+            } else {
+                fprintf(stderr, "--expect-auto-rotate 应 0|1\n");
+                return 2;
+            }
         } else if (strcmp(argv[i], "--expect-med-overlay") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
             if (strcmp(v, "open") == 0) {
@@ -1071,7 +1082,8 @@ int main(int argc, char **argv)
         bool have_expect = expect_storage != NULL || expect_files >= 0 || expect_overlay >= 0 ||
                            expect_rec != NULL || expect_marks >= 0 || expect_beep_count >= 0;
 #ifdef BEECORD_HAS_MED
-        if (expect_theme != NULL || expect_saved_theme != NULL) {
+        if (expect_theme != NULL || expect_saved_theme != NULL ||
+            expect_auto_rotate >= 0) {
             have_expect = true;
         }
         if (expect_med_overlay >= 0 || expect_med_unsaved >= 0 || expect_med_sync >= 0 ||
@@ -1128,6 +1140,14 @@ int main(int argc, char **argv)
                     fprintf(stderr, "EXPECT FAIL: saved-theme=%s want %s\n",
                             desk_theme_name((desk_theme_id_t)sim_backend_saved_theme()),
                             expect_saved_theme);
+                    fails++;
+                }
+            }
+            if (expect_auto_rotate >= 0) {
+                const uint8_t got_rot = settings_get_u8(SETTINGS_AUTO_ROTATE);
+                if (got_rot != (uint8_t)expect_auto_rotate) {
+                    fprintf(stderr, "EXPECT FAIL: auto-rotate=%u want %d\n",
+                            (unsigned)got_rot, expect_auto_rotate);
                     fails++;
                 }
             }

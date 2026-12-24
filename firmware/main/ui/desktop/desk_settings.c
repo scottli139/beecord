@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "audio/buzz_recorder.h"
+#include "board.h"
 #include "buzz_cmds.h"
 #include "desk_icons.h"
 #include "desk_metrics.h"
@@ -13,6 +14,7 @@
 #include "desk_shell.h"
 #include "desk_theme.h"
 #include "fw_version.h"
+#include "sys/settings.h"
 #include "theme.h"
 #include "ui_toast.h"
 
@@ -33,6 +35,7 @@ typedef enum {
     ROW_FORMAT,
     ROW_TIME_STATUS,
     ROW_ABOUT,
+    ROW_AUTO_ROTATE, // 追加在末尾以保持既有行枚举值不变
     ROW_COUNT,
 } setting_row_id_t;
 
@@ -49,6 +52,9 @@ static void setting_row_clicked(lv_event_t *e)
         break;
     case ROW_SCREEN_OFF:
         (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_SCREEN_OFF);
+        break;
+    case ROW_AUTO_ROTATE:
+        (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_AUTO_ROTATE);
         break;
     case ROW_QUALITY:
         (void)buzz_cmds_cycle_setting(BUZZ_LOCAL_SETTING_QUALITY);
@@ -136,6 +142,10 @@ void desk_settings_create(lv_obj_t *page)
 
     setting_row_create(list, ROW_APPEARANCE, "外观", true);
     setting_row_create(list, ROW_SCREEN_OFF, "熄屏时间", true);
+    setting_row_create(list, ROW_AUTO_ROTATE, "自动旋转", true);
+    if (!board_display_rotation_supported()) {
+        lv_obj_set_hidden(s_rows[ROW_AUTO_ROTATE], true);
+    }
     setting_row_create(list, ROW_QUALITY, "录音质量", true);
     setting_row_create(list, ROW_BEEP, "提示音", true);
     setting_row_create(list, ROW_BLE_MODE, "蓝牙模式", true);
@@ -178,6 +188,10 @@ void desk_settings_render(const device_snapshot_t *snapshot)
     lv_label_set_text(s_values[ROW_QUALITY],
                       snapshot->rec_quality == 0u ? "标准 44kbps ›" : "省空间 24kbps ›");
     lv_label_set_text(s_values[ROW_BEEP], snapshot->beep_enabled ? "开 ›" : "关 ›");
+    if (s_values[ROW_AUTO_ROTATE] != NULL) {
+        lv_label_set_text(s_values[ROW_AUTO_ROTATE],
+                          settings_get_u8(SETTINGS_AUTO_ROTATE) != 0u ? "开 ›" : "关 ›");
+    }
     lv_label_set_text(s_values[ROW_BLE_MODE],
                       snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND ? "按需 ›" : "常开 ›");
 
@@ -205,8 +219,17 @@ void desk_settings_render(const device_snapshot_t *snapshot)
 
 void desk_settings_debug_click(uint16_t index)
 {
-    if (index < (uint16_t)ROW_COUNT && s_rows[index] != NULL) {
-        lv_obj_send_event(s_rows[index], LV_EVENT_CLICKED, NULL);
+    // 调试下标 0..5 固定对应既有六行，6 对应自动旋转；与视觉插入位置解耦
+    static const setting_row_id_t k_debug_map[] = {
+        ROW_APPEARANCE, ROW_SCREEN_OFF, ROW_QUALITY, ROW_BEEP,
+        ROW_BLE_MODE, ROW_FORMAT, ROW_AUTO_ROTATE,
+    };
+    if (index >= (uint16_t)(sizeof(k_debug_map) / sizeof(k_debug_map[0]))) {
+        return;
+    }
+    const setting_row_id_t row = k_debug_map[index];
+    if (s_rows[row] != NULL && !lv_obj_is_hidden(s_rows[row])) {
+        lv_obj_send_event(s_rows[row], LV_EVENT_CLICKED, NULL);
     }
 }
 

@@ -242,6 +242,16 @@ flows: $(BIN)
 		--expect-storage format_failed --expect-overlay open --shot $(SHOTS)/flows/manual-format-fail.bmp
 	$(BIN) --scene settings --format-fail --format-instant --act 200:3:5 --act 400:4:1 --act 800:4:0 \
 		--frames-ms 1500 --expect-storage candidate --expect-overlay closed --shot $(SHOTS)/flows/manual-format-fail-cancel.bmp
+	# 设置页“自动旋转”开关（ui set 6 映射新行且不影响 0..5）：默认开→切关→再切开
+	$(BIN) --scene settings --frames-ms 800 --expect-auto-rotate 1 \
+		--shot $(SHOTS)/flows/auto-rotate-default-on.bmp
+	$(BIN) --scene settings --act 200:3:6 --frames-ms 800 --expect-auto-rotate 0 \
+		--expect-med-page settings --shot $(SHOTS)/flows/auto-rotate-off.bmp
+	$(BIN) --scene settings --act 200:3:6 --act 500:3:6 --frames-ms 1000 --expect-auto-rotate 1 \
+		--expect-med-page settings --shot $(SHOTS)/flows/auto-rotate-back-on.bmp
+	$(BIN) --scene settings --theme graphite --act 200:3:6 --frames-ms 800 \
+		--expect-auto-rotate 0 --expect-theme graphite --expect-med-page settings \
+		--shot $(SHOTS)/flows/auto-rotate-off-graphite.bmp
 	# 用药提醒 P3 操作流（W1 T3.5）：五导航/面板、三选、稍后、录音静默、阻塞、补登/回改
 	$(BIN) --scene widgets-med --frames-ms 800 --expect-med-page widgets \
 		--shot $(SHOTS)/flows/med-widgets-page.bmp

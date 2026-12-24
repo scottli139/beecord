@@ -72,6 +72,22 @@ esp_err_t board_display_panel_display_set(bool on)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+bool board_display_rotation_supported(void)
+{
+    return false;
+}
+
+esp_err_t board_display_rotation_set(bool inverted)
+{
+    (void)inverted;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+bool board_display_rotation_get(void)
+{
+    return false;
+}
+
 // 2.06 本阶段不接 LVGL worker 事件化暂停（保持 esp_lvgl_port 原行为）
 bool board_display_lvgl_pause_supported(void)
 {

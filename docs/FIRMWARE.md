@@ -762,3 +762,12 @@ WAV 格式保留并存（`rec start wav`）。
   可点行随后显式 `set_clickable(true)`），否则点在文字/图标/行内区域会被子容器吞掉、只有缝隙能触发（build 629 已用
   仿真 `--ptr` 网格命中与实机点按验证修复；注意仿真脚本指针需带 `--shot` 才进入无头模式）。模态弹窗卡片保留 `clickable`
   以阻挡背景误触，不在此列。
+
+## 2.16 自动显示方向（本地未发布改动，2026-12-24 实机验收通过，未提交）
+
+- 2.16（桌面摆件／录音终端）支持根据重力方向在 **0°／180° 两档间自动翻转显示与触摸映射**，用于插线充电或桌面摆放时 USB 口朝上／朝下都能正看画面。设置页新增「自动旋转」开关行（位于「熄屏时间」下）：**默认开**，持久化在 NVS `bee_cfg/autorot`（独立新 u8 键，无键默认 1）；开启走 AUTO 重力翻转，关闭固定为默认正立方向（`inverted=false`）不随重力变。不支持 90°／270° 旋转。切换经 `buzz_cmds` 本地设置队列在服务任务写 NVS 并调 `orient_service_set_auto_enabled()`（不在 LVGL 锁内写 Flash），串口 `orient auto|0|180` 仅为临时 RAM 调试覆盖（重启恢复开关保存值）。2.06 与 `sim` 不显示该开关（2.06 走 `scr_shell.c` 设置页），设备侧逻辑由 `#ifdef BOARD_AUTO_ROTATION` 隔离。详见 [`HARDWARE_PORT_AMOLED_2_16.md`](HARDWARE_PORT_AMOLED_2_16.md) A.13 与 [`TESTING.md`](TESTING.md) §2.34、§2.35。
+- **判定与映射**：`main/sys/orient_policy.c` 用 QMI8658（I²C `0x6B`／`0x6A`，实机 `0x6B`）加速度计重力方向判定，`up_axis=1 (ay)`、`up_sign=+1`；判据 `2*u² >= norm²`（偏离竖直约 45° 内）且 AUTO 连续 4 个样本一致才翻转，平放桌面或过渡倾角保持当前方向。正立（USB 朝下）写 `MADCTL 0xA0`，倒立（USB 朝上）写 `0x60`（`esp_lcd_panel_mirror(s_panel, inverted, !inverted)`），触摸同步把 `mirror_x`/`mirror_y` 同反、`swap_xy` 不变（数学上等价触摸输出旋转 180°）。
+- **PARTIAL 模式整屏重绘纪律（关键）**：LVGL `PARTIAL` 渲染只刷脏区，切 `MADCTL` 后必须对 `screen_active`／`layer_top`／`layer_bottom`／`layer_sys` 全部 `lv_obj_invalidate` 并 `lv_timer_ready(lv_display_get_refr_timer(s_disp))`，由 LVGL worker 在自有任务栈里全屏重绘。**严禁在非 LVGL worker 任务里调用 `lv_refr_now`**（`orient_task` 栈仅 4096B，跨任务全屏渲染已实测导致约 5s 周期 `PANIC` 并最终 USB 掉线）。
+- **共享 I²C 与锁纪律**：IMU 初始化／`WHO_AM_I` 超时必须 200ms（50ms 易误超时）；默认无软复位配置，离线按 1.5s→3s→10s 退避重连，每第 3 次失败才允许一次软复位。锁分离为 `s_imu_io_mu`（只护 IMU I²C）、`s_mu`（只护策略与缓存叶子锁）、LVGL 锁（`board_display_lock` 内调 `board_display_rotation_set`，锁内不做 IMU I²C）；IMU 读失败计数退避，不调用 `i2c_master_bus_reset`。
+- **熄屏／唤醒同步**：熄屏期间 AUTO 保持熄屏前方向；`screen_pwr_set_on(true)` 在 LVGL 锁内、首帧渲染前调用 `orient_service_on_screen_wake()` 读取 IMU 立即判定并写 `MADCTL`／触摸 flags，保证点亮第一眼即正立。mode 1（Deep Standby）唤醒重跑 init 表会把 `0x36` 冲回 `0xA0`，`board_display_panel_sleep_set(false)` 成功后已重应用 `apply_panel_mirror(board_display_rotation_get())`。注意 mode 1 唤醒面板本身需约 0.8～1s，期间连按 PWR 会因按键事件排队出现“亮 0.12～0.2s 即被下一按熄灭”的现象，并非方向功能异常。
+- **串口命令**：`orient`（或 `orient status`）查看当前策略模式、`auto_cfg`（设置页开关持久化值）、`inverted`／`disp_inv`、IMU 在线与 `acc`/`i2c_err`；`orient auto|0|180` 临时切自动／锁定正立／锁定倒立（不改 NVS）；`orient map <axis> <±1>` 调轴映射；`orient reinit [reset]` 重连 IMU。调试覆盖均 RAM 态生效，重启恢复设置页「自动旋转」开关的持久化值。设置页调试点击：`ui set 6` 触发「自动旋转」行，`ui set 0..5` 含义不变。字库随「自动旋转」文案补了「旋」字（`tools/font_gen/charset.txt` + `gen.sh` 重生成，`fontcheck` 457 字校验通过）。

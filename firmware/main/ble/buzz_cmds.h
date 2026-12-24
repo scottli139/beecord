@@ -32,6 +32,7 @@ typedef enum {
     BUZZ_LOCAL_SETTING_QUALITY,
     BUZZ_LOCAL_SETTING_BEEP,
     BUZZ_LOCAL_SETTING_BLE_MODE,
+    BUZZ_LOCAL_SETTING_AUTO_ROTATE, // 仅本地 UI 使用（BOARD_AUTO_ROTATION 板），不属协议字段
 } buzz_local_setting_t;
 
 typedef enum {

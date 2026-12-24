@@ -50,6 +50,15 @@ bool board_display_lvgl_pause_supported(void);
 bool board_display_lvgl_pause_from_worker(void);
 bool board_display_lvgl_resume_worker(void);
 
+// 屏幕方向翻转（false=基准正向 0°，true=倒置 180°）：仅 2.16 支持（CO5300 MADCTL 硬件翻转 +
+// 触摸镜像同步），2.06 返回不支持/恒 false。board_display_rotation_set 调用方须持有
+// board_display_lock()（LVGL 锁），内部同步切换面板方向与触摸坐标映射，不额外取锁。
+bool board_display_rotation_supported(void);
+esp_err_t board_display_rotation_set(bool inverted);
+bool board_display_rotation_get(void);
+// 仅板内 board_display_rotation_set 调用：同步更新触摸输出镜像位（调用方持 LVGL 锁）。
+void board_touch_set_inverted(bool inverted);
+
 #ifdef __cplusplus
 }
 #endif

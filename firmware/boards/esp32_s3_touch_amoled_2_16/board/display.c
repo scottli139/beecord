@@ -13,6 +13,19 @@ static lv_display_t *s_disp;
 static bool s_dummy_draw_on;
 static bool s_panel_asleep;
 static bool s_panel_display_off;
+static volatile bool s_inverted;
+
+// CO5300 MADCTL 基准值为 BSP init 表写入的 0xA0（MY=1、MV=1、MX=0）。
+// esp_lcd_panel_mirror(panel, mx, my) 设置 MADCTL 的 BIT(6)=MX、BIT(7)=MY 并保留 MV=1：
+// 正向传 (false, true) 得 0xA0；180° 传 (true, false) 得 0x60，MX/MY 同反即旋转 180°。
+// 只翻转扫描方向不改 GRAM 逻辑地址窗口，LVGL 局部/全量位图与布局无需任何改动。
+static esp_err_t apply_panel_mirror(bool inverted)
+{
+    if (s_panel == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return esp_lcd_panel_mirror(s_panel, inverted, !inverted);
+}
 
 static void display_rounder_event_cb(lv_event_t *event)
 {
@@ -115,8 +128,47 @@ esp_err_t board_display_panel_sleep_set(bool sleep)
     s_panel_asleep = sleep;
     if (!sleep) {
         s_panel_display_off = false; // 驱动唤醒 init 已含 DISPON
+        // Deep Standby 唤醒重跑 init 表会把 MADCTL(0x36) 重置回基准 0xA0，这里恢复当前方向
+        ESP_RETURN_ON_ERROR(apply_panel_mirror(board_display_rotation_get()), TAG,
+                            "restore MADCTL after wake failed");
     }
     return ESP_OK;
+}
+
+bool board_display_rotation_supported(void)
+{
+    return s_panel != NULL && s_disp != NULL;
+}
+
+esp_err_t board_display_rotation_set(bool inverted)
+{
+    ESP_RETURN_ON_FALSE(s_panel != NULL, ESP_ERR_INVALID_STATE, TAG, "panel not ready");
+    ESP_RETURN_ON_ERROR(apply_panel_mirror(inverted), TAG, "mirror(%d) failed", (int)inverted);
+    board_touch_set_inverted(inverted);
+    __atomic_store_n(&s_inverted, inverted, __ATOMIC_RELAXED);
+
+    // PARTIAL 渲染模式下 LVGL 只重绘脏区域；MADCTL 切换后未标脏的旧像素不会自动重排方向，
+    // 会出现"仅局部（如时间）翻转、其余仍是旧方向"的混杂。这里只标脏所有 layer 并把刷新
+    // timer 标记为就绪（纯标志位操作），由 LVGL worker 在自己的任务栈上下文里全屏重绘；
+    // 绝不跨任务直接调 lv_refr_now（非 worker 栈仅 4KB，全屏渲染会栈溢出/死锁）。
+    // dummy draw 或面板休眠期间只写 MADCTL/触摸 flags，不推进渲染以免脏标记被 dummy draw 消费。
+    if (s_dummy_draw_on || s_panel_asleep) {
+        return ESP_OK;
+    }
+    (void)lv_obj_invalidate(lv_screen_active());
+    (void)lv_obj_invalidate(lv_layer_top());
+    (void)lv_obj_invalidate(lv_layer_bottom());
+    (void)lv_obj_invalidate(lv_layer_sys());
+    lv_timer_t *refr_timer = lv_display_get_refr_timer(s_disp);
+    if (refr_timer != NULL) {
+        lv_timer_ready(refr_timer);
+    }
+    return ESP_OK;
+}
+
+bool board_display_rotation_get(void)
+{
+    return __atomic_load_n(&s_inverted, __ATOMIC_RELAXED);
 }
 
 esp_err_t board_display_panel_display_set(bool on)

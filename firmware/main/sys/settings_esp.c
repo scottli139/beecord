@@ -23,6 +23,7 @@ static const char *s_keys[SETTINGS_ID_COUNT] = {
     [SETTINGS_TIME_CONTEXT] = "timectx",
     [SETTINGS_BLE_MODE] = "blemode",
     [SETTINGS_THEME] = "theme",
+    [SETTINGS_AUTO_ROTATE] = "autorot",
 };
 
 // settings_id → 是否 float 项（与 settings.c 的类型表保持一致）
@@ -35,6 +36,7 @@ static const bool s_is_float[SETTINGS_ID_COUNT] = {
     [SETTINGS_TIME_CONTEXT] = false,
     [SETTINGS_BLE_MODE] = false,
     [SETTINGS_THEME] = false,
+    [SETTINGS_AUTO_ROTATE] = false,
 };
 
 static int nvs_load(void *ctx, uint8_t key, void *buf, uint32_t cap)

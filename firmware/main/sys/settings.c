@@ -34,6 +34,7 @@ static const setting_desc_t s_desc[SETTINGS_ID_COUNT] = {
     [SETTINGS_TIME_CONTEXT] = { SETTING_T_TIME_CONTEXT, 0u, 0.0f },
     [SETTINGS_BLE_MODE] = { SETTING_T_U8, 0u, 0.0f },
     [SETTINGS_THEME] = { SETTING_T_U8, 1u, 0.0f }, // 1=暖瓷（默认）/2=石墨，与 desk_theme_id_t 对齐
+    [SETTINGS_AUTO_ROTATE] = { SETTING_T_U8, 1u, 0.0f }, // 默认开启自动方向翻转
 };
 
 typedef struct {
@@ -71,6 +72,7 @@ static bool u8_value_valid(settings_id_t id, uint8_t v)
     case SETTINGS_REC_QUALITY:
     case SETTINGS_BEEP_ENABLED:
     case SETTINGS_BLE_MODE:
+    case SETTINGS_AUTO_ROTATE:
         return v <= 1u;
     case SETTINGS_BRIGHTNESS:
         return v <= 100u;
