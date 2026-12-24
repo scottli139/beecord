@@ -27,7 +27,7 @@ OpenAI 兼容云端转写。
 核心目标是帮助需要长期按时服药的人解决容易忘记吃药，以及忘记自己是否已经吃过药的困扰。
 AI 纪要生成尚未实现，目前只有设置项和界面占位。
 2.16 还支持**暖瓷／石墨双主题**，可在设置 → 外观即时切换并保存，默认暖瓷；2.06 保持原有外观。
-随固件 **0.5.11** 起，2.16 新增**首页 H1**（首页实时电平微柱、明确的“已暂停”卡与电平归零静止、存储细轨与状态徽章）、**卡通贴纸小组件**（W1 用药贴纸卡＋汉诺塔贴纸入口卡，通用五槽卡组件）与**汉诺塔静音小游戏**（3～6 层、两拍移动、最优金冠／普通皇冠与约 1.2 秒静音通关特效）；这些仅 2.16 提供，2.06 保持既有手表功能与外观。
+随固件 **0.5.11** 起，2.16 新增**首页 H1**（首页实时电平微柱、明确的“已暂停”卡与电平归零静止、存储细轨与状态徽章）、**卡通贴纸小组件**（W1 用药贴纸卡＋汉诺塔贴纸入口卡，通用五槽卡组件）与**汉诺塔静音小游戏**（3～6 层、两拍移动、最优金冠／普通皇冠与约 1.2 秒静音通关特效）；这些仅 2.16 提供，2.06 保持既有手表功能与外观。固件 **0.5.12** 起 2.16 再增**自动显示方向**（重力自动在 0°／180° 间保持人眼正立，插线充电 USB 朝上或朝下均正看）与设置页**自动旋转**开关（默认开、持久保存，关闭固定默认正立方向）。
 ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
 显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
 间歇异常及长期稳定性仍未关闭，不将首启健康检查通过等同于长期硬件验收完成。
@@ -67,7 +67,7 @@ Beecord is a complete, inspectable recorder stack — device firmware, BLE proto
 | Area | Status | Capabilities |
 |---|---|---|
 | Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
-| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting, OTA and porcelain/graphite appearance themes are implemented (appearance flow verified on device); Home H1 (live level meter, explicit paused state, storage bar and sync badges) released in 0.5.11; shared-I²C/PMIC and long-run reliability remain open |
+| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting, OTA and porcelain/graphite appearance themes are implemented (appearance flow verified on device); Home H1 (live level meter, explicit paused state, storage bar and sync badges) released in 0.5.11; gravity-based 0°/180° auto display orientation and persistent Settings auto-rotate switch released in 0.5.12; shared-I²C/PMIC and long-run reliability remain open |
 | Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
 | Medication reminders (2.16 only) | Implemented, released in 0.5.0 | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
 | Widgets and Hanoi game (2.16 only) | Implemented, released in 0.5.11 | Cartoon-sticker cards for medication and Hanoi on a reusable five-slot card view (W2 power and W3 level remain undecided drafts, not shown); two-tap Hanoi (3–6 levels), undo/restart, silent 1.2 s crown-and-confetti win FX, recording-first mute and clean interrupt handling; the 2.06 watch has no medication or Hanoi entry |

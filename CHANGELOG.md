@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.12] - 2026-12-24
+
+### Added
+
+- Add 2.16 gravity-based automatic display orientation between 0° and 180° using the onboard QMI8658 accelerometer, so the screen stays upright when plugged in with USB facing down or facing up. Flat-on-desk poses keep the current orientation, screen wake restores orientation before the first frame, and CO5300 `MADCTL` plus touch mirror mapping switch together with a full-frame LVGL redraw on the LVGL worker.
+- Add a persistent `自动旋转` (auto-rotate) switch in 2.16 Settings (below screen-off timeout), defaulting to on (`NVS bee_cfg/autorot`). Turning it off locks to the default upright baseline orientation. Toggling runs on the local service queue so NVS writes do not happen inside the LVGL task, and it does not change the BuzzLink protocol.
+
+### Changed
+
+- Increment device firmware to 0.5.12 / build 643 for both boards. The 2.06 image is rebuilt at the shared version without auto-rotation code or a Settings switch and keeps its watch behavior unchanged. Beecord Studio remains at 0.5.10 / build 18, the Appcast and BuzzLink frame format are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.5.12]: https://github.com/scottli139/beecord/releases/tag/v0.5.12
+
 ## [0.5.11] - 2026-12-24
 
 ### Added
