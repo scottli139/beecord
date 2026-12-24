@@ -32,6 +32,7 @@ ASSETS = [
     ("st_crown_perfect_40", "st-crown-perfect.svg", 40, 40),
     ("st_crown_perfect_28", "st-crown-perfect.svg", 28, 28),
     ("st_crown_perfect_18", "st-crown-perfect.svg", 18, 18),
+    ("st_metro_40", "st-metro.svg", 40, 40),
 ]
 
 

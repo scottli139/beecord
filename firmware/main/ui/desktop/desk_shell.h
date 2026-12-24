@@ -24,6 +24,7 @@ typedef enum {
     DESK_PAGE_ABOUT, // 设置二级页；导航高亮仍归设置
     DESK_PAGE_APPEARANCE, // 设置二级页（P3 外观）；导航高亮仍归设置
     DESK_PAGE_HANOI,   // 汉诺塔二级页（2.16）；导航高亮归小组件
+    DESK_PAGE_METRONOME, // W5 节拍器二级页（仅 2.16 BEECORD_HAS_METRONOME）；导航高亮归小组件
     DESK_PAGE_COUNT,
 } desk_page_t;
 

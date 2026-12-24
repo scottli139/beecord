@@ -15,6 +15,9 @@
 // RTC 无效时使用无日期 UUID 派生名，不依赖递增序号。
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "esp_codec_dev.h"
 #include "esp_err.h"
 
@@ -71,6 +74,12 @@ void buzz_recorder_set_event_cb(buzz_rec_event_cb_t cb, void *ctx);
 
 // 当前录音状态（任意任务调用，枚举读写天然原子）
 buzz_rec_state_t buzz_recorder_state(void);
+
+// 起录占用原子保护位：覆盖 ui_rec 异步入队 → 控制任务起录、以及 buzz_recorder_start 执行窗口，
+// 供节拍器等音频输出方判断 rec_busy_or_starting（录音优先）。
+void buzz_recorder_set_start_guard(bool active);
+bool buzz_recorder_start_guard_active(void);
+bool buzz_recorder_rec_busy_or_starting(void); // state != IDLE || start_guard
 
 // ---------- 实时统计（LVGL 轮询读，原子字宽；仅在会话期间有意义） ----------
 uint32_t buzz_recorder_elapsed_ms(void);      // 会话累计时长（不含暂停）

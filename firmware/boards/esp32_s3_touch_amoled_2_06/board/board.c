@@ -54,6 +54,16 @@ esp_err_t board_audio_quiesce_idle_tx(void)
     return ESP_OK;
 }
 
+void *board_audio_tx_channel_handle(void)
+{
+    return NULL;
+}
+
+int64_t board_audio_tx_last_enable_us(void)
+{
+    return 0;
+}
+
 bool board_display_lock(uint32_t timeout_ms)
 {
     return bsp_display_lock(timeout_ms);

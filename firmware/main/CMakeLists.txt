@@ -38,6 +38,15 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_hanoi.c"
         "ui/desktop/widget_icons.c")
     set(BEECORD_HANOI_INCLUDES "hanoi")
+    # W5 机械风节拍器（纯模型/音序器/服务＋会话 PCM 流仲裁＋机械风详情页）：仅 2.16 编入
+    set(BEECORD_METRONOME_SRCS
+        "metronome/metronome_model.c"
+        "metronome/metronome_seq.c"
+        "metronome/metronome_service.c"
+        "metronome/metronome_runtime.c"
+        "metronome/metronome_store_esp.c"
+        "ui/desktop/desk_metronome.c")
+    set(BEECORD_METRONOME_INCLUDES "metronome")
     # 屏幕方向自动 0°/180° 翻转（QMI8658 重力判定 + MADCTL 硬件翻转）：仅 2.16 编入
     set(BEECORD_ORIENT_SRCS
         "sys/orient_policy.c"
@@ -57,6 +66,8 @@ else()
     set(BEECORD_MED_INCLUDES "")
     set(BEECORD_HANOI_SRCS "")
     set(BEECORD_HANOI_INCLUDES "")
+    set(BEECORD_METRONOME_SRCS "")
+    set(BEECORD_METRONOME_INCLUDES "")
     set(BEECORD_ORIENT_SRCS "")
 endif()
 
@@ -134,6 +145,7 @@ idf_component_register(SRCS "main.c"
                             ${BEECORD_UI_FORM_SRCS}
                             ${BEECORD_MED_SRCS}
                             ${BEECORD_HANOI_SRCS}
+                            ${BEECORD_METRONOME_SRCS}
                             ${BEECORD_ORIENT_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
@@ -145,7 +157,8 @@ idf_component_register(SRCS "main.c"
                                     "sys"
                                     "ota"
                                     ${BEECORD_MED_INCLUDES}
-                                    ${BEECORD_HANOI_INCLUDES})
+                                    ${BEECORD_HANOI_INCLUDES}
+                                    ${BEECORD_METRONOME_INCLUDES})
 
 # lv_font_conv 生成字体按 LV_LVGL_H_INCLUDE_SIMPLE 选择 include 风格：
 # 定义后走 #include "lvgl.h"（本工程各 LVGL 集成组件均使用 simple 风格）
@@ -167,6 +180,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     # 2.06 共享协议文件中的相关代码全部由该宏包住，保持行为与产物不变。
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_MED=1)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_HANOI=1)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_METRONOME=1)
     if(CONFIG_PM_ENABLE AND CONFIG_FREERTOS_USE_TICKLESS_IDLE)
         target_link_libraries(${COMPONENT_LIB} INTERFACE
             "-Wl,--wrap=vApplicationSleep" "-Wl,--wrap=esp_light_sleep_start")

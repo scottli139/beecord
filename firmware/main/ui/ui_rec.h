@@ -38,6 +38,10 @@ bool ui_rec_take_recovered(char *out_file, size_t cap);
 // 起录提示音等待窗口（rec_intent 处于 CUE_WAIT）只读查询，供电源策略避免关麦窗口竞态
 bool ui_rec_is_cue_wait(void);
 
+// 录音侧统一占用口径：录音中（含暂停）或起录 guard 置位或起录提示音 CUE_WAIT 窗口。
+// 供节拍器 start 门控与流写前复查（纯内存/原子读，不加锁，可在音频临界段内调用）。
+bool ui_rec_is_rec_busy_or_starting(void);
+
 #ifdef __cplusplus
 }
 #endif

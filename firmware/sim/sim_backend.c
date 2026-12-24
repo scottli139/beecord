@@ -26,6 +26,9 @@
 #ifdef BEECORD_HAS_MED
 #include "med_service.h"
 #endif
+#ifdef BEECORD_HAS_METRONOME
+#include "metronome_runtime.h"
+#endif
 
 static const char *TAG = "sim_backend";
 
@@ -368,6 +371,23 @@ static void rec_fire(buzz_rec_evt_t evt, const char *message, int32_t value)
     }
 }
 
+static bool s_sim_start_guard;
+
+void buzz_recorder_set_start_guard(bool active)
+{
+    s_sim_start_guard = active;
+}
+
+bool buzz_recorder_start_guard_active(void)
+{
+    return s_sim_start_guard;
+}
+
+bool buzz_recorder_rec_busy_or_starting(void)
+{
+    return s_rec.state != BUZZ_REC_STATE_IDLE || s_sim_start_guard;
+}
+
 buzz_rec_state_t buzz_recorder_state(void)
 {
     return s_rec.state;
@@ -453,7 +473,12 @@ esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
     if (s_rec.state != BUZZ_REC_STATE_IDLE) {
         return ESP_ERR_INVALID_STATE;
     }
+#ifdef BEECORD_HAS_METRONOME
+    buzz_recorder_set_start_guard(true);
+    metronome_app_stop_sync_for_recording(300u);
+#endif
     s_rec.state = BUZZ_REC_STATE_RECORDING;
+    buzz_recorder_set_start_guard(false);
     s_rec.elapsed_ms = 0;
     s_rec.base_tick = now_tick();
     s_rec.mark_count = 0;
@@ -597,6 +622,11 @@ uint32_t sim_backend_beep_count(void)
 esp_err_t beep_play(beep_event_t evt)
 {
     s_beep_calls++;
+#ifdef BEECORD_HAS_METRONOME
+    if (s_beep_enabled) {
+        metronome_app_sim_beep_preempt(); // 实际发声的系统提示音先抢占节拍器（静音时不抢占）
+    }
+#endif
     ESP_LOGI(TAG, "beep evt=%d%s", (int)evt, s_beep_enabled ? "" : " (muted)");
     return ESP_OK;
 }
@@ -604,6 +634,11 @@ esp_err_t beep_play(beep_event_t evt)
 esp_err_t beep_play_tone(uint16_t freq_hz, uint16_t dur_ms, int vol)
 {
     s_beep_calls++;
+#ifdef BEECORD_HAS_METRONOME
+    if (s_beep_enabled) {
+        metronome_app_sim_beep_preempt();
+    }
+#endif
     ESP_LOGI(TAG, "beep tone %uHz %ums vol=%d", freq_hz, dur_ms, vol);
     return ESP_OK;
 }
@@ -1133,6 +1168,10 @@ void sim_backend_set_ota(fw_update_state_t state, uint32_t offset)
 
 void sim_backend_reset(void)
 {
+#ifdef BEECORD_HAS_METRONOME
+    metronome_app_sim_reset();
+#endif
+    s_sim_start_guard = false;
     // 保留 ui_rec_init 注册的事件回调（reset 在 ui_init 之后的场景装配中也会调用）
     const buzz_rec_event_cb_t cb = s_rec.cb;
     const void *cb_ctx = s_rec.cb_ctx;
@@ -1207,6 +1246,11 @@ void sim_backend_set_storage(device_storage_state_t state)
 void sim_backend_set_rec(buzz_rec_state_t state, uint32_t elapsed_ms,
                          const uint32_t *marks, uint32_t mark_count)
 {
+#ifdef BEECORD_HAS_METRONOME
+    if (state != BUZZ_REC_STATE_IDLE) {
+        metronome_app_stop_sync_for_recording(300u);
+    }
+#endif
     s_rec.state = state;
     s_rec.elapsed_ms = elapsed_ms;
     s_rec.base_tick = now_tick();

@@ -11,6 +11,12 @@
 #ifdef BEECORD_HAS_HANOI
 #include "desk_hanoi.h"
 #endif
+#ifdef BEECORD_HAS_METRONOME
+#include "desk_metronome.h"
+#include "metronome_runtime.h"
+#include "sys/beep.h"
+#include "sys/beep_play.h"
+#endif
 #include "desk_overlay.h"
 #include "desk_theme.h"
 #include "desk_rec.h"
@@ -942,6 +948,145 @@ static void scene_hanoi_empty_notice(void)
 }
 #endif
 
+
+#ifdef BEECORD_HAS_METRONOME
+static void metro_go_page(void)
+{
+    desk_shell_navigate(DESK_PAGE_METRONOME);
+}
+
+static void scene_metro(void)
+{
+    metro_go_page();
+}
+
+static void scene_metro_run_accent(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.0f, true);
+}
+
+static void scene_metro_run_beat(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 1.0f, true);
+}
+
+static void scene_metro_swing_mid(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.58f, true);
+}
+
+static void scene_metro_bpm_edit(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(137, 4, 1, 1);
+}
+
+static void scene_metro_bpm_min(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(40, 4, 1, 1);
+}
+
+static void scene_metro_bpm_max(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(208, 4, 1, 1);
+}
+
+static void scene_metro_meter_6(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(120, 6, 1, 1);
+}
+
+static void scene_metro_bell_off(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(120, 4, 0, 1);
+}
+
+static void scene_metro_beep_off(void)
+{
+    beep_set_enabled(false);
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.0f, true);
+}
+
+static void scene_metro_recording(void)
+{
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, SCENE_REC_ELAPSED_MS, s_scene_marks, 1u);
+    metro_go_page();
+}
+
+static void scene_metro_interrupted_rec(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_params(128, 4, 1, 1);
+    desk_metronome_sim_set_running(true, 0.0f, false);
+    sim_backend_set_rec(BUZZ_REC_STATE_RECORDING, 10000u, NULL, 0u);
+    (void)buzz_recorder_stop();
+    metronome_app_sim_pump((uint64_t)lv_tick_get() * 1000ULL);
+    desk_metronome_render();
+}
+
+static void scene_metro_med_reminder(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.0f, false);
+#ifdef BEECORD_HAS_MED
+    med_snapshot_t *m = med_scene_base();
+    m->prompt_active = 1u;
+    m->prompt_slot = 0;
+    m->slots[0].prompt_count = 1u;
+    med_scene_finish(m);
+#endif
+    beep_play(BEEP_EVT_MEDICATION);
+}
+
+static void scene_metro_power_overlay(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.0f, false);
+    desk_overlay_show_power();
+}
+
+static void scene_metro_screen_off(void)
+{
+    metro_go_page();
+    desk_metronome_sim_set_running(true, 0.0f, false);
+    (void)screen_pwr_set_on(false);
+}
+
+static void scene_metro_audio_error(void)
+{
+    metro_go_page();
+    metronome_app_sim_inject_open_fail_once();
+    desk_metronome_sim_set_running(true, 0.0f, false);
+}
+
+static void scene_widgets_metronome(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+}
+
+static void scene_widgets_metronome_scrolled(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_shell_navigate(DESK_PAGE_WIDGETS);
+    lv_obj_update_layout(desk_widgets_sim_list_obj());
+    lv_obj_scroll_to_y(desk_widgets_sim_list_obj(), 100000, LV_ANIM_OFF);
+    lv_obj_update_layout(desk_widgets_sim_list_obj());
+}
+#endif
+
 static const sim_scene_t s_scenes[] = {
     { "home", 1200, scene_home },
     { "home-charging", 1200, scene_home_charging },
@@ -1036,6 +1181,26 @@ static const sim_scene_t s_scenes[] = {
     { "hanoi-power-overlay", 1200, scene_hanoi_power_overlay },
     { "hanoi-restart-confirm", 1200, scene_hanoi_restart_confirm },
     { "hanoi-empty-notice", 1200, scene_hanoi_empty_notice },
+#endif
+#ifdef BEECORD_HAS_METRONOME
+    { "metro", 1200, scene_metro },
+    { "metro-run-accent", 1200, scene_metro_run_accent },
+    { "metro-run-beat", 1200, scene_metro_run_beat },
+    { "metro-swing-mid", 1200, scene_metro_swing_mid },
+    { "metro-bpm-edit", 1200, scene_metro_bpm_edit },
+    { "metro-bpm-min", 1200, scene_metro_bpm_min },
+    { "metro-bpm-max", 1200, scene_metro_bpm_max },
+    { "metro-meter-6", 1200, scene_metro_meter_6 },
+    { "metro-bell-off", 1200, scene_metro_bell_off },
+    { "metro-beep-off", 1200, scene_metro_beep_off },
+    { "metro-recording", 1200, scene_metro_recording },
+    { "metro-interrupted-rec", 1200, scene_metro_interrupted_rec },
+    { "metro-med-reminder", 1200, scene_metro_med_reminder },
+    { "metro-power-overlay", 1200, scene_metro_power_overlay },
+    { "metro-screen-off", 1200, scene_metro_screen_off },
+    { "metro-audio-error", 1200, scene_metro_audio_error },
+    { "widgets-metronome", 1200, scene_widgets_metronome },
+    { "widgets-metronome-scrolled", 1200, scene_widgets_metronome_scrolled },
 #endif
 };
 

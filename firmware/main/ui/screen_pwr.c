@@ -7,6 +7,7 @@
 //   隐藏黑层后再关 dummy draw 触发全屏重绘。任一步骤失败回滚并熔断退回纯黑层，保证亮屏可用。
 #include "screen_pwr.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 
 #include "board.h"
@@ -27,6 +28,9 @@
 #endif
 #ifdef BOARD_AUTO_ROTATION
 #include "orient_service.h"
+#endif
+#ifdef BEECORD_HAS_METRONOME
+#include "metronome_runtime.h"
 #endif
 
 static const char *TAG = "screen_pwr";
@@ -127,6 +131,8 @@ static uint8_t s_lp_kind;    // 当前生效的低功耗类型（1=deep standby,
 static bool s_lp_fused;      // 出错熔断：本启动内退回纯黑层
 static uint8_t s_sleep_mode = 2u;
 static uint32_t s_off_timeout_ms = UI_SCREEN_OFF_MS;
+static atomic_uint s_keep_awake_holds = ATOMIC_VAR_INIT(0u);
+static uint32_t s_hold_idle_base_ms; // 仅 off_monitor（LVGL 定时器上下文）读写
 
 static bool enter_low_power_locked(uint8_t kind)
 {
@@ -183,6 +189,13 @@ bool screen_pwr_set_on(bool on)
     if (s_black == NULL) {
         return false;
     }
+#ifdef BEECORD_HAS_METRONOME
+    if (!on) {
+        // 方案 A 手动/自动熄屏均先停节拍器（幂等，已在熄屏态调用也无副作用），
+        // 在拿 LVGL 锁之前完成有界停流，避免熄屏黑层/低功耗面板切换与流任务相互等待。
+        metronome_app_on_screen_turning_off();
+    }
+#endif
     board_display_lock(0);
     if (on == !s_off) {
         if (on) {
@@ -396,13 +409,37 @@ static void off_monitor(lv_timer_t *timer)
     if (s_off || s_black == NULL) {
         return;
     }
-    if (s_off_timeout_ms == 0u) {
+    const uint32_t idle_now = lv_display_get_inactive_time(lv_display_get_default());
+    const uint32_t holds = atomic_load_explicit(&s_keep_awake_holds, memory_order_relaxed);
+    if (holds != 0u) {
+        s_hold_idle_base_ms = idle_now;
         return;
     }
-    uint32_t idle = lv_display_get_inactive_time(lv_display_get_default());
+    if (s_off_timeout_ms == 0u) {
+        s_hold_idle_base_ms = idle_now;
+        return;
+    }
+    const uint32_t idle = idle_now >= s_hold_idle_base_ms ? idle_now - s_hold_idle_base_ms
+                                                        : idle_now;
     if (idle >= s_off_timeout_ms) {
         screen_pwr_set_on(false);
     }
+}
+
+void screen_pwr_set_keep_awake_hold(uint32_t mask, bool hold)
+{
+    if (hold) {
+        atomic_fetch_or_explicit(&s_keep_awake_holds, (unsigned int)mask,
+                                 memory_order_relaxed);
+    } else {
+        atomic_fetch_and_explicit(&s_keep_awake_holds, (unsigned int)~mask,
+                                  memory_order_relaxed);
+    }
+}
+
+uint32_t screen_pwr_get_keep_awake_holds(void)
+{
+    return (uint32_t)atomic_load_explicit(&s_keep_awake_holds, memory_order_relaxed);
 }
 
 esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev)

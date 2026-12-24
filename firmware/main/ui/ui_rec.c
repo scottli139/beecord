@@ -22,6 +22,9 @@
 #include "board.h"
 #include "sys/beep_play.h"
 #include "sys/rec_intent.h"
+#ifdef BEECORD_HAS_METRONOME
+#include "metronome_runtime.h"
+#endif
 #include "ui_task.h"
 #include "ui_toast.h"
 
@@ -209,16 +212,24 @@ static esp_err_t check_can_start(void)
 // 执行真正起录（开录提示音已由 beep_task 播完，或由 rec_intent 判定静音直开）；不播 beep
 static void exec_start_rec(void)
 {
+    buzz_recorder_set_start_guard(true);
     if (buzz_recorder_state() != BUZZ_REC_STATE_IDLE) {
+        buzz_recorder_set_start_guard(false);
         rec_intent_note_started(&s_intent, true, now_ms());
         return;
     }
+#ifdef BEECORD_HAS_METRONOME
+    // 起录 guard 已在 do_user_toggle 或 ui_rec_request_toggle 置位；这里幂等确认节拍器停净后再进检查/起录。
+    metronome_app_stop_sync_for_recording(300u);
+#endif
     if (check_can_start() != ESP_OK) {
+        buzz_recorder_set_start_guard(false);
         rec_intent_note_started(&s_intent, false, now_ms());
         forward_to_ui((uint8_t)BUZZ_REC_EVT_ERROR, 0, NULL);
         return;
     }
     const esp_err_t ret = buzz_recorder_start(BUZZ_REC_FMT_OGG);
+    buzz_recorder_set_start_guard(false);
     rec_intent_note_started(&s_intent, ret == ESP_OK, now_ms());
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "start failed: %s", esp_err_to_name(ret));
@@ -249,6 +260,15 @@ static void do_user_toggle(void)
     const bool idle = (buzz_recorder_state() == BUZZ_REC_STATE_IDLE);
     uint32_t token = 0;
     const uint8_t act = rec_intent_user_toggle(&s_intent, idle, beep_is_enabled(), now_ms(), &token);
+    if ((act & REC_INTENT_ACT_PLAY_START_CUE) != 0u || (act & REC_INTENT_ACT_START_REC) != 0u) {
+        // 开录先停净节拍器并关扬声器，再投递开录提示音（异步 beep_task 与预热开麦都在其后）。
+        buzz_recorder_set_start_guard(true);
+#ifdef BEECORD_HAS_METRONOME
+        metronome_app_stop_sync_for_recording(300u);
+#endif
+    } else {
+        buzz_recorder_set_start_guard(false);
+    }
     if ((act & REC_INTENT_ACT_PLAY_START_CUE) != 0u) {
         post_beep(1, BEEP_EVT_REC_START, token);
     }
@@ -331,6 +351,8 @@ static void ui_rec_task(void *arg)
                                         buzz_recorder_state() == BUZZ_REC_STATE_IDLE) &
                     REC_INTENT_ACT_START_REC) {
                     exec_start_rec();
+                } else {
+                    buzz_recorder_set_start_guard(false);
                 }
                 break;
             default:
@@ -343,6 +365,7 @@ static void ui_rec_task(void *arg)
         const buzz_rec_evt_t revt = (buzz_rec_evt_t)m.code;
         if (revt == BUZZ_REC_EVT_AUTO_STOPPED || revt == BUZZ_REC_EVT_ERROR ||
             revt == BUZZ_REC_EVT_STOPPED) {
+            buzz_recorder_set_start_guard(false);
             rec_intent_note_stopped(&s_intent, now_ms());
         }
         if (revt == BUZZ_REC_EVT_STOPPED && s_stop_low_pending) {
@@ -377,7 +400,15 @@ static esp_err_t post_cmd(ui_rec_cmd_t cmd)
 
 esp_err_t ui_rec_request_toggle(void)
 {
-    return post_cmd(UI_REC_CMD_USER_TOGGLE);
+    // 异步入队前若当前空闲且不在起录提示等待，按“起录意图”先占起录 guard，消除投递→执行空窗内节拍器误启动。
+    if (buzz_recorder_state() == BUZZ_REC_STATE_IDLE && !ui_rec_is_cue_wait()) {
+        buzz_recorder_set_start_guard(true);
+    }
+    const esp_err_t ret = post_cmd(UI_REC_CMD_USER_TOGGLE);
+    if (ret != ESP_OK && !ui_rec_is_cue_wait()) {
+        buzz_recorder_set_start_guard(false);
+    }
+    return ret;
 }
 
 esp_err_t ui_rec_request_pause_toggle(void)
@@ -435,4 +466,9 @@ esp_err_t ui_rec_init(void)
 bool ui_rec_is_cue_wait(void)
 {
     return s_intent.state == REC_INTENT_CUE_WAIT;
+}
+
+bool ui_rec_is_rec_busy_or_starting(void)
+{
+    return buzz_recorder_rec_busy_or_starting() || ui_rec_is_cue_wait();
 }

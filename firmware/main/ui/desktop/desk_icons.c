@@ -383,6 +383,22 @@ static const pt_t s_p2_pts[] = { { 15, 5 }, { 15, 19 } };
 static const polyline_t s_pause_lines[] = { { s_p1_pts, 2 }, { s_p2_pts, 2 } };
 static const icon_path_t s_pause_path = { .lines = s_pause_lines, .line_count = 2 };
 
+// 小铃：原型 i-bell（M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z + M10 19a2 2 0 0 0 4 0）
+static const pt_t s_bell_body[] = {
+    { 6, 9 }, { 6, 12 }, { 5, 14 }, { 4, 15 }, { 20, 15 }, { 19, 14 }, { 18, 12 }, { 18, 9 },
+};
+static const polyline_t s_bell_lines[] = { { s_bell_body, 8 } };
+static const arc_t s_bell_arcs[] = {
+    { 12, 9, 6, 180, 360 }, // 上半圆铃碗顶（y 向下坐标：180→360 经 270 为上半）
+    { 12, 19, 2, 180, 0 },  // 铃舌下半弧（180→0 经 90 为下半）
+};
+static const icon_path_t s_bell_path = {
+    .lines = s_bell_lines,
+    .line_count = 1,
+    .arcs = s_bell_arcs,
+    .arc_count = 2,
+};
+
 static const icon_path_t *path_of(desk_icon_t icon)
 {
     switch (icon) {
@@ -416,6 +432,8 @@ static const icon_path_t *path_of(desk_icon_t icon)
         return &s_check_path;
     case DESK_ICON_PAUSE:
         return &s_pause_path;
+    case DESK_ICON_BELL:
+        return &s_bell_path;
     case DESK_ICON_POWER:
     default:
         return &s_power_path;

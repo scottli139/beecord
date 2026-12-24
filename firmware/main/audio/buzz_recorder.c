@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +35,9 @@
 #include "sys/rtc_pcf.h"
 #include "sys/settings.h"
 #include "wav_writer.h"
+#ifdef BEECORD_HAS_METRONOME
+#include "metronome_runtime.h"
+#endif
 
 static const char *TAG = "buzz_recorder";
 
@@ -76,6 +80,7 @@ static QueueHandle_t s_ack_q; // 采集任务 → 控制方（depth 1）
 static TaskHandle_t s_task;
 static esp_codec_dev_handle_t s_mic;
 static buzz_rec_state_t s_state = BUZZ_REC_STATE_IDLE;
+static atomic_bool s_start_guard = ATOMIC_VAR_INIT(false);
 static uint8_t s_pcm_buf[REC_READ_BUF_BYTES];
 static int s_bitrate_bps;     // 0 = 默认（BUZZ_REC_PIPE_BITRATE）
 
@@ -722,11 +727,18 @@ esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
     if (fmt != BUZZ_REC_FMT_OGG && fmt != BUZZ_REC_FMT_WAV) {
         return ESP_ERR_INVALID_ARG;
     }
+    // 录音优先底层兜底（覆盖绕过 ui_rec 的串口 rec start 及所有直接调用方）：
+    // 先置起录占用位并无条件幂等停净节拍器、确认扬声器 close，再做麦克风 acquire（先开麦后播音顺序不反转）。
+    buzz_recorder_set_start_guard(true);
+#ifdef BEECORD_HAS_METRONOME
+    metronome_app_stop_sync_for_recording(300u);
+#endif
     // P1b：投递 REC_CMD_START 前统一 acquire 麦克风（覆盖 UI 与 REPL rec start 所有调用方）。
     // 持 s_mic_mux 内同步重开麦并计 hold，释放 hold 在收到开工 ack 之后（s_state 已先于 ack 置 RECORDING），
     // 与后台空闲关麦 policy_mic_sync 严格互斥无 TOCTOU 窗口。
     const esp_err_t mic_ret = buzz_audio_mic_acquire_for_start();
     if (mic_ret != ESP_OK) {
+        buzz_recorder_set_start_guard(false);
         ESP_LOGE(TAG, "mic acquire before start failed: %s", esp_err_to_name(mic_ret));
         return mic_ret;
     }
@@ -738,19 +750,37 @@ esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
     xQueueReset(s_ack_q);
     rec_cmd_t cmd = { .type = REC_CMD_START, .fmt = fmt };
     if (xQueueSend(s_cmd_q, &cmd, 0) != pdTRUE) {
+        buzz_recorder_set_start_guard(false);
         buzz_audio_mic_release_after_start();
         return ESP_ERR_INVALID_STATE;
     }
     rec_ack_t ack;
     if (xQueueReceive(s_ack_q, &ack, pdMS_TO_TICKS(REC_CMD_TIMEOUT_MS)) != pdTRUE) {
+        buzz_recorder_set_start_guard(false);
         buzz_audio_mic_release_after_start();
         return ESP_ERR_TIMEOUT;
     }
+    buzz_recorder_set_start_guard(false);
     buzz_audio_mic_release_after_start();
     if (ack.err != ESP_OK) {
-        ESP_LOGE(TAG, "start failed: %s", ack.message);
+        ESP_LOGE(TAG, "start failed: %s", esp_err_to_name(ack.err));
     }
     return ack.err;
+}
+
+void buzz_recorder_set_start_guard(bool active)
+{
+    atomic_store_explicit(&s_start_guard, active, memory_order_seq_cst);
+}
+
+bool buzz_recorder_start_guard_active(void)
+{
+    return atomic_load_explicit(&s_start_guard, memory_order_seq_cst);
+}
+
+bool buzz_recorder_rec_busy_or_starting(void)
+{
+    return buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_recorder_start_guard_active();
 }
 
 esp_err_t buzz_recorder_stop(void)

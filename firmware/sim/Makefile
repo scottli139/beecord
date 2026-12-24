@@ -65,11 +65,15 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/fonts/ui_font_med13.c $(FW)/ui/fonts/ui_font_med16.c \
            $(FW)/sys/rtc.c $(FW)/sys/rec_intent.c $(FW)/sys/lpm_policy.c $(FW)/ui/ota_overlay.c $(FW)/ota/fw_update.c \
            $(FW)/hanoi/hanoi_model.c $(FW)/ui/desktop/desk_hanoi.c \
-           $(FW)/ui/desktop/widget_icons.c
+           $(FW)/ui/desktop/widget_icons.c \
+           $(FW)/metronome/metronome_model.c $(FW)/metronome/metronome_seq.c \
+           $(FW)/metronome/metronome_service.c $(FW)/metronome/metronome_runtime.c \
+           $(FW)/ui/desktop/desk_metronome.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
             sim_board.c sim_freertos.c sim_pointer.c
-# 2.16 桌面 sim 与 test_host 一致开启用药提醒与汉诺塔宏（仅桌面分支）
-FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -I$(FW)/hanoi -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1
+# 2.16 桌面 sim 与 test_host 一致开启用药提醒、汉诺塔与节拍器宏（仅桌面分支）
+FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -I$(FW)/hanoi -I$(FW)/metronome \
+               -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1 -DBEECORD_HAS_METRONOME=1
 endif
 
 OBJ  := $(ROOT)/obj
@@ -281,13 +285,13 @@ flows: $(BIN)
 		--shot $(SHOTS)/flows/med-amend-item.bmp
 	# W1 贴纸卡与通用五槽卡列表：整卡热区（贴纸图标/主文案/进度豆）、生产双卡不滚动、≥3 卡滚动与第 3/4 卡点击。
 	$(BIN) --scene wcard-med-due --ptr tap@200:60,135 --frames-ms 800 \
-		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-icon.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:150,138 --frames-ms 800 \
-		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-title.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:415,138 --frames-ms 800 \
-		--expect-widget-cards 2 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-beans.bmp
 	$(BIN) --scene wcard-med-due --ptr down@200:240,150 --ptr up@600 --frames-ms 900 \
 		--expect-med-page med --shot $(SHOTS)/flows/wcard-press-release.bmp
@@ -312,7 +316,7 @@ flows: $(BIN)
 		--expect-med-page hanoi --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wlist-4cards-scroll-tap-fourth.bmp
 	$(BIN) --scene wcard-med-done --theme porcelain --theme-cycles 100 --frames-ms 800 \
-		--expect-theme porcelain --expect-widget-cards 2 --expect-icons-pool-ok \
+		--expect-theme porcelain --expect-widget-cards 3 --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-theme-cycles-100.bmp
 	# 首页 H1：外框几何、按压色、暂停“已暂停”修正、KEY3 双击暂停/继续、电平微柱状态、细轨间距、9×9 命中网格与池容量。
 	$(BIN) --scene home --theme porcelain --frames-ms 800 \
@@ -432,7 +436,7 @@ flows: $(BIN)
 		--expect-at 150:hitgrid-cards --frames-ms 800 --expect-med-page hanoi \
 		--expect-nav-active widgets --expect-hanoi-level 4 --shot $(SHOTS)/flows/h-entry-card.bmp
 	$(BIN) --scene widgets-med --ptr tap@200:card-hanoi --expect-at 150:hitgrid-cards --frames-ms 800 \
-		--expect-widget-cards 2 --expect-med-page hanoi --expect-nav-active widgets \
+		--expect-widget-cards 3 --expect-med-page hanoi --expect-nav-active widgets \
 		--shot $(SHOTS)/flows/h-widgets-default-card-hanoi.bmp
 	$(BIN) --scene widgets-hanoi --ptr tap@20:card-med --frames-ms 700 \
 		--expect-med-page med --expect-nav-active widgets --shot $(SHOTS)/flows/h-card-med-entry.bmp
@@ -509,6 +513,144 @@ flows: $(BIN)
 		--expect-at 350:h-fx-off --expect-at 350:h-crown-static --frames-ms 1000 \
 		--expect-hanoi-won 1 --expect-hanoi-fx idle --expect-beep-count 0 \
 		--shot $(SHOTS)/flows/fx-low-bat-prevent.bmp
+	# W5 节拍器 flows（详单见下）
+	# ===== W5 节拍器（机械风）Gate 3 仿真操作流 =====
+	$(BIN) --scene widgets-metronome --theme porcelain --frames-ms 800 \
+		--expect-widget-cards 3 --expect-wlist-peek 48 --expect-med-page widgets --expect-nav-active widgets \
+		--expect-metro-card-pill "4 拍" --expect-metro-card-big "120" --expect-metro-card-desc "首拍敲铃" \
+		--expect-at 200:m-card-vis-w=56 --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-top.bmp
+	$(BIN) --scene widgets-metronome --theme classic --frames-ms 800 \
+		--expect-widget-cards 3 --expect-wlist-peek 56 --expect-metro-card-pill "4 拍" --expect-icons-pool-ok \
+		--shot $(SHOTS)/flows/metro-list-top-classic.bmp
+	$(BIN) --scene widgets-metronome --theme graphite --frames-ms 800 \
+		--expect-widget-cards 3 --expect-wlist-peek 48 --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-graphite.bmp
+	$(BIN) --scene widgets-metronome --ptr tap@100:card-metronome --frames-ms 800 \
+		--expect-med-page metronome --expect-nav-active widgets --expect-metro-state stopped --expect-metro-bpm 120 \
+		--expect-metro-visual --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-card-enter.bmp
+	$(BIN) --scene metro --ptr tap@100:m-back --frames-ms 800 \
+		--expect-med-page widgets --expect-nav-active widgets --shot $(SHOTS)/flows/metro-back-btn.bmp
+	$(BIN) --scene metro --ptr tap@100:m-l6 --ptr tap@300:m-bp10 --ptr tap@500:m-bp1 --ptr tap@700:m-back --frames-ms 1000 \
+		--expect-med-page widgets --expect-metro-bar 6 --expect-metro-bpm 131 --expect-metro-card-pill "6 拍" \
+		--expect-metro-card-big "131" --expect-at 900:m-card-vis-w=88 --shot $(SHOTS)/flows/metro-card-sync-6.bmp
+	$(BIN) --scene widgets-metronome --ptr down@100:240,340 --ptr move@200:240,240 --ptr move@300:240,150 --ptr up@400 \
+		--ptr tap@700:card-hanoi --frames-ms 1100 --expect-med-page hanoi --expect-nav-active widgets \
+		--expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-scroll-tap-hanoi.bmp
+	$(BIN) --scene metro --ptr tap@100:m-bm10 --ptr tap@300:m-bp1 --ptr tap@500:m-bp10 --frames-ms 800 \
+		--expect-metro-bpm 121 --expect-metro-state stopped --expect-no-toast --expect-beep-count 0 \
+		--shot $(SHOTS)/flows/metro-bpm-step.bmp
+	$(BIN) --scene metro-bpm-min --ptr tap@100:m-bm10 --ptr tap@300:m-bm1 --expect-at 80:m-bpm-dis=3 \
+		--frames-ms 600 --expect-metro-bpm 40 --expect-at 500:m-bpm-dis=3 --expect-no-toast --shot $(SHOTS)/flows/metro-bpm-min-dis.bmp
+	$(BIN) --scene metro-bpm-max --ptr tap@100:m-bp10 --ptr tap@300:m-bp1 --expect-at 80:m-bpm-dis=12 \
+		--frames-ms 600 --expect-metro-bpm 208 --expect-at 500:m-bpm-dis=12 --expect-no-toast --shot $(SHOTS)/flows/metro-bpm-max-dis.bmp
+	$(BIN) --scene metro --ptr down@100:109,161 --ptr move@200:109,135 --ptr move@300:109,110 --ptr up@400 \
+		--expect-at 300:m-bpm-range=40:80 --frames-ms 700 --expect-metro-bpm 51 --expect-metro-state stopped \
+		--expect-no-toast --shot $(SHOTS)/flows/metro-scale-drag-up.bmp
+	$(BIN) --scene metro --ptr down@100:109,110 --ptr move@200:109,150 --ptr move@300:109,190 --ptr up@400 \
+		--expect-at 450:m-bpm-range=185:208 --frames-ms 700 --expect-metro-state stopped \
+		--expect-no-toast --shot $(SHOTS)/flows/metro-scale-drag-down.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --ptr down@300:109,161 --ptr move@400:109,115 --ptr up@500 \
+		--expect-at 250:m-run --expect-at 600:m-run --expect-at 600:m-bpm-range=40:100 --frames-ms 800 \
+		--expect-metro-state running --expect-no-toast --shot $(SHOTS)/flows/metro-scale-live.bmp
+	$(BIN) --scene metro --ptr tap@100:m-l0 --expect-at 250:m-dot-size=10 --expect-at 250:m-meter-active=0 \
+		--frames-ms 500 --expect-metro-accent 0 --expect-metro-bar 4 --expect-metro-fb "无铃纯拍" \
+		--expect-no-toast --shot $(SHOTS)/flows/metro-bell-off-tap.bmp
+	$(BIN) --scene metro-bell-off --ptr tap@100:m-l2 --expect-at 250:m-dot-size=14 --expect-at 250:m-meter-active=1 \
+		--frames-ms 500 --expect-metro-accent 1 --expect-metro-bar 2 --shot $(SHOTS)/flows/metro-meter-2-tap.bmp
+	$(BIN) --scene metro-meter-6 --expect-at 200:m-meter-active=4 --expect-at 200:m-dot-size=14 --expect-at 200:m-dots-fit \
+		--frames-ms 500 --expect-metro-bar 6 --expect-metro-visual --shot $(SHOTS)/flows/metro-6-dots-check.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --ptr tap@200:m-vol --expect-at 350:m-vol=2 --ptr tap@400:m-vol \
+		--expect-at 550:m-vol=0 --ptr tap@600:m-vol --expect-at 750:m-vol=1 --frames-ms 900 \
+		--expect-metro-vol 1 --expect-metro-state running --expect-no-toast --shot $(SHOTS)/flows/metro-vol-cycle.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --expect-at 200:m-hold-on --expect-at 200:m-timer-running \
+		--expect-at 220:m-rod-mark --expect-at 600:m-rod-changed --ptr tap@650:m-crown --expect-at 850:m-stop \
+		--expect-at 850:m-timer-paused --frames-ms 1000 --expect-metro-state stopped --expect-metro-hold off \
+		--expect-at 900:m-dot-none --expect-no-toast --expect-beep-count 0 --shot $(SHOTS)/flows/metro-run-stop.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --ptr tap@200:m-bp1 --ptr tap@350:m-bp1 --ptr tap@500:m-bm10 \
+		--expect-at 600:m-saves=0 --expect-at 600:m-run --ptr tap@700:m-crown --frames-ms 1200 \
+		--expect-metro-state stopped --expect-metro-saves 1 --expect-metro-hold off --expect-metro-bpm 112 \
+		--shot $(SHOTS)/flows/metro-nvs-coalesce.bmp
+	$(BIN) --scene metro --expect-at 200:m-layout --expect-at 200:m-dot-none --frames-ms 400 \
+		--expect-metro-visual --expect-metro-fb "拖刻度调速 · 首拍敲铃 · 录音时不可用" --shot $(SHOTS)/flows/metro-idle-assert.bmp
+	$(BIN) --scene metro-run-accent --expect-at 200:m-dot-cur=0 --expect-at 200:m-rodx=119 \
+		--frames-ms 400 --expect-metro-state running --expect-metro-timer paused --expect-metro-fb "第 1 拍，共 4 拍" --shot $(SHOTS)/flows/metro-frozen-phi0.bmp
+	$(BIN) --scene metro-run-beat --expect-at 200:m-dot-cur=1 --expect-at 200:m-rodx=25 \
+		--frames-ms 400 --expect-metro-state running --expect-metro-fb "第 2 拍，共 4 拍" --shot $(SHOTS)/flows/metro-frozen-phi1.bmp
+	$(BIN) --scene metro-swing-mid --expect-at 200:m-dot-cur=0 --expect-at 200:m-dot-size=14 \
+		--frames-ms 400 --expect-metro-state running --shot $(SHOTS)/flows/metro-frozen-phi058.bmp
+	$(BIN) --scene metro-beep-off --ptr tap@100:m-crown --expect-at 300:m-stop --ptr tap@450:m-crown --expect-at 700:m-run \
+		--frames-ms 900 --expect-metro-state running --expect-no-toast --shot $(SHOTS)/flows/metro-5b-scene-toggle.bmp
+	$(BIN) --scene metro-interrupted-rec --expect-metro-state stopped --expect-metro-reason rec --expect-metro-bpm 128 \
+		--expect-metro-fb "已停止 · 因录音中断，未自动恢复" --expect-metro-timer paused --frames-ms 600 --shot $(SHOTS)/flows/metro-int-rec-fb.bmp
+	$(BIN) --scene metro-med-reminder --frames-ms 1000 --expect-med-overlay open --expect-metro-state stopped \
+		--expect-metro-reason med --expect-metro-timer paused --expect-metro-hold off --shot $(SHOTS)/flows/metro-med-layer.bmp
+	$(BIN) --scene metro-power-overlay --frames-ms 1000 --expect-overlay open --expect-metro-state stopped \
+		--expect-metro-reason overlay --expect-metro-timer paused --shot $(SHOTS)/flows/metro-power-layer.bmp
+	$(BIN) --scene metro-audio-error --expect-metro-state stopped --expect-metro-fb "音频打开失败，请重试" \
+		--ptr tap@100:m-crown --expect-at 300:m-run --frames-ms 600 --expect-metro-state running \
+		--expect-metro-fb "运行中" --expect-no-toast --shot $(SHOTS)/flows/metro-audio-retry-ok.bmp
+	$(BIN) --scene metro-recording --ptr tap@100:m-crown --ptr tap@260:m-crown --ptr tap@420:m-crown --ptr tap@580:m-crown --ptr tap@740:m-crown --ptr tap@900:m-crown --ptr tap@1060:m-crown --ptr tap@1220:m-crown --ptr tap@1380:m-crown --ptr tap@1540:m-crown --ptr tap@1700:m-crown --ptr tap@1860:m-crown --ptr tap@2050:m-bp1 \
+		--expect-at 500:m-open-cnt=0 --expect-at 1800:m-open-cnt=0 --frames-ms 2400 \
+		--expect-metro-state stopped --expect-metro-opened 0 --expect-metro-bpm 121 --expect-rec recording \
+		--expect-metro-fb "录音中不可使用节拍器" --expect-metro-visual --expect-no-toast --shot $(SHOTS)/flows/metro-rec-12tap-block.bmp
+	$(BIN) --scene metro --act 50:99:2 --ptr tap@200:m-crown --ptr tap@350:m-crown --ptr tap@500:m-crown --ptr tap@650:m-crown --ptr tap@800:m-crown --ptr tap@950:m-crown --ptr tap@1100:m-crown --ptr tap@1250:m-crown --ptr tap@1400:m-crown --ptr tap@1550:m-crown --frames-ms 2000 \
+		--expect-metro-opened 0 --expect-metro-state stopped --expect-rec paused --expect-metro-fb "录音中不可使用节拍器" \
+		--expect-metro-hold off --shot $(SHOTS)/flows/metro-paused-10tap-block.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --act 250:93:0 \
+		--expect-at 900:m-rec-state=1 --expect-at 900:m-stop --expect-at 900:m-reason=rec \
+		--act 1100:93:0 --expect-at 1600:m-rec-state=0 --expect-at 1600:m-stop --frames-ms 1800 \
+		--expect-rec idle --expect-metro-state stopped --expect-metro-reason rec --expect-metro-hold off \
+		--expect-metro-fb "因录音中断" --expect-metro-timer paused --shot $(SHOTS)/flows/metro-key3-mutex-full.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --act 250:97:0 \
+		--expect-at 500:m-rec-state=1 --expect-at 500:m-stop --act 700:100:0 --expect-at 1000:m-rec-state=0 \
+		--frames-ms 1200 --expect-metro-state stopped --expect-metro-reason rec --expect-metro-hold off \
+		--shot $(SHOTS)/flows/metro-serial-rec-mutex.bmp
+	$(BIN) --scene widgets-metronome --act 50:99:1 --expect-at 400:m-stop --frames-ms 800 \
+		--expect-metro-card-desc "录音中不可使用" --expect-metro-card-pill "4 拍" --expect-rec recording \
+		--shot $(SHOTS)/flows/metro-card-rec-desc.bmp
+	$(BIN) --scene metro --act 50:98:0 --ptr tap@100:m-crown --expect-at 300:m-run --act 400:98:1 --act 600:98:0 \
+		--expect-at 500:m-run --expect-at 700:m-run --act 800:96:0 --expect-at 950:m-run --frames-ms 1100 \
+		--expect-metro-state running --expect-metro-hold on --expect-no-toast --shot $(SHOTS)/flows/metro-5b-muted-beep-nopreempt.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --act 300:96:1 --expect-at 500:m-stop \
+		--expect-at 500:m-reason=beep --expect-at 900:m-stop --frames-ms 1000 --expect-metro-state stopped \
+		--expect-metro-fb "已停止 · 打断后未自动恢复" --expect-metro-hold off --expect-metro-timer paused \
+		--shot $(SHOTS)/flows/metro-beep-preempt.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --act 300:90:1 --expect-at 650:m-stop \
+		--expect-at 650:m-reason=med --act 900:90:0 --expect-at 1200:m-stop --frames-ms 1400 \
+		--expect-med-overlay closed --expect-metro-state stopped --expect-metro-reason med \
+		--expect-metro-fb "已停止 · 因提醒中断" --expect-metro-hold off --shot $(SHOTS)/flows/metro-med-interrupt.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run \
+		--frames-ms 31000 --expect-at 30500:m-screen-off=0 --expect-metro-state running --expect-metro-hold on \
+		--shot $(SHOTS)/flows/metro-keepawake-31s.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --ptr tap@600:m-crown --expect-at 800:m-stop --expect-at 800:m-hold-off \
+		--frames-ms 32000 --expect-at 31800:m-screen-off=1 --expect-metro-state stopped \
+		--shot $(SHOTS)/flows/metro-autooff-resumed.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --act 300:92:0 --expect-at 500:m-stop \
+		--ptr tap@600:m-crown --expect-at 800:m-stop --act 900:92:1 --expect-at 1100:m-screen-off=0 \
+		--frames-ms 1200 --expect-med-page metronome --expect-metro-state stopped --expect-metro-reason screen \
+		--expect-metro-fb "已停止 · 因熄屏中断" --expect-metro-hold off --expect-metro-timer paused --shot $(SHOTS)/flows/metro-pwr-off-stop.bmp
+	$(BIN) --scene metro-run-accent --key pwr-click --expect-at 150:m-stop --expect-at 150:m-screen-off=1 \
+		--expect-metro-state stopped --expect-metro-reason screen --expect-metro-hold off --frames-ms 500 \
+		--shot $(SHOTS)/flows/metro-real-pwr-key-off.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --expect-at 200:m-run --ptr tap@300:nav-home --expect-at 500:m-stop \
+		--expect-at 500:m-hold-off --ptr tap@650:nav-widgets --ptr tap@900:card-metronome --frames-ms 1200 \
+		--expect-med-page metronome --expect-nav-active widgets --expect-metro-state stopped --expect-metro-bpm 120 \
+		--expect-metro-timer paused --shot $(SHOTS)/flows/metro-nav-away-back.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --key pwr-double --expect-at 150:m-stop --frames-ms 600 \
+		--expect-med-page home --expect-metro-state stopped --expect-metro-hold off --shot $(SHOTS)/flows/metro-pwr-double-home.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --act 250:91:1 --expect-at 500:m-stop --expect-at 500:m-reason=overlay \
+		--act 700:91:0 --expect-at 1000:m-stop --frames-ms 1100 --expect-overlay closed --expect-metro-state stopped \
+		--expect-metro-fb "已停止 · 打断后未自动恢复" --expect-metro-timer paused --shot $(SHOTS)/flows/metro-power-open-close.bmp
+	$(BIN) --scene metro --theme porcelain --ptr tap@50:m-crown --expect-at 200:m-run --act 300:7:2 --expect-at 500:m-stop \
+		--expect-at 500:m-reason=overlay --act 600:7:1 --expect-at 800:m-stop --frames-ms 1000 \
+		--expect-theme porcelain --expect-metro-state stopped --expect-metro-hold off --expect-metro-timer paused \
+		--shot $(SHOTS)/flows/metro-theme-switch-stop.bmp
+	$(BIN) --scene metro --ptr tap@50:m-crown --act 250:94:5 --expect-at 600:m-stop --expect-at 600:m-reason=overlay \
+		--frames-ms 800 --expect-metro-state stopped --expect-metro-hold off --shot $(SHOTS)/flows/metro-lowbat-stop.bmp
+	$(BIN) --scene metro --metro-cycles 200 --theme-cycles 100 --expect-metro-state stopped --expect-metro-timer paused \
+		--expect-metro-hold off --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-stress-200-t100.bmp
+	$(BIN) --scene metro --act 50:92:0 --act 150:102:0 --expect-at 250:m-screen-off=1 --frames-ms 400 \
+		--expect-metro-state stopped --expect-metro-opened 0 --expect-metro-reason screen \
+		--expect-metro-hold off --expect-metro-timer paused --shot $(SHOTS)/flows/metro-start-blocked-screen-off.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

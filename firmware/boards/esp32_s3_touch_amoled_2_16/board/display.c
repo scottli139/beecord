@@ -5,6 +5,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
+#include "freertos/FreeRTOS.h"
 
 static const char *TAG = "board_display";
 
@@ -46,6 +47,10 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
     adapter_cfg.task_priority = task_priority;
     adapter_cfg.task_stack_size = task_stack;
     adapter_cfg.task_max_delay_ms = 500;
+    // pdMS_TO_TICKS 向下取整：HZ=100 时默认最小延时 1ms 折算为 0 tick，lv_timer_handler 连续返回
+    // <10ms 时 ulTaskNotifyTake(pdTRUE, 0) 不阻塞会饿死 IDLE0；保证最小延时至少折合 1 个 tick。
+    adapter_cfg.task_min_delay_ms =
+        (1000u + (uint32_t)configTICK_RATE_HZ - 1u) / (uint32_t)configTICK_RATE_HZ;
     adapter_cfg.stack_in_psram = true;
     ESP_RETURN_ON_ERROR(esp_lv_adapter_init(&adapter_cfg), TAG, "adapter init failed");
 

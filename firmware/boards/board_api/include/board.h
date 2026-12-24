@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <stdint.h>
+
 #include "board_config.h"
 #include "driver/i2c_master.h"
 #include "driver/sdmmc_host.h"
@@ -23,6 +25,13 @@ esp_codec_dev_handle_t board_audio_codec_speaker_init(void);
 // 空闲关麦后静默残留 I²S TX 通道释放其 APB_FREQ_MAX PM 锁（2.16 P2 用；2.06 空操作返回 ESP_OK）。
 // 调用方须确保扬声器未播放且麦会话已关闭。
 esp_err_t board_audio_quiesce_idle_tx(void);
+
+// 共享 I²S TX 通道句柄（返回值为 i2s_chan_handle_t，用 void* 避免 board.h 外泄 i2s 头依赖）：
+// 供连续 PCM 流按短超时直写以实现可快速抢占的背压定速；不支持板返回 NULL。
+// 调用方须自行保证与扬声器 open/close 串行（不跨任务并发 close/write）。
+void *board_audio_tx_channel_handle(void);
+// 最近一次 I²S TX i2s_channel_enable 的 esp_timer 时间戳（µs），供 DMA 首轮环时间锚定；无记录返回 0。
+int64_t board_audio_tx_last_enable_us(void);
 
 esp_err_t board_sdcard_mount(bool format_if_mount_failed);
 esp_err_t board_sdcard_unmount(void);

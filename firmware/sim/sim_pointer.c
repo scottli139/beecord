@@ -10,6 +10,9 @@
 #include "scr_rec.h"
 #else
 #include "desk_hanoi.h"
+#ifdef BEECORD_HAS_METRONOME
+#include "desk_metronome.h"
+#endif
 #include "desk_home.h"
 #include "desk_shell.h"
 #include "desk_widgets.h"
@@ -153,6 +156,21 @@ static lv_obj_t *desk_op_obj(uint8_t op)
         const int hs = desk_widgets_sim_hanoi_slot();
         return hs >= 0 ? desk_widgets_sim_card_obj((uint8_t)hs) : NULL;
     }
+#ifdef BEECORD_HAS_METRONOME
+    case 36: {
+        const int ms = desk_widgets_sim_metronome_slot();
+        return ms >= 0 ? desk_widgets_sim_card_obj((uint8_t)ms) : NULL;
+    }
+    case 37: return desk_metronome_sim_crown_btn();
+    case 38: return desk_metronome_sim_window_obj();
+    case 39: return desk_metronome_sim_vol_btn();
+    case 40: return desk_metronome_sim_back_btn();
+    case 41: return desk_metronome_sim_rec_btn();
+    case 42: case 43: case 44: case 45:
+        return desk_metronome_sim_bpm_btn((uint8_t)(op - 42u));
+    case 46: case 47: case 48: case 49: case 50:
+        return desk_metronome_sim_meter_btn((uint8_t)(op - 46u));
+#endif
     case 29: case 30: case 31: case 32: case 33:
         return desk_shell_sim_nav_item_obj((uint8_t)(op - 29u));
     case 34:
@@ -183,6 +201,28 @@ static bool resolve_op(uint8_t op, int32_t *x, int32_t *y)
     }
     *x = ((int32_t)a.x1 + (int32_t)a.x2) / 2;
     *y = ((int32_t)a.y1 + (int32_t)a.y2) / 2;
+    if (op == 27u || op == 28u || op == 36u) {
+        // 列表卡：完整可见时取卡中心；第 3 卡露出 peek 时取可见区域中点（真实点 peek 标题行）；
+        // 完全滚出视口时先滚入再取中心。
+        lv_obj_t *list = desk_widgets_sim_list_obj();
+        if (list != NULL) {
+            lv_area_t la;
+            lv_obj_get_coords(list, &la);
+            if (a.y2 < la.y1 || a.y1 > la.y2) {
+                lv_obj_scroll_to_view(o, LV_ANIM_OFF);
+                lv_obj_update_layout(list);
+                lv_obj_get_coords(o, &a);
+                lv_obj_get_coords(list, &la);
+            }
+            const int32_t vy1 = a.y1 > la.y1 ? a.y1 : la.y1;
+            const int32_t vy2 = a.y2 < la.y2 ? a.y2 : la.y2;
+            if (vy2 > vy1 + 8) {
+                *y = (a.y1 >= la.y1 && a.y2 <= la.y2)
+                         ? ((int32_t)a.y1 + (int32_t)a.y2) / 2
+                         : (vy1 + vy2) / 2;
+            }
+        }
+    }
     return true;
 #endif
 }

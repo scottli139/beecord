@@ -18,6 +18,7 @@ extern "C" {
 #define WCARD_ICON_SIZE 40u
 #define WCARD_MAX_BEANS 5u
 #define WCARD_MAX_PEG_DISKS 6u
+#define WCARD_MAX_BEAT_DOTS 6u
 
 typedef enum {
     WCARD_BADGE_AMBER = 0,
@@ -31,6 +32,7 @@ typedef enum {
     WCARD_VIS_BEANS,
     WCARD_VIS_MINIBAR,
     WCARD_VIS_MINIPEGS,
+    WCARD_VIS_BEATS, // W5 静态参数拍点（不复用用药豆颜色语义）
 } wcard_vis_kind_t;
 
 typedef enum {
@@ -48,6 +50,8 @@ typedef struct {
     uint8_t bar_pct;        // WCARD_VIS_MINIBAR：0..100
     uint8_t peg_h[3];       // WCARD_VIS_MINIPEGS：各柱盘数 0..6
     uint8_t peg_disks[3][WCARD_MAX_PEG_DISKS]; // 各柱底→顶圆盘尺寸 1..6（取圆盘色）
+    uint8_t beat_count;     // WCARD_VIS_BEATS：0..6（有效为 2/3/4/6）
+    uint8_t beat_accent;    // WCARD_VIS_BEATS：accent_first 首拍实心 D_ACCENT，否则全灰
 } wcard_visual_t;
 
 typedef struct {
@@ -85,6 +89,7 @@ typedef struct {
     lv_obj_t *bar_fill;
     lv_obj_t *peg_base[3];
     lv_obj_t *peg_bar[3][WCARD_MAX_PEG_DISKS];
+    lv_obj_t *beat_dots[WCARD_MAX_BEAT_DOTS];
     wcard_visual_t vis_cache;
     bool vis_valid;
     uint8_t badge_cache;

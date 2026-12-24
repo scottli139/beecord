@@ -18,6 +18,9 @@
 #include "sys/beep_play.h"
 #include "ui_snapshot.h"
 #include "ui_task.h"
+#ifdef BEECORD_HAS_METRONOME
+#include "metronome_runtime.h"
+#endif
 
 static const char *TAG = "desk_console";
 
@@ -270,16 +273,37 @@ static int cmd_ui(int argc, char **argv)
             desk_shell_navigate(DESK_PAGE_APPEARANCE);
         } else if (strcmp(argv[2], "hanoi") == 0) {
             desk_shell_navigate(DESK_PAGE_HANOI);
+        } else if (strcmp(argv[2], "metronome") == 0) {
+#ifdef BEECORD_HAS_METRONOME
+            desk_shell_navigate(DESK_PAGE_METRONOME);
+#else
+            board_display_unlock();
+            return 1;
+#endif
         } else if (strcmp(argv[2], "rec") == 0) {
             desk_rec_show(true);
         } else {
-            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|hanoi|rec\n");
+            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec\n");
             board_display_unlock();
             return 1;
         }
         board_display_unlock();
         printf("page %s\n", argv[2]);
         return 0;
+    }
+    if (argc >= 3 && strcmp(argv[1], "theme") == 0) {
+        int id = -1;
+        if (strcmp(argv[2], "porcelain") == 0 || strcmp(argv[2], "1") == 0) {
+            id = 1;
+        } else if (strcmp(argv[2], "graphite") == 0 || strcmp(argv[2], "2") == 0) {
+            id = 2;
+        }
+        if (id < 0) {
+            printf("Usage: ui theme 1|2 (1=porcelain 2=graphite)\n");
+            return 1;
+        }
+        const ui_msg_t msg = { .src = UI_MSG_SRC_DEBUG, .code = 7, .value = id };
+        return ui_msg_post(&msg) == ESP_OK ? 0 : 1;
     }
     if (argc >= 2 && strcmp(argv[1], "ble") == 0) {
         const ui_msg_t msg = { .src = UI_MSG_SRC_DEBUG, .code = 5, .value = 0 };
@@ -320,9 +344,10 @@ static int cmd_ui(int argc, char **argv)
     if (!snap_sd && !snap_usb) {
         printf("Usage:\n  ui snap   截当前屏幕存 /sdcard/snap.bmp（配合 get snap.bmp 导出）\n"
                "  ui snapusb  Base64 BMP console output\n"
-               "  ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|rec  调试跳页\n"
+               "  ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec  调试跳页\n"
                "  ui format cancel|confirm\n"
                "  ui ble    触发同步页蓝牙开关事件\n"
+               "  ui theme 1|2  switch porcelain/graphite theme\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"
                "  ui scroll <y>  列表滚动到 Y 坐标（虚拟列表验收）\n"
                "  ui set <0-6>  触发设置行点击（0外观/1熄屏/2质量/3提示音/4蓝牙/5格式化，6auto-rotate）\n");
@@ -346,6 +371,89 @@ static int cmd_ui(int argc, char **argv)
     }
     return 0;
 }
+
+#ifdef BEECORD_HAS_METRONOME
+// W5 串口控制与诊断（全 ASCII 帮助文本；仅本机工具功能，不触及录音文件/BLE/协议）。
+static void print_metro_status(void)
+{
+    const metronome_model_t m = metronome_app_model();
+    beep_play_diag_t d;
+    beep_play_get_diag(&d);
+    uint64_t bells = 0, clicks = 0;
+    metronome_app_seq_counts(&bells, &clicks);
+    printf("metro status state=%u bpm=%u bar=%u accent=%u vol=%u reason=%u audio_err=%u "
+           "rec_busy=%d beep_en=%d screen_off=%d hold=%u beep_busy=%d stream_act=%lu "
+           "create_calls=%lu open_calls=%lu open_fail=%lu play_err=%lu bells=%llu clicks=%llu written=%lu hwm=%lu\n",
+           (unsigned)m.state, (unsigned)m.bpm, (unsigned)m.beats_per_bar,
+           (unsigned)m.accent_first, (unsigned)m.vol, (unsigned)m.stop_reason,
+           (unsigned)m.audio_error, metronome_app_rec_busy() ? 1 : 0,
+           beep_is_enabled() ? 1 : 0, screen_pwr_is_off() ? 1 : 0,
+           (unsigned)screen_pwr_get_keep_awake_holds(),
+           beep_is_busy() ? 1 : 0,
+           (unsigned long)beep_play_stream_get_active_count(),
+           (unsigned long)d.create_calls, (unsigned long)d.open_calls,
+           (unsigned long)d.open_failures, (unsigned long)d.play_errors,
+           (unsigned long long)bells, (unsigned long long)clicks,
+           (unsigned long)beep_play_stream_get_samples_written(),
+           (unsigned long)beep_play_stream_stack_hwm_bytes());
+}
+
+static int cmd_metro(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        print_metro_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "start") == 0) {
+        // 调试路径跳页与启动分离：metro start 在当前页启动；若需驻留详情页请先 ui page metronome。
+        const metronome_start_result_t r = metronome_app_start();
+        printf("metro start result=%d\n", (int)r);
+        print_metro_status();
+        return r == METRONOME_START_OK ? 0 : 1;
+    }
+    if (strcmp(argv[1], "stop") == 0) {
+        metronome_app_stop(METRONOME_STOP_USER);
+#ifdef ESP_PLATFORM
+        (void)beep_play_stream_stop_sync((int)METRONOME_STOP_USER, 300u);
+#endif
+        printf("metro stop ok\n");
+        print_metro_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "bpm") == 0 && argc >= 3) {
+        (void)metronome_app_set_bpm(atoi(argv[2]));
+        print_metro_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "meter") == 0 && argc >= 3) {
+        const int v = atoi(argv[2]);
+        if (!metronome_app_set_meter_button((uint8_t)v)) {
+            printf("meter must be 0|2|3|4|6\n");
+            return 1;
+        }
+        print_metro_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "vol") == 0) {
+        metronome_app_cycle_vol();
+        print_metro_status();
+        return 0;
+    }
+    if (strcmp(argv[1], "page") == 0) {
+        if (!ui_is_ready()) {
+            printf("UI not ready\n");
+            return 1;
+        }
+        board_display_lock(0);
+        desk_shell_navigate(DESK_PAGE_METRONOME);
+        board_display_unlock();
+        printf("page metronome\n");
+        return 0;
+    }
+    printf("Usage: metro start|stop|status|page|bpm <40-208>|meter <0|2|3|4|6>|vol\n");
+    return 1;
+}
+#endif
 
 esp_err_t desk_console_register(void)
 {
@@ -371,5 +479,15 @@ esp_err_t desk_console_register(void)
                         "register screen failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&ui_cmd), TAG, "register ui failed");
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&beep_cmd), TAG, "register beep failed");
+#ifdef BEECORD_HAS_METRONOME
+    const esp_console_cmd_t metro_cmd = {
+        .command = "metro",
+        .help = "Metronome control (start/stop/status/bpm/meter/vol/page)",
+        .hint = "start|stop|status|page|bpm <N>|meter <0|2|3|4|6>|vol",
+        .func = &cmd_metro,
+    };
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&metro_cmd), TAG,
+                        "register metro failed");
+#endif
     return ESP_OK;
 }

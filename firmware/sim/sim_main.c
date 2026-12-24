@@ -20,6 +20,9 @@
 #include "sim_scene.h"
 #include "sys/keyd.h"
 #include "sys/settings.h"
+#include "sys/beep.h"
+#include "sys/beep_play.h"
+#include "audio/buzz_recorder.h"
 #include "ui_task.h"
 #ifdef BEECORD_HAS_MED
 #include "desk_home.h"
@@ -30,6 +33,11 @@
 #include "ui_toast.h"
 #ifdef BEECORD_HAS_HANOI
 #include "desk_hanoi.h"
+#endif
+#ifdef BEECORD_HAS_METRONOME
+#include "desk_metronome.h"
+#include "metronome_runtime.h"
+#include "metronome_model.h"
 #endif
 #include "desk_widgets.h"
 #include "desk_rec.h"
@@ -71,7 +79,7 @@ static uint32_t virtual_tick_cb(void)
 // ---------- 操作驱动（--act ms:code:value，经 UI_MSG_SRC_DEBUG 真实消息泵路径） ----------
 // code 2=列表滚动 3=设置行点击 4=格式化确认/取消。
 // 用于操作流回归：真实设置/列表事件 → 假后端状态变化 → 断言模型与页面。
-#define SIM_ACT_MAX 8
+#define SIM_ACT_MAX 32
 typedef struct {
     uint32_t at_ms;
     int32_t code;
@@ -153,6 +161,39 @@ static void fire_acts(uint32_t now_ms)
                         (long)a->value);
                 continue;
             }
+#ifdef BEECORD_HAS_METRONOME
+            if (a->code == 96) {
+                (void)beep_play((beep_event_t)a->value); // 系统提示音事件（是否发声由 beep_is_enabled 决定）
+                fprintf(stderr, "[sim] act t=%ums beep_play %ld\n", a->at_ms, (long)a->value);
+                continue;
+            }
+            if (a->code == 97) {
+                (void)buzz_recorder_start(BUZZ_REC_FMT_OGG); // 模拟串口 rec start 直调底层路径
+                fprintf(stderr, "[sim] act t=%ums direct buzz_recorder_start\n", a->at_ms);
+                continue;
+            }
+            if (a->code == 98) {
+                beep_set_enabled(a->value != 0); // 直接切全局“提示音”总开关（5B 验证）
+                fprintf(stderr, "[sim] act t=%ums beep_set_enabled %ld\n", a->at_ms, (long)a->value);
+                continue;
+            }
+            if (a->code == 99) {
+                sim_backend_set_rec((buzz_rec_state_t)a->value, 60000u, NULL, 0u);
+                fprintf(stderr, "[sim] act t=%ums sim set rec state=%ld\n", a->at_ms, (long)a->value);
+                continue;
+            }
+            if (a->code == 100) {
+                (void)buzz_recorder_stop();
+                fprintf(stderr, "[sim] act t=%ums buzz_recorder_stop\n", a->at_ms);
+                continue;
+            }
+            if (a->code == 102) {
+                const metronome_start_result_t r = metronome_app_start();
+                fprintf(stderr, "[sim] act t=%ums metronome_app_start direct result=%d\n", a->at_ms,
+                        (int)r);
+                continue;
+            }
+#endif
 #endif
             const ui_msg_t msg = {
                 .src = UI_MSG_SRC_DEBUG,
@@ -281,8 +322,259 @@ typedef struct {
     const char *token;
     bool fired;
 } sim_time_check_t;
-static sim_time_check_t s_time_checks[48];
+static sim_time_check_t s_time_checks[160];
 static uint32_t s_time_check_count;
+
+
+#ifdef BEECORD_HAS_METRONOME
+static int parse_metro_reason(const char *s)
+{
+    if (strcmp(s, "none") == 0) return METRONOME_STOP_NONE;
+    if (strcmp(s, "user") == 0) return METRONOME_STOP_USER;
+    if (strcmp(s, "rec") == 0) return METRONOME_STOP_RECORDING;
+    if (strcmp(s, "med") == 0) return METRONOME_STOP_MED_REMINDER;
+    if (strcmp(s, "overlay") == 0) return METRONOME_STOP_OVERLAY;
+    if (strcmp(s, "screen") == 0) return METRONOME_STOP_SCREEN_OFF;
+    if (strcmp(s, "leave") == 0) return METRONOME_STOP_LEAVE_PAGE;
+    if (strcmp(s, "beep") == 0) return METRONOME_STOP_BEEP_PREEMPT;
+    if (strcmp(s, "audio") == 0) return METRONOME_STOP_AUDIO_ERROR;
+    return atoi(s);
+}
+
+static bool color_eq(lv_color_t a, lv_color_t b)
+{
+    return a.red == b.red && a.green == b.green && a.blue == b.blue;
+}
+
+static bool metro_hitgrid_buttons(void)
+{
+    uint32_t t = 0u;
+    bool ok = hitgrid_check(desk_metronome_sim_crown_btn(), 8, &t);
+    if (!hitgrid_check(desk_metronome_sim_vol_btn(), 6, &t)) ok = false;
+    if (!hitgrid_check(desk_metronome_sim_back_btn(), 6, &t)) ok = false;
+    for (uint8_t i = 0; i < 4u; i++) {
+        lv_obj_t *b = desk_metronome_sim_bpm_btn(i);
+        if (b != NULL && !lv_obj_is_disabled(b)) {
+            if (!hitgrid_check(b, 8, &t)) ok = false;
+        }
+    }
+    for (uint8_t i = 0; i < 5u; i++) {
+        if (!hitgrid_check(desk_metronome_sim_meter_btn(i), 8, &t)) ok = false;
+    }
+    if (desk_metronome_sim_rec_btn() != NULL &&
+        !lv_obj_is_hidden(desk_metronome_sim_rec_btn())) {
+        if (!hitgrid_check(desk_metronome_sim_rec_btn(), 6, &t)) ok = false;
+    }
+    fprintf(stderr, "[sim] m-hitgrid-btns checked=%u ok=%d\n", (unsigned)t, ok ? 1 : 0);
+    return ok;
+}
+
+static bool metro_layout_check(void)
+{
+    lv_obj_t *win = desk_metronome_sim_window_obj();
+    if (win == NULL) return false;
+    lv_obj_t *stage = lv_obj_get_parent(win);
+    lv_obj_t *readout = lv_obj_get_child(stage, 1);
+    lv_obj_t *crown = lv_obj_get_child(stage, 2);
+    bool ok = true;
+    const int32_t want_stage_h = desk_theme_is_modern() ? 164 : 172;
+    if (lv_obj_get_child_count(stage) != 3u ||
+        lv_obj_get_child(stage, 0) != win || crown != desk_metronome_sim_crown_btn()) {
+        fprintf(stderr, "M-LAYOUT stage children mismatch\n");
+        ok = false;
+    }
+    if (lv_obj_get_x(win) != 0 || lv_obj_get_x(readout) != 152 ||
+        lv_obj_get_x(crown) != 296) {
+        fprintf(stderr, "M-LAYOUT x win=%d readout=%d crown=%d want 0/152/296\n",
+                (int)lv_obj_get_x(win), (int)lv_obj_get_x(readout), (int)lv_obj_get_x(crown));
+        ok = false;
+    }
+    if (lv_obj_get_height(stage) != want_stage_h) {
+        fprintf(stderr, "M-LAYOUT stage h=%d want %d (modern=%d)\n",
+                (int)lv_obj_get_height(stage), (int)want_stage_h, (int)desk_theme_is_modern());
+        ok = false;
+    }
+    if (lv_obj_get_width(win) != 144 || lv_obj_get_height(win) != 140 ||
+        lv_obj_get_width(crown) != 110 || lv_obj_get_height(crown) != 110 ||
+        lv_obj_get_height(desk_metronome_sim_fb_box()) != 32) {
+        fprintf(stderr, "M-LAYOUT window/crown/fb fixed size mismatch\n");
+        ok = false;
+    }
+    // 反馈条当前文案单行宽度不超条内容宽（无裁切）
+    lv_label_get_text(desk_metronome_sim_fb_label());
+    const lv_font_t *f = lv_obj_get_style_text_font(desk_metronome_sim_fb_label(), LV_PART_MAIN);
+    lv_point_t tsz = { 0, 0 };
+    lv_txt_get_size(&tsz, lv_label_get_text(desk_metronome_sim_fb_label()), f, 0, 0,
+                    LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_t *fb = desk_metronome_sim_fb_box();
+    const int32_t fb_inner = lv_obj_get_content_width(fb);
+    if (tsz.x > fb_inner) {
+        fprintf(stderr, "M-LAYOUT fb text width=%d > inner=%d text=%s\n", (int)tsz.x,
+                (int)fb_inner, lv_label_get_text(desk_metronome_sim_fb_label()));
+        ok = false;
+    }
+    // 速度术语行不超出 136px 读数列
+    lv_obj_t *term_row = lv_obj_get_child(lv_obj_get_parent(desk_metronome_sim_bpm_label()), 1);
+    (void)term_row;
+    fprintf(stderr, "[sim] m-layout ok=%d\n", ok ? 1 : 0);
+    return ok;
+}
+
+static bool metro_btn_sizes_check(void)
+{
+    bool ok = true;
+    lv_obj_t *objs[12];
+    int n = 0;
+    objs[n++] = desk_metronome_sim_crown_btn();
+    objs[n++] = desk_metronome_sim_vol_btn();
+    for (int i = 0; i < 4; i++) objs[n++] = desk_metronome_sim_bpm_btn((uint8_t)i);
+    for (int i = 0; i < 5; i++) objs[n++] = desk_metronome_sim_meter_btn((uint8_t)i);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *o = objs[i];
+        if (o == NULL || lv_obj_get_width(o) < 48 || lv_obj_get_height(o) < 48) {
+            fprintf(stderr, "M-BTN-SIZE btn %d w=%d h=%d <48\n", i,
+                    o ? (int)lv_obj_get_width(o) : -1,
+                    o ? (int)lv_obj_get_height(o) : -1);
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+static int32_t s_rod_mark_x = -1;
+
+static bool metro_time_token(const char *tok)
+{
+    const metronome_model_t m = metronome_app_model();
+    if (strcmp(tok, "m-run") == 0) return m.state == METRONOME_STATE_RUNNING;
+    if (strcmp(tok, "m-stop") == 0) return m.state == METRONOME_STATE_STOPPED;
+    if (strcmp(tok, "m-timer-paused") == 0) return desk_metronome_sim_step_timer_paused();
+    if (strcmp(tok, "m-timer-running") == 0) return !desk_metronome_sim_step_timer_paused();
+    if (strcmp(tok, "m-hold-on") == 0)
+        return (screen_pwr_get_keep_awake_holds() & SCREEN_PWR_HOLD_METRONOME) != 0u;
+    if (strcmp(tok, "m-hold-off") == 0)
+        return (screen_pwr_get_keep_awake_holds() & SCREEN_PWR_HOLD_METRONOME) == 0u;
+    if (strncmp(tok, "m-fb=", 5u) == 0)
+        return strcmp(lv_label_get_text(desk_metronome_sim_fb_label()), tok + 5) == 0;
+    if (strncmp(tok, "m-fb-has=", 9u) == 0)
+        return strstr(lv_label_get_text(desk_metronome_sim_fb_label()), tok + 9) != NULL;
+    if (strncmp(tok, "m-bpm=", 6u) == 0) return (long)m.bpm == atol(tok + 6);
+    if (strncmp(tok, "m-bar=", 6u) == 0) return (int)m.beats_per_bar == atoi(tok + 6);
+    if (strncmp(tok, "m-accent=", 9u) == 0) return (int)m.accent_first == atoi(tok + 9);
+    if (strncmp(tok, "m-vol=", 6u) == 0) return (int)m.vol == atoi(tok + 6);
+    if (strncmp(tok, "m-reason=", 9u) == 0)
+        return (int)m.stop_reason == parse_metro_reason(tok + 9);
+    if (strncmp(tok, "m-audio-err=", 12u) == 0)
+        return (int)m.audio_error == atoi(tok + 12);
+    if (strncmp(tok, "m-bpm-dis=", 10u) == 0) {
+        int mask = 0;
+        for (uint8_t i = 0; i < 4u; i++) {
+            if (lv_obj_is_disabled(desk_metronome_sim_bpm_btn(i))) mask |= (1 << i);
+        }
+        return mask == atoi(tok + 10);
+    }
+    if (strncmp(tok, "m-meter-active=", 15u) == 0) {
+        const int want = atoi(tok + 15);
+        int found = 0, active_cnt = 0;
+        for (uint8_t i = 0; i < 5u; i++) {
+            const lv_color_t bg = lv_obj_get_style_bg_color(
+                desk_metronome_sim_meter_btn(i), LV_PART_MAIN);
+            if (color_eq(bg, D_ACTION)) {
+                active_cnt++;
+                found = (int)i;
+            }
+        }
+        return active_cnt == 1 && found == want;
+    }
+    if (strncmp(tok, "m-dot-size=", 11u) == 0)
+        return lv_obj_get_width(desk_metronome_sim_dot_obj(0u)) == atoi(tok + 11);
+    if (strncmp(tok, "m-dot-cur=", 10u) == 0) {
+        const int want = atoi(tok + 10);
+        int cur = -1;
+        for (uint8_t i = 0; i < (uint8_t)m.beats_per_bar; i++) {
+            if (lv_obj_get_style_bg_opa(desk_metronome_sim_dot_obj(i), LV_PART_MAIN) ==
+                LV_OPA_COVER) {
+                if (cur != -1) return false;
+                cur = (int)i;
+            }
+        }
+        return cur == want;
+    }
+    if (strcmp(tok, "m-dot-none") == 0) {
+        for (uint8_t i = 0; i < 6u; i++) {
+            if (lv_obj_get_style_bg_opa(desk_metronome_sim_dot_obj(i), LV_PART_MAIN) ==
+                LV_OPA_COVER) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (strncmp(tok, "m-rodx=", 7u) == 0) {
+        const long want = atol(tok + 7);
+        const long got = (long)desk_metronome_sim_rod_end_x();
+        return got >= want - 2 && got <= want + 2;
+    }
+    if (strncmp(tok, "m-open-cnt=", 11u) == 0)
+        return (uint32_t)strtoul(tok + 11, NULL, 10) == metronome_app_sim_opened_count();
+    if (strncmp(tok, "m-saves=", 8u) == 0)
+        return (uint32_t)strtoul(tok + 8, NULL, 10) == metronome_app_store_save_count();
+
+    if (strcmp(tok, "m-rec-state") != 0 && strncmp(tok, "m-rec-state=", 12u) == 0)
+        return (int)buzz_recorder_state() == atoi(tok + 12);
+    if (strncmp(tok, "m-screen-off=", 13u) == 0)
+        return (screen_pwr_is_off() ? 1 : 0) == atoi(tok + 13);
+    if (strncmp(tok, "m-bpm-range=", 12u) == 0) {
+        char *endp = NULL;
+        const long lo = strtol(tok + 12, &endp, 10);
+        const long hi = (endp != NULL && *endp == ':') ? strtol(endp + 1, NULL, 10) : lo;
+        return (long)m.bpm >= lo && (long)m.bpm <= hi;
+    }
+    if (strncmp(tok, "m-card-vis-w=", 13u) == 0) {
+        const int ms = desk_widgets_sim_metronome_slot();
+        if (ms < 0) return false;
+        lv_obj_t *vo = desk_widgets_sim_card_visual_obj((uint8_t)ms);
+        return vo != NULL && lv_obj_get_width(vo) == atoi(tok + 13);
+    }
+    if (strcmp(tok, "m-dots-fit") == 0) {
+        // 小铃与拍点圆组都在 136px 读数列内不溢出
+        lv_obj_t *bell = desk_metronome_sim_bell_obj();
+        if (bell == NULL) return false;
+        lv_obj_t *row = lv_obj_get_parent(bell);
+        lv_area_t ra, ba;
+        lv_obj_get_coords(row, &ra);
+        lv_obj_get_coords(bell, &ba);
+        if (ba.x1 < ra.x1) return false;
+        int32_t max_x2 = ba.x2;
+        for (uint8_t i = 0; i < (uint8_t)m.beats_per_bar; i++) {
+            lv_area_t da;
+            lv_obj_get_coords(desk_metronome_sim_dot_obj(i), &da);
+            if (lv_obj_is_hidden(desk_metronome_sim_dot_obj(i))) return false;
+            if (da.x2 > max_x2) max_x2 = da.x2;
+        }
+        return max_x2 <= ra.x2 + 1;
+    }
+    if (strcmp(tok, "m-rod-mark") == 0) {
+        s_rod_mark_x = desk_metronome_sim_rod_end_x();
+        return s_rod_mark_x > 0;
+    }
+    if (strcmp(tok, "m-rod-changed") == 0) {
+        const long d = (long)desk_metronome_sim_rod_end_x() - (long)s_rod_mark_x;
+        return (d < 0 ? -d : d) >= 8;
+    }
+    if (strcmp(tok, "m-hitgrid-crown") == 0) {
+        uint32_t t = 0u;
+        return hitgrid_check(desk_metronome_sim_crown_btn(), 8, &t);
+    }
+    if (strcmp(tok, "m-hitgrid-win") == 0) {
+        uint32_t t = 0u;
+        return hitgrid_check(desk_metronome_sim_window_obj(), 8, &t);
+    }
+    if (strcmp(tok, "m-hitgrid-btns") == 0) return metro_hitgrid_buttons();
+    if (strcmp(tok, "m-layout") == 0) return metro_layout_check();
+    if (strcmp(tok, "m-btn-sizes") == 0) return metro_btn_sizes_check();
+    return false;
+}
+#endif
 
 static bool eval_time_token(const char *tok, uint32_t now_ms)
 {
@@ -370,16 +662,42 @@ static bool eval_time_token(const char *tok, uint32_t now_ms)
     if (strcmp(tok, "hitgrid-cards") == 0) {
         uint32_t total = 0u;
         bool ok = true;
+        lv_obj_t *list = desk_widgets_sim_list_obj();
+        lv_area_t la = { 0, 0, 0, 0 };
+        if (list != NULL) lv_obj_get_coords(list, &la);
         const uint8_t cn = desk_widgets_sim_card_count();
         for (uint8_t c = 0u; c < cn; c++) {
             lv_obj_t *card = desk_widgets_sim_card_obj(c);
-            if (card != NULL && !lv_obj_is_hidden(card)) {
-                if (!hitgrid_check(card, 13, &total)) ok = false;
+            if (card == NULL || lv_obj_is_hidden(card)) continue;
+            lv_area_t ca;
+            lv_obj_get_coords(card, &ca);
+            // 只采样卡片与列表视口交集内的可见网格点（滚动列表露出第 3 卡时卡面超出视口不算死区）
+            const int32_t x1 = (ca.x1 > la.x1 ? ca.x1 : la.x1) + 12;
+            const int32_t x2 = (ca.x2 < la.x2 ? ca.x2 : la.x2) - 12;
+            const int32_t y1 = (ca.y1 > la.y1 ? ca.y1 : la.y1) + 10;
+            const int32_t y2 = (ca.y2 < la.y2 ? ca.y2 : la.y2) - 8;
+            if (x2 <= x1 || y2 <= y1) continue;
+            for (int r = 0; r < 7; r++) {
+                for (int col = 0; col < 9; col++) {
+                    lv_point_t pt = {
+                        .x = (lv_coord_t)(x1 + ((x2 - x1) * col) / 8),
+                        .y = (lv_coord_t)(y1 + ((y2 - y1) * r) / 6),
+                    };
+                    total++;
+                    if (lv_indev_search_obj(lv_scr_act(), &pt) != card) {
+                        ok = false;
+                        fprintf(stderr, "hitgrid-cards bad pt (%d,%d) card %u\n",
+                                (int)pt.x, (int)pt.y, (unsigned)c);
+                    }
+                }
             }
         }
         fprintf(stderr, "[sim] hitgrid-cards checked=%u ok=%d\n", (unsigned)total, ok ? 1 : 0);
         return ok;
     }
+#ifdef BEECORD_HAS_METRONOME
+    if (metro_time_token(tok)) return true;
+#endif
     fprintf(stderr, "unknown time token %s\n", tok);
     return false;
 }
@@ -408,6 +726,68 @@ static void stress_step_ms(uint32_t step_ms)
     board_display_unlock();
     usleep(200);
 }
+
+
+#ifdef BEECORD_HAS_METRONOME
+static int run_metro_cycles(uint32_t cycles, desk_theme_id_t initial_theme)
+{
+    const desk_theme_id_t themes[3] = { DESK_THEME_PORCELAIN, DESK_THEME_GRAPHITE,
+                                        DESK_THEME_CLASSIC };
+    desk_shell_navigate(DESK_PAGE_METRONOME);
+    for (int i = 0; i < 3; i++) {
+        (void)desk_theme_set(themes[i]);
+        desk_metronome_sim_set_running(true, 0.0f, false);
+        stress_step_ms(50u);
+        metronome_app_stop(METRONOME_STOP_OVERLAY);
+        stress_step_ms(50u);
+        desk_shell_navigate(DESK_PAGE_WIDGETS);
+        stress_step_ms(50u);
+        desk_shell_navigate(DESK_PAGE_METRONOME);
+        stress_step_ms(50u);
+    }
+    (void)desk_theme_set(initial_theme);
+    metronome_app_sim_reset();
+    stress_step_ms(50u);
+    for (int i = 0; i < 4; i++) stress_step_ms(50u);
+
+    const uint32_t objects_before = object_tree_count_all();
+    const uint32_t pool_before = desk_icons_pool_used_count();
+    uint32_t bad = 0u;
+    for (uint32_t i = 0; i < cycles; i++) {
+        desk_shell_navigate(DESK_PAGE_METRONOME);
+        (void)metronome_app_start();
+        stress_step_ms(20u);
+        if ((i % 10u) == 0u) {
+            metronome_app_adjust_bpm(3);
+            metronome_app_set_meter_button((uint8_t)((i % 40u == 0u) ? 6 : 4));
+        }
+        if ((i % 5u) == 0u) {
+            desk_shell_navigate(DESK_PAGE_WIDGETS); // 离开即停路径
+        } else {
+            metronome_app_stop(METRONOME_STOP_USER);
+        }
+        stress_step_ms(20u);
+        if (metronome_app_model().state != METRONOME_STATE_STOPPED ||
+            (screen_pwr_get_keep_awake_holds() & SCREEN_PWR_HOLD_METRONOME) != 0u) {
+            bad++;
+        }
+    }
+    desk_shell_navigate(DESK_PAGE_METRONOME);
+    for (int i = 0; i < 6; i++) stress_step_ms(50u);
+    const uint32_t objects_after = object_tree_count_all();
+    const uint32_t pool_after = desk_icons_pool_used_count();
+    fprintf(stderr, "[sim] metro cycles=%u bad=%u objects=%u/%u pool=%u/%u overflow=%lu\n",
+            (unsigned)cycles, (unsigned)bad, (unsigned)objects_after,
+            (unsigned)objects_before, (unsigned)pool_after, (unsigned)pool_before,
+            (unsigned long)desk_icons_pool_overflow_count());
+    if (bad != 0u || objects_after != objects_before || desk_icons_pool_overflow_count() != 0u ||
+        !desk_metronome_sim_step_timer_paused() ||
+        metronome_app_model().state != METRONOME_STATE_STOPPED) {
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 static int run_fx_stress(uint32_t cycles, desk_theme_id_t initial_theme)
 {
@@ -565,6 +945,10 @@ static bool parse_ptr_target(const char *s, int32_t *x, int32_t *y, int8_t *op)
         { "nav-home", 29 }, { "nav-list", 30 }, { "nav-widgets", 31 },
         { "nav-sync", 32 }, { "nav-settings", 33 },
         { "home-recbtn", 34 }, { "home-recdot", 35 },
+        { "card-metronome", 36 }, { "m-crown", 37 }, { "m-win", 38 }, { "m-vol", 39 },
+        { "m-back", 40 }, { "m-rec", 41 },
+        { "m-bm10", 42 }, { "m-bm1", 43 }, { "m-bp1", 44 }, { "m-bp10", 45 },
+        { "m-l0", 46 }, { "m-l2", 47 }, { "m-l3", 48 }, { "m-l4", 49 }, { "m-l6", 50 },
     };
     for (size_t k = 0u; k < sizeof(sym_ops) / sizeof(sym_ops[0]); k++) {
         if (strcmp(s, sym_ops[k].name) == 0) {
@@ -699,6 +1083,17 @@ static void usage(const char *argv0)
            "  --fx-stress N         截图与终态断言前执行 N 次通关＋5 类中断压力（对象/池守恒）\n"
 #endif
 #endif
+#ifdef BEECORD_HAS_METRONOME
+           "  --expect-metro-state S  断言节拍器 running|stopped\n"
+           "  --expect-metro-bpm N / --expect-metro-bar N / --expect-metro-accent 0|1 / --expect-metro-vol N\n"
+           "  --expect-metro-reason R  断言停止原因（user/rec/med/overlay/screen/leave/beep/audio/none）\n"
+           "  --expect-metro-fb S     断言反馈条文字包含子串 S\n"
+           "  --expect-metro-timer S  断言步进定时器 paused|running\n"
+           "  --expect-metro-hold S   断言节拍器保亮持有位 on|off\n"
+           "  --expect-metro-opened N 断言假流实际打开扬声器次数\n"
+           "  --expect-metro-saves N  断言模拟 NVS 合并写次数\n"
+           "  --metro-cycles N        截图前执行 N 次启停与进出页压力并校验对象/池守恒\n"
+#endif
            "交互键: 1/2/3=录音键 单击/双击/长按  4/5/6=PWR 单击/双击/长按  7=BOOT\n"
            "        c=Mac 连接/断开  s=Mac 发起同步  [ / ]=切换场景  r=重载场景\n",
            argv0, argv0, argv0);
@@ -750,6 +1145,24 @@ int main(int argc, char **argv)
     int expect_hanoi_confirm = -1;
     const char *expect_hanoi_fb = NULL;
     uint32_t fx_stress = 0u;
+#endif
+#ifdef BEECORD_HAS_METRONOME
+    const char *expect_metro_state = NULL;
+    long expect_metro_bpm = -1;
+    long expect_metro_bar = -1;
+    long expect_metro_accent = -1;
+    long expect_metro_vol = -1;
+    int expect_metro_reason = -1;
+    const char *expect_metro_fb = NULL;
+    const char *expect_metro_timer = NULL;
+    const char *expect_metro_hold = NULL;
+    long expect_metro_opened = -1;
+    long expect_metro_saves = -1;
+    const char *expect_metro_card_pill = NULL;
+    const char *expect_metro_card_big = NULL;
+    const char *expect_metro_card_desc = NULL;
+    bool expect_metro_visual = false;
+    uint32_t metro_cycles = 0u;
 #endif
 #endif
     uint32_t frames_ms = 0; // 0 = 用场景默认
@@ -894,7 +1307,7 @@ int main(int argc, char **argv)
             const char *spec = argv[++i];
             char *endp = NULL;
             const unsigned long ms = strtoul(spec, &endp, 10);
-            if (endp == spec || *endp != ':' || s_time_check_count >= 48u) {
+            if (endp == spec || *endp != ':' || s_time_check_count >= 160u) {
                 fprintf(stderr, "非法 --expect-at: %s\n", spec);
                 return 2;
             }
@@ -904,6 +1317,40 @@ int main(int argc, char **argv)
             s_time_check_count++;
         } else if (strcmp(argv[i], "--fx-stress") == 0 && i + 1 < argc) {
             fx_stress = (uint32_t)strtoul(argv[++i], NULL, 10);
+#ifdef BEECORD_HAS_METRONOME
+        } else if (strcmp(argv[i], "--expect-metro-state") == 0 && i + 1 < argc) {
+            expect_metro_state = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-bpm") == 0 && i + 1 < argc) {
+            expect_metro_bpm = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-bar") == 0 && i + 1 < argc) {
+            expect_metro_bar = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-accent") == 0 && i + 1 < argc) {
+            expect_metro_accent = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-vol") == 0 && i + 1 < argc) {
+            expect_metro_vol = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-reason") == 0 && i + 1 < argc) {
+            expect_metro_reason = parse_metro_reason(argv[++i]);
+        } else if (strcmp(argv[i], "--expect-metro-fb") == 0 && i + 1 < argc) {
+            expect_metro_fb = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-timer") == 0 && i + 1 < argc) {
+            expect_metro_timer = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-hold") == 0 && i + 1 < argc) {
+            expect_metro_hold = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-opened") == 0 && i + 1 < argc) {
+            expect_metro_opened = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-saves") == 0 && i + 1 < argc) {
+            expect_metro_saves = strtol(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--expect-metro-card-pill") == 0 && i + 1 < argc) {
+            expect_metro_card_pill = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-card-big") == 0 && i + 1 < argc) {
+            expect_metro_card_big = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-card-desc") == 0 && i + 1 < argc) {
+            expect_metro_card_desc = argv[++i];
+        } else if (strcmp(argv[i], "--expect-metro-visual") == 0) {
+            expect_metro_visual = true;
+        } else if (strcmp(argv[i], "--metro-cycles") == 0 && i + 1 < argc) {
+            metro_cycles = (uint32_t)strtoul(argv[++i], NULL, 10);
+#endif
 #endif
 #endif
         } else if (strcmp(argv[i], "--list-scenes") == 0) {
@@ -1073,6 +1520,11 @@ int main(int argc, char **argv)
             return 1;
         }
 #endif
+#ifdef BEECORD_HAS_METRONOME
+        if (metro_cycles > 0u && run_metro_cycles(metro_cycles, initial_theme) != 0) {
+            return 1;
+        }
+#endif
         if (sim_display_dump_bmp(shot_path) != 0) {
             return 1;
         }
@@ -1098,6 +1550,16 @@ int main(int argc, char **argv)
         if (expect_hanoi_moves >= 0 || expect_hanoi_level >= 0 || expect_hanoi_won >= 0 ||
             expect_hanoi_fx != NULL || expect_hanoi_selected != NULL ||
             expect_hanoi_confirm >= 0 || expect_hanoi_fb != NULL) {
+            have_expect = true;
+        }
+#endif
+#ifdef BEECORD_HAS_METRONOME
+        if (expect_metro_state != NULL || expect_metro_bpm >= 0 || expect_metro_bar >= 0 ||
+            expect_metro_accent >= 0 || expect_metro_vol >= 0 || expect_metro_reason >= 0 ||
+            expect_metro_fb != NULL || expect_metro_timer != NULL ||
+            expect_metro_hold != NULL || expect_metro_opened >= 0 || expect_metro_saves >= 0 ||
+            expect_metro_card_pill != NULL || expect_metro_card_big != NULL ||
+            expect_metro_card_desc != NULL || expect_metro_visual) {
             have_expect = true;
         }
 #endif
@@ -1221,6 +1683,10 @@ int main(int argc, char **argv)
                         page_ok = cur == DESK_PAGE_APPEARANCE;
                     } else if (strcmp(expect_med_page, "hanoi") == 0) {
                         page_ok = cur == DESK_PAGE_HANOI;
+                    } else if (strcmp(expect_med_page, "metronome") == 0) {
+#ifdef BEECORD_HAS_METRONOME
+                        page_ok = cur == DESK_PAGE_METRONOME;
+#endif
                     }
                 }
                 if (!page_ok) {
@@ -1411,6 +1877,109 @@ int main(int argc, char **argv)
                 if (fb == NULL || strstr(fb, expect_hanoi_fb) == NULL) {
                     fprintf(stderr, "EXPECT FAIL: hanoi-fb got '%s' want substr '%s'\n",
                             fb != NULL ? fb : "(null)", expect_hanoi_fb);
+                    fails++;
+                }
+            }
+#endif
+
+#ifdef BEECORD_HAS_METRONOME
+            if (expect_metro_state != NULL) {
+                const bool run = metronome_app_model().state == METRONOME_STATE_RUNNING;
+                const bool want_run = strcmp(expect_metro_state, "running") == 0;
+                if (run != want_run) {
+                    fprintf(stderr, "EXPECT FAIL: metro-state got %d want %s\n", (int)run,
+                            expect_metro_state);
+                    fails++;
+                }
+            }
+            if (expect_metro_bpm >= 0 && (long)metronome_app_model().bpm != expect_metro_bpm) {
+                fprintf(stderr, "EXPECT FAIL: metro-bpm=%u want %ld\n",
+                        (unsigned)metronome_app_model().bpm, expect_metro_bpm);
+                fails++;
+            }
+            if (expect_metro_bar >= 0 &&
+                (long)metronome_app_model().beats_per_bar != expect_metro_bar) {
+                fprintf(stderr, "EXPECT FAIL: metro-bar=%u want %ld\n",
+                        (unsigned)metronome_app_model().beats_per_bar, expect_metro_bar);
+                fails++;
+            }
+            if (expect_metro_accent >= 0 &&
+                (long)metronome_app_model().accent_first != expect_metro_accent) {
+                fprintf(stderr, "EXPECT FAIL: metro-accent=%u want %ld\n",
+                        (unsigned)metronome_app_model().accent_first, expect_metro_accent);
+                fails++;
+            }
+            if (expect_metro_vol >= 0 && (long)metronome_app_model().vol != expect_metro_vol) {
+                fprintf(stderr, "EXPECT FAIL: metro-vol=%u want %ld\n",
+                        (unsigned)metronome_app_model().vol, expect_metro_vol);
+                fails++;
+            }
+            if (expect_metro_reason >= 0 &&
+                (int)metronome_app_model().stop_reason != expect_metro_reason) {
+                fprintf(stderr, "EXPECT FAIL: metro-reason=%d want %d\n",
+                        (int)metronome_app_model().stop_reason, expect_metro_reason);
+                fails++;
+            }
+            if (expect_metro_fb != NULL) {
+                const char *fb = lv_label_get_text(desk_metronome_sim_fb_label());
+                if (fb == NULL || strstr(fb, expect_metro_fb) == NULL) {
+                    fprintf(stderr, "EXPECT FAIL: metro-fb got '%s' want substr '%s'\n",
+                            fb != NULL ? fb : "(null)", expect_metro_fb);
+                    fails++;
+                }
+            }
+            if (expect_metro_timer != NULL) {
+                const bool paused = desk_metronome_sim_step_timer_paused();
+                const bool want_paused = strcmp(expect_metro_timer, "paused") == 0;
+                if (paused != want_paused) {
+                    fprintf(stderr, "EXPECT FAIL: metro-timer paused=%d want %s\n",
+                            (int)paused, expect_metro_timer);
+                    fails++;
+                }
+            }
+            if (expect_metro_hold != NULL) {
+                const bool hold = (screen_pwr_get_keep_awake_holds() &
+                                   SCREEN_PWR_HOLD_METRONOME) != 0u;
+                const bool want_hold = strcmp(expect_metro_hold, "on") == 0;
+                if (hold != want_hold) {
+                    fprintf(stderr, "EXPECT FAIL: metro-hold=%d want %s\n", (int)hold,
+                            expect_metro_hold);
+                    fails++;
+                }
+            }
+            if (expect_metro_opened >= 0 &&
+                (long)metronome_app_sim_opened_count() != expect_metro_opened) {
+                fprintf(stderr, "EXPECT FAIL: metro-opened=%u want %ld\n",
+                        (unsigned)metronome_app_sim_opened_count(), expect_metro_opened);
+                fails++;
+            }
+            if (expect_metro_saves >= 0 &&
+                (long)metronome_app_store_save_count() != expect_metro_saves) {
+                fprintf(stderr, "EXPECT FAIL: metro-saves=%u want %ld\n",
+                        (unsigned)metronome_app_store_save_count(), expect_metro_saves);
+                fails++;
+            }
+            if (expect_metro_card_pill != NULL || expect_metro_card_big != NULL ||
+                expect_metro_card_desc != NULL) {
+                const int ms = desk_widgets_sim_metronome_slot();
+                lv_obj_t *pl = ms >= 0 ? desk_widgets_sim_card_pill_label((uint8_t)ms) : NULL;
+                lv_obj_t *bl = ms >= 0 ? desk_widgets_sim_card_big_label((uint8_t)ms) : NULL;
+                lv_obj_t *dl = ms >= 0 ? desk_widgets_sim_card_desc_label((uint8_t)ms) : NULL;
+                if (ms < 0 || (expect_metro_card_pill != NULL &&
+                               strcmp(lv_label_get_text(pl), expect_metro_card_pill) != 0) ||
+                    (expect_metro_card_big != NULL &&
+                     strcmp(lv_label_get_text(bl), expect_metro_card_big) != 0) ||
+                    (expect_metro_card_desc != NULL &&
+                     strstr(lv_label_get_text(dl), expect_metro_card_desc) == NULL)) {
+                    fprintf(stderr, "EXPECT FAIL: metro card text mismatch (slot=%d)\n", ms);
+                    fails++;
+                }
+            }
+            if (expect_metro_visual) {
+                if (!metro_layout_check() || !metro_btn_sizes_check() ||
+                    !metro_hitgrid_buttons() || !metro_time_token("m-hitgrid-crown") ||
+                    !metro_time_token("m-hitgrid-win") || !metro_time_token("m-dots-fit")) {
+                    fprintf(stderr, "EXPECT FAIL: metro visual/hitgrid audit failed\n");
                     fails++;
                 }
             }

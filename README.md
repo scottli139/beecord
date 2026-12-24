@@ -28,6 +28,7 @@ Studio 也支持在 Mac 上查看并批量删除设备内的录音文件。
 - **用药提醒与记录**：按计划到点提醒，一键记录已服用／跳过／稍后，支持补登修改与历史查询；录音时静默提醒不污染录音，数据只保存在本地（非医疗建议；2.06 不含此功能）。
 - **一眼可辨的桌面状态**：大时钟与一键开录之外，首页直接显示录音音量电平、明确的暂停提示、存储余量与同步状态。
 - **自动显示方向与双主题**：重力感应让屏幕随摆放保持正向，插线充电摆放时也能正看屏幕；可在「设置 → 自动旋转」关闭固定方向（默认开启并保存）。暖瓷（浅色）／石墨（深色）双主题可随时切换并记忆。
+- **机械风节拍器**：机械发条与摆杆风格界面，拖动刻度牌配重滑块即可调速（40～208 BPM，也可 ±1／±10 微调），发条圆钮一键启停，五档铃拉杆可选无铃或每 2／3／4／6 拍敲一次首拍铃，音量分低／中／高三档。节拍声独立发声，不受系统提示音总开关影响；录音绝对优先（开录先停净节拍器，录音／暂停中拒绝启动），离页、熄屏、换肤、用药提醒或系统提示音打断后均不自动恢复，参数自动保存。2.06 不含节拍器。
 - **静音汉诺塔小游戏**：3～6 层可选，支持撤销与重开确认，通关有金冠鼓励；全程静音不干扰录音。2.06 保持既有手表界面，不含上述桌面扩展功能。
 
 AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，当前保留**硬件预览**标识：
@@ -53,6 +54,7 @@ AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面�
 - **Stay on top of medication** — on the 2.16 desktop terminal, scheduled reminders and one-tap taken / skipped / snooze records help you remember a dose and confirm whether you have already taken it (2.16 only; not a medical device).
 - **A home screen that tells you what's happening** — on 2.16, the home view pairs a large clock and one-tap recording with a live input-level meter while recording, an explicit paused state, free-storage and pending-sync indicators, and the latest recording's status.
 - **Built for how a desktop unit is placed** — on 2.16, the screen automatically flips between upright and inverted based on gravity so it reads correctly even when plugged in or placed at another angle, with a persistent Settings auto-rotate switch (default on). Porcelain (light) and Graphite (dark) themes switch immediately and are remembered.
+- **A mechanical-style metronome on your desk** — on 2.16, a mechanical-inspired pendulum, 39-mark tempo scale and draggable weight slider (40–208 BPM, with ±1/±10 buttons) and a crown button provide rhythm practice and pre-recording tempo reference, with a five-position bell lever (off, or chime every 2, 3, 4, or 6 beats) and three volume levels. It sounds independently of the system beep switch and keeps the screen awake while running. Recording always wins: recording start stops it before opening the mic, starting during recording or pause is refused, and leaving the page, turning the screen off or an interrupt stops it without auto-resuming (2.16 only; no metronome on 2.06).
 - **A quiet desk break that respects recordings** — on 2.16, a silent 3–6 level Hanoi puzzle with undo and restart confirmation gives you a small offline distraction that never opens the speaker or interferes with an ongoing recording (2.16 only).
 
 ## What makes Beecord more than a demo
@@ -74,6 +76,7 @@ Beecord is a complete, inspectable recorder stack — device firmware, BLE proto
 | Screen orientation & themes (2.16 only) | Available | Gravity-based automatic display rotation so the screen stays readable when placed or plugged in differently (with a persistent Settings auto-rotate switch, default on), plus Porcelain (light) and Graphite (dark) themes |
 | BLE device sync | Available | Bluetooth file downloads with CRC-16 integrity checks, cancel and resume after disconnection, automatic time sync, and on-demand or always-on Bluetooth |
 | Medication reminders (2.16 only) | Available | Device reminders with taken / skip / snooze, backfill and record edits, silent display during recording, and time-validity safeguards; plan editing, history, and conflict resolution in Studio (no medication entry on 2.06; not medical advice) |
+| Metronome (2.16 only) | Available | Mechanical-style tempo scale and weight slider (40–208 BPM), crown start/stop, bell lever (off or every 2/3/4/6 beats), 3 volume levels, independent sound not governed by the system beep switch; hard mutual exclusion with recording (recording wins, never auto-resumes) and screen kept awake during runs; no metronome on 2.06 |
 | Desktop mini game (2.16 only) | Available | Built-in silent Hanoi puzzle (3–6 levels, two-tap moves, undo, two-step restart confirmation, move count vs. minimum, and crown rewards) that never plays sounds or interferes with recording; no game entry on 2.06 |
 | Playback, library & file management | Available | Waveform seeking, playback speed, recording metadata editing, local multi-select and batch deletion, multi-format export (Ogg/M4A/WAV and timestamped Markdown), and viewing or batch-deleting device files from Studio (playback and file deletion on the device itself are not provided) |
 | Local transcription | Available | Offline FireRedASR2 with VAD and punctuation restoration on Apple silicon, resumable model downloads, and archive import (model download required on first use) |
@@ -135,15 +138,23 @@ Gravity-based auto-rotation keeps the screen upright for how the unit sits on th
 
 *Simulator-rendered firmware UI with sample data (clock, battery and file names). See the [desktop overview sheet](docs/images/h1-home-gallery-en.png) for paused and all-synced states.*
 
-The **小组件** (Widgets) page uses visual cards that show real status at a glance: today's medication progress and the current Hanoi state. Tap anywhere on a card to open its page, and switch freely between Porcelain and Graphite themes. Tools that are not available are not shown as placeholder cards.
+The **小组件** (Widgets) page uses visual cards that show real status at a glance: today's medication progress, the current metronome tempo and bell setting, and the current Hanoi state (three cards in order; scroll down to reach Hanoi). Tap anywhere on a card to open its page, and switch freely between Porcelain and Graphite themes. Tools that are not available are not shown as placeholder cards.
 
 <p align="center">
-  <img src="docs/images/2.16/widgets-sticker-porcelain.png" width="270" alt="Medication and Hanoi widget cards in Porcelain (simulator)">
-  <img src="docs/images/2.16/widgets-sticker-done-porcelain.png" width="270" alt="Medication all-done state and Hanoi card (simulator)">
-  <img src="docs/images/2.16/widgets-sticker-won-porcelain.png" width="270" alt="Hanoi completed state on its card (simulator)">
+  <img src="docs/images/metro-widgets-porcelain.png" width="270" alt="Widgets list with medication and metronome cards and Hanoi below (simulator)">
+  <img src="docs/images/metro-detail-porcelain.png" width="270" alt="Mechanical-style metronome detail page in Porcelain (simulator)">
+  <img src="docs/images/metro-detail-graphite.png" width="270" alt="Mechanical-style metronome detail page in Graphite (simulator)">
 </p>
 
 *Simulator-rendered firmware UI with example schedule data (medication cards show time-slot labels only, never drug names). See the [widget overview sheet](docs/images/widgets-sticker-gallery-en.png).*
+
+The 2.16 **metronome** brings a mechanical tempo instrument to the desk: drag the scale window up to slow down or down to speed up (40–208 BPM), or use the ±1/±10 buttons; tap the crown button to start and stop, pull the bell lever between off and every 2, 3, 4, or 6 beats (turning the first beat into a bell chime and the rest into ticks), and tap the volume capsule to cycle low, medium and high. Tuning settings are remembered across stops and reboots. It never competes with recording or your ears' priorities: a medication reminder, system beep, theme switch, screen-off, page switch or recording start stops playback cleanly with no auto-resume, and the page explains why.
+
+<p align="center">
+  <img src="docs/images/metronome-demo-sim.gif" width="380" alt="2.16 mechanical-style metronome UI demo: pendulum swing and beat dot progression at 120 BPM (simulator UI)">
+</p>
+
+*Animation rendered from the 2.16 firmware UI in the host simulator (not camera footage; 120 BPM visual loop over 4 beats). Metronome audio itself is produced on the device speaker.*
 
 The built-in **Hanoi** mini game is a quiet desk distraction for breaks between tasks: 3 to 6 levels, two-tap moves (tap a peg to select, tap another to move, tap again to cancel), undo, a two-tap restart confirmation, and levels locked mid-game. Finishing in the minimum number of moves earns a special gold crown, and every completion shows a crown and step summary. It is completely silent and never opens the speaker; while recording in the background, a timer capsule shows recording status and the game stays silent. Interrupts such as undoing, leaving the page, turning the screen off, or a reminder simply stop the celebration and show the correct static result.
 

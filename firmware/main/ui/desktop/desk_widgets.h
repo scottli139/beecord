@@ -23,6 +23,11 @@ lv_obj_t *desk_widgets_sim_card_obj(uint8_t slot);
 lv_obj_t *desk_widgets_sim_list_obj(void);
 uint8_t desk_widgets_sim_foot_inner_visible(void);
 int desk_widgets_sim_hanoi_slot(void); // 无汉诺塔卡时返回 -1
+int desk_widgets_sim_metronome_slot(void);
+lv_obj_t *desk_widgets_sim_card_pill_label(uint8_t slot);
+lv_obj_t *desk_widgets_sim_card_big_label(uint8_t slot);
+lv_obj_t *desk_widgets_sim_card_desc_label(uint8_t slot);
+lv_obj_t *desk_widgets_sim_card_visual_obj(uint8_t slot);
 #endif
 
 #ifdef __cplusplus

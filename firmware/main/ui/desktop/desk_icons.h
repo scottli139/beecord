@@ -29,6 +29,7 @@ typedef enum {
     DESK_ICON_WAVE,    // 声波竖条（H1 最近录音徽章）
     DESK_ICON_CHECK,   // 对勾（已同步／完成线性图标）
     DESK_ICON_PAUSE,   // 暂停双竖线（H1 暂停状态圆底）
+    DESK_ICON_BELL,    // 2px 线性小铃（W5 节拍器拍点行，原型 i-bell）
 } desk_icon_t;
 
 // 创建图标（size 为边长 px；颜色即描边／填充色；返回 canvas 对象）

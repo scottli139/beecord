@@ -64,6 +64,10 @@ uint32_t wcard_visual_width(uint8_t kind, uint8_t bean_count)
         return 64u;
     case WCARD_VIS_MINIPEGS:
         return 40u; // 3 列各 8px 间距 8px（x=0,16,32），12px 底座居中于列（左右各外延 2px）
+    case WCARD_VIS_BEATS: {
+        const uint32_t n = bean_count > WCARD_MAX_BEAT_DOTS ? WCARD_MAX_BEAT_DOTS : bean_count;
+        return n == 0u ? 0u : n * 8u + (n - 1u) * 8u;
+    }
     default:
         return 0u;
     }
@@ -211,6 +215,15 @@ void wcard_init(wcard_t *w, lv_obj_t *parent, desk_icon_t fallback_icon)
         }
     }
 
+    for (uint8_t i = 0; i < WCARD_MAX_BEAT_DOTS; i++) {
+        w->beat_dots[i] = lv_obj_create(w->visual);
+        lv_obj_set_size(w->beat_dots[i], 8, 8);
+        lv_obj_set_style_radius(w->beat_dots[i], UI_RADIUS_FULL, 0);
+        plain_box(w->beat_dots[i]);
+        lv_obj_set_style_bg_opa(w->beat_dots[i], LV_OPA_COVER, 0);
+        lv_obj_set_hidden(w->beat_dots[i], true);
+    }
+
     // desc label 建在所有其他 body 子项之后，作为 body 的第 3 行
     w->desc = lv_label_create(w->body);
     lv_obj_set_width(w->desc, LV_PCT(100));
@@ -314,6 +327,8 @@ static bool vis_same(const wcard_visual_t *a, const wcard_visual_t *b)
             }
         }
         return true;
+    case WCARD_VIS_BEATS:
+        return a->beat_count == b->beat_count && a->beat_accent == b->beat_accent;
     default:
         return true;
     }
@@ -331,8 +346,12 @@ static void render_visual(wcard_t *w, const wcard_visual_t *v)
                 set_hidden_state(w->peg_bar[p][i], true);
             }
         }
+        for (uint8_t i = 0; i < WCARD_MAX_BEAT_DOTS; i++) {
+            set_hidden_state(w->beat_dots[i], true);
+        }
 
-        const uint32_t vw = wcard_visual_width(kind, v->bean_count);
+        const uint8_t cnt = kind == WCARD_VIS_BEATS ? v->beat_count : v->bean_count;
+        const uint32_t vw = wcard_visual_width(kind, cnt);
         if (kind == WCARD_VIS_NONE || vw == 0u) {
             set_hidden_state(w->visual, true);
         } else {
@@ -402,6 +421,19 @@ static void render_visual(wcard_t *w, const wcard_visual_t *v)
                     lv_obj_set_style_bg_color(bar, lv_color_hex(s_disk_hex[d - 1u]), 0);
                     set_hidden_state(bar, false);
                 }
+            }
+        } else if (kind == WCARD_VIS_BEATS) {
+            const uint8_t n = v->beat_count > WCARD_MAX_BEAT_DOTS
+                                  ? WCARD_MAX_BEAT_DOTS
+                                  : v->beat_count;
+            for (uint8_t i = 0; i < n; i++) {
+                lv_obj_t *dot = w->beat_dots[i];
+                lv_obj_set_pos(dot, (int32_t)(i * 16u), 10);
+                lv_obj_set_style_bg_color(
+                    dot, (v->beat_accent != 0u && i == 0u) ? D_ACCENT : D_CONTROL_BORDER,
+                    0);
+                lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+                set_hidden_state(dot, false);
             }
         }
 

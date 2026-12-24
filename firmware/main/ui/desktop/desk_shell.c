@@ -7,6 +7,10 @@
 #ifdef BEECORD_HAS_HANOI
 #include "desk_hanoi.h"
 #endif
+#ifdef BEECORD_HAS_METRONOME
+#include "desk_metronome.h"
+#include "metronome_runtime.h"
+#endif
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_list.h"
@@ -80,6 +84,9 @@ static void nav_update(void)
     } else if (s_current == DESK_PAGE_MED
 #ifdef BEECORD_HAS_HANOI
                || s_current == DESK_PAGE_HANOI
+#endif
+#ifdef BEECORD_HAS_METRONOME
+               || s_current == DESK_PAGE_METRONOME
 #endif
     ) {
         active = DESK_PAGE_WIDGETS;
@@ -206,6 +213,10 @@ void desk_shell_create(lv_obj_t *screen)
     s_pages[DESK_PAGE_HANOI] = page_obj_create(container);
     desk_hanoi_create(s_pages[DESK_PAGE_HANOI]);
 #endif
+#ifdef BEECORD_HAS_METRONOME
+    s_pages[DESK_PAGE_METRONOME] = page_obj_create(container);
+    desk_metronome_create(s_pages[DESK_PAGE_METRONOME]);
+#endif
 
     nav_create(screen); // 导航最后创建，z 序在页面之上
     desk_shell_navigate(DESK_PAGE_HOME);
@@ -242,6 +253,9 @@ void desk_shell_refresh_theme(void)
 #ifdef BEECORD_HAS_HANOI
     desk_hanoi_apply_theme();
 #endif
+#ifdef BEECORD_HAS_METRONOME
+    desk_metronome_apply_theme();
+#endif
     desk_rec_apply_theme();
     desk_overlay_apply_theme();
     ui_ota_overlay_apply_theme();
@@ -254,6 +268,12 @@ void desk_shell_navigate(desk_page_t page)
     if (page >= DESK_PAGE_COUNT || s_pages[page] == NULL) {
         return;
     }
+#ifdef BEECORD_HAS_METRONOME
+    if (s_current == DESK_PAGE_METRONOME && page != DESK_PAGE_METRONOME) {
+        // 任何导航路径（底部导航/返回/卡片/PWR 双击回桌面）离开详情页立即停且不自动恢复。
+        metronome_app_leave_page();
+    }
+#endif
     s_current = page;
     for (uint8_t i = 0; i < (uint8_t)DESK_PAGE_COUNT; i++) {
         lv_obj_set_hidden(s_pages[i], i != (uint8_t)page);
@@ -301,6 +321,9 @@ void desk_shell_render(const device_snapshot_t *snapshot)
 {
 #ifdef BEECORD_HAS_HANOI
     desk_hanoi_render();
+#endif
+#ifdef BEECORD_HAS_METRONOME
+    desk_metronome_render();
 #endif
     desk_home_render(snapshot);
     desk_list_render(snapshot);

@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 #include "lvgl.h"
@@ -57,6 +58,13 @@ bool screen_pwr_get_wake_latency_us(uint32_t resume_seq, uint32_t *out_us);
 
 // M5.4：无操作熄屏超时设置（0=永不熄屏；持久化由 settings 负责，本函数只生效）
 void screen_pwr_set_timeout_ms(uint32_t ms);
+
+// 会话级临时保亮持有位（如节拍器运行期保亮）：只暂缓 off_monitor 自动熄屏，
+// 不修改 s_off_timeout_ms / SETTINGS_SCREEN_OFF_S，不调用 trigger_activity；
+// 全部持有位释放后恢复用户原有熄屏时长完整倒计时。原子操作、无 LVGL 调用，任意任务可调用。
+#define SCREEN_PWR_HOLD_METRONOME (1u << 0)
+void screen_pwr_set_keep_awake_hold(uint32_t mask, bool hold);
+uint32_t screen_pwr_get_keep_awake_holds(void);
 
 // 熄屏低功耗模式（仅支持板型 2.16 可设 1/2，其余板型仅 0）：
 //   0 = 原纯黑覆盖层（基线）；1 = dummy draw + CO5300 Deep Standby（深省电、唤醒较慢）；

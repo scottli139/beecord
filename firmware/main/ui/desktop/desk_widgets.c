@@ -17,6 +17,9 @@
 #ifdef BEECORD_HAS_HANOI
 #include "desk_hanoi.h"
 #endif
+#ifdef BEECORD_HAS_METRONOME
+#include "desk_metronome.h"
+#endif
 #include "desk_med.h"
 #include "desk_theme.h"
 #include "desk_wcard.h"
@@ -301,6 +304,23 @@ static void build_hanoi_card(uint8_t *out_cards_n)
 }
 #endif
 
+#ifdef BEECORD_HAS_METRONOME
+static void build_metronome_card(uint8_t *out_cards_n)
+{
+    const uint8_t k = *out_cards_n;
+    if (k >= WLIST_POOL) {
+        return;
+    }
+    wcard_model_t *m = &s_models[k];
+    desk_metronome_fill_wcard_model(m, s_state[k], sizeof(s_state[k]),
+                                    s_meta[k], sizeof(s_meta[k]),
+                                    s_pill[k], sizeof(s_pill[k]),
+                                    s_desc[k], sizeof(s_desc[k]));
+    s_slot_target[k] = DESK_PAGE_METRONOME;
+    (*out_cards_n)++;
+}
+#endif
+
 static void apply_list_layout(uint8_t n)
 {
     if (n == s_cards_n) {
@@ -311,7 +331,8 @@ static void apply_list_layout(uint8_t n)
     lv_obj_set_style_pad_row(s_list, scroll ? 8 : 12, 0);
     lv_obj_set_scroll_dir(s_list, scroll ? LV_DIR_VER : LV_DIR_NONE);
     lv_obj_set_scrollable(s_list, scroll);
-    lv_obj_set_scrollbar_mode(s_list, scroll ? LV_SCROLLBAR_MODE_AUTO : LV_SCROLLBAR_MODE_OFF);
+    // 滚动条恒 OFF：与原型静态图一致不画右侧灰条；纵向滚动与手势惯性不受影响。
+    lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
 
     set_hidden_if(s_foot_outer, scroll);
     set_hidden_if(s_foot_inner, !scroll);
@@ -343,10 +364,18 @@ static void rebuild(const med_snapshot_t *snap, bool force_theme)
     const uint8_t mock_limit = (uint8_t)WLIST_POOL;
 #endif
 #ifndef ESP_PLATFORM
-    for (uint8_t m = 0; m < s_sim_mock_tools && n < mock_limit; m++) {
-        build_mock_tool_card(m, n, &n);
-    }
+    // 显式 mock 工具卡场景（wlist-sim-3/4cards）专测通用列表槽位机制，不插入生产节拍器卡。
+    if (s_sim_mock_tools > 0u) {
+        for (uint8_t m = 0; m < s_sim_mock_tools && n < mock_limit; m++) {
+            build_mock_tool_card(m, n, &n);
+        }
+    } else
 #endif
+    {
+#ifdef BEECORD_HAS_METRONOME
+        build_metronome_card(&n);
+#endif
+    }
 #ifdef BEECORD_HAS_HANOI
     build_hanoi_card(&n);
 #endif
@@ -440,6 +469,9 @@ void desk_widgets_apply_theme(void)
 #ifdef BEECORD_HAS_HANOI
     s_hash ^= desk_hanoi_card_sig() * 2654435761u;
 #endif
+#ifdef BEECORD_HAS_METRONOME
+    s_hash ^= desk_metronome_card_sig() * 2246822519u;
+#endif
 #ifndef ESP_PLATFORM
     s_hash ^= (uint32_t)s_sim_mock_tools * 2654435761u;
 #endif
@@ -462,6 +494,9 @@ void desk_widgets_render(const med_snapshot_t *snap)
     uint32_t h = fnv1a_bytes(((const uint8_t *)snap) + 4u, sizeof(*snap) - 4u);
 #ifdef BEECORD_HAS_HANOI
     h ^= desk_hanoi_card_sig() * 2654435761u;
+#endif
+#ifdef BEECORD_HAS_METRONOME
+    h ^= desk_metronome_card_sig() * 2246822519u;
 #endif
 #ifndef ESP_PLATFORM
     h ^= (uint32_t)s_sim_mock_tools * 2654435761u;
@@ -518,5 +553,35 @@ int desk_widgets_sim_hanoi_slot(void)
         }
     }
     return -1;
+}
+
+int desk_widgets_sim_metronome_slot(void)
+{
+    for (uint8_t k = 0u; k < WLIST_POOL && k < s_cards_n; k++) {
+        if (s_slot_target[k] == DESK_PAGE_METRONOME) {
+            return (int)k;
+        }
+    }
+    return -1;
+}
+
+lv_obj_t *desk_widgets_sim_card_pill_label(uint8_t slot)
+{
+    return slot < WLIST_POOL ? s_cards[slot].pill_lab : NULL;
+}
+
+lv_obj_t *desk_widgets_sim_card_big_label(uint8_t slot)
+{
+    return slot < WLIST_POOL ? s_cards[slot].big : NULL;
+}
+
+lv_obj_t *desk_widgets_sim_card_desc_label(uint8_t slot)
+{
+    return slot < WLIST_POOL ? s_cards[slot].desc : NULL;
+}
+
+lv_obj_t *desk_widgets_sim_card_visual_obj(uint8_t slot)
+{
+    return slot < WLIST_POOL ? s_cards[slot].visual : NULL;
 }
 #endif
