@@ -78,6 +78,24 @@ cd firmware/test_host && make test
 - 双板真实 BLE OTA（0.5.1 → 0.5.2）通过：2.16 升到 `ota_0 / build 614 / idle`，存储用量与用药计划 v17 / 事件保留；2.06 升到 `ota_0 / build 614 / idle`，4 条既有录音和存储用量保留。
 - 生产 Studio 已通过 Sparkle 菜单从 0.5.1 / build 14 实际发现 0.5.2 发布说明、下载、验签、安装并重启为 0.5.2 / build 15；再次检查显示“You're up to date!”。生产 `channels/appcast.xml` 与 `channels/stable.json*` 直连与 `/dl/` 同字节。
 
+### 2.36 固件 0.5.12（2.16 自动方向与自动旋转开关）发布与双阶段 BLE OTA 验收（2026-12-24）
+
+- **范围与发布结论**：`0.5.12 / build 643` 固件专用更新已正式公开发布（tag `v0.5.12` 附注标签指向提交 `d9cc7d3709315f8003607e35b479bb0ad2c64b67`，前置功能提交 `aae60b07f50eac1037cc91f9a94beb2e9021b95d`），Beecord Studio 保持 `0.5.10 / build 18`、Appcast 未改、BuzzLink 帧格式不变。GitHub `v0.5.12` 已为 Latest（精确 7 项固件资产），ModelScope `v0.5.12/` 与生产 `channels/stable.json`/`.sig` 已上线；4 个公开 `stable.json*` URL、ModelScope 直连／`/dl/` 双侧 7 项资产及 GitHub `latest/download` 清单均核对与本地签名包一致。完整发布命令、哈希和执行记录见 [`APP_UPDATE_RELEASE.md`](APP_UPDATE_RELEASE.md) v0.5.12 记录与 [`RELEASE_MIRRORS.md`](RELEASE_MIRRORS.md)。
+- **本地与 CI 门禁汇总**：宿主 `test_host` 在 clang 与 `gcc-16` 均 0 失败通过（`fontcheck` 457 字通过），sim `desk`／`watch` flows 通过，本地 SwiftPM `swift test` **411 项通过／12 项环境跳过／0 失败**，清单工具 7/7 与 appcast 工具 17 项通过（3 项跳过）。CI `firmware-build` run `51526265379` 在 `d9cc7d3` 通过；`firmware-host-test` run `51525488754` 在代码逻辑相同的前置提交 `aae60b0` 通过（`d9cc7d3` 仅改 `fw_version.h` 未命中 paths 过滤）。`mac-test` 按用户明确批准跳过：run `51526265299` attempt 1 为 runner 排队 15 分钟超时取消（`steps=[]`），attempt 2 主动取消，最终 `cancelled`（**跳过，不记为通过**）。tag 触发的 `studio-release` run `51531099039` 已取消（`cancelled`、`steps=[]`），未产生 App 资产或 Appcast 改动。
+- **生产签名与包核验**：双板全新独立目录串行构建，`BEECORD_OTA=ON` 生产 RSA-3072 签名，`espsecure verify_signature --version 2` 双板 `Signature block 0` 公钥验签通过；`BEECORD_UI_INJECT=OFF`、`BEECORD_DIAG_TEST_COMMANDS=OFF`、`CONFIG_PM_ENABLE` 关闭；`sdkconfig` 与依赖锁哈希不变。合并镜像配方先对官方 `0.5.11` 逐字节复现一致，再用作 `0.5.12` 组包（大小均 `12,656,640 B`、应用段等于 OTA 包）。清单经 `validate_firmware_manifest.py` 与 CryptoKit 独立 Ed25519 验签通过，`SHA256SUMS.txt` 全 OK。
+- **本地候选 BLE OTA（切公开渠道前，`testRealBLEFirmwareUpdate`）**：
+  - 环境检查：CoreBluetooth 只读扫描确认周围仅目标 2.16（`BCD-A0B6`）广播（无 `BCD-343A` 广播），用预编译测试二进制 `--skip-build` 在窗口内执行。
+  - 结果：2.16 从 `0.5.11/642`（`ota_0`）升至 `0.5.12/643`（`ota_1`）耗时 **485.136s**，测试 `passed`（0 失败）：首启 `confirm()` 通过、`fwBuild=643`、`activeSlot=ota_1`、`state=idle`。
+  - 数据与设置核对：升级前将「自动旋转」改为非默认 `0`（关），升级后读回仍为 `auto_cfg=0`、`mode=0`（NVS 新键跨 OTA 保留）；升级前后 `ls` 按字节切片解析对比 **10 个文件名与大小完全一致**，`storageTotal`/`free` 不变，`settings`（质量／增益／提示音／亮度／熄屏 30s）与用药 `planVersion=17, maxSeq=12, ackedSeq=12, oldestSeq=5, dropped=2` 等字段完全一致；`diag` 最新记录为 `reset=3(SW)`（`[345]`），无新增 panic。测试后恢复默认开。
+- **真实生产线上 BLE OTA（切公开渠道后，`testRealBLEOnlineFirmwareUpdate`）**：
+  - 起点准备：将官方 `0.5.11` OTA 包（SHA-256 `6b8ab995…` 核对一致）写回 `ota_0` 并写回预读 `otadata`（SHA-256 `4dd571d9…` 核对一致，原 `otadata` 另备份），从官方 `0.5.11/642`（`ota_0`）启动，扫描确认仅 `BCD-A0B6` 广播。
+  - 结果：通过生产双源清单与真实 HTTPS 包源升级到线上 `0.5.12/643`（`ota_1`）耗时 **485.914s**，测试 `passed`（0 失败）：日志 `LIVE_ONLINE package verified sha256=401a5268c582565deb47f150aa6da0f5ba5303f60203d4e84986a14917826357`（与本地正式包一致）、设备签名验证完成、`LIVE_ONLINE confirmed version=0.5.12 build=643 slot=ota_1`。
+  - 升级后核对：最新启动记录 `[348] reset=3(SW) pmicOn=0x01 pmicOff=0x00 slot=ota_1 fw=0.5.12/643 board=2.16`（无 panic／WDT／欠压），存储 `total=63833325568`／`free=63832326144` 与升级前一致，`settings` 与用药 `v17` 字段不变，`auto_cfg=1` 默认开启保留、IMU 在线；蓝牙已关闭，串口守护已退出，2.16 在 USB 总线上稳定在线。
+- **镜像工作流差异与未验证项（如实记录）**：
+  - `modelscope-mirror.yml` run `51531261519` 因 Environment 审批未完成（`waiting`）已取消（`cancelled`，未上传任何文件）；`v0.5.12/` 7 项与 `channels/` 2 项均改用本机已登录的 `ms-hub upload`（无 `--sync`）上传，并已在 draft／切渠道前完成 ModelScope 与 `/dl/` 双侧匿名全量下载逐字节、SHA256、清单与独立签名复核，以及切渠道后 4 个公开 URL 与 GitHub `latest/download` 同字节复核。
+  - **2.06 本轮未执行本地候选 OTA 或线上 OTA**：2.06 仅为同步版本号重建、不含自动方向功能，当前仍运行官方 `0.5.11/642`（未刷机）；生产 `stable.json` 已含 2.06 的 `0.5.12/643` 条目，2.06 用户后续通过 Studio 升级时的表现未在本轮实机验证。
+  - `mac-test` 为 `cancelled` 跳过项，不能写成通过；微雪项目页本轮未修改（`0.5.11` 仍在待审核，公开页仍为 `0.5.9`）。共享 I²C／PMIC／RTC 长期稳定性、仪器功耗 A/B 与 10Hz IMU 采样的长期电池功耗影响仍未关闭。
+
 ### 2.35 2.16 设置页“自动旋转”开关（默认开、NVS 持久化）实现与实机验收（2026-12-24，未提交／未发布）
 
 - **关系与范围**：在 §2.34 初版重力自动方向（当时为 RAM 态 `auto` 无开关）之上，按用户要求新增设置页「自动旋转」开关且缺省为开。遵循「UI 原型先行」：先改 `prototype/desktop-2.16.html`（`S.settings.autoRotate` 默认 `true`、新增行与点击切换、`?scene=settings-auto-rotate-off` 评审场景）与 `ux-desktop-2.16.md` §4.5，用无头 Chrome 以 2× 渲染 960×960 开／关原型图（`images/prototype-desktop-settings-auto-rotate-{on,off}.png`）并读图检查无截断、无重叠，用户回复「确认」后才写固件代码。历史 `prototype-desktop-settings*.png` 三张 P0 基线图未重拍。全部改动仍未 commit／push，云端 CI 未触发。
