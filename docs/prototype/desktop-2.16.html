@@ -509,6 +509,48 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 .h1-sync-pill.ok{background:var(--success-bg);color:var(--green)}
 .h1-sync-pill.pending{background:var(--card2);color:var(--text2)}
 @media(max-width:940px){.stage{flex-wrap:wrap}.panel{width:512px}.review-head{align-items:flex-start;flex-direction:column}}
+
+/* W5-METRO-GATE0 节拍器原型评审稿：复用现有主题 token 与五槽/汉诺塔控件样式 */
+.w-beats{display:flex;align-items:center;gap:8px;height:28px}
+.w-beat{display:block;width:8px;height:8px;border-radius:50%;background:var(--control-border)}
+.w-beat.accent{background:var(--amber)}
+.metro-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.metro-head{align-items:center;padding-top:0}
+.metro-head-right{display:flex;align-items:center;gap:8px;min-width:0}
+.metro-vol-btn{height:48px;display:inline-flex;align-items:center;padding:0 2px;border:0;background:transparent;color:var(--text);cursor:pointer}
+.metro-vol-pill{height:34px;display:inline-flex;align-items:center;padding:0 10px;border-radius:10px;background:var(--card2);color:var(--text);font-size:12px;font-weight:600;pointer-events:none;white-space:nowrap}
+body.theme-modern .metro-vol-pill{font-size:13px}
+.metro-stage{flex:1;min-height:0;display:flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:14px;background:var(--card)}
+body.theme-porcelain .metro-stage{border:1px solid var(--line)}
+.metro-window{position:relative;width:144px;height:140px;flex:none;touch-action:none;cursor:ns-resize}
+.metro-plate{position:absolute;left:34px;top:4px;width:76px;height:112px;border-radius:6px;background:var(--amber-soft);border:1px solid var(--line);pointer-events:none}
+.metro-slot{position:absolute;left:37px;top:4px;width:2px;height:104px;background:var(--control-border);opacity:.5;border-radius:1px;pointer-events:none}
+.metro-tick{position:absolute;height:1px;background:var(--notice-text);opacity:.6;border-radius:1px;pointer-events:none}
+.metro-pendulum-svg{position:absolute;left:0;top:0;width:144px;height:140px;overflow:visible;pointer-events:none}
+.metro-weight{position:absolute;left:0;top:0;width:20px;height:12px;border-radius:3px;background:var(--action-fill);border:2px solid var(--text);pointer-events:none;will-change:transform}
+.metro-pivot-cap{position:absolute;left:67px;top:129px;width:10px;height:10px;border-radius:50%;background:var(--text);border:2px solid var(--amber-soft);pointer-events:none;box-sizing:border-box}
+.metro-readout{width:136px;height:140px;flex:none;display:flex;flex-direction:column;justify-content:center;gap:4px;pointer-events:none}
+.metro-bpm-num{height:56px;font-size:56px;font-weight:300;line-height:56px;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap}
+.metro-term-line{height:20px;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.metro-unit{font-size:13px;font-weight:600;line-height:20px;color:var(--text2)}
+.metro-term{font-size:13px;font-weight:600;line-height:20px;color:var(--notice-text)}
+.metro-dots-row{height:24px;margin-top:4px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.metro-bell-ic{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;color:var(--amber);flex:none}
+.metro-bell-ic.off{color:var(--control-border)}
+.metro-bell-ic .icon{width:18px;height:18px}
+.metro-dots{display:flex;align-items:center;gap:8px;height:24px}
+.metro-dot{display:block;width:10px;height:10px;border-radius:50%;background:transparent;border:2px solid var(--control-border);flex:none}
+.metro-dot.big{width:14px;height:14px}
+.metro-dot.cur{border-color:var(--amber);background:var(--amber)}
+.metro-crown-btn{position:relative;width:110px;height:110px;flex:none;padding:0;border:0;background:transparent;cursor:pointer}
+.metro-crown-btn:active .metro-crown-cap{transform:scale(.97)}
+.metro-crown-svg{position:absolute;left:0;top:0;width:110px;height:110px;pointer-events:none}
+.metro-crown-cap{position:absolute;left:14px;top:14px;width:82px;height:82px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;line-height:1;pointer-events:none}
+.metro-crown-btn.run .metro-crown-cap{background:var(--notice-bg);color:var(--notice-text);box-shadow:inset 0 0 0 2px var(--amber)}
+.metro-crown-btn.idle .metro-crown-cap{background:var(--action-fill);color:var(--ink)}
+.metro-crown-btn.blocked{opacity:.48}
+.metro-err{background:var(--danger-bg)!important;color:var(--danger-text)!important}
+.metro-run-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--action-fill);margin-right:6px;flex:none}
 </style>
 </head>
 <body>
@@ -580,6 +622,18 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10M6.3 5.8a8 8 0 1 0 11.4 0"/></symbol>
 <symbol id="i-charge" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+<symbol id="st-metro" viewBox="0 0 48 48">
+<g fill="#FFFDF8" stroke="#FFFDF8" stroke-linejoin="round" stroke-linecap="round"><path d="M32 18 C32 12.5 35 10 38 10 C41 10 44 12.5 44 18 L45.5 20 H30.5 Z" stroke-width="6"/><rect x="31" y="24.5" width="11" height="3.5" rx="1.7" stroke-width="5"/><circle cx="42.5" cy="26.25" r="3" stroke-width="5"/><path d="M18.5 5.5 H29.5 L38.5 38 H9.5 Z" stroke-width="7"/><rect x="6.5" y="37" width="35" height="5" rx="2.5" stroke-width="6"/><path d="M9 5 L9.9 7.1 L12 8 L9.9 8.9 L9 11 L8.1 8.9 L6 8 L8.1 7.1 Z" stroke-width="4"/></g>
+<rect x="31" y="24.5" width="11" height="3.5" rx="1.7" fill="#E8DCC8" stroke="#2B2620" stroke-width="1.4"/><circle cx="42.5" cy="26.25" r="3" fill="#F5B82E" stroke="#2B2620" stroke-width="1.4"/>
+<path d="M32 18 C32 12.5 35 10 38 10 C41 10 44 12.5 44 18 L45.5 20 H30.5 Z" fill="#F5B82E" stroke="#2B2620" stroke-width="1.5" stroke-linejoin="round"/><circle cx="38" cy="9.2" r="1.4" fill="#F5B82E" stroke="#2B2620" stroke-width="1"/>
+<path d="M18.5 5.5 H29.5 L38.5 38 H9.5 Z" fill="#F5A623" stroke="#2B2620" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M20.8 9.5 H27.2 L32.2 34 H15.8 Z" fill="#FFF6E8" stroke="#2B2620" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M18.4 12.8 H20.2 M18.9 17.2 H20.9 M29.1 17.2 H31.1 M29.9 12.8 H31.7 M16.9 27.4 H18.9 M16.4 31 H18.2 M29.6 31 H31.5 M29.4 27.4 H31.2" stroke="#2B2620" stroke-width="1" stroke-linecap="round"/>
+<g transform="rotate(18 24 34)"><path d="M24 35 V8.5" stroke="#2B2620" stroke-width="2.2" stroke-linecap="round"/><rect x="19.2" y="14.5" width="9.6" height="7" rx="1.8" fill="#DCE2EA" stroke="#2B2620" stroke-width="1.5"/><circle cx="24" cy="34" r="4.6" fill="#F5B82E" stroke="#2B2620" stroke-width="1.5"/><circle cx="22.5" cy="32.5" r="1.1" fill="#FFFDF8"/></g>
+<rect x="6.5" y="37" width="35" height="5" rx="2.5" fill="#E8DCC8" stroke="#2B2620" stroke-width="1.6"/>
+<path d="M9 5 L9.9 7.1 L12 8 L9.9 8.9 L9 11 L8.1 8.9 L6 8 L8.1 7.1 Z" fill="#F5B82E" stroke="#2B2620" stroke-width="1"/>
+</symbol>
 </svg>
 <header class="review-head">
 <div><h1>Beecord 2.16 桌面端交互原型</h1><p>480×480 实尺寸 · 桌面摆件／桌面录音终端 · 全部数据为排版 mock，未操作真实设备</p></div>
@@ -661,6 +715,28 @@ body.theme-porcelain .view.h1-home .recent{border:1px solid var(--line)}
 <button class="panel-button wide" data-scene="sync-window">打开 60 秒连接窗口</button>
 </div>
 </section>
+
+<section class="panel-card" id="metro-panel">
+<h2>节拍器 W5 · 机械风（Gate 0 原型评审稿）</h2>
+<div class="scene-groups">
+<button class="panel-button" data-scene="metro">默认停止态</button>
+<button class="panel-button" data-scene="metro-run-accent">运行摆杆 · 动态</button>
+<button class="panel-button" data-scene="metro-swing-mid">拍间摆杆相位</button>
+<button class="panel-button" data-scene="metro-bpm-edit">137 BPM 调速</button>
+<button class="panel-button" data-scene="metro-meter-6">6 拍铃档</button>
+<button class="panel-button" data-scene="metro-bell-off">无铃纯拍档</button>
+<button class="panel-button" data-scene="metro-recording">录音中阻断</button>
+<button class="panel-button" data-scene="metro-interrupted-rec">打断后未恢复</button>
+<button class="panel-button" data-scene="metro-beep-off">提示音关独立运行</button>
+<button class="panel-button" data-scene="metro-audio-error">音频失败重试</button>
+<button class="panel-button wide" data-scene="widgets-metronome">小组件 · 三卡首屏</button>
+<button class="panel-button wide" data-scene="widgets-metronome-scrolled">小组件 · 三卡滚到底</button>
+<button class="panel-button wide" id="metro-anim-toggle">切换摆杆动态／静态帧</button>
+<button class="panel-button wide" id="metro-med-now">模拟用药提醒到点（打断不续播）</button>
+<button class="panel-button wide" id="metro-beep-toggle">切换全局提示音开关（验证独立发声 5B）</button>
+</div>
+<p style="margin-top:10px">机械元素取自方猫boom《节拍器的巧妙原理》：滑块上推减速、下拉提速；摆杆两端换向发声；铃拉杆五档（无铃＝拉杆 0，2/3/4/6 拍＝N 摆一响铃）；发条旋钮主钮启动／停止。不继承机械误差、音量不可调与发条耗尽。录音硬互斥；运行期临时保亮（方案 A），手动 PWR 熄屏即停；全部提示走页内反馈条、不弹 toast。只改 HTML 原型，未写固件代码。</p>
+</section>
 <section class="panel-card"><h2>当前状态</h2><div class="status-readout" id="status-readout">—</div></section>
 <section class="panel-card"><h2>原型边界</h2><ul><li>首页 H1 已于 2026-12-23 提升为正式原型 <code>home</code> 基线：<code>home</code> 与 6 个 <code>home-*</code> 核心主页场景均使用 H1 布局与生产五项导航（含主按钮按压色、暂停态“已暂停”修正、录音电平微柱、统计卡线性徽章与容量细轨）；其余 23 个核心场景保持原基线不变，生产固件未改。</li><li>本轮视觉评审稿：小组件通栏卡改用“48px 徽章底座＋贴纸插画＋大数字小单位＋右侧图形小件”五槽模板；贴纸插画仅用于小组件徽章槽与通关反馈，底部导航／按钮／页头功能图标仍为 2px 线性。生产固件未改，W1 卡面若上生产需单独评审拍板。</li><li>多小组件扩展规则：工具／提醒类在前、娱乐类在后；1～2 张卡不滚动，≥3 张卡列表内部纵向滚动、页脚与底部导航固定。三张／四张扩展预览场景仅验证版式与排序，W2／W3 功能本身仍未确认。</li><li>汉诺塔通关特效为纯 HTML 原型演示：完全静音、约 1.2 秒自动落终态、固定 20 粒对象池复用；撤销、切页、熄屏、浮层覆盖、换肤立即中止，只保留静态皇冠，不重播。后续须用户明确启动开发指令才可写固件代码。</li><li>生产固件自 W1 起固定显示五项导航（桌面／录音／小组件／同步／设置）；原型仅在小组件场景或显式 <code>widgets=1</code> 时显示第五项，用于保留已确认的四项导航核心基线截图。</li><li>吃药打卡 W1 已随固件发布；W2／W3 未确认；汉诺塔原型与规则已于 2026-12-23 评审通过，但用户决定暂不启动开发，三者均不新增到当前生产小组件页。</li><li>汉诺塔已评审原型采用纯触控点柱：RAM 棋局、撤销上限 128 步、无游戏提示音、不豁免 30 秒自动熄屏；实体录音键与全局浮层优先级不变。后续须用户明确启动开发指令才可写固件代码。</li><li>录音中提醒只显示不发声；高于提醒的系统浮层不被遮挡。</li><li>补登与回改按单项进行，不覆盖同组其他项；未到时不能提前打卡。</li><li>录音期间打卡暂存并显示“待保存”，停止录音后自动保存。</li><li>时间异常（跳变）与未对时同样暂停提醒并禁用操作。</li><li>首版无设备端播放、转写和删除；数据均为 mock。</li><li>提示音、计划内容与时间均为排版 mock。</li></ul></section>
 </aside>
@@ -684,6 +760,7 @@ const sceneGroups=[
 ["录音列表",[["list","列表 · 多页滚动"],["list-empty","列表 · 空态"],["list-long","列表 · 长文件名"],["list-no-card","列表 · 无存储卡"]]],
 ["同步",[["sync-off","同步 · 已关闭"],["sync-window","同步 · 60 秒窗口"],["sync-connected","同步 · 已连接"],["sync-download","同步 · 下载中"],["sync-wait","同步 · 等待完成确认"],["sync-error","同步 · 开启失败"]]],
 ["旧小组件草案存档（W2/W3 未确认）",[["widgets","小组件 · 旧网格草案"],["widgets-recording","小组件 · 旧录音中草案"],["power","电源状态 · 诊断"],["level","水平仪"]]],
+["节拍器 W5（Gate 0 原型评审稿）",[["metro","节拍器 · 默认停止态"],["metro-run-accent","节拍器 · 运行第 1 拍重音"],["metro-run-beat","节拍器 · 运行第 2 拍"],["metro-swing-mid","节拍器 · 拍间摆杆相位"],["metro-bpm-edit","节拍器 · 137 BPM 调速"],["metro-bpm-min","节拍器 · 40 BPM 下限"],["metro-bpm-max","节拍器 · 208 BPM 上限"],["metro-meter-6","节拍器 · 6 拍铃档"],["metro-bell-off","节拍器 · 无铃纯拍"],["metro-beep-off","节拍器 · 提示音关仍独立运行"],["metro-recording","节拍器 · 录音中阻断"],["metro-interrupted-rec","节拍器 · 录音打断后未恢复"],["metro-med-reminder","节拍器 · 用药提醒覆盖"],["metro-power-overlay","节拍器 · 关机警告覆盖"],["metro-screen-off","节拍器 · 熄屏即停"],["metro-audio-error","节拍器 · 音频打开失败"],["widgets-metronome","小组件 · 节拍器三卡首屏"],["widgets-metronome-scrolled","小组件 · 节拍器三卡滚到底"]]],
 ["汉诺塔专项（原型已通过 · 暂不开发）",[["widgets-hanoi","小组件 · 汉诺塔双通栏卡"],["widgets-hanoi-progress","小组件 · 汉诺塔进行中"],["hanoi","汉诺塔 · 初始局 4 层"],["hanoi-selected","汉诺塔 · 选中 A 柱"],["hanoi-invalid","汉诺塔 · 非法移动拦截"],["hanoi-mid","汉诺塔 · 5 层中盘"],["hanoi-six","汉诺塔 · 6 层满叠选中"],["hanoi-won","汉诺塔 · 最优通关静态（15 步）"],["hanoi-won-normal","汉诺塔 · 普通通关静态（17 步）"],["hanoi-near-win","汉诺塔 · 差一步通关"],["hanoi-screen-off","汉诺塔 · 自动熄屏黑层"],["hanoi-recording","汉诺塔 · 后台录音中"],["hanoi-med-reminder","汉诺塔 · 用药提醒覆盖"],["hanoi-power-overlay","汉诺塔 · 关机警告优先"]]],
 ["小组件扩展机制预览（仅版式，W2/W3 未确认）",[["widgets-three-preview","扩展预览 · 三卡通栏滚动"],["widgets-four-preview","扩展预览 · 四卡通栏滚动"]]],
 ["吃药打卡 W1（已通过评审）",[["widgets-med","小组件 · 仅吃药卡"],["med-today","吃药打卡 · 今日"],["med-multi-item","吃药打卡 · 多项逐项"],["med-snoozed","吃药打卡 · 稍后 10 分钟"],["med-snooze-limit","吃药打卡 · 稍后不可用"],["med-reprompt","用药提醒 · 第 3 次重提"],["med-missed","吃药打卡 · 错过"],["med-backfill","吃药打卡 · 补登"],["med-amend","吃药打卡 · 回改"],["med-reminder-idle","用药提醒 · 空闲到点"],["med-reminder-recording","用药提醒 · 录音中静默"],["med-reminder-paused","用药提醒 · 录音暂停静默"],["med-reminder-blocked","用药提醒 · 被停止确认阻塞"],["med-reminder-blocked-power","用药提醒 · 被关机警告阻塞"],["med-reminder-screen-off","用药提醒 · 熄屏唤醒"],["med-multi-due","用药提醒 · 多时段同时到点"],["med-midnight","吃药打卡 · 跨天宽限"],["med-unset","吃药打卡 · 未对时"],["med-time-suspect","吃药打卡 · 时间异常"],["med-empty","吃药打卡 · 无计划"],["med-no-schedule","吃药打卡 · 今日无安排"],["med-disabled-slot","吃药打卡 · 停用时段有记录"],["med-plan-updated","吃药打卡 · 计划已更新"],["med-disconnected","吃药打卡 · 待同步"],["med-unsaved","吃药打卡 · 待保存"],["med-synced","吃药打卡 · 已同步"],["med-time-changed","吃药打卡 · 时间变化后"]]],
@@ -691,11 +768,11 @@ const sceneGroups=[
 ["外观主题 P0（已确认）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]]
 ];
 const sceneNames=Object.fromEntries(sceneGroups.flatMap(([,items])=>items));
-const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed","widgets-hanoi","widgets-hanoi-progress","hanoi","hanoi-selected","hanoi-invalid","hanoi-mid","hanoi-six","hanoi-won","hanoi-screen-off","hanoi-recording","hanoi-med-reminder","hanoi-power-overlay","hanoi-won-normal","hanoi-near-win","widgets-three-preview","widgets-four-preview"]);
+const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed","widgets-hanoi","widgets-hanoi-progress","hanoi","hanoi-selected","hanoi-invalid","hanoi-mid","hanoi-six","hanoi-won","hanoi-screen-off","hanoi-recording","hanoi-med-reminder","hanoi-power-overlay","hanoi-won-normal","hanoi-near-win","widgets-three-preview","widgets-four-preview","metro","metro-run-accent","metro-run-beat","metro-swing-mid","metro-bpm-edit","metro-bpm-min","metro-bpm-max","metro-meter-6","metro-bell-off","metro-beep-off","metro-recording","metro-interrupted-rec","metro-med-reminder","metro-power-overlay","metro-screen-off","metro-audio-error","widgets-metronome","widgets-metronome-scrolled"]);
 $("scene-select").innerHTML=sceneGroups.map(([label,items])=>`<optgroup label="${label}">${items.map(([value,name])=>`<option value="${value}">${name}</option>`).join("")}</optgroup>`).join("");
 function makeFiles(){return Array.from({length:24},(_,i)=>({name:`REC_${String(24-i).padStart(4,"0")}.${i%5===4?"WAV":"OGG"}`,date:`12-${String(8-Math.floor(i/6)).padStart(2,"0")} ${p2(14-Math.floor(i/3))}:${p2(18+i%3*7)}`,seconds:i===0?767:305+i*97,size:i===0?"4.2 MB":(1.6+i*.7).toFixed(1)+" MB",synced:i>1}))}
 let S;
-let toastTimer=null,formatTimer=null,syncTimer=null;
+let toastTimer=null,formatTimer=null,syncTimer=null,metroTimer=null;
 const levels=[22,38,64,42,76,54,31,68,88,48,26,58,80,46,70,36,62,92,54,28,74,50,34,66,84,44,24,60];
 // 汉诺塔纯模型（对应后续固件 hanoi_model 的语义）：pegs 每列按“底→顶”存圆盘直径等级 1..n；不依赖 DOM/计时器。
 function freshHanoi(n){return{n,pegs:[Array.from({length:n},(_,i)=>n-i),[],[]],history:[],moves:0,selected:null,notice:"",confirmReset:false}}
@@ -717,7 +794,7 @@ function hanoiPreset(n,count){const h=freshHanoi(n);for(const [f,t] of hanoiCano
 // 差一步预设：perfect=true 为 4 层 14 步（B→C 后 15 步完美通关）；false 插入真实 B→A→B 两步往返，使 B→C 后 17 步普通通关。
 function hanoiNearWinPreset(perfect=true){const h=freshHanoi(4),seq=hanoiCanonical(4);for(const [f,t] of seq.slice(0,8))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");if(!perfect){if(hanoiTryMove(h,1,0)!=="ok"||hanoiTryMove(h,0,1)!=="ok")throw new Error("往返预设失败")}for(const [f,t] of seq.slice(8,14))if(hanoiTryMove(h,f,t)!=="ok")throw new Error("预设失败");return h}
 const sticker=(id,vb="0 0 48 48",cls="w-sticker")=>`<svg class="${cls}" viewBox="${vb}" aria-hidden="true"><use href="#${id}"/></svg>`;
-function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需",autoRotate:true},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,widgetListMode:"",showWidgets:false,pendingReminder:false}}
+function fresh(){return{page:"home",overlay:null,toast:"",toastSticky:false,screenOff:false,timeValid:true,battery:68,charging:false,storage:"mounted",files:makeFiles(),rec:null,ble:"off",progress:0,windowRemaining:60,settings:{timeout:30,quality:"标准 44kbps",beep:true,bleMode:"按需",autoRotate:true},med:freshMed(),level:{pitch:.4,roll:-.8,calibrated:false},hanoi:freshHanoi(4),showHanoiCard:false,met:freshMet(),showMetCard:false,widgetListMode:"",showWidgets:false,pendingReminder:false}}
 const MED_TODAY="12-08",MED_DOW=1; // 设备 mock 今天：12-08 周二（0=周一 … 6=周日）
 function newMedSlot(id,label,time,items,opt={}){return{id,label,time,daysMask:opt.daysMask===undefined?127:opt.daysMask,enabled:opt.enabled!==false,crossDay:!!opt.crossDay,dateLabel:opt.dateLabel||"",items:items.map(([id,name,dose,status])=>({id,name,dose,status:status||"notdue",auto:false,updatedAt:""})),snoozed:false,snoozeBlocked:"",promptCount:0,updatedAt:""}}
 function freshMed(){return{timeValid:true,timeSuspect:false,synced:true,pendingSync:0,unsaved:0,selectedSlot:0,view:"main",amendMode:"amend",amendItem:-1,timeChanged:false,planUpdated:false,wokeFromOff:false,multiDue:0,slots:[
@@ -726,7 +803,7 @@ newMedSlot("lunch","午餐后","12:30",[["b12","维生素 B12","1 片","notdue"]
 newMedSlot("dinner","晚餐后","18:30",[["ca","钙片","1 片","notdue"]]),
 newMedSlot("bed","睡前","23:40",[["mg","镁","1 片","notdue"]],{enabled:false})
 ]}}
-function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);toastTimer=null;formatTimer=null;syncTimer=null}
+function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);clearInterval(metroTimer);toastTimer=null;formatTimer=null;syncTimer=null;metroTimer=null}
 function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name==="home"||name.startsWith("home-");
 if(name==="home-unset")S.timeValid=false;
 if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
@@ -798,6 +875,7 @@ if(name==="hanoi-recording"){S.page="hanoi";S.hanoi=hanoiPreset(4,5);S.rec={elap
 if(name==="hanoi-med-reminder"){S.page="hanoi";S.hanoi=hanoiPreset(4,7);S.hanoi.selected=0;S.rec={elapsed:252,paused:false,marks:[120],failed:false};S.overlay="med-reminder";S.med.slots[0].promptCount=1}
 if(name==="hanoi-power-overlay"){S.page="hanoi";S.hanoi=hanoiPreset(4,5);S.hanoi.selected=2;S.overlay="power"}
 if(name==="widgets-hanoi"||name==="widgets-hanoi-progress"||name.startsWith("hanoi"))S.showHanoiCard=true;
+applyMetScene(name);
 $("scene-select").value=S.scene;render()}
 function pending(){return S.storage==="mounted"?S.files.filter(f=>!f.synced).length:0}
 function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.toastSticky=sticky;render();if(!sticky)toastTimer=setTimeout(()=>{S.toast="";render()},1800)}
@@ -882,7 +960,7 @@ function hanoiMiniPegs(h){const cols=h.pegs.map(stack=>`<span class="w-minipeg">
 function hanoiWidgetCard(){const h=S.hanoi||freshHanoi(4),won=hanoiWon(h);return featureCard({page:"hanoi",badge:"violet",iconId:won?"st-hanoi-won":"st-hanoi",title:"汉诺塔",pill:`${h.n} 层`,big:won?"已通关":h.moves>0?String(h.moves):"未开始",sub:won?`${h.moves} 步`:h.moves>0?"步":"",desc:`最少 ${hanoiMin(h.n)} 步 · 全部移到 C 柱`,visual:hanoiMiniPegs(h)})}
 function powerWidgetPreviewCard(){const low=S.battery<15;return featureCard({page:"power",badge:"blue",iconId:"st-power",title:"电源状态",pill:"电量",big:`${S.battery}%`,sub:low?"电量偏低":S.charging?"充电中":"未充电",desc:"电压与供电诊断",visual:`<span class="w-batt"><i style="width:${S.battery}%;background:${low?"var(--red)":"var(--green)"}"></i></span>`})}
 function levelWidgetPreviewCard(){const paused=Boolean(S.rec),pos=50+Math.max(-38,Math.min(38,S.level.roll*22));return featureCard({page:"level",badge:"mint",iconId:"st-level",title:"水平仪",pill:"测量",big:paused?"录音中暂停":`${S.level.pitch.toFixed(1)}°`,sub:paused?"":"俯仰",desc:paused?"停止录音后可使用":`横滚 ${S.level.roll.toFixed(1)}°`,visual:paused?"":`<span class="w-bubble"><i style="left:${pos}%"></i></span>`})}
-function widgets(){if(["widgets","widgets-recording"].includes(S.scene))return legacyWidgets();let cards,foot;if(S.widgetListMode==="three"||S.widgetListMode==="four"){cards=[medWidgetCard(),powerWidgetPreviewCard()];if(S.widgetListMode==="four")cards.push(levelWidgetPreviewCard());cards.push(hanoiWidgetCard());foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.showHanoiCard){cards=[medWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 游戏静音 · 提醒规则不变"}else{cards=[medWidgetCard()];foot="录音优先 · 录音中提醒仅显示，不播放提示音"}const scroll=cards.length>2,footHtml=`<div class="widget-footnote">${foot}</div>`;return`<section class="view">${scroll?pageHead("小组件",`${cards.length} 项`):pageHead("小组件")}<div class="page-content">${scroll?`<div class="widget-list scrollable" id="widget-list">${cards.join("")}${footHtml}</div>`:`<div class="widget-list" id="widget-list">${cards.join("")}</div>${footHtml}`}</div></section>${nav("widgets")}`}
+function widgets(){if(["widgets","widgets-recording"].includes(S.scene))return legacyWidgets();let cards,foot;if(S.widgetListMode==="three"||S.widgetListMode==="four"){cards=[medWidgetCard(),powerWidgetPreviewCard()];if(S.widgetListMode==="four")cards.push(levelWidgetPreviewCard());cards.push(hanoiWidgetCard());foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.showMetCard){if(S.showHanoiCard){cards=[medWidgetCard(),metWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else{cards=[medWidgetCard(),metWidgetCard()];foot="录音优先 · 节拍器录音时不可用 · 提醒规则不变"}}else if(S.showHanoiCard){cards=[medWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 游戏静音 · 提醒规则不变"}else{cards=[medWidgetCard()];foot="录音优先 · 录音中提醒仅显示，不播放提示音"}const scroll=cards.length>2,footHtml=`<div class="widget-footnote">${foot}</div>`;return`<section class="view">${scroll?pageHead("小组件",`${cards.length} 项`):pageHead("小组件")}<div class="page-content">${scroll?`<div class="widget-list scrollable" id="widget-list">${cards.join("")}${footHtml}</div>`:`<div class="widget-list" id="widget-list">${cards.join("")}</div>${footHtml}`}</div></section>${nav("widgets")}`}
 function medBanners(){let b="";if(!S.timeValid||!S.med.timeValid)b+=`<div class="inline-warning">${icon("alert")}<span>时间未确认，提醒已暂停。连接 Studio 对时后恢复计划；已保存的计划与记录完整保留。</span></div>`;else if(S.med.timeSuspect)b+=`<div class="inline-warning">${icon("alert")}<span>设备时间异常，提醒已暂停。连接 Studio 重新对时后恢复；已记录状态不会被改写。</span></div>`;if(S.med.unsaved>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved} 条记录在录音期间暂存，停止录音后自动保存；此时断电可能丢失。</span></div>`;if(S.med.pendingSync>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved>0?`${S.med.pendingSync} 条记录待连接 Studio 同步（其中 ${S.med.unsaved} 条待保存）。`:`${S.med.pendingSync} 条记录已保存在设备，待连接 Studio 同步。`}</span></div>`;if(S.med.planUpdated)b+=`<div class="inline-warning">${icon("check")}<span>计划已更新，今日列表已按新计划重新核对；已记录状态保留。</span></div>`;if(S.med.timeChanged)b+=`<div class="inline-warning">${icon("check")}<span>本地时间已变化，今日提醒已按新时间重新核对；已记录状态不会被改写。</span></div>`;return b}
 function medMainView(){const visible=medVisibleSlots();const slot=medCardSlot();let body=medBanners()+`<div class="med-info-line">${MED_TODAY} · 周二 · 设备本地日期</div>`;if(!visible.length){return body+`<div class="med-empty">${icon("pill")}<h3>今日没有安排</h3><p>计划存在，但今天没有匹配的时段（星期掩码或已停用）。${medNextOccurrence()?`下一次：${medNextOccurrence()}。`:"暂无后续安排。"}</p><p class="medical-note" style="margin-top:14px">仅用于记录与提醒，不替代医嘱或专业医疗判断</p></div>`}const a=medAggregate(slot),note=medSlotNote(slot),idx=S.med.slots.indexOf(slot);body+=`<div class="dose-card"><div class="dose-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="dose-items">${medItemLines(slot)}</div>`;if(a==="snoozed")body+=`<div class="med-subnote">已稍后 10 分钟，将在 ${medAddMinutes(slot.time,10)} 再次提醒（不增加提醒次数）。</div>`;if(medCanAct(slot))body+=medActions(slot);else if(a==="notdue")body+=`<div class="med-info-line">未到时间，不能提前打卡。</div>`;else if(a!=="empty"){const reason=a==="missed"?"已超过 60 分钟，自动记为错过。":a==="mixed-missed"?"含错过项，可逐项回改。":`已记录：${medSlotLabel(slot)}。`;body+=`<div class="med-info-line">${reason}${slot.updatedAt?` 修改于 ${slot.updatedAt}。`:""}</div><div style="margin-top:10px"><button class="med-link-button" data-action="med-open-slot" data-slot="${idx}">${slot.items.length>1?"查看逐项记录":"补登／回改"}</button></div>`}body+=`</div><div class="schedule-title">今日计划 · 已处理 ${medHandledSlots()}/${visible.length} 时段${medMissedItems()?` · 含 ${medMissedItems()} 项错过`:""}</div><div class="about-rows" style="margin-top:0">`;S.med.slots.forEach((s,i)=>{if(!medSlotVisible(s))return;const n=medSlotNote(s);body+=`<button class="schedule-row" style="width:100%;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--text);text-align:left;cursor:pointer" data-action="med-open-slot" data-slot="${i}"><span>${s.label} · ${s.time}${n?`<br><small style="color:var(--text2)">${n}</small>`:""}</span>${medStatusBadge(s)}</button>`});body+=`</div><p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return body}
 function medItemsView(slot){const idx=S.med.slots.indexOf(slot),valid=medTimeValid(),note=medSlotNote(slot);let html=`<button class="back-button med-backline" data-action="med-back">${icon("back")}今日列表</button><div class="med-detail-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="med-item-list">`;slot.items.forEach((item,j)=>{const fin=medFinal(item.status);const meta=[item.dose||"—",item.updatedAt?`修改于 ${item.updatedAt}`:"",item.auto?"自动记为错过":""].filter(Boolean).join(" · ");let actions;if(fin)actions=`<button class="med-link-button" data-action="med-item-amend" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>回改</button>`;else if(item.status==="notdue")actions=`<button class="med-link-button" disabled>未到时间</button>`;else actions=`<div class="med-mini-actions"><button class="primary" data-action="med-item-taken" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>已服用</button><button data-action="med-item-skip" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>跳过</button></div>`;html+=`<div class="med-item-row"><div class="med-item-main"><b>${item.name}</b><span class="med-item-meta">${meta}</span></div><span class="med-badge ${medItemBadgeClass(item.status)}">${medItemStatusText(item.status)}</span>${actions}</div>`});html+=`</div>`;if(medCanAct(slot))html+=`<div style="margin-top:10px">${medActions(slot)}</div>`;if(!valid)html+=`<div class="med-info-line">时间未确认或异常：当前仅可查看，不能打卡或修改。</div>`;html+=`<p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return html}
@@ -959,9 +1037,9 @@ if(S.overlay==="rec-error")return`<div class="overlay"><div class="dialog"><div 
 if(S.overlay==="manual-format")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>格式化存储卡？</h2><p>将清除卡上全部录音和其他数据，未同步录音将永久丢失。Mac 上已经保存的副本不会被此操作删除。</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">格式化</button></div></div></div>`;
 if(S.overlay==="formatting")return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:var(--amber-soft);color:var(--amber)">${icon("settings")}</div><h2>正在格式化…</h2><p>请勿断电或拔出存储卡。格式化完成前请保持设备开启。</p><div class="indeterminate"><i></i></div></div></div>`;
 const failed=S.overlay==="format-failed";return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>${failed?"格式化失败":"无法识别存储卡"}</h2><p>${failed?"卡上数据可能仍不可用。请检查存储卡后显式重试，不会自动循环擦写。":"格式化为 FAT32？卡上全部数据将被清除。取消不会写入存储卡。"}</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">${failed?"重试":"格式化"}</button></div></div></div>`}
-function render(){if(!S)return;applyTheme();if(hanoiFxActive&&(S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi)||S.toast||currentTheme!==hanoiFxTheme))endHanoiCelebration();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;updateReadout()}
-function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",hanoi:"汉诺塔（草案）",sync:"同步",settings:"设置",appearance:"外观",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.pendingReminder?" ｜ 用药提醒等待中":""}${S.med.unsaved?` ｜ 待保存 ${S.med.unsaved} 条`:""}${S.med.timeSuspect?" ｜ 时间异常":""}${S.screenOff?" ｜ 已熄屏":""}`}
-function startRec(){if(S.rec){S.page="rec";render();return}if(S.storage!=="mounted"){showToast(S.storage==="unavailable"?"无存储卡，无法开始录音":"请先检查存储卡");return}S.rec={elapsed:0,paused:false,marks:[],failed:false};S.page="rec";S.overlay=null;S.screenOff=false;render()}
+function render(){if(!S)return;if(S.met)metroGuard();applyTheme();if(hanoiFxActive&&(S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi)||S.toast||currentTheme!==hanoiFxTheme))endHanoiCelebration();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="metronome"?metronomePage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;metroAfterRender();updateReadout()}
+function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",hanoi:"汉诺塔（草案）",sync:"同步",settings:"设置",appearance:"外观",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.pendingReminder?" ｜ 用药提醒等待中":""}${S.med.unsaved?` ｜ 待保存 ${S.med.unsaved} 条`:""}${S.med.timeSuspect?" ｜ 时间异常":""}${S.screenOff?" ｜ 已熄屏":""}${S.page==="metronome"?` ｜ 全局提示音：${S.settings.beep?"开":"关"}（节拍器独立发声）`:""}`}
+function startRec(){if(S.met&&S.met.running)metroStop("rec");if(S.rec){S.page="rec";render();return}if(S.storage!=="mounted"){showToast(S.storage==="unavailable"?"无存储卡，无法开始录音":"请先检查存储卡");return}S.rec={elapsed:0,paused:false,marks:[],failed:false};S.page="rec";S.overlay=null;S.screenOff=false;render()}
 function stopRec(notice){if(!S.rec)return;S.files.unshift({name:`REC_${String(S.files.length+1).padStart(4,"0")}.OGG`,date:"12-08 14:32",seconds:Math.max(1,Math.floor(S.rec.elapsed)),size:"0.1 MB",synced:false});S.rec=null;S.overlay=null;S.page="home";const flushed=S.med.unsaved;S.med.unsaved=0;const tail=flushed?` · 已保存 ${flushed} 条暂存记录`:"";if(notice){S.toast=notice+tail;S.toastSticky=true;render()}else showToast("已保存录音"+tail)}
 function formatExecute(){S.overlay="formatting";render();formatTimer=setTimeout(()=>{S.storage="mounted";S.files=[];S.overlay=null;S.page="home";showToast("格式化完成")},1200)}
 const actions={
@@ -992,7 +1070,7 @@ const actions={
 "alert-close":()=>{S.overlay=null;S.page="list";render()}
 };
 $("screen").addEventListener("scroll",e=>{if(e.target.id!=="list-scroll")return;const footer=$("list-footer");if(!footer)return;const atEnd=e.target.scrollTop+e.target.clientHeight>=e.target.scrollHeight-4;footer.textContent=atEnd?`已到末条 · 共 ${S.files.length} 条`:`纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Beecord Studio 进行`},true);
-$("screen").addEventListener("click",e=>{if(S.screenOff)return;const el=e.target.closest("button");if(!el||el.disabled)return;if(el.dataset.page){if(S.hanoi){S.hanoi.selected=null;S.hanoi.notice="";S.hanoi.confirmReset=false}S.page=el.dataset.page;S.overlay=null;render();return}if(el.dataset.setting){const key=el.dataset.setting;if(key==="timeout"){const a=[30,60,10,0],i=a.indexOf(S.settings.timeout);S.settings.timeout=a[(i+1)%a.length]}if(key==="quality")S.settings.quality=S.settings.quality.startsWith("标准")?"省空间 24kbps":"标准 44kbps";if(key==="beep")S.settings.beep=!S.settings.beep;if(key==="autoRotate")S.settings.autoRotate=!S.settings.autoRotate;if(key==="bleMode")S.settings.bleMode=S.settings.bleMode==="按需"?"常开":"按需";render();return}const action=actions[el.dataset.action];if(action)action(el)});
+$("screen").addEventListener("click",e=>{if(S.screenOff)return;const el=e.target.closest("button");if(!el||el.disabled)return;if(el.dataset.page){if(el.dataset.page==="metronome"){S.showMetCard=true}if(S.hanoi){S.hanoi.selected=null;S.hanoi.notice="";S.hanoi.confirmReset=false}S.page=el.dataset.page;S.overlay=null;render();return}if(el.dataset.setting){const key=el.dataset.setting;if(key==="timeout"){const a=[30,60,10,0],i=a.indexOf(S.settings.timeout);S.settings.timeout=a[(i+1)%a.length]}if(key==="quality")S.settings.quality=S.settings.quality.startsWith("标准")?"省空间 24kbps":"标准 44kbps";if(key==="beep")S.settings.beep=!S.settings.beep;if(key==="autoRotate")S.settings.autoRotate=!S.settings.autoRotate;if(key==="bleMode")S.settings.bleMode=S.settings.bleMode==="按需"?"常开":"按需";render();return}const action=actions[el.dataset.action];if(action)action(el)});
 $("theme-select").addEventListener("change",e=>selectTheme(e.target.value));
 $("clock-size").onclick=()=>{params.set("clock",params.get("clock")==="72"?"64":"72");history.replaceState(null,"","?"+params.toString());applyTheme()};
 $("scene-select").addEventListener("change",e=>{const q=new URLSearchParams(location.search);q.set("scene",e.target.value);history.replaceState(null,"","?"+q.toString());applyScene(e.target.value)});
@@ -1008,6 +1086,107 @@ $("mac-sync").onclick=()=>{if(S.ble!=="connected"){showToast("请先连接 Mac�
 setInterval(()=>{if(!S)return;if(S.rec&&!S.rec.paused&&!S.rec.failed){S.rec.elapsed+=1;document.querySelectorAll("[data-rec-clock]").forEach(el=>el.textContent=duration(S.rec.elapsed));document.querySelectorAll("[data-bar]").forEach((el,i)=>{const wave=(S.rec.elapsed*7+i*11)%17;el.style.height=Math.min(100,levels[i]+wave-8)+"%"});updateReadout()}if(S.ble==="window"){S.windowRemaining=Math.max(0,S.windowRemaining-1);if(S.windowRemaining===0){S.ble="off";render()}else if(S.page==="sync"){const d=document.querySelector(".sync-description");if(d)d.textContent=`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`}}},1000);
 $("hanoi-play-perfect").onclick=()=>demoHanoiWin(true);
 $("hanoi-play-normal").onclick=()=>demoHanoiWin(false);
+
+// W5-METRO-GATE0 节拍器原型逻辑（对应未来固件纯模型 + 样本游标相位；所有提示走内联反馈条、不弹 toast）
+const MET_BPM_MIN=40,MET_BPM_MAX=208,MET_AMPL_DEG=22,MET_SCALE_Y0=9,MET_SCALE_Y1=103,MET_PLATE_TOP=4,MET_PIVOT_X=72,MET_PIVOT_Y=134,MET_ROD_LEN=126;
+const MET_SCALE_BPMS=[40,42,44,46,48,50,52,54,56,58,60,63,66,69,72,76,80,84,88,92,96,100,104,108,112,116,120,126,132,138,144,152,160,168,176,184,192,200,208];
+const MET_SCENES=["metro","metro-run-accent","metro-run-beat","metro-swing-mid","metro-bpm-edit","metro-bpm-min","metro-bpm-max","metro-meter-6","metro-bell-off","metro-beep-off","metro-recording","metro-interrupted-rec","metro-med-reminder","metro-power-overlay","metro-screen-off","metro-audio-error","widgets-metronome","widgets-metronome-scrolled"];
+function freshMet(){return{bpm:120,beatsPerBar:4,bell:true,vol:1,running:false,phaseBeats:0,beatOffset:0,phaseFrozen:false,stopReason:"",audioError:false}}
+function metroTempoTerm(bpm){return bpm<60?"Largo":bpm<66?"Larghetto":bpm<76?"Adagio":bpm<108?"Andante":bpm<120?"Moderato":bpm<168?"Allegro":"Presto"}
+function metroScalePosIdx(bpm){const b=Math.max(MET_BPM_MIN,Math.min(MET_BPM_MAX,bpm));if(b>=MET_SCALE_BPMS[MET_SCALE_BPMS.length-1])return MET_SCALE_BPMS.length-1;for(let i=0;i<MET_SCALE_BPMS.length-1;i++){const a=MET_SCALE_BPMS[i],c=MET_SCALE_BPMS[i+1];if(b>=a&&b<=c)return i+(b-a)/(c-a)}return 0}
+function metroScaleBpmFromIdx(idx){const i=Math.max(0,Math.min(MET_SCALE_BPMS.length-1,idx)),lo=Math.floor(i),hi=Math.min(MET_SCALE_BPMS.length-1,lo+1);return Math.round(MET_SCALE_BPMS[lo]+(MET_SCALE_BPMS[hi]-MET_SCALE_BPMS[lo])*(i-lo))}
+function metroScaleWinY(bpm){const idx=metroScalePosIdx(bpm);return MET_PLATE_TOP+MET_SCALE_Y0+idx*((MET_SCALE_Y1-MET_SCALE_Y0)/(MET_SCALE_BPMS.length-1))}
+function metroBpmFromWindowY(winY){const yPlate=Math.max(MET_SCALE_Y0,Math.min(MET_SCALE_Y1,winY-MET_PLATE_TOP)),idx=(yPlate-MET_SCALE_Y0)/((MET_SCALE_Y1-MET_SCALE_Y0)/(MET_SCALE_BPMS.length-1));return metroScaleBpmFromIdx(idx)}
+function metroBeatIndex(m){const n=(Math.floor(m.phaseBeats)+m.beatOffset)%m.beatsPerBar;return(n+m.beatsPerBar)%m.beatsPerBar}
+function metroVisual(m){if(!m.running)return{angleDeg:0,beatIndex:0};const angleDeg=MET_AMPL_DEG*Math.cos(Math.PI*m.phaseBeats),beatIndex=metroBeatIndex(m);return{angleDeg,beatIndex}}
+function metroVolLabel(v){return v===0?"低":v===2?"高":"中"}
+function metroStop(reason){const m=S.met;if(m.running){m.running=false;m.phaseBeats=0}m.stopReason=reason||"user";m.beatOffset=0;m.audioError=false;clearInterval(metroTimer);metroTimer=null}
+function metroGuard(){const m=S.met;if(!m||!m.running)return;if(S.page!=="metronome")metroStop("leave");else if(S.screenOff)metroStop("screen");else if(S.rec)metroStop("rec");else if(S.overlay)metroStop(S.overlay==="med-reminder"?"med":"overlay");else if(S.toast)metroStop("overlay")}
+function metWidgetCard(){const m=S.met;return featureCard({page:"metronome",badge:"mint",iconId:"st-metro",title:"节拍器",pill:m.bell?`${m.beatsPerBar} 拍`:"无铃",big:String(m.bpm),sub:"BPM",desc:S.rec?"录音中不可使用 · 可调参数":m.bell?"首拍敲铃 · 录音时不可用":"无铃纯拍 · 录音时不可用",visual:`<span class="w-beats">${Array.from({length:m.beatsPerBar},(_,i)=>`<i class="w-beat${m.bell&&i===0?" accent":""}"></i>`).join("")}</span>`})}
+function metScaleMarksHtml(){let out="";for(let i=0;i<MET_SCALE_BPMS.length;i++){const y=MET_SCALE_Y0+i*((MET_SCALE_Y1-MET_SCALE_Y0)/(MET_SCALE_BPMS.length-1))-0.5,w=i%5===0?14:i%2===0?11:8;if(i%2===0)out+=`<i class="metro-tick" style="right:40px;top:${y.toFixed(2)}px;width:${w}px"></i>`;else out+=`<i class="metro-tick" style="left:40px;top:${y.toFixed(2)}px;width:${w}px"></i>`}return out}
+function metCrownSvg(){let spokes="";for(let i=0;i<12;i++){const a=(i*30-90)*Math.PI/180,x1=55+43*Math.cos(a),y1=55+43*Math.sin(a),x2=55+50*Math.cos(a),y2=55+50*Math.sin(a);spokes+=`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="var(--control-border)" stroke-width="2.5" stroke-linecap="round"/>`}
+  return`<svg class="metro-crown-svg" viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="50" fill="var(--amber-soft)" stroke="var(--line)" stroke-width="1"/>${spokes}</svg>`}
+function metroFeedback(m){if(S.rec)return{cls:"warn",text:"录音中不可使用节拍器"};if(m.audioError)return{cls:"metro-err",text:"音频打开失败，请重试"};if(m.running)return{cls:"",run:true,text:`运行中 · 第 ${metroBeatIndex(m)+1} 拍，共 ${m.beatsPerBar} 拍 · 熄屏即停`};if(m.stopReason==="rec")return{cls:"",text:"已停止 · 因录音中断，未自动恢复"};if(m.stopReason==="screen")return{cls:"",text:"已停止 · 因熄屏中断"};if(m.stopReason==="med")return{cls:"",text:"已停止 · 因提醒中断"};if(m.stopReason==="beep"||m.stopReason==="overlay")return{cls:"",text:"已停止 · 打断后未自动恢复"};return{cls:"",text:m.bell?"拖刻度调速 · 首拍敲铃 · 录音时不可用":"拖刻度调速 · 无铃纯拍 · 录音时不可用"}}
+function metronomePage(){
+  const m=S.met,v=metroVisual(m),fb=metroFeedback(m),vols=metroVolLabel(m.vol),maxB=MET_BPM_MAX,minB=MET_BPM_MIN;
+  const recBtn=S.rec?`<button class="hanoi-head-rec" data-action="open-rec" aria-label="查看录音会话"><span class="hanoi-rec-pill">${icon("mic")}<span>${S.rec.paused?"暂停":"录音"}</span><span data-rec-clock>${duration(S.rec.elapsed)}</span></span></button>`:"";
+  const blocked=!!S.rec&&!m.running;
+  const mainLabel=m.audioError&&!m.running?"重试":m.running?"停止":"开始";
+  const dots=Array.from({length:m.beatsPerBar},(_,i)=>`<i class="metro-dot${m.bell&&i===0?" big":""}${m.running&&i===v.beatIndex?" cur":""}" data-metro-dot="${i}"></i>`).join("");
+  const bellIc=`<span class="metro-bell-ic${m.bell?"":" off"}" title="${m.bell?"首拍敲铃":"无铃纯拍"}">${icon("bell")}</span>`;
+  const winY=metroScaleWinY(m.bpm),rad=v.angleDeg*Math.PI/180,r=MET_PIVOT_Y-winY,wx=MET_PIVOT_X+r*Math.sin(rad),wy=MET_PIVOT_Y-r*Math.cos(rad),tx=MET_PIVOT_X+MET_ROD_LEN*Math.sin(rad),ty=MET_PIVOT_Y-MET_ROD_LEN*Math.cos(rad);
+  return`<section class="view"><div class="page-head hanoi-head metro-head"><button class="back-button" data-page="widgets">${icon("back")}小组件</button><div class="hanoi-head-right metro-head-right"><button class="metro-vol-btn" data-action="metro-vol" aria-label="音量 ${vols}，点击切换"><span class="metro-vol-pill" data-metro-vol>音量 ${vols}</span></button>${recBtn}</div></div><div class="page-content"><div class="metro-wrap"><div class="metro-stage"><div class="metro-window" data-scale-zone="1" role="slider" aria-label="BPM 刻度滑块，上推减速下拉提速" aria-valuemin="${minB}" aria-valuemax="${maxB}" aria-valuenow="${m.bpm}"><div class="metro-plate"><i class="metro-slot"></i>${metScaleMarksHtml()}</div><svg class="metro-pendulum-svg" viewBox="0 0 144 140" aria-hidden="true"><line data-metro-rod x1="${MET_PIVOT_X}" y1="${MET_PIVOT_Y}" x2="${tx.toFixed(2)}" y2="${ty.toFixed(2)}" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/></svg><i class="metro-weight" data-metro-weight style="transform:translate(${(wx-10).toFixed(2)}px,${(wy-6).toFixed(2)}px)"></i><i class="metro-pivot-cap"></i></div><div class="metro-readout"><div class="metro-bpm-num" data-metro-bpm>${m.bpm}</div><div class="metro-term-line"><b class="metro-unit">BPM</b><span class="metro-term" data-metro-term>${metroTempoTerm(m.bpm)}</span></div><div class="metro-dots-row">${bellIc}<span class="metro-dots" data-metro-dots>${dots}</span></div></div><button class="metro-crown-btn ${m.running?"run":"idle"}${blocked?" blocked":""}" data-action="metro-toggle" aria-pressed="${m.running}" aria-label="${mainLabel}节拍器">${metCrownSvg()}<span class="metro-crown-cap">${mainLabel}</span></button></div><div class="hanoi-feedback metro-feedback ${fb.cls}" aria-live="polite">${fb.run?'<i class="metro-run-dot"></i>':""}<span class="hanoi-fb-text" data-metro-fb>${fb.text}</span></div><div class="hanoi-diff-row metro-bpm-row">${[["-10",-10],["-1",-1],["+1",1],["+10",10]].map(([t,d])=>`<button class="hanoi-btn metro-btn" data-action="metro-bpm" data-delta="${d}" ${(d<0&&m.bpm<=minB)||(d>0&&m.bpm>=maxB)?"disabled":""}>${t}</button>`).join("")}</div><div class="hanoi-diff-row metro-meter-row" style="grid-template-columns:repeat(5,1fr)">${[[0,"无铃"],[2,"2 拍"],[3,"3 拍"],[4,"4 拍"],[6,"6 拍"]].map(([val,label])=>`<button class="hanoi-btn metro-btn${(val===0?!m.bell:m.bell&&m.beatsPerBar===val)?" active":""}" data-action="metro-meter" data-beats="${val}" aria-pressed="${(val===0?!m.bell:m.bell&&m.beatsPerBar===val)}">${label}</button>`).join("")}</div></div></div></section>${nav("widgets")}`;
+}
+let metroDragPointer=null,metroDragMoved=false,metroSuppressClick=false;
+function metroPaintDynamic(){
+  if(!S||S.page!=="metronome")return;
+  const m=S.met,v=metroVisual(m),stage=document.querySelector(".metro-window");if(!stage)return;
+  const winY=metroScaleWinY(m.bpm),rad=v.angleDeg*Math.PI/180,r=MET_PIVOT_Y-winY,wx=MET_PIVOT_X+r*Math.sin(rad),wy=MET_PIVOT_Y-r*Math.cos(rad),tx=MET_PIVOT_X+MET_ROD_LEN*Math.sin(rad),ty=MET_PIVOT_Y-MET_ROD_LEN*Math.cos(rad);
+  const rod=document.querySelector("[data-metro-rod]");if(rod){rod.setAttribute("x2",tx.toFixed(2));rod.setAttribute("y2",ty.toFixed(2))}
+  const wt=document.querySelector("[data-metro-weight]");if(wt)wt.style.transform=`translate(${(wx-10).toFixed(2)}px,${(wy-6).toFixed(2)}px)`;
+  document.querySelectorAll("[data-metro-dot]").forEach((el,i)=>{const on=m.running&&i===v.beatIndex;el.classList.toggle("cur",on)});
+  const fbText=document.querySelector("[data-metro-fb]");if(fbText&&m.running){const want=`运行中 · 第 ${v.beatIndex+1} 拍，共 ${m.beatsPerBar} 拍 · 熄屏即停`;if(fbText.textContent!==want)fbText.textContent=want}
+}
+let metroLastTickMs=0;
+function metroAfterRender(){
+  clearInterval(metroTimer);metroTimer=null;
+  if(!S)return;
+  if(S.scene==="widgets-metronome-scrolled"){const l=$("widget-list");if(l)l.scrollTop=l.scrollHeight}
+  const m=S.met;
+  if(m&&m.running&&!m.phaseFrozen&&S.page==="metronome"&&!S.screenOff&&!S.overlay){
+    metroLastTickMs=performance.now();
+    metroTimer=setInterval(()=>{
+      if(!S||!S.met.running||S.page!=="metronome"||S.screenOff||S.overlay){metroGuard();if(!S.met.running)render();return}
+      const now=performance.now(),dt=Math.min(100,now-metroLastTickMs);metroLastTickMs=now;
+      S.met.phaseBeats+=dt*S.met.bpm/60000;
+      if(S.met.phaseBeats>1e7)S.met.phaseBeats-=Math.floor(S.met.phaseBeats/S.met.beatsPerBar)*S.met.beatsPerBar;
+      metroPaintDynamic();
+    },33);
+  }
+}
+function applyMetScene(name){
+  if(!MET_SCENES.includes(name))return;
+  const m=S.met;
+  if(name==="widgets-metronome"||name==="widgets-metronome-scrolled"){S.page="widgets";S.showMetCard=true;S.showHanoiCard=true;return}
+  S.page="metronome";S.showMetCard=true;S.showHanoiCard=true;
+  const frozen=params.get("capture")==="screen";
+  if(name==="metro-run-accent"){m.running=true;m.phaseBeats=0;m.phaseFrozen=frozen}
+  else if(name==="metro-run-beat"){m.running=true;m.phaseBeats=1;m.phaseFrozen=frozen}
+  else if(name==="metro-swing-mid"){m.running=true;m.phaseBeats=0.58;m.phaseFrozen=frozen}
+  else if(name==="metro-bpm-edit")m.bpm=137;
+  else if(name==="metro-bpm-min")m.bpm=MET_BPM_MIN;
+  else if(name==="metro-bpm-max")m.bpm=MET_BPM_MAX;
+  else if(name==="metro-meter-6"){m.beatsPerBar=6;m.bell=true}
+  else if(name==="metro-bell-off"){m.bell=false;m.beatsPerBar=4}
+  else if(name==="metro-beep-off"){S.settings.beep=false;m.running=true;m.phaseBeats=0;m.bell=true;m.beatsPerBar=4;m.phaseFrozen=frozen}
+  else if(name==="metro-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
+  else if(name==="metro-interrupted-rec"){m.stopReason="rec";m.bpm=128}
+  else if(name==="metro-med-reminder"){m.stopReason="med";S.overlay="med-reminder";S.med.slots[0].promptCount=1}
+  else if(name==="metro-power-overlay"){m.stopReason="overlay";S.overlay="power"}
+  else if(name==="metro-screen-off"){m.stopReason="screen";S.screenOff=true}
+  else if(name==="metro-audio-error"){m.audioError=true;m.stopReason="audio"}
+}
+Object.assign(actions,{
+  "metro-toggle":()=>{const m=S.met;if(m.running){metroStop("user");render();return}
+    if(S.rec){render();return}
+    if(m.audioError){m.audioError=false}
+    m.running=true;m.phaseBeats=0;m.beatOffset=0;m.phaseFrozen=false;m.stopReason="";render()},
+  "metro-bpm":el=>{const d=Number(el.dataset.delta)||0,m=S.met;m.bpm=Math.max(MET_BPM_MIN,Math.min(MET_BPM_MAX,Math.round(m.bpm)+d));if(m.running)m.phaseFrozen=false;render()},
+  "metro-meter":el=>{const val=Number(el.dataset.beats),m=S.met;if(val===0)m.bell=false;else if([2,3,4,6].includes(val)){m.beatsPerBar=val;m.bell=true}if(m.running){const nextP=Math.floor(m.phaseBeats)+1;m.beatOffset=((-nextP)%m.beatsPerBar+m.beatsPerBar)%m.beatsPerBar;m.phaseFrozen=false}render()},
+  "metro-vol":()=>{const m=S.met;m.vol=(m.vol+1)%3;const pill=document.querySelector("[data-metro-vol]");if(pill)pill.textContent=`音量 ${metroVolLabel(m.vol)}`;const btn=document.querySelector(".metro-vol-btn");if(btn)btn.setAttribute("aria-label",`音量 ${metroVolLabel(m.vol)}，点击切换`)}
+});
+function metroScaleEventBpm(e){const zone=document.querySelector("[data-scale-zone]");if(!zone)return null;const r=zone.getBoundingClientRect(),scale=r.width/144||1,winY=(e.clientY-r.top)/scale;return metroBpmFromWindowY(winY)}
+$("screen").addEventListener("pointerdown",e=>{if(!S||S.page!=="metronome"||S.screenOff)return;const z=e.target.closest("[data-scale-zone]");if(!z)return;metroDragPointer=e.pointerId;metroDragMoved=false;try{$("screen").setPointerCapture(e.pointerId)}catch(_){}const b=metroScaleEventBpm(e);if(b!==null&&b!==S.met.bpm){S.met.bpm=b;metroDragMoved=true;render()}});
+$("screen").addEventListener("pointermove",e=>{if(metroDragPointer===null||e.pointerId!==metroDragPointer||!S||S.page!=="metronome")return;const b=metroScaleEventBpm(e);if(b!==null&&b!==S.met.bpm){S.met.bpm=b;metroDragMoved=true;if(S.met.running)S.met.phaseFrozen=false;render()}});
+function metroEndDrag(e){if(metroDragPointer===null||e.pointerId!==metroDragPointer)return;metroDragPointer=null;try{$("screen").releasePointerCapture(e.pointerId)}catch(_){}if(metroDragMoved){metroSuppressClick=true;setTimeout(()=>{metroSuppressClick=false},80)}}
+$("screen").addEventListener("pointerup",metroEndDrag);
+$("screen").addEventListener("pointercancel",metroEndDrag);
+$("screen").addEventListener("click",e=>{if(metroSuppressClick){e.stopPropagation();e.preventDefault()}},true);
+$("metro-anim-toggle").onclick=()=>{if(!S||S.page!=="metronome"){applyScene("metro-run-accent")}const m=S.met;if(!m.running){if(S.rec){render();return}m.running=true;m.phaseBeats=0;m.beatOffset=0;m.stopReason="";m.phaseFrozen=false}else m.phaseFrozen=!m.phaseFrozen;render()};
+$("metro-med-now").onclick=()=>{if(S.met.running)metroStop("med");S.overlay="med-reminder";S.med.slots[0].promptCount=1;render()};
+$("metro-beep-toggle").onclick=()=>{S.settings.beep=!S.settings.beep;render()};
+
+
 initHanoiFxPool();
 applyScene(params.get("scene")||"home");
 </script>

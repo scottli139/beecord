@@ -9,6 +9,7 @@
 > 2026-12-23（H1 提升为正式原型 home 基线）：用户明确指令“把 H1 提升为正式原型 home 基线”。原型已把 H1 合并为唯一的 `home()` 主渲染器，`home` 与 6 个 `home-*` 核心主页场景全部使用 H1 布局和生产五项导航（核心场景仍为 30 个，未增删场景数）；其余 23 个非主页核心场景保持原基线。6 张正式主页基线 PNG 已重拍覆盖（见 §4.8-D）。**仍只改 HTML 原型、截图与文档，生产固件未改**。
 > 2026-12-24（三部分随固件发布）：**首页 H1、W1 贴纸卡／通用多卡列表、汉诺塔与 L3 静音通关特效已随 2.16 固件 `0.5.11` / build `642` 发布**（发布说明见 `releases/v0.5.11.md`；测试与线上 OTA 记录见 `TESTING.md`）。下方 2026-12-17～12-24 各条保留为对应日期存档，与本条不一致处以本条为准。
 > 2026-12-24（三部分固件开发主线落地）：实施计划经用户确认后，**首页 H1、W1 贴纸卡／通用多卡列表、汉诺塔模型／游戏页／贴纸入口卡／L3 静音限时通关特效**已全部实现到开发主线固件（2.16；2.06 无新增页面或符号），本地分次提交（未 push、未发版）。宿主测试、LVGL 仿真 scenes/themes/flows、截图逐张对照读图与 ASan 全部通过（见 [`TESTING.md`](TESTING.md) §2.29～§2.31）；**L4 实机验收在 Phase 5 统一进行，当前已发布正式版仍为 `0.5.10`（主页旧版、小组件页仅 W1 旧卡）**。下文各节中较早的“生产固件未改／计划评审阶段”字样均为对应日期存档，以本条最新进度为准。
+> 2026-12-24（节拍器 W5 Gate 0 原型评审稿）：参考 GitHub issue #34 与方猫boom 机械节拍器原理视频，新增**机械风节拍器（候选 W5）** Gate 0 HTML 原型（§4.9、§6.5、§8.6，共 18 场景与 54 张三主题截图，贴纸 `st-metro.svg`）。设计融入刻度滑块（上推减速下拉提速）、双排刻度牌中缝摆杆（两端换向发声）、铃拉杆五档 `无铃/2/3/4/6 拍`（对应机械拉杆 `0/2/3/4/6`）与发条旋钮主钮；不模拟机械误差、音量不可调或发条耗尽。**本轮只改 HTML 原型、贴纸 SVG、截图与文档，固件／仿真器代码未写，生产小组件页仍为 W1＋汉诺塔两卡**；固件开发须用户看图评审拍板后明确下令。
 > 配套原型：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)（单文件 HTML，无外部依赖）。
 > 适用目标：ESP32-S3-Touch-AMOLED-2.16，480×480 AMOLED，定位为**桌面摆件／桌面录音终端**。
 > 本文记录已确认的核心交互，并单独保存未确认的小组件草案；不代表 2.16 整板已经通过硬件验收。当前 2.06 是既有手表基线，2.16 核心桌面已落地并进入实机验证。
@@ -256,6 +257,90 @@
   - `prototype-desktop-home-low-graphite.png`（`?scene=home-low&theme=graphite&capture=screen`）
   - `prototype-desktop-home-clock72-porcelain.png`（`?scene=home&theme=porcelain&clock=72&capture=screen`；`72px` 仍只是原型早期对照参数，生产默认时间仍为 `64px`）
 
+### 4.9 节拍器（候选 W5 · 机械风，Gate 0 原型评审稿，未授权固件开发）
+
+> **状态**：2026-12-24 用户提出准备启动小组件“节拍器”，要求参考 GitHub issue #34 与方猫boom 机械节拍器原理拆解视频（`BV1hs4y1Z7mE`）融入机械元素与风格。本节为 **Gate 0 HTML 原型评审稿**（18 个场景见 §8.6，图版见 §6.5），令牌与 LVGL 映射见 [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) §3A.3。**仅改 HTML 原型与文档，固件／仿真器代码未写**；只有用户看图确认并明确下达固件开发指令后才进入实现。
+
+#### A. 定位、入口卡与三卡列表
+
+- **定位与边界**：2.16 桌面摆件上的练习／定拍工具，录音仍是核心；仅 2.16 本地运行，不进 2.06、不改 Studio 与 BuzzLink 协议。候选编号 **`W5`**（不占未确认的 `W2 电源`／`W3 水平仪` 编号），归**提醒／工具类**，排序 **`W1 吃药打卡 → 节拍器 → 汉诺塔`**（工具在前、娱乐在后）。
+- **入口卡（五槽 Feature Card，`432×126`）**：`badge.mint` 薄荷徽章＋原创机械节拍器贴纸 `st-metro`（琥珀金字塔机身、象牙刻度牌、银灰滑块、金铃与拉杆）；标题 `节拍器`；`pill` 为 `N 拍`（`accent_first` 开，如 `4 拍`）或 `无铃`（关）；状态行大号 `${bpm}`＋`BPM`；右侧 `Visual` 为 **`WCARD_VIS_BEATS` 静态拍点**（`beats_per_bar` 颗 `8×8` 圆点、间距 `8`，首拍在铃档下用 `D_ACCENT` 实心、其余灰点，无铃档全灰等径；6 拍总宽 `88px ≤ 96px`）；说明行按真实状态三选一：
+  - 录音／暂停中：`录音中不可使用 · 可调参数`
+  - 非录音且铃开：`首拍敲铃 · 录音时不可用`
+  - 非录音且无铃：`无铃纯拍 · 录音时不可用`
+  - 列表页显示节拍器卡时它必已停止（离开详情页即停），卡面与 `Visual` 均为静态，不画虚假的摆杆动画或“运行中”徽章。
+- **三卡列表首次落地规则**：插入后共 3 张卡，进入 `DESIGN_SYSTEM.md` §3A.1-C.4 的 ≥3 卡分支：纵向滚动（`LV_DIR_VER`）、间距 `8px`、页头副标题 `3 项`、页脚文案 `录音优先 · 向下滚动查看更多 · 提醒规则不变` 移入列表末尾随内容滚动、第 3 张汉诺塔卡露出 `48px`（经典 `56px`）完整标题行；列表底距底部导航顶 `12px`。原型已验证滚到底后点第 3 张汉诺塔卡正常进入游戏详情。
+
+#### B. 详情页布局（480×480，底部“小组件”高亮）
+
+- **页头**：左上 `‹ 小组件` 返回；右侧依次为 **音量胶囊按钮**（高 `48` 透明热区＋`34px` `card2` 视觉胶囊，文案 `音量 低/中/高`）和（录音存在时的）**红色录音胶囊**（`34px` 视觉胶囊＋`48px` 热区，麦克风图标＋`录音`／`暂停`＋等宽 `mm:ss`，点击只进入录音会话页查看，不在胶囊上停录）。无录音时只有音量胶囊靠右；录音与音量并存时间距 `8px`、互不重叠（原型实测音量按钮宽 `66.4px` modern／`63.2px` classic）。
+- **主仪表卡 `.metro-stage`**（`flex:1`，高 `164px` modern／`172px` classic，圆角 `14`）：三栏并排、间距 `8px`：
+  1. **左：摆杆刻度窗 `144×140`（可拖调速热区）**：`amber_soft` 暖玉／深铜色圆角刻度牌＋中央中缝槽＋左右双排 39 档长短刻度线（每 5 档长刻度 `14px`、偶数中刻度 `11px`、奇数短刻度 `8px`）＋底部圆心支点轴帽；**不印 10px 小数字**以免滑块摆动遮挡，数字由右侧大读数承担。摆杆为底部支点 `(72,134)` 向上的深色 3px 圆头杆，**黄铜色滑块块（`20×12`）夹在杆上**并随杆一起摆动；滑块静止垂中时的纵向位置精确对准当前 BPM 对应的刻度线高度。
+  2. **中：大读数与拍点列 `136×140`**：大号 **`120`**（56px `FONT_TIMER` 等宽数字）＋下一行 `BPM` 与意大利速度术语（铜金色 `D_NOTICE_TEXT`）＋下一行 **2px 线性小铃图标＋拍点圆组**。拍点圆规则：当前拍点亮（`D_ACCENT` 实心），其余为空心灰环；`accent_first=true` 时首拍 `14×14` 大圆、其余 `10×10` 小圆；`accent_first=false`（无铃）时全部 `10×10` 等大且小铃图标转灰，大小不再暗示首拍重音。
+  3. **右：发条旋钮主按钮 `110×110`**：外圈暖色圆盘＋12 根静态刻度辐条、内圆盖大字 `开始`／`停止`（运行中）／`重试`（音频打开失败后）。整 `110×110` 均为按钮热区（内部装饰对象零吞点击）。
+- **其下三块（与汉诺塔控件节奏一致）**：`32px` 内联反馈条（唯一反馈渠道，不用 toast）→ `48px` BPM 微调行（`-10`／`-1`／`+1`／`+10`，间距 `8`、实测各宽 `102px`）→ `48px` 铃拉杆行（`无铃`／`2 拍`／`3 拍`／`4 拍`／`6 拍`，间距 `8`、实测各宽 `80px`）。所有按钮触控尺寸均 `>48×48px`。
+
+#### C. 参数、机械操作隐喻与音色映射
+
+| 项目 | 规则（与当前 HTML 原型代码一致） |
+|---|---|
+| BPM 范围与步进 | 整数 **`40–208`**（原型默认按经典机械节拍器 39 刻度上限 `208` 定稿；是否放宽到 `240` 见 `WIDGETS_AMOLED_2_16.md` §6A.3 决策清单）。微调按钮 `-10/-1/+1/+10` 直接加减并夹紧到 `[40, 208]`；到 `40` 时 `-10/-1` 原生禁用（`disabled`／`LV_STATE_DISABLED`，不派点击），到 `208` 时 `+10/+1` 原生禁用 |
+| 刻度窗拖动／点按 | 按下或拖动窗内任意位置，触点纵坐标按 39 档刻度分段线性逆映射为整数 BPM（夹紧 `40–208`），松手即停在该值；**上推（向牌顶）减速、下拉（向牌底）提速**。`PRESSED` 与 `PRESSING` 连续生效，拖动结束后抑制紧随的合成 `click` 防二次跳变。运行中拖动同样生效（下一拍点生效，不打断流） |
+| 铃拉杆五档 ↔ 模型字段 | 模型字段保持 `beats_per_bar ∈ {2,3,4,6}` 与 `accent_first: bool` 正交存储（与 issue #34 一致）：按钮 `无铃` 设 `accent_first=false`（保留当前 `beats_per_bar`，首次默认 `4`，拍点仍按该拍数循环但等大无重音、不敲铃）；按钮 `N 拍`（`2/3/4/6`）同时设 `beats_per_bar=N` 与 `accent_first=true`。按钮选中态恒恰好 1 个，卡面 `pill` 同步显示 `N 拍` 或 `无铃` |
+| 运行中改参数生效点 | 调 BPM／滑块：在**下一未写入拍点**采用新间隔，已进入 DMA 的残余 PCM 自然排干，不补拍不突变，连续相位不倒退。改铃档／拍号：在**下一拍点边界**把小节拍序归为新小节第 `1` 拍（首拍立即敲铃），**连续摆动相位 `phaseBeats` 保持不变**（摆杆角度无跳变），用 `bar_beat_offset`（下一整数边界满足 `(next_beat + offset) % new_bar == 0`）实现，公式原型已验证 |
+| 音量三档 | 点击页头音量胶囊循环 **`中 → 高 → 低 → 中`**（`vol` 初值 `1` 中，`0` 低、`2` 高）。音量映射扬声器输出音量（`esp_codec_dev_set_out_vol` 在会话 `open` 后或运行中节流安全点设置，不每拍写 I²C）；改音量只原地更新胶囊文字，**不弹 toast、不打断运行** |
+| 速度术语显示（纯展示参考） | 按当前 BPM 7 档映射 ASCII 意大利术语（复用现有拉丁字形，零 CJK 新增）：`40–59 Largo`、`60–65 Larghetto`、`66–75 Adagio`、`76–107 Andante`、`108–119 Moderato`、`120–167 Allegro`、`168–208 Presto`（区间左闭右开，边界值归属高档） |
+| 机械音色（Gate 1 实机试听定稿参数） | 普通拍为约 `20ms` 短促金属／木质感敲击“哒”（宽带瞬态＋非谐波泛音快衰减，非电子正弦 beep）；铃档首拍为约 `80ms` 内收干的黄铜铃“铛”（铃响尾音绝不盖住下一拍）。`无铃` 档每拍均为同一“哒”声。声音来自预合成 PCM `memcpy` 播放，时基为 16 kHz I²S 样本序号（余数累加零长期漂移） |
+| 发条上弦／限位的诚实边界 | 发条旋钮仅作外观与一键启停隐喻：**不模拟发条走完自动停、不模拟上弦条进度、不模拟机械误差、不做音量锁定** |
+
+#### D. 摆杆运动与拍点同步公式（纯逻辑、宿主可测）
+
+- 定义连续拍相位 `phaseBeats`（单位：拍；开始运行时从 `0` 起步）。理想简谐摆角 **`θ(φ) = 22° · cos(π · φ)`**：`φ=0` 时在右极位 `+22°` 并发第 1 拍，`φ=0.5` 过中缝（`θ=0`）向左侧去，`φ=1` 到左极位 `-22°` 发第 2 拍——**一拍＝半个来回（从左极到右极或反之），每个拍点恰好落在换向极位**（对应擒纵机构在两端释放发声）。全周期（左右各一次）为 `120/bpm` 秒（如 `120 BPM` 时拍间隔 `0.5s`、全摆周期 `1.0s`），与视频演示一致。
+- **当前拍点亮序号**：`beatIndex = (floor(phaseBeats) + bar_beat_offset) mod beats_per_bar`（取非负余数）。即第 `n` 拍发声点亮后**保持亮到下一拍发声前**（练琴时余光能一直看清当前第几拍，而不是一闪即灭）；发声与切拍瞬间严格重合。固件中 `phaseBeats` 不独立计时累加，而由音频样本游标估计值 `(written_samples - dma_lead_samples) / (960000 / bpm)`（对连续调速段按已排样本累计折算）推导；停止时 `phaseBeats` 与 `bar_beat_offset` 归零、摆杆垂中 `θ=0`、无当前拍点亮。
+- 原型在浏览器评审模式（不带 `capture=screen`）下用 `33ms` 定时器真实推进 `phaseBeats` 并原地更新摆线端点／滑块位移／拍点 class；带 `capture=screen` 截图时预设运行场景冻结在场景指定相位（`metro-run-accent` `φ=0`、`metro-run-beat` `φ=1`、`metro-swing-mid` `φ=0.58`）保证截图确定性，用户在预览页点“开始”或面板“切换摆杆动态／静态帧”即可看真实摆动。
+
+#### E. 录音硬互斥、全局提示音独立发声（5B 已拍板）与打断矩阵
+
+完全继承 issue #34 §2 的硬规则——**录音与节拍器硬互斥，录音绝对优先；不做“录音中静音继续跑”或“录音中带视觉节拍”折中**。录音侧占用 `rec_busy_or_starting` 包含：`buzz_recorder_state() != IDLE`（含暂停）／`ui_rec_is_cue_wait()` 起录提示窗口／起录命令投递至状态切换间的原子起录占用标志。
+
+| 触发 | 行为（原型均已用真实指针路径验证） |
+|---|---|
+| 节拍器运行中按 KEY3 单击开录、或从页面发起开录、或串口 `rec start` | **先同步停止节拍器并确认扬声器 close，再进入原开录流程**（串口绕过 `ui_rec` 的路径在 `buzz_recorder_start()` 内做幂等兜底）；原 KEY3 单击启停／双击暂停继续／长按 1.5s 标记语义不变。模型落 `stop_reason=RECORDING` |
+| 录音中或暂停中进入节拍器页并点“开始” | **拒绝启动**：模型 `start` 入口自身检查占用并返回 `BLOCKED_REC`；页头显示红色录音胶囊，主钮视觉降透明（`.blocked`）但**仍可点击以解释原因**，反馈条常驻 `录音中不可使用节拍器`；不弹 toast、不开扬声器。参数（BPM／铃档／音量）**允许预调** |
+| 主按钮禁用口径（明确二选一写死） | **采用“允许点击＋页内解释”口径**：**录音阻断时**不加原生 `disabled`，主钮保留 `110×110` 热区与 `.blocked` 降透明样式，点击只刷新页内反馈条说明原因（不启动、不响、不弹 toast）；音频打开失败时主钮显示 `重试` 且**不降透明**，点击执行重试启动。仅 BPM 微调按钮到 `40`／`208` 硬边界时使用原生 `disabled`（与汉诺塔撤销／难度禁用惯例一致） |
+| 设置里「提示音」总开关切换 | **不影响节拍器**（5B 独立发声）：总开关从开切到关、或从关切到开，正在运行的节拍器**不停止、不中断相位、不弹 toast**，未运行时节拍器仍可正常点开始发声。该开关仅继续控制 `beep_play` 的系统事件提示音 |
+| 录音停止／异常停止／取消暂停后 | 节拍器保持 `STOPPED`，**绝不自动恢复、不补拍**；参数（含运行前设定的 BPM）保留。若用户回到节拍器页时 `stop_reason` 为录音打断且录音已结束，反馈条显示 `已停止 · 因录音中断，未自动恢复` |
+| 用药提醒到点 | 节拍器立即停止让出扬声器（`stop_reason=MED_REMINDER`），提醒两声提示音与 `lv_layer_top` 三选浮层正常播放／显示；处理完提醒后节拍器不自动续播、参数保留 |
+| 关机警告／格式化／存储或系统错误／OTA 浮层／低电保护／可见 toast／切换主题 | 统一收敛到 `metro_stop` 立即停止并画静态帧（`stop_reason` 为 `OVERLAY` 等，文案 `已停止 · 打断后未自动恢复`），关闭浮层或换肤后不自动恢复；同时播放节拍器时若其他模块 `beep_play` 提示音响起，经 `beep_play` 流会话仲裁先抢占节拍器（`stop_reason=BEEP_PREEMPT`）再播提示音，不叠音、不续播 |
+| 离开详情页（底部导航、返回小组件、进录音会话、PWR 双击回桌面等） | **立即自动停止**（`stop_reason=LEAVE_PAGE`），首版不做跨页后台打拍；参数在 RAM 保留，重新进入显示静态停止态与上次参数 |
+
+**内联反馈条文案与显示优先级（从高到低，第一命中者显示；全部常驻不自动消失）**：
+
+1. `S.rec` 活跃（录音或暂停）：`warn` 琥珀浅底＋铜字 **`录音中不可使用节拍器`**。
+2. 本次音频打开失败（`audioError`）：`danger` 浅红底＋红字 **`音频打开失败，请重试`**。
+3. 运行中：透明底＋左侧 `8×8` `D_ACTION` 小圆点＋正文 **`运行中 · 第 ${b} 拍，共 ${n} 拍 · 熄屏即停`**（注意用“第 b 拍，共 n 拍”而非易与拍号混淆的 `b/n` 写法）。
+4. 非运行且有打断原因：`rec` → **`已停止 · 因录音中断，未自动恢复`**；`screen` → **`已停止 · 因熄屏中断`**；`med` → **`已停止 · 因提醒中断`**；`beep`／`overlay` → **`已停止 · 打断后未自动恢复`**。其中 `beep`（`stop_reason=BEEP_PREEMPT`）专指**确有系统 `beep_play` 提示音实际播放并抢占扬声器**（仅在全局提示音总开关为开且录音不抑制该提示音时发生），与总开关被关闭无关。`LEAVE_PAGE` 与手动停止 `USER` 统一归入下方常态组（离开页时用户本就不在页内）。
+5. 默认常态（含手动停止、离开页重进无中断原因）：铃开 **`拖刻度调速 · 首拍敲铃 · 录音时不可用`**；无铃 **`拖刻度调速 · 无铃纯拍 · 录音时不可用`**。
+
+**“提示音”全局开关口径（2026-12-24 用户已拍板 `5B`：独立发声）**：节拍器**不读取、不服从**设置里的 `提示音` 总开关 `beep_is_enabled()`——总开关关闭时节拍器照常可启动运行，运行中切换总开关也不打断。安全性由**录音硬互斥**独立保证：节拍器只允许在 `rec_busy_or_starting == false` 时发声，一旦发起开录（触控／KEY3／串口）必先停净节拍器并关扬声器再开录，因此独立发声不会把节拍声录进文件。系统 `beep_play` 事件音自身仍按 `beep_is_enabled()` 规则决定是否发声（例如总开关关时用药提醒只弹浮层不响铃；浮层若弹出仍按视觉打断矩阵停节拍器）。原型模型／UI 层不再调用 `beep_is_enabled()` 门控节拍器，底层 PCM 流引擎也不把 `beep_is_enabled()` 作为开流条件。
+
+#### F. 熄屏与低功耗策略（原型默认方案 A）
+
+原型采用 **方案 A：运行期临时保亮屏，手动 PWR 熄屏即停**：
+
+- 运行期间由 `screen_pwr` 的**节拍器会话保亮持有位**暂缓 30s（或用户配置的 10/60s）自动熄屏，**不修改持久化 `SETTINGS_SCREEN_OFF_S`**，也不调 `trigger_activity`；因此用户设置里的“熄屏时间”数值保持不变。
+- 运行中手动按 PWR 熄屏：**立即停止节拍器**（`stop_reason=SCREEN_OFF`）并熄屏黑层置顶（触控全部落在黑层，页内按钮收不到点击）；再按 PWR 唤醒后留在节拍器页、参数原样保留、反馈条显示 `已停止 · 因熄屏中断`，**不自动恢复发声**，且不再持有保亮位。
+- 停止（手动停止或任何打断）后立即释放保亮持有位，恢复用户原有自动熄屏倒计时；到点正常熄屏进入 `lvlp` LVGL 暂停与满足条件后的 3s 空闲关麦与 TX 静默。若未来改选方案 B（熄屏纯音频续播＋最长时长兜底），需按 issue #34 §5 另做低功耗 `audio_busy` 与长稳回归评审。
+
+#### G. 参数持久化建议（原型当前 RAM 保留；NVS 策略待拍板）
+
+- 原型内：`bpm / beats_per_bar / accent_first(bell) / vol` 跨页面切换保留在模型内存，离开页只停运行不清参数（已实测返回再进保留 `6 拍` 或 `137 BPM`）。
+- 固件推荐默认：**停止或离开详情页时合并写一次 NVS**（将 `bpm(u8 偏移或 u16)`、`beats_per_bar`、`accent_first`、`vol` 打包为单个 `u32` 配置字一次写入 `bee_cfg`，键名如 `metro_cfg`），**运行中连点 `-1/+1` 或拖动滑块绝不逐次写 NVS**；NVS 写失败保留 RAM 运行值并在下次停止／离页时重试，不打断练琴也不弹错误 toast。若用户倾向首版零 NVS 写（纯 RAM-only、重启回 `120/4拍/铃开/中音量`），亦可一键收窄。
+
+#### H. 首版非目标
+
+2.06 页面或入口；Studio 远程控制与 BuzzLink 新协议；跨页／后台持续打拍；Tap Tempo、三连音／附点／复合拍细分、自定义节奏编辑器、音色包下载；排行榜、streak、L2／L3 庆祝纸屑或通关音效；任何打断后的自动恢复；跨页仍跑的摆杆定时器。
+
 ## 5. 格式化、异常与电源
 
 | 场景 | 桌面端表现 |
@@ -369,6 +454,36 @@
 - [三卡未滚动预览（暖瓷：W1→电源预览→汉诺塔，`3 项` 副标题与 48px 下卡标题行露出）](images/prototype-desktop-widgets-three-preview-porcelain.png)
 - [四卡滚到底预览（石墨：滚动到底显示 W3 预览、汉诺塔与列表末尾页脚，不压导航）](images/prototype-desktop-widgets-four-preview-scrolled-graphite.png)
 
+### 6.5 节拍器 W5 机械风原型图版（Gate 0 评审稿，非固件、非实机、未上线）
+
+> 以下图片均来自 `prototype/desktop-2.16.html` 的 480×480 逻辑屏、2× 输出（960×960），已逐张读图确认无乱码、无裁切、无重叠；全部 18 场景 × 3 主题共 **54 张**已存 `docs/images/`（命名 `prototype-desktop-<scene>-<theme>.png`，场景 ID 与文件名见 §8.6）。**当前固件未实现节拍器**，图片仅作设计评审素材；若后续用于 README 或微雪页面，须遵守 `DESIGN_SYSTEM.md` §3A.1-H／§3A.3 标注“原型设计预览，非当前正式固件界面”，且 W5 未上线前不得列入已交付功能图。
+
+![节拍器默认停止态（暖瓷：刻度牌＋滑块＋发条旋钮主钮）](images/prototype-desktop-metro-porcelain.png)
+
+![节拍器运行第 1 拍重音（暖瓷：右极位摆杆＋首拍大圆点亮）](images/prototype-desktop-metro-run-accent-porcelain.png)
+
+![节拍器运行第 2 拍（暖瓷：左极位摆杆＋第 2 拍点亮）](images/prototype-desktop-metro-run-beat-porcelain.png)
+
+![节拍器运行第 1 拍（石墨：右极位、暖铜刻度牌对比）](images/prototype-desktop-metro-run-accent-graphite.png)
+
+![铃拉杆 6 拍档（暖瓷：6 个拍点、1 大 5 小）](images/prototype-desktop-metro-meter-6-porcelain.png)
+
+![无铃纯拍档（石墨：拉杆 0 档、拍点等大、小铃转灰）](images/prototype-desktop-metro-bell-off-graphite.png)
+
+![录音中阻断（暖瓷：页头录音胶囊与音量并存、内联反馈不弹 toast）](images/prototype-desktop-metro-recording-porcelain.png)
+
+![音频打开失败重试（石墨：内联报错＋主钮“重试”）](images/prototype-desktop-metro-audio-error-graphite.png)
+
+![小组件三卡首屏（暖瓷：W1 → 节拍器 → 汉诺塔，3 项与第 3 卡标题行露出）](images/prototype-desktop-widgets-metronome-porcelain.png)
+
+![小组件三卡滚到底（暖瓷：汉诺塔完整可见、列表内页脚不压导航）](images/prototype-desktop-widgets-metronome-scrolled-porcelain.png)
+
+其余代表状态链接（均已存 `docs/images/`，各含 `-porcelain`／`-graphite`／`-classic` 三后缀）：
+
+- 边界与调速：`metro-bpm-edit`（137 BPM）· [`metro-bpm-min` 暖瓷](images/prototype-desktop-metro-bpm-min-porcelain.png) · [`metro-bpm-max` 经典](images/prototype-desktop-metro-bpm-max-classic.png) · [`metro-swing-mid` 石墨](images/prototype-desktop-metro-swing-mid-graphite.png)
+- 中断与系统态：[`metro-interrupted-rec` 经典](images/prototype-desktop-metro-interrupted-rec-classic.png) · [`metro-beep-off` 暖瓷](images/prototype-desktop-metro-beep-off-porcelain.png) · [`metro-med-reminder` 暖瓷](images/prototype-desktop-metro-med-reminder-porcelain.png) · [`metro-power-overlay` 石墨](images/prototype-desktop-metro-power-overlay-graphite.png) · [`metro-screen-off` 暖瓷](images/prototype-desktop-metro-screen-off-porcelain.png)
+- 三卡石墨：[`widgets-metronome` 石墨](images/prototype-desktop-widgets-metronome-graphite.png) · [`widgets-metronome-scrolled` 石墨](images/prototype-desktop-widgets-metronome-scrolled-graphite.png)
+
 ## 7. 核心原型场景（主页 7 场景已升级 H1 基线；其余 23 场景为原已确认基线）
 
 核心基线共 **30 个场景**（数量不变）。其中 **`home` 及 6 个 `home-*` 主页场景自 2026-12-23 起正式升级为 §4.8 已定稿的 H1 视觉基线，并在原型中默认显示与生产一致的五项导航**；**其余 23 个非主页场景保持原基线未改**（提升后复验像素差异为 0，或叠主页弹窗本体零差异）。
@@ -478,6 +593,39 @@ W1 产品规则拍板记录与细化设计见 [`MEDICATION_PLAN.md`](MEDICATION_
 | 主页对照 · 全部已同步 | [`?scene=home-v2-h1-synced`](prototype/desktop-2.16.html?scene=home-v2-h1-synced) | 待同步 `0 条`、右上徽章自动切绿勾、最近行右侧 `✓ 已同步` 绿 `pill`（均来自模型真实 `synced` 状态） |
 
 **交互试玩提示**：从 `home-v2-h1` 真实点击主按钮进入录音页后，可在录音页点“暂停”或“停止”，再点左上返回桌面回到 H1 主页观察“录音中／已暂停”卡片与电平变化；也可直接点右侧面板 `KEY3 · 双击` 在主页上原地切换暂停／继续。
+
+### 8.6 节拍器 W5 原型场景（18 个，Gate 0 评审稿，默认生产五项导航）
+
+> 18 个场景 ID 全部加入 `widgetSceneNames` 与 `sceneGroups` 的 `节拍器 W5（Gate 0 原型评审稿）` 分组（页面右上场景下拉与面板“节拍器 W5 · 机械风”快捷按钮均可直达），全部显示生产五项导航且“小组件”高亮。截图参数：URL 加 `&capture=screen`，视口 `480×480`、`--force-device-scale-factor=2`，输出 `960×960` PNG 至 `docs/images/prototype-desktop-<场景>-<theme>.png`。所有场景数据为 HTML 模型 mock，非固件／仿真器／实机证据。
+
+| 场景 ID | 直达参数（可追加 `&theme=porcelain\|graphite\|classic`） | 画面与评审要点 |
+|---|---|---|
+| `metro` | [`?scene=metro`](prototype/desktop-2.16.html?scene=metro) | 默认停止态：`120` BPM、`Allegro`、4 拍、首拍大圆与铜金小铃、`4 拍` 铃档高亮、滑块对准中刻度，主钮琥珀 `开始`；反馈条提示可拖刻度 |
+| `metro-run-accent` | [`?scene=metro-run-accent`](prototype/desktop-2.16.html?scene=metro-run-accent) | 运行第 1 拍右极位（`+22°`）：首拍大圆点亮、小铃亮、主钮切浅琥珀 `停止`（内描边琥珀）；反馈条 `运行中 · 第 1 拍，共 4 拍 · 熄屏即停`；浏览器非 capture 打开默认实时摆动 |
+| `metro-run-beat` | [`?scene=metro-run-beat`](prototype/desktop-2.16.html?scene=metro-run-beat) | 运行第 2 拍左极位（`-22°`）：第 2 拍圆点亮、首拍大圆空心（大小区分仍保留）；反馈条 `第 2 拍，共 4 拍` |
+| `metro-swing-mid` | [`?scene=metro-swing-mid`](prototype/desktop-2.16.html?scene=metro-swing-mid) | 拍间连续摆动相位（`φ=0.58`，刚过中缝向左）：展示摆杆与滑块位于两拍之间的连续轨迹，当前拍仍保持第 1 拍点亮直到左极位发声 |
+| `metro-bpm-edit` | [`?scene=metro-bpm-edit`](prototype/desktop-2.16.html?scene=metro-bpm-edit) | 非整百 `137` BPM（术语 `Allegro`）：滑块停在 `132` 与 `138` 刻度之间对应插值高度，4 个微调按钮全部可用 |
+| `metro-bpm-min` | [`?scene=metro-bpm-min`](prototype/desktop-2.16.html?scene=metro-bpm-min) | 下限 `40` BPM（`Largo`）：滑块在刻度牌最上方，`+1/+10` 可用、`-1/-10` 禁用降透明（经典与暖瓷均可核对对比） |
+| `metro-bpm-max` | [`?scene=metro-bpm-max`](prototype/desktop-2.16.html?scene=metro-bpm-max) | 上限 `208` BPM（`Presto`）：滑块在刻度牌下部对应位置（支点上方仍留足间隙不碰轴帽），`+1/+10` 禁用、`-1/-10` 可用 |
+| `metro-meter-6` | [`?scene=metro-meter-6`](prototype/desktop-2.16.html?scene=metro-meter-6) | 铃拉杆 `6 拍` 档高亮，6 个拍点（`1 大 5 小`）在 `136px` 列宽内排布不溢出，小铃图标保留 |
+| `metro-bell-off` | [`?scene=metro-bell-off`](prototype/desktop-2.16.html?scene=metro-bell-off) | 铃拉杆 `无铃`（拉杆 `0`）档：`bell=false`，4 个拍点全部等大、小铃灰隐、常态反馈条切 `无铃纯拍` 说明 |
+| `metro-beep-off` | [`?scene=metro-beep-off`](prototype/desktop-2.16.html?scene=metro-beep-off) | **5B 独立发声对照**：`settings.beep=false`（设置里提示音总开关已关），但节拍器**正常处于运行态**（首拍点亮、摆杆相位 `φ=0`，非 capture 下实时摆动），主钮显示 `停止`、反馈条为正常 `运行中` 文案；点主钮可正常停止，再点可重新启动 |
+| `metro-recording` | [`?scene=metro-recording`](prototype/desktop-2.16.html?scene=metro-recording) | 后台录音中进入（`录音 12:47` 长计时压力值）：页头音量胶囊与红色录音胶囊并排不重叠，主钮降透明，反馈条 `录音中不可使用节拍器`，参数仍可预调 |
+| `metro-interrupted-rec` | [`?scene=metro-interrupted-rec`](prototype/desktop-2.16.html?scene=metro-interrupted-rec) | 被开录打断且录音已结束后回到本页：预设 `128` BPM 参数保留，反馈条 `已停止 · 因录音中断，未自动恢复`，无录音胶囊（若仍在录音则优先显示第 1 优先级阻断文案，见 §4.9-E） |
+| `metro-med-reminder` | [`?scene=metro-med-reminder`](prototype/desktop-2.16.html?scene=metro-med-reminder) | 用药提醒浮层覆盖节拍器页：节拍器已先停，提醒层级高于页面与底部导航，三选按钮与说明完整可见 |
+| `metro-power-overlay` | [`?scene=metro-power-overlay`](prototype/desktop-2.16.html?scene=metro-power-overlay) | 关机警告覆盖节拍器页：`power-overlay`（z=80）覆盖页面与底部导航，节拍器已停止 |
+| `metro-screen-off` | [`?scene=metro-screen-off`](prototype/desktop-2.16.html?scene=metro-screen-off) | 熄屏纯黑覆盖（方案 A 手动 PWR 熄屏即停）：黑层（z=100）置顶吞全部点击；状态已置 `stop_reason=screen` 供唤醒后核对不自动恢复 |
+| `metro-audio-error` | [`?scene=metro-audio-error`](prototype/desktop-2.16.html?scene=metro-audio-error) | 音频打开失败：反馈条 `danger` 红系 `音频打开失败，请重试`，主钮保持琥珀亮色显示 `重试`，点击演示重试启动成功 |
+| `widgets-metronome` | [`?scene=widgets-metronome`](prototype/desktop-2.16.html?scene=widgets-metronome) | 生产三卡列表首屏（W1 琥珀卡 → 节拍器薄荷卡 → 汉诺塔紫卡）：`3 项` 副标题、卡高 126、间距 8、第 3 卡露出 48px（经典 56px）完整标题行、不压导航 |
+| `widgets-metronome-scrolled` | [`?scene=widgets-metronome-scrolled`](prototype/desktop-2.16.html?scene=widgets-metronome-scrolled) | 三卡列表滚到底：汉诺塔卡完整可见可点、列表内页脚 `录音优先 · 向下滚动查看更多 · 提醒规则不变` 完整显示且不压导航 |
+
+**Gate 0 原型验证记录（2026-12-24，无头 Chrome CDP 真实鼠标／滚轮事件；HTML 原型结果，非固件或实机证据）**：
+
+- **自动化检查共 `28/28` 项通过，Runtime 未捕获 JS 异常 `0`**（结果摘要存档于本机忽略目录 `build/metro-gate0/verify_report.json`）：
+  - **既有基线零回归**：`sceneNames` 中全部非目标既有场景 × 3 主题（加 `meterFreeze=1` 固定电平相位）的 `#ui.innerHTML`＋特效层 DOM **字符串完全一致**；另抽 `11` 个代表既有场景（含 `home`、`rec`、`widgets-med`、`widgets-hanoi`、`widgets`、`hanoi` 等）× 3 主题在禁用 CSS 过渡／动画后截图做解码像素比对，**差异像素均为 `0`**。`make -C firmware/test_host fontcheck widget_icon_check` 现有门禁通过（未改 C 字体或贴纸生成物）。
+  - **54 组静态布局与命中审计全过**（18 场景 × 3 主题截图均生成并抽读代表图确认）：五项导航与“小组件”高亮、卡高精确 `126px`、三卡标题顺序与间距 `8px`、第 3 卡露出 `48px`（经典 `56px`）且不切断标题行、滚到底列表内页脚在列表视口内且不压导航、主仪表卡三栏间距精确 `8px` 且都在卡内、刻度线全部在牌内、滑块不越出窗且不碰支点帽、摆杆端点在窗内、大数字与术语／拍点行均不溢出右列（含 6 拍 `130px` 压力宽）、所有可见按钮宽高 `≥48px`、反馈条高精确 `32px` 且文字 `scrollWidth ≤ clientWidth` 单行不裁切、铃档 `.active` 恒为 1 个；未遮挡场景发条旋钮 `9×9` 网格、全部 `.metro-btn`／音量钮／录音胶囊／返回钮 `5×5` 网格 `elementFromPoint` **零死区**、摆杆窗 `5×5` 网格全部落在调速热区；有浮层／熄屏黑层场景反向验证底层主钮中心不再被命中。
+  - **真实交互与状态机（`Input.dispatchMouseEvent` 真实点击／拖拽／滚轮）**：`-1/+1/-10/+10` 加减与上下限原生禁用生效；刻度窗真实鼠标上推减速（`120` 降到 `<100`）下拉提速（回升 `>120`）且不弹 toast；`6 拍` 档切换 → 返回列表三卡 `pill` 与拍点数同步 → 再进参数 RAM 保留；`无铃` 档拍点等大无首拍放大；点发条旋钮开始摆杆随时间连续摆动且跨帧 DOM 节点数恒定，运行中调 BPM／音量／铃档持续运行不中断不弹 toast，停止后相位归零摆杆垂中（`x2=72`）；节拍器运行中点 `KEY3 单击` 先停节拍器（`stop_reason=rec`）再开录，录音中与暂停中各连点 10 次开始全部被拒且录音胶囊正确显示 `录音`／`暂停`，录音结束后返回仍不自动恢复并显示 `已停止 · 因录音中断，未自动恢复`；底部导航离开即停；运行中手动 PWR 熄屏立即停止、黑层吞点击、再唤醒不自动响；用药提醒／关机浮层覆盖后节拍器立即停且不续播；5B 独立发声（全局提示音关时可正常启停、开关来回切不中断节拍器且不弹 toast）与音频失败 `重试` 恢复均通过；三卡列表真实滚轮滚到底后点击第 3 张汉诺塔卡成功进入 `hanoi` 页；连续 100 次换肤与 50 次启停后对象节点数恒定、无残留运行定时器。
+- **尚未执行（属后续阶段）**：固件 C 模型／`lv_timer`／`beep_play` 流引擎均未实现，issue #34 的 Gate 1 音频与录音互斥 Spike、宿主 C 单测、`sim` 场景与 flows、双板串行构建、CI、2.16 L4 实机与听音验收均未开始，须用户评审本原型并明确授权开发后再做。
 
 ## 9. 评审结论（2026-12-08 已确认）
 

@@ -1,5 +1,6 @@
-# Beecord UX 设计系统（Design System）v1.53
+# Beecord UX 设计系统（Design System）v1.54
 
+> 状态：**v1.54（2026-12-24：W5 节拍器机械风 Gate 0 原型评审稿）**：参考方猫boom 机械节拍器原理拆解视频与 GitHub issue #34，新增 §3A.3 机械元素取舍、功能性节拍输出与状态指示类别（区别于 L1–L3 庆祝、复用 H1 状态指示思路）、零新增 palette 的铜金刻度牌映射、`WCARD_VIS_BEATS` 与机械音色预合成规范；原型新增 18 个场景（默认生产五项导航）与 54 张截图。本轮**只改 HTML 原型、原创贴纸 SVG、截图与文档，未写固件／仿真器代码**，生产小组件页仍为 W1＋汉诺塔两卡；W5 上线与固件开发须用户看图评审并明确拍板。
 > 状态：**v1.53（2026-12-24：H1／贴纸卡／汉诺塔固件实现与正式配图）**：三部分已随 2.16 固件 **0.5.11** 发布（开发主线实现与 L4 验收见 `TESTING.md` §2.29～§2.32，发布与线上验收见 §2.33 与 `APP_UPDATE_RELEASE.md`）。本轮采集宿主仿真帧、实机抓帧与通关特效 GIF，新增中英文专题图集、更新 `desktop-home.png`、`hero.png` 与 `desktop-2.16-gallery.png`（微雪 `gallery-05` 源图）首格，并同步更新 GitHub README 配图与文案；配图使用与标注边界见 §3A.1-H。
 > 状态：**v1.52（2026-12-23：H1 正式提升为原型 home 基线）**：按用户明确指令，首页 H1 已正式并入 `prototype/desktop-2.16.html` 的唯一 `home()` 主渲染器：`home` 与 6 个 `home-*` 核心主页场景更新为 H1 布局并默认显示生产五项导航（核心场景数仍为 30），其余 23 个非主页核心场景保持原基线不变；6 张正式主页基线 PNG 已重拍入库并读图核验（暖瓷常态与低电和 H1 参考图逐字节一致）。提升后 CDP 复验 `90/90` 项通过（含 252 个场景×主题组合冒烟、非主页基线像素／弹窗本体核对）。**只改 HTML 原型、截图与文档，生产固件仍未改，固件实现须用户另行明确下令**。
 > v1.51（2026-12-23：2.16 首页 H1 精致仪表化独立预览原型）：用户认可首页 H1 方向并决定先试原型。新增 §3A.2 首页 H1 预览规范（外框几何零位移、主按钮按压态、暂停态“已暂停”修正、录音电平微柱、统计卡线性徽章与容量细轨、最近行状态 pill 与线性图标徽章，以及 `ICON_BUF_POOL` 容量约束），并在 `ux-desktop-2.16.md` §4.8／§8.5 补 5 个独立预览场景与 7 张参考图。**H1 原型视觉已于当日经用户看图确认定稿（原型评审通过）**；只改 HTML 原型与文档，30 个核心基线场景像素未变、生产固件未改。
@@ -614,6 +615,122 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 - **`ICON_BUF_POOL` 与共享缓冲实施结论（2026-12-24 落地实测，取代早期 `recolor` 设想）**：池槽仅为 `(icon,size,color)` 元数据常驻索引，像素缓冲按需分配在 PSRAM；早期 16 槽易满，池满兜底缓冲不入池也不释放。实施已将 `ICON_BUF_POOL` 扩至 **64 槽**，保留 `desk_icons_pool_overflow_count()` 并在 `sim` 断言为 0。源码核实 `desk_icon_recolor` 是**原地改写 `draw_buf` 像素**——同一 `(icon,size,color)` 池缓冲被多个 canvas 引用时会连带串色，故 H1 与 `desk_wcard` 线性图标统一采用安全路径：固定形状多状态图标（存储 SD/ALERT、待同步 sync 信息/sync 琥珀/check、最近行 wave/alert、主按钮 mic 墨/mic 白/pause/mic 灰）**预建独立 `lv_canvas` 并只切 `hidden`**，各 canvas 颜色经带 `(icon,color)` 缓存脏检查的 `desk_icon_update`（切换到池内对应颜色缓冲指针、不改像素）刷新；BT 14px 图标也走带颜色缓存的 `desk_icon_update`。**实测池占用**：单主题 `used=22～24`，暖瓷↔石墨 100 次换肤后 `used=39`（LVGL 对象数不变），三主题循环后 `used=50`，`overflow` 恒为 `0`（64 槽余量充足）。
 - **验证摘要（HTML 原型证据）**：提升前定稿阶段 CDP 测试 `52/52` 通过（含 18 组像素基线一致与 `charset.txt` 零新增字）。**提升为正式基线后的最新复验为 `90/90` 项通过、JS 异常 0**：84 场景 × 3 主题共 252 组合冒烟零失败；23 个非主页核心场景与旧网格／W1 相邻基线在像素级核对下无意外变化（仅 3 个以主页为底图的半透明格式化弹窗底层主页随 H1 预期更新，对话框 DOM 与内缩 4px 内部像素差均为 0）；7 个正式主页核心场景 × 3 主题布局全过；`home` 与对照场景 HTML 完全一致；纯 `scene=home` 真实按压开录、暂停回主页显示 `已暂停` 验证通过。6 张正式基线 PNG 已重拍覆盖并读图检查。详细记录见 [`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.8-C／D，场景直达参数见 §7 与 §8.5。
 
+### 3A.3 节拍器（候选 W5）机械风与功能性节拍输出（v1.54 Gate 0 原型评审稿，未授权固件开发）
+
+> **状态与授权边界（2026-12-24）**：候选 W5 节拍器需求与音频技术可行性记录见 GitHub issue #34（`[2.16][小组件] 节拍器（候选 W5）功能需求与技术可行性评估`）。用户提出“准备启动小组件节拍器”，并指定参考方猫boom《节拍器的巧妙原理，音乐献礼，祝大家金榜题名》（`https://www.bilibili.com/video/BV1hs4y1Z7mE`）的机械式节拍器原理，在体验与 UI 中融入机械元素与风格。本轮仅完成 **Gate 0 HTML 原型、原创贴纸 SVG、54 张三主题截图与文档规范**：未写固件／仿真器产品代码，未改 `widget_icons.c/.h`、`charset.txt` 或任何 C 源；生产小组件页仍为 W1＋汉诺塔两卡。**用户当日已拍板决策第 5 项选 `5B`（节拍器独立发声，不受全局「提示音」总开关限制，详见 F 节）与第 7 项选 `7D`（先停在原型评审、暂不开发）**；其余第 1／2／3／4／6 项仍待用户拍板（原型暂按推荐默认展示），未勾选不代表已确认。进入固件实现仍须用户完成剩余决策并另行下达明确的启动开发指令。
+
+#### A. 机械原理参考与取舍边界
+
+参考视频拆解的传统金字塔机械节拍器包含四个部分：**摆针组（摆杆＋上方可滑配重块＋下方固定摆锤）、发条组（发条盒＋发条簧片＋单向棘轮与防过紧限位槽轮）、齿轮组、铃铛组**，核心节拍机构是 **12 齿擒纵轮＋摆杆擒纵叉组成的擒纵机构**（“一擒一纵”：摆杆到端点换向时释放擒纵轮转一齿并补能，金属撞击发出“哒哒声”；铃拉杆推到底 `0` 档时拨齿不啮合任何齿轮、不敲铃，外拉 `2/3/4/6` 档由拨齿轮带动击锤敲黄铜铃，每 `2/3/4/6` 摆响一次铃；视频拉杆实物刻字为 `6 / 4 / 3 / 2 / 0` 五档）。
+
+| 视频中的机械事实 | 本设计采纳的元素 | 明确不继承／不模拟的部分 |
+|---|---|---|
+| 摆杆两端换向释放擒纵发声，简谐摆动周期由配重位置决定 | **拍点发声时刻＝摆杆到达左右换向极位的瞬间**；摆角按简谐余弦 `θ(φ)=22°·cos(π·φ)`（`φ` 为连续拍相位，单位拍），摆杆从一端摆到另一端恰为一拍 | 不模拟摆幅随时间衰减、不模拟空气阻力或温度误差 |
+| 滑块配重越往上周期越长（BPM 越慢）、越往下越快；背面刻痕辅助定位 | **刻度滑块上下拖动调速**：上推减速、下拉提速；39 档标准机械刻度位置映射，滑块中心精确落在当前 BPM 对应刻度高度；细调另有 `-10/-1/+1/+10` | 不做“滑块必须在档位卡槽才发声”的限制，整数 `40–208` 连续可调 |
+| 铃拉杆 `0/2/3/4/6` 五档：推到底不敲铃，拉出后每 N 摆一响铃 | **铃拉杆五档按钮**：`无铃`（对应拉杆 `0`，纯“哒”）／`2 拍`／`3 拍`／`4 拍`／`6 拍`（首拍敲铃“铛”，其余拍“哒”） | 不引入五线谱 `6/8` 复合拍歧义，文案统一写“每小节 N 拍／N 拍档” |
+| 发条旋钮上弦驱动机芯（带单向棘轮与限位） | **发条旋钮造型的大圆主按钮**（外圈 12 根刻度辐条＋内圆盖）作开始／停止／重试主控 | **不模拟上弦耗尽自动停、不模拟假限位条**（练琴中途停下不可接受）；视觉旋钮不替代大圆钮的一键启停 |
+| 片尾指出机械节拍器“总归有误差，而且音量不可调” | 用 I²S **样本序号时基**排拍消除机械误差；提供 **低／中／高 3 档音量**（页头音量胶囊一键切换） | 不模拟机械误差或固定音量 |
+| 透明外壳露出黄铜齿轮与金色铃碗的观感 | 刻度牌用 `amber_soft` 暖玉／深铜底＋`notice_text` 铜色双排刻度线，滑块用 `action` 黄铜色，首拍小铃用 `amber` 铜金线性图标；入口贴纸画琥珀金字塔机身＋金色铃碗＋铃拉杆 | 不做全屏拟物木纹／做旧贴图，不偏离暖瓷／石墨／经典三主题现代桌面语言；详情页铃铛用 2px 线性图标而非贴纸 |
+
+**原创与资产纪律**：`st-metro.svg` 为本仓原创矢量自绘（与现有贴纸同一奶油白外轮廓 `#FFFDF8`＋暖墨内描边 `#2B2620` 语言），**不截取、不描摹、不打包参考视频的任何画面帧**；视频仅作为机械结构与原理参考来源在文档中注明。下载到本机 `build/`（已被 `.gitignore` 忽略）的参考视频与抽帧不进入 Git。
+
+#### B. 功能性节拍输出与状态指示（新增类别，区别于 L1–L3 庆祝）
+
+§3A.2 的 H1 录音电平微柱是“状态指示器”先例。节拍器的拍点输出同样是**功能本体**（性质等同乐器功能本身，不是达成奖励），其视觉摆杆与拍点指示归类为**功能性节拍输出与状态指示**，**不占 §3A.1-F 的 L2／L3 白名单名额、不触发庆祝编排、不喷纸屑、不弹大吉祥物**。L1 按压反馈规则照常适用于按钮与卡片。具体约束：
+
+| 约束维度 | 规则（评审通过后的固件实现口径） |
+|---|---|
+| 允许运行的完整条件（全部满足才推进视觉相位） | 模型 `state == RUNNING` **且** 当前页为节拍器详情页且未被会话叠加页覆盖（`desk_shell_current() == DESK_PAGE_METRONOME && !desk_rec_is_active()`）**且** 未熄屏（`!screen_pwr_is_off()`）**且** 无阻塞浮层／用药提醒／OTA 浮层／可见 toast。**提示音总开关状态不参与此条件（5B 已拍板独立发声）**。任一条件不满足立即停流并画静态帧 |
+| 定时器与刷新率 | 页面创建时预建 **1 个 `33ms`（对齐 `LV_DEF_REFR_PERIOD`）步进 `lv_timer`**，平时 `lv_timer_pause`；仅满足上表条件时 `lv_timer_resume`。所有视觉插值按**音频样本游标换算的绝对拍相位**计算，**禁止按回调次数累加**（切页／暂停恢复后不追帧跳变） |
+| 音频与视觉同步 | 音频以 16 kHz I²S 样本序号为唯一时基（每拍理论样本 `960000/bpm`，分数样本用 64 位分子余数累加分摊，长期零漂移）；视觉相位由“累计已写入样本 − 标定后的 DMA 缓存样本”换算得到，使**拍点切换帧与耳朵听到的敲击声对齐**，不提前一个 DMA 深度 |
+| 摆杆与滑块的 LVGL 绘制（零 transform 慢路径） | 摆杆＝1 个 `lv_line`（`line_width=3`、圆头、`D_TEXT` 色），每帧只更新两端点坐标（`sinf/cosf` 每帧各算 1 次或查小表，**严禁在音频样本循环里算 `sin`**）；滑块＝1 个圆角 `lv_obj`（`20×12`、`radius=3`、`D_ACTION` 底＋`2px` `D_TEXT` 边框），只做 `lv_obj_set_pos` 平移跟随杆上轨迹，**不旋转 `lv_image`、不用 `lv_image_set_rotation/scale`**（规避 `transform_and_recolor` 慢路径） |
+| 发条旋钮齿圈 | 1 个外圆 `lv_obj`（`100×100` 圆、`amber_soft` 底）＋**12 条预计算的静态 `lv_line` 辐条**（`r=43→50`，`line_width=2.5`，一次 `set_points` 后永不更新）＋内圆盖样式（用外层按钮内圆 `lv_obj` 承载，全部 `clickable=false`）；旋钮本身**不做旋转动画** |
+| 拍点圆与脏检查 | 预建 **6 个拍点圆 `lv_obj`**（按 `beats_per_bar` 显隐，永不增删对象）：未点亮为空心环（`2px` `D_CONTROL_BORDER` 描边、透明底），当前点亮为 `D_ACCENT` 实心；首拍在 `accent_first=true` 时为 `14×14`、其余 `10×10`（无铃 `accent_first=false` 时全部 `10×10` 等大）。**拍序号不变时零拍点样式写**；普通帧只写摆杆 `lv_line` 端点＋滑块 `pos` |
+| 停止／打断后的静态终态 | 统一 `metro_stop(reason)` 幂等入口：关流任务并确认扬声器 `close` 完成 → `state=STOPPED`、`phase=0`、摆杆垂中（`θ=0`）、拍点全部回到静态（保留首拍大点区分）、暂停步进定时器、记录 `stop_reason` 并更新内联反馈条。**任何打断都不自动续播、不补拍** |
+| 电源与低功耗 | 采用方案 A 时，通过 `screen_pwr` 的**节拍器会话保亮持有位**暂缓自动熄屏（**不修改持久化 `SETTINGS_SCREEN_OFF_S`**，不调用 `trigger_activity` 刷无操作计时）；停止／离页／开录／熄屏／浮层打断立即释放持有位，恢复用户原有熄屏倒计时（默认 30s）及既有熄屏 LVGL 暂停、3s 空闲关麦与 TX 静默链路 |
+
+#### C. 配色令牌与对比度（零新增 palette 字段）
+
+全部颜色取自 `desk_palette_t` 现有字段；HTML 变量与 C 宏映射如下（注意 HTML `--amber` 对应 `D_ACCENT`，`--action-fill` 对应 `D_ACTION`，`--ink` 对应 `D_ON_ACTION`）：
+
+| 部件／角色 | HTML 原型变量 | 固件 palette 宏 | 说明 |
+|---|---|---|---|
+| 主仪表卡底／按压 | `--card` / `--card2` | `D_CARD` / `D_CARD2` | 暖瓷带 `1px` `D_LINE` 边（`D_CARD_BORDER`） |
+| 刻度牌底 | `--amber-soft` | `D_AMBER_SOFT` | 暖瓷 `#FFF0D4`（暖玉象牙色）、石墨 `#382D17`、经典 `#342A16`（深铜色） |
+| 刻度线／中缝槽／速度术语 | 刻度线与速度术语 `--notice-text`；中缝槽 `--control-border`（`opacity` 弱化） | 刻度与术语 `D_NOTICE_TEXT`；中缝 `D_CONTROL_BORDER` | 双排 39 档刻度线静态一次建好，运行中不改样式 |
+| 摆杆／滑块外框／支点轴帽 | `--text` | `D_TEXT` | 摆杆 3px 圆头线；滑块 `2px` 外描边 |
+| 滑块黄铜填充 | `--action-fill` | `D_ACTION`（三主题均 `#F5A623`） | 机械黄铜块观感 |
+| 当前拍点亮／小铃图标 | `--amber` | `D_ACCENT` | 暖瓷深琥珀 `#8A5200`、石墨／经典亮琥珀 `#F5A623`；小铃走 2px 线性 `desk_icons` |
+| 发条旋钮外圈／辐条 | `--amber-soft` / `--control-border` | `D_AMBER_SOFT` / `D_CONTROL_BORDER` | 静态圆盘＋12 根静态短线辐条 |
+| 主钮内圆盖（开始／停止／重试） | 开始·重试：`--action-fill` 底 `--ink` 字；停止：`--notice-bg` 底 `--notice-text` 字＋`2px` `--amber` 内描边 | 开始·重试：`D_ACTION` 底 `D_ON_ACTION` 字；停止：`D_NOTICE_BG` 底 `D_NOTICE_TEXT` 字＋`2px` `D_ACCENT` 边框 | 停止态不用刺目大红（红留给录音语义） |
+| 音量胶囊 | `--card2` 底 `--text` 字 | `D_CARD2` 底 `D_TEXT` 字 | 页头右侧 `34px` 视觉胶囊＋外层 `48px` 高透明按钮热区 |
+| 内联反馈条 | 常态 `text2`；`warn`：`--notice-bg`/`--notice-text`；音频错误：`--danger-bg`/`--danger-text`（`metro-err`） | 常态 `D_TEXT2`；`D_NOTICE_BG`/`D_NOTICE_TEXT`；`D_DANGER_BG`/`D_DANGER_TEXT` | 完全复用汉诺塔反馈条配色与高度 |
+
+WCAG 对比度实测（按上表固件 `desk_theme.c` 实际色值计算；表中顺序统一为 **暖瓷／石墨／经典**）：
+
+- 刻度线及速度术语 `notice_text` on `amber_soft`：`6.65 / 9.66 / 10.10:1`；速度术语 `notice_text` on `card`：`7.48 / 11.08 / 12.18:1`。
+- 滑块外边界 `text`（边框外侧）on `amber_soft`（非文本组件边界对比）：`16.87 / 12.61 / 11.98:1`。
+- 当前拍实心圆 `accent` on `card`（非文本状态图形）：`6.39 / 7.64 / 8.39:1`（均远高于 `3:1` 非文本底线）。
+- 主钮 `on_action` on `action`（三主题相同）：`9.37:1`；停止态 `notice_text` on `notice_bg`：`6.65 / 9.66 / 10.56:1`。
+- 音量胶囊 `text` on `card2`：`16.10 / 11.91 / 11.84:1`；音频错误 `danger_text` on `danger_bg`：`5.56 / 8.94 / 9.73:1`。
+- 卡 `pill`（`badge.mint`）`success` on `success_bg`：`5.54 / 6.73 / 6.73:1`（复用既有令牌对，文字对比度均 `>5.5:1`）。被阻断主钮整钮 `opacity≈0.48` 仅作“当前不可直接运行”的辅助提示，阻断原因由满对比度内联反馈条承载。
+
+#### D. 页面几何、字体与 LVGL 对象映射
+
+页面骨架与汉诺塔详情页完全一致：普通 `view`（顶 pad `20`、左右 `24`、底部让位 `88`（经典）／`92`（modern）），不带状态栏；页头高 `48`（经典）／`52`（modern）；底部固定五项导航且“小组件”高亮（规划 `DESK_PAGE_METRONOME` 追加在现有枚举末尾、`DESK_PAGE_COUNT` 前，映射到 `DESK_PAGE_WIDGETS`）。内容区可用高实测 **`316px`（暖瓷／石墨）／`324px`（经典）**、宽 `432px`。
+
+内容区四块（`.metro-wrap` 列 flex，间距 `8px`）：
+
+1. **主仪表卡 `.metro-stage`**：`flex:1`（实测高 `164px` modern／`172px` classic，暖瓷 `1px` 边＋`border-radius:14`），row flex、交叉轴居中、`pad_column=8`、左右 pad `12`、上下 pad `0`。内部三件固定尺寸 `flex:none`（LVGL 子坐标相对内容区左上角，三主题一致）：
+   - **摆杆窗 `.metro-window`**（内容坐标 `x=0, y=(内容高-140)/2`，固定 `144×140`，`flex` 关闭手动坐标）：同时是**刻度拖动／点按调速热区**（整窗 `144×140` 可交互，内部全部装饰子对象 `clickable=false`）。
+     - 刻度牌：圆角矩形 `76×112` 位于窗内 `(34, 4)`（水平居中：中心 x=`34+38=72` 与窗中心一致，底边 y=`116`），圆角 `6`，`D_AMBER_SOFT` 底＋`1px` `D_LINE` 边（LVGL 子对象手动坐标相对父内容区，实施在 `sim` 核对描边后净坐标与原型一致）。中缝竖条宽 `2`、高 `104` 位于牌内 `x=37`（窗内中心 x=`72`）。
+     - 39 档标准刻度表（与参考视频刻度牌左右双排一致）：`40,42,44,46,48,50,52,54,56,58,60,63,66,69,72,76,80,84,88,92,96,100,104,108,112,116,120,126,132,138,144,152,160,168,176,184,192,200,208`（共 39 个索引 `0..38`）。第 `i` 档在牌内 y 坐标 `9 + i × (94/38)`（`9.0～103.0`）。预建 **39 条静态刻度短线**（`height=1` `lv_obj` 或 `lv_line`）：偶数档在左（右端距槽 `4px`，右对齐终点牌内 `x=35`），奇数档在右（左起点牌内 `x=41`）；线宽分三档长度 `i%5==0 → 14px`、`i%2==0 → 11px`、其余 `8px`。**刻度牌上不印 10px 小数字**——避免摆杆偏转时滑块遮挡小字，数字统一由右侧 56px 大读数承担。
+     - 摆杆 `lv_line`：支点 `(72, 134)`（窗内坐标），杆顶半径 `L=126`（`θ=0` 时顶点 `(72, 8)`）。支点轴帽 `10×10` 圆（`bg=D_TEXT`、`border_width=2`、`border_color=D_AMBER_SOFT`、内填充直径 `6px`）位于 `(67, 129)`，圆心精确等于摆杆支点 `(72, 134)`。
+     - 滑块 `20×12` 圆角块：设当前 BPM 在 39 档表中分段线性插值索引为 `u(bpm)`，对应窗内刻度高度 `winY(bpm) = 4 + 9 + u(bpm) × (94/38)`，则滑块中心距支点沿杆半径 **`r(bpm) = 134 - winY(bpm)`**（`BPM=40 → r≈121` 靠上，`BPM=208 → r≈27` 靠下）。任意摆角 `θ` 下滑块中心坐标 `(72 + r·sinθ, 134 - r·cosθ)`，左上角为 `(round(cx)-10, round(cy)-6)` 经 `lv_obj_set_pos` 摆放（整数像素，无半像素歧义）。摆角幅值 `±22°` 时杆顶 `x∈[24.8, 119.2]`、滑块外框始终完全落在 `144×140` 窗内且不碰支点帽（原型 54 组坐标审计已验证）。
+     - 拖动手势：触点窗内 y 经逆映射 `metroBpmFromWindowY` 反插值并四舍五入到整数 BPM、夹紧 `[40, 208]`；上推（y 减小）BPM 降低，下拉（y 增大）BPM 升高。固件用 `LV_EVENT_PRESSED`＋`LV_EVENT_PRESSING` 在该窗容器上处理，不依赖细小块的精确命中；拖动期间只在整数 BPM 变化时重摆滑块半径与数字读数，不触发整页重建。
+   - **BPM 读数与拍点列 `.metro-readout`**（内容 x=`152`、固定宽 `136`、高 `140`，列 flex 居中，间距 `4`）：
+     - 行 1 槽高 `56`：`<b>120</b>` 用 **`FONT_TIMER`（`ui_font_num56`，Montserrat Light 56、数字已等宽 `adv_w=590` 即 `36.875px/位`）**，色 `D_TEXT`。注意 `num56` 字体 `line_height=40`：固件把 label 放进 `56px` 槽内**垂直居中**（对齐 HTML `line-height:56` 居中效果）；3 位数字宽约 `110.6px < 136px`，纯数字 ASCII 不需要 `BPM` 字母进 `num56`。
+     - 行 2 高 `20`：`BPM`（`FONT_BODY_STRONG` 13px Bold、`D_TEXT2`）＋间距 `8px`＋速度术语（`FONT_BODY_STRONG`、`D_NOTICE_TEXT`；间距 `pad_column=8` 严格取 4px 刻度；最长 `Larghetto` 时整行总宽实测 `<96px < 136px`，不溢出）。
+     - 行 3 高 `24`（上间距 `4`）：左侧 `18×18` 2px 线性小铃 `DESK_ICON_BELL`（`accent_first=true` 用 `D_ACCENT`，`false` 用 `D_CONTROL_BORDER`）＋间距 `8`＋拍点圆组（`gap=8`）。6 拍全排时总宽 `18 + 8 + (14 + 5×10 + 5×8) = 130px ≤ 136px`（原型 DOM 实测未溢出）。
+   - **发条旋钮主按钮 `.metro-crown-btn`**（内容 x=`296`、固定 `110×110`）：外层即唯一可点 `lv_obj`（高宽 `110×110`，`clickable=true`、`scrollable=false`），内部 `1` 外圆＋`12` 静态辐条 `lv_line`＋`1` 内圆 `lv_obj`＋`1` 文字 label 全部 `clickable=false`、`scrollable=false`；内圆盖直径 `82px`（CSS `left:14, top:14, w/h=82`）。文字 `开始`／`停止`／`重试` 用 `FONT_DESK_BODY_STRONG`（16px Bold）。
+2. **内联反馈条 `.metro-feedback`**：固定高 `32px`、宽 `100%`、圆角 `10`，与汉诺塔反馈条同款 `lv_label`（`FONT_MED_PLAN`，13px），单行 `LV_LABEL_LONG_CLIP`，文案与优先级见 `ux-desktop-2.16.md` §4.9（不弹 toast、不设自动消失定时器）。运行态左侧琥珀小圆点：若实施为保持与 HTML DOM 完全一致可在反馈条 flex 内预建 `1` 个 `8×8` 圆点 `lv_obj` 按运行态切 `hidden`（平时隐藏占位由 flex 跳过，仅启停切换时重排一次，33ms 帧内不重排）。
+3. **BPM 微调行 `.metro-bpm-row`**：高 `48`、4 按钮 `width=0, flex_grow=1`（原型实测各宽 `102px`）、间距 `8`；文案 `-10`／`-1`／`+1`／`+10`（纯 ASCII，无 `−` 全角符号）；样式 `FONT_BODY_STRONG` 对齐汉诺塔按钮。到达 `40` 或 `208` 边界时越界方向按钮置 `LV_STATE_DISABLED` 并设 `opa≈107`（0.42），**原生不响应点击**。
+4. **铃拉杆行 `.metro-meter-row`**：高 `48`、5 按钮等宽 `flex_grow=1`（原型实测各宽 `80px`）、间距 `8`；文案 `无铃`／`2 拍`／`3 拍`／`4 拍`／`6 拍`，`FONT_BODY_STRONG`；当前档 `.active` 琥珀 `D_ACTION` 底 `D_ON_ACTION` 字，其余 `D_CARD2` 底 `D_TEXT` 字。**节拍器页所有按钮高度均 `≥48px`、宽度均 `≥63px`（最小为音量胶囊按钮实测宽 `63.2px`），全部 `>48×48` 触控底线**。
+
+**页头右侧**：左侧返回 `‹ 小组件`（沿用汉诺塔返回样式与热区）；右侧 `metro-head-right` row flex 间距 `8` 依次放音量按钮（高 `48` 透明热区、内嵌 `34px` 高胶囊，文案 `音量 低/中/高`）与录音胶囊（仅 `S.rec` 存在时显示，与汉诺塔完全相同的 `34px` 红色胶囊＋`48px` 热区、点击只进录音会话页查看）。原型实测无录音时音量按钮右缘对齐页头右内缘（`x=444`）；有录音时音量按钮在左（`x≈267`）、红色录音胶囊在最右（`x≈341`），间距精确 `8px`，与左侧 `‹ 小组件` 无重叠。
+
+#### E. 入口五槽卡与 `WCARD_VIS_BEATS`
+
+- 五槽映射（`432×126` 卡高不变、五槽骨架不动）：
+  - `badge_token`＝`WCARD_BADGE_MINT`（`badge.mint` 复用 `D_SUCCESS_BG`/`D_SUCCESS`，零新增 palette；W1 已用 `amber`、汉诺塔已用 `violet`；W3 水平仪未确认不占生产位）。
+  - 贴纸＝原创 `st-metro`（源 `docs/prototype/icons/st-metro.svg` 与 HTML `<symbol id="st-metro">` 逐字节同源）：未来固件资产名 `st_metro_40`（`40×40` `RGB565A8`，`4,800 B` Flash）。只此 1 张卡贴纸，**不做运行态图标变体**（进入列表页时节拍器必已停止，无需“运行中”图标变体）。
+  - `title`＝`节拍器`；`pill`＝`accent_first ? "${beats_per_bar} 拍" : "无铃"`；`big`＝当前整数 `bpm` 字符串；`sub`＝`BPM`。
+  - `desc`：录音占用（含暂停）时 `录音中不可使用 · 可调参数`；否则 `bell ? "首拍敲铃 · 录音时不可用" : "无铃纯拍 · 录音时不可用"`（均单行远低于 `348px` 正文宽，实测省略阈值充足）。
+  - `Visual`＝新增 `WCARD_VIS_BEATS`（**不**复用 `WCARD_VIS_BEANS` 的药豆绿／琥珀／红语义）：画 `beats_per_bar` 个圆点，间距 `8px`、单豆 `8×8`；`accent_first=true` 时首拍用 `D_ACCENT` 实心、其余 `D_CONTROL_BORDER` 实心，`accent_first=false` 时全部 `D_CONTROL_BORDER` 等大实心。6 拍时最大宽 `6×8 + 5×8 = 88px ≤ 96px` 预算。列表页只画静态模型参数（拍数与重音设置），**不画摆动或闪烁动画**。固件预建 `6` 个豆 `lv_obj` 按 `beats_per_bar` 切 `hidden`。
+- 多卡排序与列表：`W1 吃药打卡 → 节拍器 → 汉诺塔`（工具类在前、娱乐类在后；编号 `W5` 不占未确认的 `W2／W3`）。第 2 张节拍器卡插入后生产首次进入 **≥3 卡分支**：列表间距 `8px`、固定卡高 `126px`、只允许纵向滚动、`3 项` 副标题、页脚内收列表末尾文案 `录音优先 · 向下滚动查看更多 · 提醒规则不变`、第 3 张汉诺塔卡露出 `48px`（经典 `56px`）完整标题行。原型已用真实滚轮与点击验证滚到底后点汉诺塔卡正常进入游戏页；固件实施时须同步更新 `sim` 中原先只含模拟卡的 `wlist-sim-3cards` 断言以覆盖真实三卡。
+
+#### F. 机械音色规范（功能声音本体，非庆祝提示音）
+
+声音是节拍器的功能输出本身（类比乐器发声），其规则与 §3A.1-F “庆祝特效默认无声”互不冲突；受**录音硬互斥**、熄屏策略与打断矩阵约束，但**不受全局「提示音」总开关 `beep_is_enabled()` 限制（2026-12-24 用户已拍板 `5B` 独立发声，取代 issue #34 §4.4／§8 原先的服从建议）**。设置里的「提示音」开关继续只控制 `beep_play` 的原有系统事件提示音（开录／停录／错误／用药提醒音等）；节拍器只要用户点开始且录音未占用就发声。若运行时确有系统 `beep_play` 提示音实际播放（仅总开关开且非录音静音态），仍经流会话仲裁先停节拍器再播系统音（`stop_reason=BEEP_PREEMPT`），节拍器不叠音、不自动续播。功能 PCM 规则如下：
+
+- **普通拍“哒”（擒纵撞击质感，非纯 `sin` 蜂鸣）**：预合成约 **`20ms`（320 样本 @16kHz）** 衰减敲击段：`<1ms` 快速起音＋短瞬态噪声（前约 `2ms`，用固定种子静态表，零运行期随机分配）＋2 个非谐波高频分量（起始参考 `1.95kHz` 与 `3.15kHz` 附近，时间常数约 `3～5ms` 指数衰减），末端 `2ms` 线性淡出归零防爆音；全程频谱重心偏高、无长音高拖尾，听起来是清脆木鱼／机械金属“哒”而不是电子蜂鸣器。
+- **首拍敲铃“铛”（铃拉杆非 `无铃` 档）**：预合成约 **`80ms`（1280 样本 @16kHz）** 黄铜铃碗段：短击锤起音（约 `1.5ms`）＋3 个非谐波金属泛音（参考基频约 `2.3～2.5kHz` 及两组非整数倍泛音，均低于 `8kHz` 奈奎斯特频率），高频先衰、低频后衰，整体包络在 **`90ms` 内衰减至 `-40dB` 以下**——最高 `208 BPM`（拍间隔约 `288ms`；若未来放开 `240 BPM` 间隔 `250ms`）也绝不拖尾盖住下一拍“哒”。
+- **执行方式**：会话开始前（或首次进入详情页空闲时一次性）把两小段 PCM 预算进固定静态数组（合计 `<10KB` BSS 或用 C 常量表放 Flash），流任务只做 `memcpy` 拼块，**循环内零 `sin`、零 `malloc`**；会话级一次 `open`／`close` 与一次 `100ms` 前导静音；音量 3 档映射 `esp_codec_dev_set_out_vol`（只在会话 `open` 后或运行中切换节流点设置，**不在每拍做 I²C 音量写**）。具体频率与响度在 Gate 1 实机 Spike 由用户试听定稿后锁定参数。
+
+#### G. §3A.1-G 新小组件接入 7 项 Checklist（W5 填写）
+
+1. **类别与顺序**：提醒／工具类，权重位于 `W1` 之后、`汉诺塔`（权重 90）之前（建议注册权重如 `W1=10, W5=30`；编号 `W5` 不占 `W2/W3`）。2.06 永不编入模型、UI 或音频流源文件，仅共享 `cjk` 字体因补字做体积核量与基础冒烟。
+2. **徽章色令牌**：`badge.mint`（复用 `D_SUCCESS_BG`＋`D_SUCCESS`，零 palette 新增）；与详情页铜金机械元素各自独立，卡面本身仍 `D_CARD` 不铺彩色底。
+3. **原创 SVG 贴纸图标**：`st-metro.svg` ↔ `<symbol id="st-metro">`（已逐字节一致）；仅 `1` 张常态图标、无达成变体。详情页小铃用新增 2px 线性图标 `DESK_ICON_BELL`（`desk_icons` 管线，需注意 `ICON_BUF_POOL` 当前峰值 `50/64`：新增 1 种 `bell` 形状在既有琥珀／灰色 2 个色键下 `used` 约 `+2` 仍 `<64`，实施时以 `desk_icons_pool_used_count`／`overflow==0` 实测为准，必要时不走 canvas 池改用预建 `lv_line` 铃形或扩池评估）。
+4. **五槽文案**：见 §E；空态不存在（节拍器无“无计划”空态，默认 `120 BPM / 4 拍 / 铃开`）；无数据显示 `--` 规则不适用（参数为本地整数模型，音频打开失败走详情页内联报错）；录音中卡 `desc` 切 `录音中不可使用 · 可调参数` 是真实状态文案。
+5. **`Visual`**：`WCARD_VIS_BEATS`（拍数与首拍区分均来自真实模型参数；列表页必为停止态，不画动画；无数据不适用，`beats_per_bar ∈ {2,3,4,6}` 恒有值）。
+6. **反馈级别申请**：卡与控件默认 **L1 按压**；详情页摆杆与拍点按本节 **B「功能性节拍输出与状态指示」**管理（非 L2／L3 庆祝，无纸屑、无无限循环动画对象、无庆祝音效；声音仅为功能节拍 PCM 流）。练琴达时长／打卡等**不设置任何庆祝事件**。
+7. **资源、隔离与测试门禁**：
+   - **字库 `fontcheck`**：对原型全部详情页／卡分支真实渲染文本与 `charset.txt` 比对（排除运行时动态生成的数字字符，纯 ASCII 与 `·` 均已覆盖），固定中文非 ASCII 共缺 **11 字**：`使刻因拍拖敲节运速铃频`（其中 `使` 在“不可使用”、 `频` 在“音频打开失败”）。这 **11 字已全部包含在 `charset_med.txt`**（`ui_font_med13` 均有字形），但 `fontcheck` 只认 `charset.txt` 且按钮／`pill`／标题使用 `cjk13b/cjk16b/cjk18b`，故实施 Phase 0 必须补入 `charset.txt` 并用已固定的 `lv_font_conv@1.5.3` 跑 `gen.sh` 重生成共享 `cjk*` 字体，串行构建双板核量 `idf.py size` 并对 2.06 做开机字体与短录冒烟。注意 `desk_console.c` 调试帮助／日志字符串里的非 ASCII 也会被 `fontcheck` 扫描，实施时新增调试命令帮助文本用英文以避免额外加字。
+   - **贴纸资产门禁**：实施 Phase 0 将 `("st_metro_40", "st-metro.svg", 40, 40)` 加入 `firmware/tools/gen_widget_icons.py` 与 `check_widget_icons.py` 的 `EXPECTED`，运行生成器更新 `widget_icons.c/.h`。贴纸 Flash 总量由 `35,448 B` 增至 **`40,248 B`**（新增 `4,800 B`），单个 `40×40` `RGB565A8` 数组 `4,800 B`、`stride=80` 经 `sim` 比对无偏色；本次 Gate 0 刻意**未改** C 生成物，因此当前 `make -C firmware/test_host fontcheck widget_icon_check` 仍按既有 10 项（`35,448 B`）与 `457` 字词表通过。
+   - **对象与内存预算**：详情页固定对象约 `170～200` 个 `lv_obj`（含 39 条刻度线与 12 根旋钮辐条；LVGL 对象在 PSRAM 堆），页面生命周期内只创建一次、切页只 `hidden` 复用（沿用 `desk_shell` `s_pages` 既有模式），**零 `malloc`、禁 `lv_obj_clean`**；流任务 1 个（建议栈约 4KB 内部 RAM 按 `uxTaskGetStackHighWaterMark` 收紧、优先级 4 介于 UI 3 与录音 5 之间、空闲时 `xQueueReceive(portMAX_DELAY)` 零 CPU），音频 PCM 小块缓冲为几百字节静态数组。连续 100 次换肤与 50 次启停对象总数恒定。
+   - **测试闭环**：除 issue #34 §10 的 Gate 1 实机 Spike（拍准 10 分钟漂移／相邻间隔、录音三路径互斥零串音、反向阻断 `spk_open` 增量 0、提示音与用药 `svc_lock` 路径抢占无死锁、200 次启停 `create_calls` 不增长、栈水位）与 Gate 2～4 外，补机械 UI 特有验收：① 刻度拖动方向与整数精度（上推减速下拉提速、边界夹紧 `40/208`）；② 摆角极位与可闻拍点对齐（高速摄影或采样回录比对：拍点切换帧对应换向极位、音频点击落在极位附近标定误差内）；③ 无铃档首拍不敲铃且拍点等大、切回 `N 拍` 后下一拍点从新小节第 1 拍开始敲铃且摆杆角度无突跳；④ 三卡列表首次在生产逻辑落地后滚到底第 3 卡（汉诺塔）点击正常、页脚内收不压导航；⑤ 视觉刷新停止后（停止／熄屏／提醒／换肤／离页）`lv_timer` 处于 paused／0 回调、`lvlp` 正常进入熄屏暂停、`pauseSkipCnt` 不持续上涨、3s 空闲关麦正常执行。
+
 ## 3B. 2.16 外观主题（P0 已确认，P1／P2／P3 已实现并完成实机功能验证）
 
 > 暖瓷／石墨、暖瓷默认和 64px 大时间已于 2026-12-20 获用户确认。P2 已把双主题覆盖到全部页面、动态内容与浮层；
@@ -871,3 +988,5 @@ Mac 端系统语义色（label/secondaryLabel/tertiaryLabel 系）按 **R10 平�
 | **P2 已完成全页面迁移**：石墨 [主页](images/2.16/p2-home-graphite.png) · [停止确认](images/2.16/p2-rec-stop-graphite.png) · [列表](images/2.16/p2-list-graphite.png) · [同步](images/2.16/p2-sync-connected-graphite.png) · [用药](images/2.16/p2-med-today-graphite.png) · [OTA](images/2.16/p2-ota-receive-graphite.png) · [关于页滚动后](images/2.16/p2-about-scroll-graphite.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P3 已完成外观设置与持久化**：暖瓷 [设置](images/2.16/p3-settings-porcelain.png) · [外观](images/2.16/p3-appearance-porcelain.png) · [保存失败](images/2.16/p3-appearance-save-failed.png)；石墨 [外观](images/2.16/p3-appearance-graphite.png) | 真实固件 C 页面＋LVGL 仿真帧，480×480；非实机 |
 | **P3 实机验证**：暖瓷 [设置](images/2.16/p3-live-settings-porcelain.png) · [外观](images/2.16/p3-live-appearance-porcelain.png)；石墨 [设置](images/2.16/p3-live-settings-graphite.png) · [外观](images/2.16/p3-live-appearance-graphite.png) | 2.16 实机 480×480 抓帧；点击石墨切换与重启恢复通过 |
+
+| 2.16 节拍器 W5 机械风原型（v1.54 Gate 0 评审稿，**非固件、非实机、未上线**）：暖瓷 [停止态](images/prototype-desktop-metro-porcelain.png) · [第 1 拍极位](images/prototype-desktop-metro-run-accent-porcelain.png) · [第 2 拍极位](images/prototype-desktop-metro-run-beat-porcelain.png) · [6 拍档](images/prototype-desktop-metro-meter-6-porcelain.png) · [录音阻断](images/prototype-desktop-metro-recording-porcelain.png) · [音频失败重试](images/prototype-desktop-metro-audio-error-porcelain.png) · [三卡首屏](images/prototype-desktop-widgets-metronome-porcelain.png) · [三卡滚到底](images/prototype-desktop-widgets-metronome-scrolled-porcelain.png)；石墨 [第 1 拍](images/prototype-desktop-metro-run-accent-graphite.png) · [拍间相位](images/prototype-desktop-metro-swing-mid-graphite.png) · [无铃档](images/prototype-desktop-metro-bell-off-graphite.png) · [三卡首屏](images/prototype-desktop-widgets-metronome-graphite.png)；经典 [上限 208](images/prototype-desktop-metro-bpm-max-classic.png)；全部 18 场景 × 3 主题共 54 张 PNG 均已存 `docs/images/`（`prototype-desktop-{scene}-{theme}.png`） | 源原型 `prototype/desktop-2.16.html`（`?scene=<场景>&theme=<主题>&capture=screen`，规格见 §3A.3、UX 见 `ux-desktop-2.16.md` §4.9／§8.6），贴纸源 `prototype/icons/st-metro.svg`；**固件代码未写、未上线**：若用于任何外部展示必须标注“原型设计预览，非当前正式固件界面”，不得放入当前已交付功能图或微雪已上线特性说明 |
