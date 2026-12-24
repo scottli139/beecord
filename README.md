@@ -4,7 +4,7 @@
 
 # Beecord
 
-**An open-source, local-first AI voice recorder: watch firmware, a desktop-recorder candidate, a native macOS companion app, and a documented BLE sync protocol.**
+**An open-source, local-first AI voice recorder: a watch recorder, a desktop voice recorder, a native macOS companion app, and a documented BLE sync protocol.**
 
 Record without a computer, synchronize when you choose, then play, transcribe, and export from a Finder-friendly local library. This repository contains the complete device firmware, Beecord Studio, the BuzzLink protocol, and a virtual device for development without hardware.
 
@@ -15,24 +15,25 @@ Record without a computer, synchronize when you choose, then play, transcribe, a
 <details>
 <summary><strong>中文导读</strong></summary>
 
-Beecord 是开源、本地优先的 AI 录音设备项目，覆盖手表与桌面终端，包含微雪
-ESP32-S3-Touch-AMOLED-2.06／2.16 独立固件、macOS 客户端 Beecord Studio、开放的 BuzzLink BLE
-文件同步协议，以及无需硬件的 BuzzLinkSim 虚拟设备和 2.16 LVGL 宿主仿真器。
+Beecord 是开源、本地优先的 AI 录音设备项目，包含微雪 ESP32-S3-Touch-AMOLED-2.06（手表）与
+2.16（桌面录音终端）独立固件、macOS 客户端 Beecord Studio、开放的 BuzzLink 蓝牙同步协议，
+以及无需硬件即可联调的 BuzzLinkSim 虚拟设备与 2.16 界面仿真器。
 
-当前已实现手表录音、BLE 同步与 CRC 校验、Mac 侧批量删除手表文件、录音库多选与本地批量删除、波形播放、
-倍速、多格式音频与 Markdown 转写导出，以及 FireRedASR2-AED 本地转写和自动标点恢复。也可在逐次确认后使用
-OpenAI 兼容云端转写。
-2.16 首发用药提醒（W1）：设备端今日计划、提醒卡片、录音中静音提醒与时间护栏，Studio 侧计划编辑、
-历史、补登回改与冲突处理；2.06 不含该功能与入口。用药提醒已随 0.5.0 在 2.16 上发布，
-核心目标是帮助需要长期按时服药的人解决容易忘记吃药，以及忘记自己是否已经吃过药的困扰。
-AI 纪要生成尚未实现，目前只有设置项和界面占位。
-2.16 还支持**暖瓷／石墨双主题**，可在设置 → 外观即时切换并保存，默认暖瓷；2.06 保持原有外观。
-随固件 **0.5.11** 起，2.16 新增**首页 H1**（首页实时电平微柱、明确的“已暂停”卡与电平归零静止、存储细轨与状态徽章）、**卡通贴纸小组件**（W1 用药贴纸卡＋汉诺塔贴纸入口卡，通用五槽卡组件）与**汉诺塔静音小游戏**（3～6 层、两拍移动、最优金冠／普通皇冠与约 1.2 秒静音通关特效）；这些仅 2.16 提供，2.06 保持既有手表功能与外观。固件 **0.5.12** 起 2.16 再增**自动显示方向**（重力自动在 0°／180° 间保持人眼正立，插线充电 USB 朝上或朝下均正看）与设置页**自动旋转**开关（默认开、持久保存，关闭固定默认正立方向）。
-ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬件预览**标识。
-显示、触控、实体键、TF 卡、录音、RTC、充电状态、格式化与线上升级均已实测；共享 I²C／PMIC
-间歇异常及长期稳定性仍未关闭，不将首启健康检查通过等同于长期硬件验收完成。
+**核心功能**：在设备上按键独立录音到 TF 卡（支持暂停、重点标记与断电恢复），通过蓝牙把录音同步到 Mac，
+在本地资料库中波形播放、倍速、重命名与批量管理，导出 Ogg／M4A／WAV 音频或带时间戳的 Markdown 文稿；
+语音转写可选 Mac 本地离线模型（FireRedASR2，自动恢复标点）或经逐次确认的 OpenAI 兼容云端接口。
+Studio 也支持在 Mac 上查看并批量删除设备内的录音文件。
 
-**项目价值**：单个仓库贯通固件、BuzzLink 协议、Beecord Studio 与本地转写，可脱离硬件用 BuzzLinkSim 与 LVGL 宿主仿真器开发测试；发布链路包含签名与公证、Ed25519 签名清单、带首启健康检查与回滚的 A/B 升级；实现状态（已实现／硬件预览／计划中）与实机验收如实记录；Apache-2.0 许可可复用。
+**2.16 桌面终端的扩展能力**：
+- **用药提醒与记录**：按计划到点提醒，一键记录已服用／跳过／稍后，支持补登修改与历史查询；录音时静默提醒不污染录音，数据只保存在本地（非医疗建议；2.06 不含此功能）。
+- **一眼可辨的桌面状态**：大时钟与一键开录之外，首页直接显示录音音量电平、明确的暂停提示、存储余量与同步状态。
+- **自动显示方向与双主题**：重力感应让屏幕随摆放保持正向，插线充电摆放时也能正看屏幕；可在「设置 → 自动旋转」关闭固定方向（默认开启并保存）。暖瓷（浅色）／石墨（深色）双主题可随时切换并记忆。
+- **静音汉诺塔小游戏**：3～6 层可选，支持撤销与重开确认，通关有金冠鼓励；全程静音不干扰录音。2.06 保持既有手表界面，不含上述桌面扩展功能。
+
+AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，当前保留**硬件预览**标识：
+共享 I²C／PMIC 间歇异常及长期稳定性仍未关闭，不建议在稳定性验收完成前把它作为重要录音的唯一存储。
+
+**项目价值（面向开发者）**：单个仓库贯通固件、BuzzLink 协议、Beecord Studio 与本地转写，可脱离硬件开发测试；包含签名与公证、签名 A/B 固件升级与首启回滚；实现状态与验收记录如实公开，Apache-2.0 许可可复用。版本演进记录见 [Releases](https://github.com/scottli139/beecord/releases) 与 [CHANGELOG](CHANGELOG.md)。
 
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
@@ -44,13 +45,15 @@ ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，保留**硬
 
 ## Why Beecord
 
-- **Record independently** — capture 16 kHz mono Ogg Opus or WAV recordings to a microSD card, directly from the watch.
+- **Record independently** — capture 16 kHz mono Ogg Opus or WAV recordings to a microSD card, directly from the watch or the desktop terminal.
 - **Local-first by design** — keep original audio, playback files, metadata, waveforms, and transcripts in a local file-based library you can inspect in Finder.
 - **An open protocol, not a black box** — BuzzLink specifies framing, fragmentation, CRC checks, file downloads, cancellation, recovery, and time synchronization.
 - **Develop without the board** — BuzzLinkSim supplies synthetic recordings, a same-Mac loopback transport, BLE peripheral mode, and fault injection. A separate SDL2-based simulator runs the actual 2.16 LVGL desktop pages and captures 480×480 frame buffers.
 - **Choose how to transcribe** — use on-device FireRedASR2 with punctuation restoration, or explicitly opt in to an OpenAI-compatible cloud endpoint.
 - **Stay on top of medication** — on the 2.16 desktop terminal, scheduled reminders and one-tap taken / skipped / snooze records help you remember a dose and confirm whether you have already taken it (2.16 only; not a medical device).
-- **Make the desk terminal feel alive** — on 2.16 (released in firmware 0.5.11), Home H1 adds a live level meter and explicit paused state around the 64px clock and one-tap record button, and cartoon-sticker widget cards pair medication with a silent 3–6 level Hanoi mini game whose 1.2 s crown-and-confetti win celebration never interrupts recording.
+- **A home screen that tells you what's happening** — on 2.16, the home view pairs a large clock and one-tap recording with a live input-level meter while recording, an explicit paused state, free-storage and pending-sync indicators, and the latest recording's status.
+- **Built for how a desktop unit is placed** — on 2.16, the screen automatically flips between upright and inverted based on gravity so it reads correctly even when plugged in or placed at another angle, with a persistent Settings auto-rotate switch (default on). Porcelain (light) and Graphite (dark) themes switch immediately and are remembered.
+- **A quiet desk break that respects recordings** — on 2.16, a silent 3–6 level Hanoi puzzle with undo and restart confirmation gives you a small offline distraction that never opens the speaker or interferes with an ongoing recording (2.16 only).
 
 ## What makes Beecord more than a demo
 
@@ -64,21 +67,21 @@ Beecord is a complete, inspectable recorder stack — device firmware, BLE proto
 
 ## What works today
 
-| Area | Status | Capabilities |
+| Area | Availability | What it does for you |
 |---|---|---|
-| Watch recording | Implemented | Ogg Opus (~44 kbps VBR) or WAV, FAT32 microSD storage, watch UI, power/RTC, crash recovery |
-| Desktop UI (2.16) | Hardware preview | Display, touch, keys, recording, RTC, charging status, formatting, OTA and porcelain/graphite appearance themes are implemented (appearance flow verified on device); Home H1 (live level meter, explicit paused state, storage bar and sync badges) released in 0.5.11; gravity-based 0°/180° auto display orientation and persistent Settings auto-rotate switch released in 0.5.12; shared-I²C/PMIC and long-run reliability remain open |
-| Device sync | Implemented | BLE file downloads, CRC-16 verification, cancellation and recovery, automatic time sync, on-demand Bluetooth |
-| Medication reminders (2.16 only) | Implemented, released in 0.5.0 | Device-side daily plan, reminder card with taken / skip / snooze, silent reminders while recording, trusted-time guards; Studio plan editing, history, backfill and amend, and explicit conflict handling. The 2.06 watch has no medication entry point |
-| Widgets and Hanoi game (2.16 only) | Implemented, released in 0.5.11 | Cartoon-sticker cards for medication and Hanoi on a reusable five-slot card view (W2 power and W3 level remain undecided drafts, not shown); two-tap Hanoi (3–6 levels), undo/restart, silent 1.2 s crown-and-confetti win FX, recording-first mute and clean interrupt handling; the 2.06 watch has no medication or Hanoi entry |
-| Firmware updates | Implemented | Studio-assisted signed A/B updates, per-board images, resume, first-boot health checks and rollback; no device-initiated network updates |
-| Device file management | Implemented | Mac-side multi-select and batch deletion, safe-copy counts, serial execution, and reconnect reconciliation; watch-side deletion is deferred |
-| Recording library | Implemented | Local organization, multi-select and local batch deletion, rename/delete, recording metadata, Finder access |
-| Playback and export | Implemented | Waveform seeking, playback speed control, Ogg/M4A/WAV audio export, and timestamped Markdown transcript export |
-| Local transcription | Implemented | FireRedASR2-AED INT8, Silero VAD, punctuation restoration, resumable model downloads, offline FireRed archive import |
-| Cloud transcription | Implemented | OpenAI-compatible audio transcription with a separate API key and per-upload confirmation |
-| AI summaries | Planned | Settings and detail-page placeholders exist; summary generation and export are not implemented |
-| Hardware acceptance | In progress | Core flows are implemented; final real-scenario, long-run stability, and power acceptance remain |
+| Watch recording (2.06) | Available | One-button Ogg Opus (~44 kbps) or WAV recording to FAT32 microSD, pause/resume and markers, power/RTC support, and crash recovery |
+| Desktop recorder (2.16) | Hardware preview | Touch and key recording, automatic time sync, charging and battery status, FAT32 formatting, Ogg/WAV recording, and a glanceable home screen (live input level, clear paused state, storage and sync indicators) |
+| Screen orientation & themes (2.16 only) | Available | Gravity-based automatic display rotation so the screen stays readable when placed or plugged in differently (with a persistent Settings auto-rotate switch, default on), plus Porcelain (light) and Graphite (dark) themes |
+| BLE device sync | Available | Bluetooth file downloads with CRC-16 integrity checks, cancel and resume after disconnection, automatic time sync, and on-demand or always-on Bluetooth |
+| Medication reminders (2.16 only) | Available | Device reminders with taken / skip / snooze, backfill and record edits, silent display during recording, and time-validity safeguards; plan editing, history, and conflict resolution in Studio (no medication entry on 2.06; not medical advice) |
+| Desktop mini game (2.16 only) | Available | Built-in silent Hanoi puzzle (3–6 levels, two-tap moves, undo, two-step restart confirmation, move count vs. minimum, and crown rewards) that never plays sounds or interferes with recording; no game entry on 2.06 |
+| Playback, library & file management | Available | Waveform seeking, playback speed, recording metadata editing, local multi-select and batch deletion, multi-format export (Ogg/M4A/WAV and timestamped Markdown), and viewing or batch-deleting device files from Studio (playback and file deletion on the device itself are not provided) |
+| Local transcription | Available | Offline FireRedASR2 with VAD and punctuation restoration on Apple silicon, resumable model downloads, and archive import (model download required on first use) |
+| Cloud transcription | Available | Optional OpenAI-compatible cloud transcription with user-supplied key stored in macOS Keychain and explicit confirmation before each upload |
+| Firmware updates | Available | Studio-assisted signed A/B updates with integrity checks, first-boot health checks and automatic rollback; recordings and settings preserved in normal updates; devices never download updates over the network themselves |
+| AI summaries | Planned | Not yet implemented (settings and detail-page placeholders only) |
+
+> Real-world meeting validation, long-run stability checks and power measurements are still in progress; hardware status for each board is stated honestly above and detailed in [Firmware](docs/FIRMWARE.md) and [Testing](docs/TESTING.md).
 
 > **Early development:** interfaces can still change. Signed and notarized Beecord Studio downloads are available for Apple silicon Macs. Separate signed firmware binaries are published for 2.06 and 2.16; never cross-flash them. The Studio interface is currently Chinese, with English localization planned.
 >
@@ -112,42 +115,50 @@ The 2.06 watch has no medication entry point, and reminders do not wake a powere
 
 These screenshots use example medication names, and the device name is redacted.
 
-### Home H1, sticker widgets and Hanoi (2.16)
+### 2.16 desktop experience and Hanoi
 
-Released in firmware **0.5.11** for the 2.16 desktop terminal (2.06 keeps its watch UI and has no medication or Hanoi entry). Home H1 keeps the 64px clock and amber one-tap record button while adding press feedback, an explicit paused card with a flat meter, a live 20-bar level meter while recording, storage and sync badges with a free-space bar, and a recent-file status pill. The widget page uses a reusable five-slot sticker card for medication and Hanoi; W2 power and W3 level directions remain undecided drafts and are not shown.
+On the 2.16 desktop recorder, the home screen is built around a glanceable clock and a one-tap record button. While recording, a live level meter shows that audio is coming in; when paused, it switches to an explicit "paused" state with a prompt for double-clicking the record key to resume and still meter bars. Storage free space and pending-sync badges, plus a recent-recording status pill, keep daily state visible without opening menus.
 
-<p align="center">
-  <img src="docs/images/2.16/h1-home-porcelain.png" width="270" alt="Home H1 idle in porcelain on host LVGL simulator">
-  <img src="docs/images/2.16/h1-home-recording-porcelain.png" width="270" alt="Home H1 recording with live level meter on host LVGL simulator">
-  <img src="docs/images/2.16/h1-home-graphite.png" width="270" alt="Home H1 idle in graphite on host LVGL simulator">
-</p>
-
-*Host-simulated 480×480 frames of real firmware C pages, fonts and LVGL 9.6; clock, battery and file names are sample data. See the [six-state Home H1 overview sheet](docs/images/h1-home-gallery-en.png) for paused and all-synced states.*
-
-Sticker cards pair a cartoon badge illustration with a status pill, progress dots and a compact visual (Hanoi mini pegs or completion beans). The production list shows two cards without scrolling and keeps a fixed reminder that recording comes first, games stay silent, and reminder rules do not change. Both card backgrounds switch cleanly with porcelain and graphite themes.
+Gravity-based auto-rotation keeps the screen upright for how the unit sits on the desk or is plugged in (for example, USB cable pointing up or down), with a persistent **自动旋转** switch in Settings (on by default; turn off to lock to the default orientation). The animation below illustrates how the screen flips its UI back to face the viewer when the body is turned 180°:
 
 <p align="center">
-  <img src="docs/images/2.16/widgets-sticker-porcelain.png" width="270" alt="Default two sticker cards on host LVGL simulator">
-  <img src="docs/images/2.16/widgets-sticker-done-porcelain.png" width="270" alt="Medication all-done and Hanoi cards on host LVGL simulator">
-  <img src="docs/images/2.16/widgets-sticker-won-porcelain.png" width="270" alt="Hanoi won card with crown sticker on host LVGL simulator">
+  <img src="docs/images/auto-rotate-demo-porcelain.gif" width="380" alt="2.16 auto display orientation demo: device flips 180 degrees while on-screen UI flips back upright (simulator UI)">
 </p>
 
-*Host-simulated frames with example schedule data (medication cards show time-slot labels only, never medication names). For mixed host-sim and on-device tiles, open the [widget card overview sheet](docs/images/widgets-sticker-gallery-en.png).*
-
-Hanoi supports 3–6 disks with two-tap moves: tap a source peg, then a target peg; tap the source again to deselect, undo or restart with a two-tap confirm, and change levels before moving (levels lock while a game is in progress). An optimal win earns a gold crown and 20 confetti pieces, while a normal win still gets a crown and 16 pieces. The 1.2 s celebration never plays beeps, and undoing, moving a disk out, leaving the page, switching theme, screen-off, medication reminders or low battery stop the animation cleanly onto the right static crown state. While recording in the background, a timer capsule shows elapsed time and the game stays muted.
+*Illustrative animation using simulator-rendered 2.16 firmware UI; switch timing is slowed down to show the correction step clearly.*
 
 <p align="center">
-  <img src="docs/images/hanoi-win-fx-porcelain.gif" width="360" alt="Hanoi perfect win celebration FX in porcelain, host LVGL simulation of real firmware">
-  <img src="docs/images/hanoi-win-fx-graphite.gif" width="360" alt="Hanoi perfect win celebration FX in graphite, host LVGL simulation of real firmware">
+  <img src="docs/images/2.16/h1-home-porcelain.png" width="270" alt="2.16 desktop home screen in Porcelain theme (simulator)">
+  <img src="docs/images/2.16/h1-home-recording-porcelain.png" width="270" alt="2.16 desktop home screen showing live input level while recording (simulator)">
+  <img src="docs/images/2.16/h1-home-graphite.png" width="270" alt="2.16 desktop home screen in Graphite theme (simulator)">
 </p>
 
-*Win celebration sequence rendered frame-by-frame from the real firmware C page on the host LVGL simulator (not camera footage). See the [Hanoi and FX overview sheet](docs/images/hanoi-gallery-en.png) for static gameplay, on-device captures, normal-win and silent-recording states.*
+*Simulator-rendered firmware UI with sample data (clock, battery and file names). See the [desktop overview sheet](docs/images/h1-home-gallery-en.png) for paused and all-synced states.*
+
+The **小组件** (Widgets) page uses visual cards that show real status at a glance: today's medication progress and the current Hanoi state. Tap anywhere on a card to open its page, and switch freely between Porcelain and Graphite themes. Tools that are not available are not shown as placeholder cards.
+
+<p align="center">
+  <img src="docs/images/2.16/widgets-sticker-porcelain.png" width="270" alt="Medication and Hanoi widget cards in Porcelain (simulator)">
+  <img src="docs/images/2.16/widgets-sticker-done-porcelain.png" width="270" alt="Medication all-done state and Hanoi card (simulator)">
+  <img src="docs/images/2.16/widgets-sticker-won-porcelain.png" width="270" alt="Hanoi completed state on its card (simulator)">
+</p>
+
+*Simulator-rendered firmware UI with example schedule data (medication cards show time-slot labels only, never drug names). See the [widget overview sheet](docs/images/widgets-sticker-gallery-en.png).*
+
+The built-in **Hanoi** mini game is a quiet desk distraction for breaks between tasks: 3 to 6 levels, two-tap moves (tap a peg to select, tap another to move, tap again to cancel), undo, a two-tap restart confirmation, and levels locked mid-game. Finishing in the minimum number of moves earns a special gold crown, and every completion shows a crown and step summary. It is completely silent and never opens the speaker; while recording in the background, a timer capsule shows recording status and the game stays silent. Interrupts such as undoing, leaving the page, turning the screen off, or a reminder simply stop the celebration and show the correct static result.
+
+<p align="center">
+  <img src="docs/images/hanoi-win-fx-porcelain.gif" width="360" alt="Hanoi crown-and-confetti win celebration in Porcelain (simulator)">
+  <img src="docs/images/hanoi-win-fx-graphite.gif" width="360" alt="Hanoi crown-and-confetti win celebration in Graphite (simulator)">
+</p>
+
+*Win celebration captured from the firmware UI in the host simulator (not camera footage). See the [Hanoi overview sheet](docs/images/hanoi-gallery-en.png) for gameplay and recording-safe states.*
 
 ## How it works
 
 ![Beecord workflow: record on the watch, synchronize with BuzzLink, play and transcribe in Studio, then export locally](docs/images/flow.png)
 
-The same BuzzLink implementation is shared across development and testing: the firmware and macOS package replay common JSON protocol vectors, while Studio and BuzzLinkSim can run together without a physical watch.
+The same BuzzLink implementation is shared across development and testing: the firmware and macOS package replay common JSON protocol vectors, while Studio and BuzzLinkSim can run together without a physical device.
 
 ## Quick start
 
@@ -204,7 +215,11 @@ After flashing, set Studio's **设置 → 连接方式** (Settings → Connectio
 
 If the board still runs its factory firmware and does not enumerate over USB, power it off, hold **BOOT** while connecting USB power, then release BOOT and flash again. See the [firmware guide](docs/FIRMWARE.md) for power controls, storage details, troubleshooting, and hardware acceptance.
 
-**ESP32-S3-Touch-AMOLED-2.16 status:** **hardware preview**. The firmware builds with IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin`. Display, touch, physical keys, recording, RTC, storage formatting, charging status and a production OTA have been exercised on the device. The [desktop interaction and 480×480 prototype](docs/ux-desktop-2.16.md) and [host LVGL simulator](firmware/sim/README.md) cover the approved core states. Shared-I²C/PMIC intermittent faults and long-run reliability remain open; OTA health confirmation does not close those qualifications. Medication reminders (W1) are implemented on the device and in Studio and were released with 0.5.0 for the 2.16 desktop terminal only; the 2.06 image contains no medication code or entry point. The 2.16 desktop UI supports porcelain (default) and graphite appearance themes with persistent selection under Settings → Appearance; 2.06 keeps its existing appearance. With firmware 0.5.11 the widget page hosts the W1 sticker card and the Hanoi sticker card on a shared five-slot card component, while W2 power and W3 level remain undecided drafts and are not shown (0.5.0–0.5.10 showed only the W1 card). It is a **desktop recorder, not a watch**, and does not inherit the watch UX. Build it in a separate directory with `-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`; the two boards use separate firmware images and must never be cross-flashed. See the [firmware guide](docs/FIRMWARE.md) and [2.16 port plan](docs/HARDWARE_PORT_AMOLED_2_16.md).
+**ESP32-S3-Touch-AMOLED-2.16 notes:** **hardware preview**. It builds with ESP-IDF 5.5.6 / BSP 2.0.1 as `beecord-amoled-2.16.bin` in a separate build directory (`-DBEECORD_BOARD=esp32_s3_touch_amoled_2_16`).
+
+- It is a **desktop recorder, not a watch**: it uses desktop navigation and does not share the watch UI. The 2.16 image includes desktop features (medication reminders, widget cards, Hanoi, appearance themes and auto display rotation); the 2.06 watch image does not contain these features. Never cross-flash the two boards' firmware.
+- Core hardware paths (display, touch, keys, recording, TF storage, charging status, themes, auto-rotation and BLE firmware update) have been exercised on device. Shared-I²C/PMIC intermittent faults and long-run stability remain open; do not treat OTA health confirmation as proof of long-term stability.
+- See the [firmware guide](docs/FIRMWARE.md) and [2.16 port notes](docs/HARDWARE_PORT_AMOLED_2_16.md) for build, power-on and recovery details.
 
 ## Privacy and data control
 
@@ -221,7 +236,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
-- Medication reminders (W1) shipped in 0.5.0 for the 2.16 desktop terminal, and Home H1, sticker widget cards and the Hanoi mini game ship in 0.5.11; the 2.06 watch has none of these entries. The remaining widget directions (power diagnostics, level tool) stay undecided drafts and are not shown. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md) and the [medication plan](docs/MEDICATION_PLAN.md).
+- Explore additional desktop widget ideas (such as power status or level tools) only after individual review and implementation; unshipped tools are not shown in the UI. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
