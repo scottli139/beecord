@@ -28,6 +28,10 @@
 #include "med_model.h"
 #endif
 #include "desk_shell.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#include "desk_settings.h"
+#endif
 #include "sim_backend.h"
 #include "ui_toast.h"
 
@@ -1087,6 +1091,190 @@ static void scene_widgets_metronome_scrolled(void)
 }
 #endif
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+static void scene_pwr_widgets(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_pwr_sim_apply_scene("pwr-widgets");
+}
+
+static void scene_pwr_widgets_charging(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_pwr_sim_apply_scene("pwr-widgets-charging");
+}
+
+static void scene_pwr_widgets_usb_full(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_pwr_sim_apply_scene("pwr-widgets-usb-full");
+}
+
+static void scene_pwr_widgets_low(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_pwr_sim_apply_scene("pwr-widgets-low");
+}
+
+static void scene_pwr_widgets_incident(void)
+{
+#ifdef BEECORD_HAS_MED
+    med_scene_finish(med_scene_base());
+#endif
+    desk_pwr_sim_apply_scene("pwr-widgets-incident");
+}
+
+static void scene_pwr_home(void)
+{
+    desk_pwr_sim_apply_scene("pwr-home");
+}
+
+static void scene_pwr_home_scrolled(void)
+{
+    desk_pwr_sim_apply_scene("pwr-home-scrolled");
+}
+
+static void scene_pwr_charging(void)
+{
+    desk_pwr_sim_apply_scene("pwr-charging");
+}
+
+static void scene_pwr_usb_full(void)
+{
+    desk_pwr_sim_apply_scene("pwr-usb-full");
+}
+
+static void scene_pwr_low(void)
+{
+    desk_pwr_sim_apply_scene("pwr-low");
+}
+
+static void scene_pwr_unknown(void)
+{
+    desk_pwr_sim_apply_scene("pwr-unknown");
+}
+
+static void scene_pwr_health_recovered(void)
+{
+    desk_pwr_sim_apply_scene("pwr-health-recovered");
+}
+
+static void scene_pwr_health_fail(void)
+{
+    desk_pwr_sim_apply_scene("pwr-health-fail");
+}
+
+static void scene_pwr_review_loss(void)
+{
+    desk_pwr_sim_apply_scene("pwr-review-loss");
+}
+
+static void scene_pwr_review_lowvolt(void)
+{
+    desk_pwr_sim_apply_scene("pwr-review-lowvolt");
+}
+
+static void scene_pwr_review_panic(void)
+{
+    desk_pwr_sim_apply_scene("pwr-review-panic");
+}
+
+static void scene_pwr_review_usb(void)
+{
+    desk_pwr_sim_apply_scene("pwr-review-usb");
+}
+
+static void scene_pwr_test_intro(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-intro");
+}
+
+static void scene_pwr_test_need_unplug(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-need-unplug");
+}
+
+static void scene_pwr_test_rec_block(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-rec-block");
+}
+
+static void scene_pwr_test_running(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-running");
+}
+
+static void scene_pwr_test_done(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-done");
+}
+
+static void scene_pwr_test_done_lit(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-done-lit");
+}
+
+static void scene_pwr_test_stop_med(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-stop-med");
+}
+
+static void scene_pwr_test_stop_usb(void)
+{
+    desk_pwr_sim_apply_scene("pwr-test-stop-usb");
+}
+
+static void scene_pwr_settings_entry(void)
+{
+    desk_pwr_sim_apply_scene("pwr-settings-entry");
+    lv_obj_t *row = desk_settings_sim_diag_row_obj();
+    lv_obj_t *list = row != NULL ? lv_obj_get_parent(row) : NULL;
+    if (list != NULL) {
+        lv_obj_update_layout(list);
+        lv_obj_scroll_to_y(list, 100000, LV_ANIM_OFF);
+        lv_obj_update_layout(list);
+    }
+}
+
+static void scene_pwr_export_confirm(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-confirm");
+}
+
+static void scene_pwr_export_nocard(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-nocard");
+}
+
+static void scene_pwr_export_rec(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-rec");
+}
+
+static void scene_pwr_export_running(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-running");
+}
+
+static void scene_pwr_export_done(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-done");
+}
+
+static void scene_pwr_export_partial(void)
+{
+    desk_pwr_sim_apply_scene("pwr-export-partial");
+}
+#endif
+
 static const sim_scene_t s_scenes[] = {
     { "home", 1200, scene_home },
     { "home-charging", 1200, scene_home_charging },
@@ -1202,6 +1390,40 @@ static const sim_scene_t s_scenes[] = {
     { "widgets-metronome", 1200, scene_widgets_metronome },
     { "widgets-metronome-scrolled", 1200, scene_widgets_metronome_scrolled },
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    { "pwr-widgets", 1200, scene_pwr_widgets },
+    { "pwr-widgets-charging", 1200, scene_pwr_widgets_charging },
+    { "pwr-widgets-usb-full", 1200, scene_pwr_widgets_usb_full },
+    { "pwr-widgets-low", 1200, scene_pwr_widgets_low },
+    { "pwr-widgets-incident", 1200, scene_pwr_widgets_incident },
+    { "pwr-home", 1200, scene_pwr_home },
+    { "pwr-home-scrolled", 1200, scene_pwr_home_scrolled },
+    { "pwr-charging", 1200, scene_pwr_charging },
+    { "pwr-usb-full", 1200, scene_pwr_usb_full },
+    { "pwr-low", 1200, scene_pwr_low },
+    { "pwr-unknown", 1200, scene_pwr_unknown },
+    { "pwr-health-recovered", 1200, scene_pwr_health_recovered },
+    { "pwr-health-fail", 1200, scene_pwr_health_fail },
+    { "pwr-review-loss", 1200, scene_pwr_review_loss },
+    { "pwr-review-lowvolt", 1200, scene_pwr_review_lowvolt },
+    { "pwr-review-panic", 1200, scene_pwr_review_panic },
+    { "pwr-review-usb", 1200, scene_pwr_review_usb },
+    { "pwr-test-intro", 1200, scene_pwr_test_intro },
+    { "pwr-test-need-unplug", 1200, scene_pwr_test_need_unplug },
+    { "pwr-test-rec-block", 1200, scene_pwr_test_rec_block },
+    { "pwr-test-running", 1200, scene_pwr_test_running },
+    { "pwr-test-done", 1200, scene_pwr_test_done },
+    { "pwr-test-done-lit", 1200, scene_pwr_test_done_lit },
+    { "pwr-test-stop-med", 1200, scene_pwr_test_stop_med },
+    { "pwr-test-stop-usb", 1200, scene_pwr_test_stop_usb },
+    { "pwr-settings-entry", 1200, scene_pwr_settings_entry },
+    { "pwr-export-confirm", 1200, scene_pwr_export_confirm },
+    { "pwr-export-nocard", 1200, scene_pwr_export_nocard },
+    { "pwr-export-rec", 1200, scene_pwr_export_rec },
+    { "pwr-export-running", 1200, scene_pwr_export_running },
+    { "pwr-export-done", 1200, scene_pwr_export_done },
+    { "pwr-export-partial", 1200, scene_pwr_export_partial },
+#endif
 };
 
 uint32_t sim_scene_count(void)
@@ -1244,6 +1466,9 @@ void sim_scene_apply(const sim_scene_t *scene)
     sim_backend_reset();
 #ifdef BEECORD_HAS_MED
     desk_widgets_sim_set_mock_tools(0u);
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    desk_pwr_sim_reset_for_scene();
 #endif
     scene->setup();
 }

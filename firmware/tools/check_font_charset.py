@@ -42,6 +42,10 @@ def ui_chars():
     # ui_toast_show 的中文字符串会漏扫——宁可日志/printf 过度包含，不漏上屏文案；
     # 2.16 桌面页面在 ui/desktop/ 子目录，同样上屏必须纳入）
     sources = sorted(UI_DIR.glob("*.c")) + sorted((UI_DIR / "desktop").glob("*.c"))
+    # W2 上屏模型/桥文案在纯逻辑与桥适配模块生成（card sub/desc、复盘 view、列表类型标签），
+    # 同样上屏故一并扫描，防止漏收词表出豆腐块；这些文件中的串口日志串为非 ASCII 时多收无害。
+    sys_dir = UI_DIR.parent / "sys"
+    sources += [sys_dir / name for name in ("pwrw_model.c", "pwrw_review.c", "pwrw_test.c", "pwrw_bridge_esp.c")]
     for f in sources:
         text = f.read_text(encoding="utf-8")
         found = set()

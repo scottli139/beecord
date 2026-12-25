@@ -41,6 +41,10 @@ typedef struct {
     uint32_t last_progress_ms;       // 最近一次写/回读进展时刻（ms）
     uint32_t stall_ms;               // 当前距 last_progress_ms 毫秒数
     uint32_t worker_stack_hwm_bytes; // diag_worker 最近一次任务结束后的栈高水位（字节）
+    uint32_t progress_pct;           // UI 进度百分比（0..100，按已完成文件数估算，manifest 写完为 100）
+    uint32_t total_bytes;            // 已成功落盘数据文件字节合计（manifest 成功后再加 manifest 字节数）
+    char failed_file[32];            // 首个回读/写入失败的数据文件名（全成功为空串）
+    char fail_reason[48];            // 首个失败文件的机器可读错误码文本（ASCII，UI 亦可按错误码展示）
 } pwrw_export_status_t;
 
 // 非阻塞请求启动导出（默认脱敏 redact_names=true）。返回 PWRW_EXPORT_GATE_OK 表示已投递队列，

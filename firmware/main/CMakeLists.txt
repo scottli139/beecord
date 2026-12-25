@@ -60,7 +60,9 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "sys/pwrw_log_ring.c"
         "sys/pwrw_log_ring_esp.c"
         "sys/pwrw_bridge_esp.c"
-        "sys/pwrw_export_esp.c")
+        "sys/pwrw_export_esp.c"
+        "ui/desktop/desk_pwr.c"
+        "ui/fonts/ui_font_num36.c")
 else()
     set(BEECORD_UI_FORM_SRCS
         "ui/ui_task.c"

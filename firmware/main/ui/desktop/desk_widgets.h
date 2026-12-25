@@ -1,4 +1,4 @@
-// Beecord 2.16 小组件页（通用五槽贴纸卡列表；生产显示 W1＋汉诺塔入口卡（宏开时），W2/W3 不显示）。
+// Beecord 2.16 小组件页（通用五槽贴纸卡列表；宏开时生产为 W1＋节拍器＋W2 电源＋汉诺塔，W3 不显示）。
 #pragma once
 
 #include <stdint.h>
@@ -24,6 +24,7 @@ lv_obj_t *desk_widgets_sim_list_obj(void);
 uint8_t desk_widgets_sim_foot_inner_visible(void);
 int desk_widgets_sim_hanoi_slot(void); // 无汉诺塔卡时返回 -1
 int desk_widgets_sim_metronome_slot(void);
+int desk_widgets_sim_pwr_slot(void);
 lv_obj_t *desk_widgets_sim_card_pill_label(uint8_t slot);
 lv_obj_t *desk_widgets_sim_card_big_label(uint8_t slot);
 lv_obj_t *desk_widgets_sim_card_desc_label(uint8_t slot);

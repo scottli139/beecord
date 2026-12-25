@@ -17,6 +17,10 @@ void desk_settings_apply_theme(void);
 void desk_settings_render(const device_snapshot_t *snapshot);
 void desk_settings_debug_click(uint16_t index); // REPL/仿真调试：触发设置行点击
 
+#ifndef ESP_PLATFORM
+lv_obj_t *desk_settings_sim_diag_row_obj(void); // W2「诊断与导出」行对象（宏关时 NULL）
+#endif
+
 void desk_about_create(lv_obj_t *page);
 void desk_about_apply_theme(void);
 void desk_about_render(const device_snapshot_t *snapshot);

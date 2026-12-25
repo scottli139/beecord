@@ -566,14 +566,40 @@ static void sync_progress_counts(const pwrw_manifest_file_t *mf, uint32_t data_c
                                  bool manifest_done)
 {
     uint32_t ok_data = 0u;
+    uint32_t total_b = 0u;
+    const pwrw_manifest_file_t *first_bad = NULL;
     for (uint32_t i = 0u; i < data_count; ++i) {
         if (mf[i].ok) {
             ++ok_data;
+            total_b += mf[i].bytes;
+        } else if (first_bad == NULL) {
+            first_bad = &mf[i];
         }
     }
     portENTER_CRITICAL(&s_status_mux);
     s_st.files_succeeded_data = ok_data;
     s_st.files_done = ok_data + (manifest_done ? 1u : 0u);
+    s_st.total_bytes = total_b;
+    s_st.progress_pct = s_st.files_total > 0u
+                            ? (s_st.files_done * 100u) / s_st.files_total
+                            : 0u;
+    if (s_st.progress_pct > 100u) {
+        s_st.progress_pct = 100u;
+    }
+    if (first_bad != NULL) {
+        size_t n = 0u;
+        const char *src = first_bad->name != NULL ? first_bad->name : "";
+        while (n + 1u < sizeof(s_st.failed_file) && src[n] != '\0') {
+            s_st.failed_file[n] = src[n];
+            ++n;
+        }
+        s_st.failed_file[n] = '\0';
+        (void)snprintf(s_st.fail_reason, sizeof(s_st.fail_reason), "error %" PRId32,
+                       first_bad->error_code);
+    } else {
+        s_st.failed_file[0] = '\0';
+        s_st.fail_reason[0] = '\0';
+    }
     portEXIT_CRITICAL(&s_status_mux);
 }
 
@@ -2012,6 +2038,8 @@ static bool write_manifest_last(job_env_t *env)
     s_st.files_expected_data = expected_data;
     s_st.files_done = ok_data + 1u;
     s_st.files_total = expected_data + 1u;
+    s_st.total_bytes += (uint32_t)strlen(env->manifest_buf);
+    s_st.progress_pct = 100u;
     portEXIT_CRITICAL(&s_status_mux);
     finalize_state(pwrw_manifest_is_ok(&min) ? PWRW_EXPORT_ST_DONE : PWRW_EXPORT_ST_PARTIAL, 0);
     return true;

@@ -11,6 +11,9 @@
 #include "desk_metronome.h"
 #include "metronome_runtime.h"
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#endif
 #include "desk_home.h"
 #include "desk_icons.h"
 #include "desk_list.h"
@@ -81,12 +84,23 @@ static void nav_update(void)
     desk_page_t active = s_current;
     if (s_current == DESK_PAGE_ABOUT || s_current == DESK_PAGE_APPEARANCE) {
         active = DESK_PAGE_SETTINGS;
-    } else if (s_current == DESK_PAGE_MED
+    }
+#ifdef BEECORD_HAS_PWR_WIDGET
+    else if (s_current == DESK_PAGE_PWR_EXPORT) {
+        active = desk_pwr_export_from_settings() ? DESK_PAGE_SETTINGS : DESK_PAGE_WIDGETS;
+    }
+#endif
+    else if (s_current == DESK_PAGE_MED
 #ifdef BEECORD_HAS_HANOI
                || s_current == DESK_PAGE_HANOI
 #endif
 #ifdef BEECORD_HAS_METRONOME
                || s_current == DESK_PAGE_METRONOME
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+               || s_current == DESK_PAGE_PWR
+               || s_current == DESK_PAGE_PWR_REVIEW
+               || s_current == DESK_PAGE_PWR_TEST
 #endif
     ) {
         active = DESK_PAGE_WIDGETS;
@@ -217,6 +231,14 @@ void desk_shell_create(lv_obj_t *screen)
     s_pages[DESK_PAGE_METRONOME] = page_obj_create(container);
     desk_metronome_create(s_pages[DESK_PAGE_METRONOME]);
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    s_pages[DESK_PAGE_PWR] = page_obj_create(container);
+    s_pages[DESK_PAGE_PWR_REVIEW] = page_obj_create(container);
+    s_pages[DESK_PAGE_PWR_TEST] = page_obj_create(container);
+    s_pages[DESK_PAGE_PWR_EXPORT] = page_obj_create(container);
+    desk_pwr_create_pages(s_pages[DESK_PAGE_PWR], s_pages[DESK_PAGE_PWR_REVIEW],
+                          s_pages[DESK_PAGE_PWR_TEST], s_pages[DESK_PAGE_PWR_EXPORT]);
+#endif
 
     nav_create(screen); // 导航最后创建，z 序在页面之上
     desk_shell_navigate(DESK_PAGE_HOME);
@@ -255,6 +277,9 @@ void desk_shell_refresh_theme(void)
 #endif
 #ifdef BEECORD_HAS_METRONOME
     desk_metronome_apply_theme();
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    desk_pwr_apply_theme();
 #endif
     desk_rec_apply_theme();
     desk_overlay_apply_theme();
@@ -324,6 +349,9 @@ void desk_shell_render(const device_snapshot_t *snapshot)
 #endif
 #ifdef BEECORD_HAS_METRONOME
     desk_metronome_render();
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    desk_pwr_render();
 #endif
     desk_home_render(snapshot);
     desk_list_render(snapshot);

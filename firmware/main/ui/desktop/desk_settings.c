@@ -1,6 +1,10 @@
 // Beecord 2.16 桌面设置与关于页实现（desk_settings.c）。
 #include "desk_settings.h"
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#endif
+
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,6 +40,9 @@ typedef enum {
     ROW_TIME_STATUS,
     ROW_ABOUT,
     ROW_AUTO_ROTATE, // 追加在末尾以保持既有行枚举值不变
+#ifdef BEECORD_HAS_PWR_WIDGET
+    ROW_DIAG_EXPORT, // W2 诊断与导出（追加保持既有枚举值，视觉位于对时状态与关于之间）
+#endif
     ROW_COUNT,
 } setting_row_id_t;
 
@@ -83,6 +90,11 @@ static void setting_row_clicked(lv_event_t *e)
     case ROW_ABOUT:
         desk_shell_navigate(DESK_PAGE_ABOUT);
         break;
+#ifdef BEECORD_HAS_PWR_WIDGET
+    case ROW_DIAG_EXPORT:
+        desk_pwr_open_export(true);
+        break;
+#endif
     default:
         break;
     }
@@ -151,6 +163,9 @@ void desk_settings_create(lv_obj_t *page)
     setting_row_create(list, ROW_BLE_MODE, "蓝牙模式", true);
     setting_row_create(list, ROW_FORMAT, "格式化存储卡", true);
     setting_row_create(list, ROW_TIME_STATUS, "对时状态", false);
+#ifdef BEECORD_HAS_PWR_WIDGET
+    setting_row_create(list, ROW_DIAG_EXPORT, "诊断与导出", true);
+#endif
     setting_row_create(list, ROW_ABOUT, "关于", true);
 }
 
@@ -214,6 +229,11 @@ void desk_settings_render(const device_snapshot_t *snapshot)
         lv_label_set_text(s_values[ROW_TIME_STATUS], "本次启动未对时");
     }
     snprintf(buf, sizeof(buf), "Beecord · %s ›", BOARD_MODEL_SHORT);
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (s_values[ROW_DIAG_EXPORT] != NULL) {
+        lv_label_set_text(s_values[ROW_DIAG_EXPORT], "日志与故障数据 ›");
+    }
+#endif
     lv_label_set_text(s_values[ROW_ABOUT], buf);
 }
 
@@ -223,6 +243,9 @@ void desk_settings_debug_click(uint16_t index)
     static const setting_row_id_t k_debug_map[] = {
         ROW_APPEARANCE, ROW_SCREEN_OFF, ROW_QUALITY, ROW_BEEP,
         ROW_BLE_MODE, ROW_FORMAT, ROW_AUTO_ROTATE,
+#ifdef BEECORD_HAS_PWR_WIDGET
+        ROW_DIAG_EXPORT,
+#endif
     };
     if (index >= (uint16_t)(sizeof(k_debug_map) / sizeof(k_debug_map[0]))) {
         return;
@@ -425,3 +448,14 @@ void desk_about_render(const device_snapshot_t *snapshot)
 {
     (void)snapshot; // 关于页内容静态（板型/显示/版本），无模型驱动项
 }
+
+#ifndef ESP_PLATFORM
+lv_obj_t *desk_settings_sim_diag_row_obj(void)
+{
+#ifdef BEECORD_HAS_PWR_WIDGET
+    return s_rows[ROW_DIAG_EXPORT];
+#else
+    return NULL;
+#endif
+}
+#endif

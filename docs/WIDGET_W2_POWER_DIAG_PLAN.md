@@ -548,7 +548,7 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
 
 ## 10. 分阶段实施计划与验收门禁（须用户明确授权后才开始 PR0）
 
-> **当前进度（2026-12-25）**：用户已明确下达启动开发指令（跟踪 issue <https://github.com/scottli139/beecord/issues/35>），**Phase 0 已完成本地实现与全部门禁并已本地提交（未 push）**，证据见 [`TESTING.md`](TESTING.md) §2.38；**Phase 1 已完成本地代码实现、clang/gcc-16/ASan 与双板构建门禁及 2.16 实机串口灰度验证，并已恢复原正式 `0.6.1/644`（Phase 1 已按维护者授权本地提交，未 push，未改生产小组件 UI）**，证据见 [`TESTING.md`](TESTING.md) §2.39。后续 Phase 按门禁与维护者指令推进；双板本机构建严格串行（2.16 用项目激活脚本 `activate_idf_*.sh`，2.06 用 `~/esp/esp-idf/export.sh`，各自独立 Bash 环境、独立 `-B` 构建目录与独立 `SDKCONFIG`），避免共享组件缓存互清与配置污染。
+> **当前进度（2026-12-25）**：用户已明确下达启动开发指令（跟踪 issue <https://github.com/scottli139/beecord/issues/35>），**Phase 0 已完成本地实现与全部门禁并已本地提交（未 push）**，证据见 [`TESTING.md`](TESTING.md) §2.38；**Phase 1 已完成本地代码实现、clang/gcc-16/ASan 与双板构建门禁及 2.16 实机串口灰度验证，并已恢复原正式 `0.6.1/644`（Phase 1 已按维护者授权本地提交，未 push，未改生产小组件 UI）**，证据见 [`TESTING.md`](TESTING.md) §2.39。后续 Phase 按门禁与维护者指令推进；**Phase 2 电源贴纸卡、四个二级页（主页/复盘/体检视图/导出）与设置「诊断与导出」双入口已在本地工作区完成，离线/仿真/ASan/双主题读图对比与双板串行构建门禁通过，已本地提交（未 push，提交哈希见 git 历史）、未刷 2.16 实机；2.06 实机开机字体与短录冒烟因 2.06 当前未接 USB 待补**，证据见 [`TESTING.md`](TESTING.md) §2.40。后续 Phase 按门禁与维护者指令推进；双板本机构建严格串行（2.16 用项目激活脚本 `activate_idf_*.sh`，2.06 用 `~/esp/esp-idf/export.sh`，各自独立 Bash 环境、独立 `-B` 构建目录与独立 `SDKCONFIG`），避免共享组件缓存互清与配置污染。
 
 ### Phase 0：纯逻辑模块与宿主测试向量（零 UI 变更、零行为变化）
 
@@ -578,6 +578,8 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
   - 导出耗时实测记录（正常卡、不同剩余空间）；无卡、空间不足模拟（注入 free 阈值）、写失败注入（或拔卡瞬间写失败的安全测试环境模拟错误码）下均不写 `manifest.json` 冒充成功、既有录音文件 CRC16 抽测无损坏。
 
 ### Phase 2：W2 电源卡、电源主页与异常复盘 UI（含设置导出确认/进度/结果页后端联动可先通导出）
+
+- **状态**：**本地实现、离线/sim/构建门禁已完成并已本地提交（2026-12-25，未 push，提交哈希见 git 历史）**；完整计数、32×2 双主题 MAE 与读图结论、双板 `nm`/`size` 核量及 2.06 实机冒烟待设备接入说明见 [`TESTING.md`](TESTING.md) §2.40。要点：生产四卡 `W1 → 节拍器 → W2 → 汉诺塔`（mock `wlist-sim-*` 仍 3 卡）与列表往返滚位保持；设置「诊断与导出」行位于对时状态与关于之间、双入口返回与高亮分流；导出 UI 接真实 Phase 1 后端并用补齐的 4 个展示状态字段渲染进度/结果；体检页复用真实 `pwrw_test` 门禁/徽标/格式化，目标端「开始测试」在 Phase 3 后端接入前仅 toast 提示下一阶段开放不伪造运行（sim 端有模拟推进供 flows）；字表注意已闭环（`check_font_charset.py` 扩展扫 `sys/pwrw_{model,review,test,bridge_esp}.c` 并补 137 字，`fontcheck` 611 字通过）；2.06 `nm` 对 `pwrw_`/`desk_pwr`/`wicon_st_power_40`/`ui_font_num36`/`metronome` 全 0。既有卡槽相关 flows 回归点已在 Phase 2 同步处理：`card-hanoi`/`card-metronome` 走动态槽位，生产卡数断言更新为 4，W2 占第 3 位后汉诺塔为第 4 张。
 
 - **字表注意（Phase 0/1 实测）**：`fontcheck` 只扫 `main/ui/*.c` 与 `main/ui/desktop/*.c`，而 `sys/pwrw_model.c`、`sys/pwrw_review.c`、`sys/pwrw_bridge_esp.c` 中上屏文案合计有 **55 个独有汉字尚未收录进 `tools/font_gen/charset.txt`**（`pwrw_model` 缺 7、`pwrw_review` 缺 51、`pwrw_bridge_esp` 的列表标签也有未收录字，合并去重后 55 个）。Phase 2 实现 `desk_pwr` 时须确保最终上屏文案字面量落在 `main/ui/desktop/*.c` 让 `fontcheck` 直接扫描，或扩展字表生成脚本把 W2 上屏字符串显式纳入后再按固定 `lv_font_conv` 流程重生成字体并过 `fontcheck`；同时新增 `type_label` 标签若由桥生成中文串须同步核对字表。
 - 交付：生成 `st-power` 贴纸位图并过图标检查、字表补字过 `fontcheck`、`BEECORD_HAS_PWR_WIDGET` CMake/sim 宏隔离、`desk_pwr`（主页＋复盘详情＋导出页）、`desk_widgets` 权重 40 插入与 `s_hash` 增量、`desk_shell` 导航/高亮/返回来源与设置「诊断与导出」行、sim 同名场景与 `--ptr` flows。

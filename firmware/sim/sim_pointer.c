@@ -16,6 +16,10 @@
 #include "desk_home.h"
 #include "desk_shell.h"
 #include "desk_widgets.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#include "desk_settings.h"
+#endif
 #endif
 
 #define SIM_POINTER_MAX_EVENTS 128
@@ -113,6 +117,14 @@ static bool chain_hidden(lv_obj_t *o)
 
 static lv_obj_t *desk_op_obj(uint8_t op)
 {
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (op >= 52u && op <= 77u) {
+        return desk_pwr_sim_op_obj(op);
+    }
+    if (op == 78u) {
+        return desk_settings_sim_diag_row_obj();
+    }
+#endif
     switch (op) {
     case 16: case 17: case 18:
 #ifdef BEECORD_HAS_HANOI
@@ -195,13 +207,19 @@ static bool resolve_op(uint8_t op, int32_t *x, int32_t *y)
         return false;
     }
     lv_area_t a;
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (op >= 53u && op <= 78u) {
+        lv_obj_scroll_to_view_recursive(o, LV_ANIM_OFF);
+        lv_obj_update_layout(lv_obj_get_parent(o));
+    }
+#endif
     lv_obj_get_coords(o, &a);
     if (a.x2 <= a.x1 || a.y2 <= a.y1) {
         return false;
     }
     *x = ((int32_t)a.x1 + (int32_t)a.x2) / 2;
     *y = ((int32_t)a.y1 + (int32_t)a.y2) / 2;
-    if (op == 27u || op == 28u || op == 36u) {
+    if (op == 27u || op == 28u || op == 36u || op == 52u) {
         // 列表卡：完整可见时取卡中心；第 3 卡露出 peek 时取可见区域中点（真实点 peek 标题行）；
         // 完全滚出视口时先滚入再取中心。
         lv_obj_t *list = desk_widgets_sim_list_obj();

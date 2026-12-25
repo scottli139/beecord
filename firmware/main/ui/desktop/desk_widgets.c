@@ -1,5 +1,5 @@
 // Beecord 2.16 小组件页：通用五槽贴纸 Feature Card 列表。
-// 生产放已交付 W1 与（BEECORD_HAS_HANOI 下）汉诺塔入口卡（工具在前、娱乐在后），W2／W3 不出现、无占位卡。
+// 生产按宏放 W1、节拍器、W2 电源卡（BEECORD_HAS_PWR_WIDGET）与汉诺塔入口卡（工具在前、娱乐在后），W3 不出现。
 // 列表 1～2 张不滚动（页脚钉底），≥3 张纵向滚动（页脚内收列表末尾、N 项副标题、第 3 卡露出）。
 #include "desk_widgets.h"
 
@@ -19,6 +19,9 @@
 #endif
 #ifdef BEECORD_HAS_METRONOME
 #include "desk_metronome.h"
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
 #endif
 #include "desk_med.h"
 #include "desk_theme.h"
@@ -321,6 +324,23 @@ static void build_metronome_card(uint8_t *out_cards_n)
 }
 #endif
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+static void build_power_card(uint8_t *out_cards_n)
+{
+    const uint8_t k = *out_cards_n;
+    if (k >= WLIST_POOL) {
+        return;
+    }
+    wcard_model_t *m = &s_models[k];
+    desk_pwr_fill_wcard_model(m, s_state[k], sizeof(s_state[k]),
+                              s_meta[k], sizeof(s_meta[k]),
+                              s_pill[k], sizeof(s_pill[k]),
+                              s_desc[k], sizeof(s_desc[k]));
+    s_slot_target[k] = desk_pwr_card_target_page();
+    (*out_cards_n)++;
+}
+#endif
+
 static void apply_list_layout(uint8_t n)
 {
     if (n == s_cards_n) {
@@ -374,6 +394,9 @@ static void rebuild(const med_snapshot_t *snap, bool force_theme)
     {
 #ifdef BEECORD_HAS_METRONOME
         build_metronome_card(&n);
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+        build_power_card(&n);
 #endif
     }
 #ifdef BEECORD_HAS_HANOI
@@ -472,6 +495,9 @@ void desk_widgets_apply_theme(void)
 #ifdef BEECORD_HAS_METRONOME
     s_hash ^= desk_metronome_card_sig() * 2246822519u;
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    s_hash ^= desk_pwr_card_sig() * 3266489917u;
+#endif
 #ifndef ESP_PLATFORM
     s_hash ^= (uint32_t)s_sim_mock_tools * 2654435761u;
 #endif
@@ -497,6 +523,9 @@ void desk_widgets_render(const med_snapshot_t *snap)
 #endif
 #ifdef BEECORD_HAS_METRONOME
     h ^= desk_metronome_card_sig() * 2246822519u;
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    h ^= desk_pwr_card_sig() * 3266489917u;
 #endif
 #ifndef ESP_PLATFORM
     h ^= (uint32_t)s_sim_mock_tools * 2654435761u;
@@ -559,6 +588,16 @@ int desk_widgets_sim_metronome_slot(void)
 {
     for (uint8_t k = 0u; k < WLIST_POOL && k < s_cards_n; k++) {
         if (s_slot_target[k] == DESK_PAGE_METRONOME) {
+            return (int)k;
+        }
+    }
+    return -1;
+}
+
+int desk_widgets_sim_pwr_slot(void)
+{
+    for (uint8_t k = 0u; k < WLIST_POOL && k < s_cards_n; k++) {
+        if (s_models[k].icon == &wicon_st_power_40) {
             return (int)k;
         }
     }

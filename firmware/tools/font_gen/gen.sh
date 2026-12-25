@@ -74,10 +74,13 @@ echo ">> 词表字符数: ${#CHARS}"
 conv() { # $1=源字体 $2=字号 $3=产物名 $4=词表 $5=bpp（默认4；med13 与仓内基线一致用2）
     local bpp="${5:-4}"
     echo ">> $3 (bpp=$bpp)"
-    npx --offline --yes lv_font_conv@1.5.3 \
-        --font "$1" --size "$2" --bpp "$bpp" --format lvgl --no-compress \
+    local rel_font rel_out
+    rel_font="tools/font_gen/vendor/$(basename "$1")"
+    rel_out="main/ui/fonts/$3.c"
+    (cd "$GEN_DIR/../.." && npx --offline --yes lv_font_conv@1.5.3 \
+        --font "$rel_font" --size "$2" --bpp "$bpp" --format lvgl --no-compress \
         --symbols "$4" \
-        --output "$OUT_DIR/$3.c"
+        --output "$rel_out")
 }
 
 conv "$VENDOR/$SHANS_REG"   10 ui_font_cjk10  "$CHARS"
@@ -103,6 +106,9 @@ conv "$VENDOR/$SHANS_REG"   16 ui_font_med16  "$MED_CHARS"
 NUM_CHARS="0123456789:-"
 conv "$VENDOR/$MONTS_LIGHT" 56 ui_font_num56 "$NUM_CHARS"
 conv "$VENDOR/$MONTS_LIGHT" 64 ui_font_num64 "$NUM_CHARS"
+# W2 电源/体检大数字与斜率（仅 2.16 desk_pwr 引用）：数字、:/%/./- 与 mV/min 单位字母；比例字形保留不跑 tabularize
+NUM_PWR_CHARS="0123456789 :%.-mV/in"
+conv "$VENDOR/$MONTS_LIGHT" 36 ui_font_num36 "$NUM_PWR_CHARS"
 
 # Montserrat 源字体是比例数字：统一 0–9 advance 并将原始字形居中，避免时间/计时跳动。
 python3 "$GEN_DIR/tabularize.py" "$OUT_DIR/ui_font_num56.c" "$OUT_DIR/ui_font_num64.c"

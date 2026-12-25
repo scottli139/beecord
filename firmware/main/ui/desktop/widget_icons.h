@@ -22,6 +22,7 @@ extern const lv_image_dsc_t wicon_st_crown_perfect_40;
 extern const lv_image_dsc_t wicon_st_crown_perfect_28;
 extern const lv_image_dsc_t wicon_st_crown_perfect_18;
 extern const lv_image_dsc_t wicon_st_metro_40;
+extern const lv_image_dsc_t wicon_st_power_40;
 
 #ifdef __cplusplus
 }

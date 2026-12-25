@@ -42,6 +42,10 @@
 #include "desk_widgets.h"
 #include "desk_rec.h"
 #include "desk_shell.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#include "pwrw_bridge_sim.h"
+#endif
 #include "desk_theme.h"
 #include "med_model.h"
 #endif
@@ -119,6 +123,15 @@ static void fire_acts(uint32_t now_ms)
         sim_act_t *a = &s_acts[i];
         if (!a->fired && a->at_ms <= now_ms) {
             a->fired = true;
+#ifdef BEECORD_HAS_PWR_WIDGET
+            if (a->code >= 105 && a->code <= 114) {
+                board_display_lock(0);
+                desk_pwr_sim_act((uint8_t)a->code, a->value);
+                board_display_unlock();
+                fprintf(stderr, "[sim] act t=%ums w2 act=%d arg=%ld\n", a->at_ms, a->code, (long)a->value);
+                continue;
+            }
+#endif
 #ifdef BEECORD_HAS_HANOI
             if (a->code == 90) {
                 sim_med_trigger_reminder(a->value != 0);
@@ -698,6 +711,9 @@ static bool eval_time_token(const char *tok, uint32_t now_ms)
 #ifdef BEECORD_HAS_METRONOME
     if (metro_time_token(tok)) return true;
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (strncmp(tok, "w2-", 3) == 0) return desk_pwr_sim_eval_token(tok);
+#endif
     fprintf(stderr, "unknown time token %s\n", tok);
     return false;
 }
@@ -953,6 +969,27 @@ static bool parse_ptr_target(const char *s, int32_t *x, int32_t *y, int8_t *op)
     for (size_t k = 0u; k < sizeof(sym_ops) / sizeof(sym_ops[0]); k++) {
         if (strcmp(s, sym_ops[k].name) == 0) {
             *op = sym_ops[k].op;
+            return true;
+        }
+    }
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    static const struct { const char *name; int8_t op; } w2_ops[] = {
+        { "card-power", 52 }, { "pwr-back", 53 }, { "pwr-open-test", 54 },
+        { "pwr-open-export", 55 }, { "pwr-scroll-hint", 56 }, { "pwr-banner", 57 },
+        { "pwr-boot-0", 58 }, { "pwr-boot-1", 59 }, { "pwr-boot-2", 60 },
+        { "pwr-review-ack", 62 }, { "pwr-review-export", 63 },
+        { "pwr-dur-5", 64 }, { "pwr-dur-10", 65 }, { "pwr-dur-20", 66 },
+        { "pwr-test-start", 67 }, { "pwr-test-last", 68 },
+        { "pwr-test-cancel", 69 }, { "pwr-test-finish", 70 },
+        { "pwr-test-again", 71 }, { "pwr-test-done", 72 },
+        { "pwr-exp-redact", 73 }, { "pwr-exp-start", 74 }, { "pwr-exp-cancel", 75 },
+        { "pwr-exp-again", 76 }, { "pwr-exp-finish", 77 },
+        { "settings-diag-export", 78 },
+    };
+    for (size_t k = 0u; k < sizeof(w2_ops) / sizeof(w2_ops[0]); k++) {
+        if (strcmp(s, w2_ops[k].name) == 0) {
+            *op = w2_ops[k].op;
             return true;
         }
     }
@@ -1688,6 +1725,17 @@ int main(int argc, char **argv)
                         page_ok = cur == DESK_PAGE_METRONOME;
 #endif
                     }
+#ifdef BEECORD_HAS_PWR_WIDGET
+                    else if (strcmp(expect_med_page, "pwr") == 0) {
+                        page_ok = cur == DESK_PAGE_PWR;
+                    } else if (strcmp(expect_med_page, "pwr-review") == 0) {
+                        page_ok = cur == DESK_PAGE_PWR_REVIEW;
+                    } else if (strcmp(expect_med_page, "pwr-test") == 0) {
+                        page_ok = cur == DESK_PAGE_PWR_TEST;
+                    } else if (strcmp(expect_med_page, "pwr-export") == 0) {
+                        page_ok = cur == DESK_PAGE_PWR_EXPORT;
+                    }
+#endif
                 }
                 if (!page_ok) {
                     fprintf(stderr, "EXPECT FAIL: med-page want %s (cur=%d rec=%d)\n",

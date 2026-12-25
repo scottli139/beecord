@@ -68,12 +68,16 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/desktop/widget_icons.c \
            $(FW)/metronome/metronome_model.c $(FW)/metronome/metronome_seq.c \
            $(FW)/metronome/metronome_service.c $(FW)/metronome/metronome_runtime.c \
-           $(FW)/ui/desktop/desk_metronome.c
+           $(FW)/ui/desktop/desk_metronome.c \
+           $(FW)/ui/desktop/desk_pwr.c $(FW)/ui/fonts/ui_font_num36.c \
+           $(FW)/sys/pwrw_model.c $(FW)/sys/pwrw_review.c $(FW)/sys/pwrw_test.c \
+           $(FW)/sys/pwrw_export.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
-            sim_board.c sim_freertos.c sim_pointer.c
-# 2.16 桌面 sim 与 test_host 一致开启用药提醒、汉诺塔与节拍器宏（仅桌面分支）
+            sim_board.c sim_freertos.c sim_pointer.c pwrw_bridge_sim.c
+# 2.16 桌面 sim 与 test_host 一致开启用药提醒、汉诺塔、节拍器与 W2 电源诊断宏（仅桌面分支）
 FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -I$(FW)/hanoi -I$(FW)/metronome \
-               -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1 -DBEECORD_HAS_METRONOME=1
+               -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1 -DBEECORD_HAS_METRONOME=1 \
+               -DBEECORD_HAS_PWR_WIDGET=1
 endif
 
 OBJ  := $(ROOT)/obj
@@ -285,13 +289,13 @@ flows: $(BIN)
 		--shot $(SHOTS)/flows/med-amend-item.bmp
 	# W1 贴纸卡与通用五槽卡列表：整卡热区（贴纸图标/主文案/进度豆）、生产双卡不滚动、≥3 卡滚动与第 3/4 卡点击。
 	$(BIN) --scene wcard-med-due --ptr tap@200:60,135 --frames-ms 800 \
-		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 4 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-icon.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:150,138 --frames-ms 800 \
-		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 4 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-title.bmp
 	$(BIN) --scene wcard-med-due --ptr tap@200:415,138 --frames-ms 800 \
-		--expect-widget-cards 3 --expect-med-page med --expect-icons-pool-ok \
+		--expect-widget-cards 4 --expect-med-page med --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-tap-beans.bmp
 	$(BIN) --scene wcard-med-due --ptr down@200:240,150 --ptr up@600 --frames-ms 900 \
 		--expect-med-page med --shot $(SHOTS)/flows/wcard-press-release.bmp
@@ -316,7 +320,7 @@ flows: $(BIN)
 		--expect-med-page hanoi --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wlist-4cards-scroll-tap-fourth.bmp
 	$(BIN) --scene wcard-med-done --theme porcelain --theme-cycles 100 --frames-ms 800 \
-		--expect-theme porcelain --expect-widget-cards 3 --expect-icons-pool-ok \
+		--expect-theme porcelain --expect-widget-cards 4 --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/wcard-theme-cycles-100.bmp
 	# 首页 H1：外框几何、按压色、暂停“已暂停”修正、KEY3 双击暂停/继续、电平微柱状态、细轨间距、9×9 命中网格与池容量。
 	$(BIN) --scene home --theme porcelain --frames-ms 800 \
@@ -436,7 +440,7 @@ flows: $(BIN)
 		--expect-at 150:hitgrid-cards --frames-ms 800 --expect-med-page hanoi \
 		--expect-nav-active widgets --expect-hanoi-level 4 --shot $(SHOTS)/flows/h-entry-card.bmp
 	$(BIN) --scene widgets-med --ptr tap@200:card-hanoi --expect-at 150:hitgrid-cards --frames-ms 800 \
-		--expect-widget-cards 3 --expect-med-page hanoi --expect-nav-active widgets \
+		--expect-widget-cards 4 --expect-med-page hanoi --expect-nav-active widgets \
 		--shot $(SHOTS)/flows/h-widgets-default-card-hanoi.bmp
 	$(BIN) --scene widgets-hanoi --ptr tap@20:card-med --frames-ms 700 \
 		--expect-med-page med --expect-nav-active widgets --shot $(SHOTS)/flows/h-card-med-entry.bmp
@@ -516,14 +520,14 @@ flows: $(BIN)
 	# W5 节拍器 flows（详单见下）
 	# ===== W5 节拍器（机械风）Gate 3 仿真操作流 =====
 	$(BIN) --scene widgets-metronome --theme porcelain --frames-ms 800 \
-		--expect-widget-cards 3 --expect-wlist-peek 48 --expect-med-page widgets --expect-nav-active widgets \
+		--expect-widget-cards 4 --expect-wlist-peek 48 --expect-med-page widgets --expect-nav-active widgets \
 		--expect-metro-card-pill "4 拍" --expect-metro-card-big "120" --expect-metro-card-desc "首拍敲铃" \
 		--expect-at 200:m-card-vis-w=56 --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-top.bmp
 	$(BIN) --scene widgets-metronome --theme classic --frames-ms 800 \
-		--expect-widget-cards 3 --expect-wlist-peek 56 --expect-metro-card-pill "4 拍" --expect-icons-pool-ok \
+		--expect-widget-cards 4 --expect-wlist-peek 56 --expect-metro-card-pill "4 拍" --expect-icons-pool-ok \
 		--shot $(SHOTS)/flows/metro-list-top-classic.bmp
 	$(BIN) --scene widgets-metronome --theme graphite --frames-ms 800 \
-		--expect-widget-cards 3 --expect-wlist-peek 48 --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-graphite.bmp
+		--expect-widget-cards 4 --expect-wlist-peek 48 --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-list-graphite.bmp
 	$(BIN) --scene widgets-metronome --ptr tap@100:card-metronome --frames-ms 800 \
 		--expect-med-page metronome --expect-nav-active widgets --expect-metro-state stopped --expect-metro-bpm 120 \
 		--expect-metro-visual --expect-icons-pool-ok --shot $(SHOTS)/flows/metro-card-enter.bmp
@@ -651,6 +655,106 @@ flows: $(BIN)
 	$(BIN) --scene metro --act 50:92:0 --act 150:102:0 --expect-at 250:m-screen-off=1 --frames-ms 400 \
 		--expect-metro-state stopped --expect-metro-opened 0 --expect-metro-reason screen \
 		--expect-metro-hold off --expect-metro-timer paused --shot $(SHOTS)/flows/metro-start-blocked-screen-off.bmp
+	# ===== W2 电源与诊断 Gate 3 仿真操作流（issue #35 Phase 2） =====
+	# 四卡顺序（W1→节拍器→W2→汉诺塔）、第 3 卡 peek 与往返列表滚位保持
+	$(BIN) --scene pwr-widgets --theme porcelain --frames-ms 800 \
+		--expect-widget-cards 4 --expect-nav-active widgets \
+		--expect-at 200:w2-pwr-slot-2 --expect-at 200:w2-met-slot-1 --expect-at 200:w2-hanoi-slot-3 \
+		--expect-at 200:w2-card-pill=电量 --expect-at '200:w2-card-big=93%' \
+		--expect-at 200:w2-card-target-pwr --expect-at 150:hitgrid-cards \
+		--shot $(SHOTS)/flows/w2-list-4cards-porcelain.bmp
+	$(BIN) --scene pwr-widgets --theme graphite --frames-ms 800 \
+		--expect-widget-cards 4 --expect-at 200:w2-pwr-slot-2 --expect-at 200:w2-card-big=93% \
+		--shot $(SHOTS)/flows/w2-list-4cards-graphite.bmp
+	$(BIN) --scene pwr-widgets --act 100:114:70 --act 300:111:0 --ptr tap@500:card-power \
+		--expect-at 750:w2-page-pwr --expect-at 750:w2-refresh-req \
+		--ptr tap@950:pwr-back --expect-at 1200:w2-page-widgets \
+		--expect-at 1250:w2-list-scroll-kept --frames-ms 1350 --expect-med-page widgets --shot $(SHOTS)/flows/w2-extra-01.bmp
+	# 三态与低电切换实时刷新贴纸卡（真实 pwrw_card_build 与卡签名脏检查）
+	$(BIN) --scene pwr-widgets --act 150:105:1 --expect-at 300:w2-card-pill=充电 \
+		--expect-at '300:w2-card-desc=4.14 V' --act 450:105:2 --expect-at 600:w2-card-pill=USB \
+		--expect-at 600:w2-card-desc=满充停充 --act 750:105:0 --expect-at 900:w2-card-pill=电量 \
+		--expect-at 900:w2-card-desc=已用电池 --act 1050:112:12 --expect-at 1200:w2-card-pill=低电 \
+		--expect-at '1200:w2-card-big=12%' --frames-ms 1300 --expect-med-page widgets --shot $(SHOTS)/flows/w2-extra-02.bmp
+	# 未读复盘卡 → 复盘详情 → 知道了 → 模拟重启不再弹且 NVS 已写 → 新复盘再提醒
+	$(BIN) --scene pwr-widgets-incident --expect-at 100:w2-card-target-review \
+		--expect-at 100:w2-unread=1 --ptr tap@200:card-power --expect-at 450:w2-page-review \
+		--expect-at 450:w2-review-btns-fit --ptr tap@600:pwr-review-ack \
+		--expect-at 850:w2-page-pwr --expect-at 850:w2-unread=0 --expect-at 850:w2-ack-nvs-wrote \
+		--expect-at 850:w2-nvs-ack-eq-seq --act 1050:108:0 --expect-at 1200:w2-unread=0 \
+		--act 1350:107:1 --expect-at 1500:w2-unread=1 --frames-ms 1600 --expect-nav-active widgets --shot $(SHOTS)/flows/w2-extra-03.bmp
+	# 电源主页折叠几何硬断言（首屏按钮/健康卡/提示条全在折叠线上方）与下滑点 USB 行进复盘
+	$(BIN) --scene pwr-home --theme porcelain --expect-at 150:w2-home-fold-ok \
+		--expect-at 150:w2-home-test-en --ptr tap@300:pwr-scroll-hint --expect-at 550:w2-page-pwr \
+		--ptr tap@750:pwr-boot-2 --expect-at 1000:w2-page-review \
+		--expect-at '1050:w2-review-title=上次由 USB 主机侧触发重启' \
+		--frames-ms 1150 --expect-med-page pwr-review --expect-nav-active widgets --shot $(SHOTS)/flows/w2-extra-04.bmp
+	$(BIN) --scene pwr-home --theme graphite --expect-at 200:w2-home-fold-ok --frames-ms 500 \
+		--expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-05.bmp
+	$(BIN) --scene pwr-low --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis \
+		--frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-06.bmp
+	$(BIN) --scene pwr-charging --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-en \
+		--frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-07.bmp
+	$(BIN) --scene pwr-low --theme graphite --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-low-graphite.bmp
+	$(BIN) --scene pwr-charging --theme graphite --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-en --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-charging-graphite.bmp
+	$(BIN) --scene pwr-usb-full --theme graphite --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-usb-full-graphite.bmp
+	$(BIN) --scene pwr-unknown --theme graphite --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-unknown-graphite.bmp
+	$(BIN) --scene pwr-health-recovered --theme graphite --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-health-recovered-graphite.bmp
+	$(BIN) --scene pwr-health-fail --theme graphite --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-fold-pwr-health-fail-graphite.bmp
+	$(BIN) --scene pwr-usb-full --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-08.bmp
+	$(BIN) --scene pwr-unknown --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis \
+		--frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-09.bmp
+	$(BIN) --scene pwr-health-recovered --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-10.bmp
+	$(BIN) --scene pwr-health-fail --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-11.bmp
+	# 优先级 1：未读复盘与体检同时存在时卡优先显示体检并进入体检运行视图
+	$(BIN) --scene pwr-widgets-incident --act 150:106:300 --expect-at 350:w2-card-pill=体检 \
+		--expect-at 350:w2-card-target-test --ptr tap@500:card-power --expect-at 800:w2-page-test \
+		--expect-at 800:w2-test-view=running --frames-ms 900 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-12.bmp
+	# 双入口导出：设置来源返回设置并高亮设置；电源来源切脱敏、实时导出到完成、完成回电源
+	$(BIN) --scene pwr-settings-entry --ptr tap@250:settings-diag-export --expect-at 550:w2-page-export \
+		--expect-at 550:w2-nav-settings --expect-at 550:w2-exp-stage=confirm \
+		--expect-at 550:w2-exp-btn-fit --ptr tap@750:pwr-back --expect-at 1000:w2-page-settings \
+		--frames-ms 1100 --expect-med-page settings --expect-nav-active settings --shot $(SHOTS)/flows/w2-extra-13.bmp
+	$(BIN) --scene pwr-home --ptr tap@150:pwr-open-export --expect-at 450:w2-page-export \
+		--expect-at 450:w2-nav-widgets --expect-at 450:w2-redact=1 --ptr tap@600:pwr-exp-redact \
+		--expect-at 800:w2-redact=0 --ptr tap@1000:pwr-exp-start --expect-at 1150:w2-exp-stage=running \
+		--expect-at 2750:w2-exp-stage=done --expect-at 2750:w2-exp-btn-fit \
+		--ptr tap@2900:pwr-exp-finish --expect-at 3150:w2-page-pwr --frames-ms 3250 \
+		--expect-med-page pwr --expect-nav-active widgets --shot $(SHOTS)/flows/w2-extra-14.bmp
+	# 导出取消防回跳、partial 如实展示与再导一份回确认页
+	$(BIN) --scene pwr-home --ptr tap@150:pwr-open-export --ptr tap@500:pwr-exp-start \
+		--expect-at 700:w2-exp-stage=running --ptr tap@850:pwr-exp-cancel \
+		--expect-at 1100:w2-exp-stage=confirm --expect-at 1100:w2-exp-start-en --frames-ms 1200 --shot $(SHOTS)/flows/w2-extra-15.bmp
+	$(BIN) --scene pwr-export-confirm --act 100:113:0 --ptr tap@250:pwr-exp-start \
+		--expect-at 2000:w2-exp-stage=partial --expect-at 2000:w2-exp-btn-fit \
+		--ptr tap@2150:pwr-exp-again --expect-at 2400:w2-exp-stage=confirm --frames-ms 2500 --shot $(SHOTS)/flows/w2-extra-16.bmp
+	# 导出互斥门禁（无卡 / 录音中）
+	$(BIN) --scene pwr-export-nocard --expect-at 200:w2-exp-start-dis --expect-at 200:w2-exp-btn-fit \
+		--frames-ms 500 --expect-med-page pwr-export --shot $(SHOTS)/flows/w2-extra-17.bmp
+	$(BIN) --scene pwr-export-rec --expect-at 200:w2-exp-start-dis --expect-at 200:w2-exp-btn-fit \
+		--frames-ms 500 --expect-med-page pwr-export --shot $(SHOTS)/flows/w2-extra-18.bmp
+	# 体检时长选择、门禁阻断、运行视图、「报告 → 再测一次 → 上次体检报告行 → 回看报告」闭环
+	$(BIN) --scene pwr-test-intro --expect-at 100:w2-test-btn-fit --expect-at 100:w2-test-last-visible \
+		--ptr tap@200:pwr-dur-20 --expect-at 400:w2-test-dur=20 --ptr tap@550:pwr-test-last \
+		--expect-at 800:w2-test-view=report --expect-at 800:w2-test-btn-fit \
+		--ptr tap@950:pwr-test-again --expect-at 1200:w2-test-view=intro \
+		--expect-at '1250:w2-last-slope=-1.10 mV/min' --frames-ms 1350 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-19.bmp
+	$(BIN) --scene pwr-test-need-unplug --expect-at 200:w2-test-start-dis --expect-at 200:w2-test-btn-fit \
+		--frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-20.bmp
+	$(BIN) --scene pwr-test-rec-block --expect-at 200:w2-test-start-dis --expect-at 200:w2-test-btn-fit \
+		--frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-21.bmp
+	$(BIN) --scene pwr-test-running --expect-at 200:w2-test-view=running --expect-at 200:w2-test-btn-fit \
+		--ptr tap@350:pwr-test-finish --expect-at 600:w2-test-view=report --expect-at 600:w2-test-btn-fit \
+		--frames-ms 700 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-22.bmp
+	$(BIN) --scene pwr-test-done --expect-at 200:w2-test-btn-fit --frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-23.bmp
+	$(BIN) --scene pwr-test-done-lit --expect-at 200:w2-test-btn-fit --frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-24.bmp
+	$(BIN) --scene pwr-test-stop-med --expect-at 200:w2-test-btn-fit --frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-25.bmp
+	$(BIN) --scene pwr-test-stop-usb --expect-at 200:w2-test-btn-fit --frames-ms 500 --expect-med-page pwr-test --shot $(SHOTS)/flows/w2-extra-26.bmp
+	# 四类复盘详情页双按钮折叠线上方硬断言（双主题）
+	$(BIN) --scene pwr-review-loss --theme porcelain --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-27.bmp
+	$(BIN) --scene pwr-review-lowvolt --theme graphite --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-28.bmp
+	$(BIN) --scene pwr-review-panic --theme porcelain --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-29.bmp
+	$(BIN) --scene pwr-review-usb --theme graphite --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-30.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done
