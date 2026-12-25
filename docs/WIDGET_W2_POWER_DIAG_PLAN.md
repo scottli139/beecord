@@ -1,6 +1,7 @@
 # W2 电源与诊断小组件专项：整合产品与技术实施方案（包 1+2+3＋全量诊断导出）
 
-- **文档状态**：**Gate 0 原型与 §11 八项决策已于 2026-12-25 全部按 A 拍板锁定（产品与交互定稿）；尚未收到用户明确的启动固件开发指令，固件／仿真器 C 代码未写、未进生产、未排期发布**。
+- **跟踪 issue**：<https://github.com/scottli139/beecord/issues/35>（公开仓 `enhancement` 跟踪单）
+- **文档状态**：**Gate 0 原型与 §11 八项决策已于 2026-12-25 全部按 A 拍板锁定；用户已于 2026-12-25 明确下达「先提交、记录 GitHub issue、然后启动」开发指令，分阶段开发已启动（当前 Phase 0：纯逻辑与宿主测试，零 UI／零行为变化，未进生产、未发版）**。
 - **适用范围**：仅 **2.16 桌面摆件／桌面录音终端**（480×480，AXP2101 电源管理，固件默认暖瓷、可选石墨主题）。**2.06 手表不含此功能、不显示入口**。
 - **方案范围**：把之前讨论的包 1（三态供电解释＋电池使用计时＋异常关机复盘）、包 2（包 1＋电源健康哨兵）与包 3（待机耗电自测体检）作为一个完整的 **W2 电源与诊断小组件**统一设计；并按用户补充要求，把「导出到 TF 卡」扩展为面向全机问题反馈的**全量日志与诊断数据导出**（在「设置」与「电源详情」双入口提供）。
 - **关联文档**：
@@ -460,8 +461,9 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
     "note": "coreDump.appElfSha256 与 runningAppElfSha256 不同时须用对应崩溃版本 ELF 解析"
   },
   "logRing": {"enabled": true, "capacityBytes": 65536, "exportedBytes": 64120, "droppedBytesTotal": 0, "isrSkippedCount": 0},
-  "filesExpected": 8,
-  "filesSucceeded": 8,
+  "countScope": "data_files_excluding_manifest",
+  "filesExpected": 7,
+  "filesSucceeded": 7,
   "optionalFiles": ["core_dump.elf", "medical_events.json"],
   "files": [
     {"name": "boot_history.jsonl", "status": "ok", "bytes": 9120, "crc32": 123456789, "error": 0}
@@ -470,6 +472,8 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
   "warnings": ["core_dump 为旧版本固件崩溃遗留，与当前运行 ELF sha256 不同（如有）"]
 }
 ```
+
+> **manifest 计数口径（防自引用 CRC 悖论）**：`files[]` 与 `filesExpected`／`filesSucceeded` 统计的都是**数据文件（不含 `manifest.json` 自身）**，因此 `countScope` 固定为 `"data_files_excluding_manifest"`——`manifest.json` 的 CRC 无法在写入自己之前写入自己。无 `core_dump.elf`（`coreDump.status="absent"`）时 `filesExpected=6`，有或应有但导出失败的 `core_dump.elf` 时 `filesExpected=7`；`status` 自动推导为：全部数据文件成功且 `fieldErrors` 为空且 `coreDump.status` 非 `"error"` 时为 `"ok"`，否则为 `"partial"`（若 `manifest.json` 自身写盘失败则根本不报完成态，UI 报 `error`）。**UI 进度与结果页的 `X/Y` 文件口径含 `manifest.json`**：由于 `manifest.json` 在最后成功写入并 fsync 后才向 UI 报 done／partial，`X = filesSucceeded + 1`、`Y = filesExpected + 1`（所以无 core 全成功 UI 显示 `7/7`／`7 个文件回读一致`，有 core 全成功显示 `8/8`，含 core 但 `medical_events.json` 失败时 UI 显示 `7/8 成功`——与原型 `pwr-export-partial` 完全一致）。
 
 - **`runningAppElfSha256` 与 `crashAppElfSha256` 分离**（关键设计）：`summary.app_elf_sha256` 是产生 core dump 那一刻固件的哈希，而 `esp_app_get_elf_sha256_str()` 是当前正在运行固件的哈希。本机现在就存在「flash 里 `core_dump` 是旧固件的 `orient` 栈溢出，当前运行已是 `0.6.1/644`」的真实情况——若只记一个哈希，开发者用错 ELF 解析得到的是错误行号。两者不等时 `warnings` 自动追加提示，导出 UI 的 `崩溃转储` 行也可标「已包含（来自旧版本固件）」。固件跨 OTA 升级后旧 core dump 若仍在分区里未擦除，这一提示直接避免误判。
 - **CRC32 算法**：采用与 `diag_power.c` 一致的 IEEE 802.3 CRC-32（多项式 `0xEDB88320`、初值 `0xFFFFFFFF`、末次取反），纯 C 函数进 `pwrw_export` 宿主可测；写入每个文件时流式更新 CRC32，写完后重新 `fopen(...,"rb")` 读回同样字节数计算回读 CRC32，两者一致且字节数等于预期才计该文件 `status:"ok"` 并记入 manifest。回读校验能抓到 FAT 写坏／卡接触不良／提前掉电未落盘等“`fwrite` 表面成功但读回不对”的问题，成本在 250KB 规模下很低。
