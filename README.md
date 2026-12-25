@@ -29,6 +29,7 @@ Studio 也支持在 Mac 上查看并批量删除设备内的录音文件。
 - **一眼可辨的桌面状态**：大时钟与一键开录之外，首页直接显示录音音量电平、明确的暂停提示、存储余量与同步状态。
 - **自动显示方向与双主题**：重力感应让屏幕随摆放保持正向，插线充电摆放时也能正看屏幕；可在「设置 → 自动旋转」关闭固定方向（默认开启并保存）。暖瓷（浅色）／石墨（深色）双主题可随时切换并记忆。
 - **机械风节拍器**：机械发条与摆杆风格界面，拖动刻度牌配重滑块即可调速（40～208 BPM，也可 ±1／±10 微调），发条圆钮一键启停，五档铃拉杆可选无铃或每 2／3／4／6 拍敲一次首拍铃，音量分低／中／高三档。节拍声独立发声，不受系统提示音总开关影响；录音绝对优先（开录先停净节拍器，录音／暂停中拒绝启动），离页、熄屏、换肤、用药提醒或系统提示音打断后均不自动恢复，参数自动保存。2.06 不含节拍器。
+- **电源状态与诊断导出**：小组件包含吃药打卡、节拍器、电源状态和汉诺塔四张卡。电源页用直白文案解释正在 USB 充电、满充由 USB 供电还是纯电池供电及持续时长；只有意外断电、低电压关机和固件异常中止才亮复盘卡，电脑串口连接或刷写导致的复位不弹误报、只进列表供点看说明。待机体检支持 5／10／20 分钟熄屏纯电池电压变化率自测（测电压变化率而非电流 mA；用药提醒照常响铃，插回 USB、开录或低电自动结束并保留原始 CSV），还能把启动历史、电源窗口、本次启动运行日志、系统与任务状态、用药记录与崩溃转储打包导出到存储卡独立目录（药名与剂量默认脱敏，清单文件最后落盘，取消或开录中止不写清单）。2.06 不含上述电源与导出页面。
 - **静音汉诺塔小游戏**：3～6 层可选，支持撤销与重开确认，通关有金冠鼓励；全程静音不干扰录音。2.06 保持既有手表界面，不含上述桌面扩展功能。
 
 AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面录音终端而非手表，当前保留**硬件预览**标识：
@@ -56,6 +57,7 @@ AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面�
 - **A home screen that tells you what's happening** — on 2.16, the home view pairs a large clock and one-tap recording with a live input-level meter while recording, an explicit paused state, free-storage and pending-sync indicators, and the latest recording's status.
 - **Built for how a desktop unit is placed** — on 2.16, the screen automatically flips between upright and inverted based on gravity so it reads correctly even when plugged in or placed at another angle, with a persistent Settings auto-rotate switch (default on). Porcelain (light) and Graphite (dark) themes switch immediately and are remembered.
 - **A mechanical-style metronome on your desk** — on 2.16, a mechanical-inspired pendulum, 39-mark tempo scale and draggable weight slider (40–208 BPM, with ±1/±10 buttons) and a crown button provide rhythm practice and pre-recording tempo reference, with a five-position bell lever (off, or chime every 2, 3, 4, or 6 beats) and three volume levels. It sounds independently of the system beep switch and keeps the screen awake while running. Recording always wins: recording start stops it before opening the mic, starting during recording or pause is refused, and leaving the page, turning the screen off or an interrupt stops it without auto-resuming (2.16 only; no metronome on 2.06).
+- **Power status, calm review and microSD diagnostics** — on 2.16, a power card explains in plain terms whether USB charging, full-battery USB supply, paused charging or the battery is running the unit and for how long. Only unexpected power loss, low-voltage shutdown or a firmware crash raise a review card; a host USB serial reset never raises an alarm and opens a dedicated explanation page instead. Run a 5/10/20 minute screen-off standby check (battery voltage drop rate in mV/min, not current draw; due medication reminders still ring and recording always wins) or export boot history, power windows, current-boot logs, system and task snapshots, medication records and any valid crash dump into one folder on the microSD card (medicine names and doses are redacted by default and a manifest file marks a finished run; 2.16 only).
 - **A quiet desk break that respects recordings** — on 2.16, a silent 3–6 level Hanoi puzzle with undo and restart confirmation gives you a small offline distraction that never opens the speaker or interferes with an ongoing recording (2.16 only).
 
 ## What makes Beecord more than a demo
@@ -78,6 +80,7 @@ Beecord is a complete, inspectable recorder stack — device firmware, BLE proto
 | BLE device sync | Available | Bluetooth file downloads with CRC-16 integrity checks, cancel and resume after disconnection, automatic time sync, and on-demand or always-on Bluetooth |
 | Medication reminders (2.16 only) | Available | Device reminders with taken / skip / snooze, backfill and record edits, silent display during recording, and time-validity safeguards; plan editing, history, and conflict resolution in Studio (no medication entry on 2.06; not medical advice) |
 | Metronome (2.16 only) | Available | Mechanical-style tempo scale and weight slider (40–208 BPM), crown start/stop, bell lever (off or every 2/3/4/6 beats), 3 volume levels, independent sound not governed by the system beep switch; hard mutual exclusion with recording (recording wins, never auto-resumes) and screen kept awake during runs; no metronome on 2.06 |
+| Power status & diagnostics (2.16 only) | Available | Plain-language power source and interval duration, restrained loss/low-voltage/crash review cards (USB serial resets never pop an unread card), four-grade power health with self-heal counts, 5/10/20 min screen-off standby voltage-drop checks that never silence medication reminders, and one-click troubleshooting bundle export to microSD with default medicine redaction and a final manifest file; no power widget or export page on 2.06 |
 | Desktop mini game (2.16 only) | Available | Built-in silent Hanoi puzzle (3–6 levels, two-tap moves, undo, two-step restart confirmation, move count vs. minimum, and crown rewards) that never plays sounds or interferes with recording; no game entry on 2.06 |
 | Playback, library & file management | Available | Waveform seeking, playback speed, recording metadata editing, local multi-select and batch deletion, multi-format export (Ogg/M4A/WAV and timestamped Markdown), and viewing or batch-deleting device files from Studio (playback and file deletion on the device itself are not provided) |
 | Local transcription | Available | Offline FireRedASR2 with VAD and punctuation restoration on Apple silicon, resumable model downloads, and archive import (model download required on first use) |
@@ -139,10 +142,10 @@ Gravity-based auto-rotation keeps the screen upright for how the unit sits on th
 
 *Simulator-rendered firmware UI with sample data (clock, battery and file names). See the [desktop overview sheet](docs/images/h1-home-gallery-en.png) for paused and all-synced states.*
 
-The **小组件** (Widgets) page uses visual cards that show real status at a glance: today's medication progress, the current metronome tempo and bell setting, and the current Hanoi state (three cards in order; scroll down to reach Hanoi). Tap anywhere on a card to open its page, and switch freely between Porcelain and Graphite themes. Tools that are not available are not shown as placeholder cards.
+The **小组件** (Widgets) page uses visual cards that show real status at a glance, in order: today's medication progress, the current metronome tempo and bell setting, power supply status, and the current Hanoi state (four cards in total; scroll down past the third card to reach Hanoi). Tap anywhere on a card to open its page, and switch freely between Porcelain and Graphite themes. Tools that are not available are not shown as placeholder cards.
 
 <p align="center">
-  <img src="docs/images/metro-widgets-porcelain.png" width="270" alt="Widgets list with medication and metronome cards and Hanoi below (simulator)">
+  <img src="docs/images/pwr-widgets-porcelain.png" width="270" alt="Four-card widgets view showing medication and metronome cards with the power status card peeking below (simulator)">
   <img src="docs/images/metro-detail-porcelain.png" width="270" alt="Mechanical-style metronome detail page in Porcelain (simulator)">
   <img src="docs/images/metro-detail-graphite.png" width="270" alt="Mechanical-style metronome detail page in Graphite (simulator)">
 </p>
@@ -156,6 +159,8 @@ The 2.16 **metronome** brings a mechanical tempo instrument to the desk: drag th
 </p>
 
 *Animation rendered from the 2.16 firmware UI in the host simulator (not camera footage; 120 BPM visual loop over 4 beats). Metronome audio itself is produced on the device speaker.*
+
+The 2.16 **power status** card opens a plain-language power page that separates USB charging, full-battery USB supply, paused USB charging and battery power, and tracks how long the current interval has lasted. Review cards appear only for unexpected power loss, low-voltage shutdown or a firmware crash; USB host resets are listed without raising an alarm and open a dedicated explanation page. The **standby check** measures battery voltage drop rate over 5, 10 or 20 minutes with the screen off on battery power (a relative mV/min indicator, not a current-meter reading); it runs in the background, never turns the screen on when finished, never mutes a due medication reminder, and stops on its own for a reminder, USB plug-in, recording start or low battery while keeping the raw CSV. The **diagnostic export** page (from Settings or from the power page) saves current-boot logs, boot and power history, system and task stack snapshots, module counters, medication records and any valid crash dump into a fresh dated folder on the microSD card; medicine names and doses are redacted by default, and export yields immediately when recording starts. Copy the folder after powering off or with a card reader rather than pulling the card while running.
 
 The built-in **Hanoi** mini game is a quiet desk distraction for breaks between tasks: 3 to 6 levels, two-tap moves (tap a peg to select, tap another to move, tap again to cancel), undo, a two-tap restart confirmation, and levels locked mid-game. Finishing in the minimum number of moves earns a special gold crown, and every completion shows a crown and step summary. It is completely silent and never opens the speaker; while recording in the background, a timer capsule shows recording status and the game stays silent. Interrupts such as undoing, leaving the page, turning the screen off, or a reminder simply stop the celebration and show the correct static result.
 
@@ -201,7 +206,7 @@ In Xcode:
 
 CoreBluetooth cannot discover a BLE peripheral hosted by the same Mac. Use Loopback for same-machine development, or run BuzzLinkSim on a second Mac, iPhone, or iPad to exercise a real BLE link.
 
-For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 90 scenes (core recorder and appearance scenes, medication and widget-card scenes, and Hanoi scenes) to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
+For 2.16 desktop UI work, the [host simulator](firmware/sim/README.md) runs the actual C pages with LVGL 9.6 and SDL2 on macOS. Use `make -C firmware/sim` to build an interactive 480×480 window, or `make -C firmware/sim scenes` to render all 140 scenes (core recorder and appearance scenes, medication, metronome, power/diagnostics and widget-card scenes, and Hanoi scenes) to BMP/PNG without a device. This validates page behavior and layout, not the physical display, touch controller, keys, audio, or BLE hardware.
 
 Local transcription is optional and currently requires an **Apple silicon Mac**. In **设置 → 转写** (Settings → Transcription), download the FireRedASR2 model before starting a local transcription. The ASR and punctuation models total approximately **1.31 GB**, with about **1.5 GB peak memory**; they are not bundled in the repository. Download verification and resume are supported. For slow or failed downloads, verified China-friendly mirrors, offline package URLs, SHA-256 values, and the current import scope, see [模型下载慢、失败与离线导入](docs/MODEL_DOWNLOADS.md). The current import button accepts the FireRed archive and then downloads Silero VAD and punctuation models online; it is not yet a full offline installation path for all three models.
 
@@ -248,7 +253,7 @@ Please report security issues privately through [GitHub Security Advisories](htt
 
 - Complete the remaining hardware acceptance, long-run stability checks, and power measurements.
 - Close the remaining ESP32-S3-Touch-AMOLED-2.16 shared-I²C/PMIC and long-run reliability qualifications. Core hardware interactions and production OTA have been exercised, but the target remains a hardware preview.
-- Explore additional desktop widget ideas (such as power status or level tools) only after individual review and implementation; unshipped tools are not shown in the UI. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
+- Explore additional desktop widget ideas (such as environmental or level tools) only after individual review and implementation; unshipped tools are not shown in the UI. Recording remains the core product. See the [2.16 widget plan](docs/WIDGETS_AMOLED_2_16.md).
 - Implement AI-summary generation and export with the same explicit data-control model as cloud transcription.
 - Add English localization to Beecord Studio.
 
