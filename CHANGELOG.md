@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.3] - 2026-12-25
+
+### Fixed
+
+- Fix a medication snapshot reader livelock on 2.16 that could freeze the UI (`lvgl_worker` spinning on an odd sequence counter at priority 3), starve the priority-2 `med` writer task, the priority-2 serial console task and `IDLE0` on CPU 0 (task watchdog repeatedly reporting `IDLE0` without rebooting), while touch input and display updates stopped responding. `device_model_med_*` now uses one shared PSRAM buffer guarded by a priority-inheriting kernel mutex on writers (`xSemaphoreCreateMutex` / host `pthread_mutex_t`) and a non-blocking try-lock on readers (`xSemaphoreTake(..., 0)` / `pthread_mutex_trylock`): writers serialize with priority inheritance between the `med` and BLE publisher tasks, and readers never spin or block on a busy writer, keeping the caller's previous complete snapshot on contention. Adds a multi-thread byte-pattern stress test with a timeout watchdog plus ASan/UBSan and ThreadSanitizer clean runs.
+
+### Changed
+
+- Refine 2.16 power health classification: an earlier I2C resync/probe failure (`i2c_resync_fail > 0`) no longer latches `需检查` with the amber top banner for the rest of the boot after sampling has recovered (`consec_sample_errs == 0`). Strong `需检查` is now reserved for voltage-rail fix failures (`rail_fix_fail > 0`), three or more consecutive sample errors, or an `i2c_resync_fail` history whose latest sample is still failing; recovered bus resync failures display `已自愈` without a top banner (`总线曾波动已恢复 · 当前采样正常` plus recovered history count). The power page amber failure banner itself remains non-clickable, with the `导出诊断` button directly below.
+- Increment device firmware to 0.6.3 / build 646 for both boards. 2.06 is rebuilt at the shared version with unchanged watch features and zero `pwrw_` / desktop power / metronome symbols; Beecord Studio remains 0.5.10 / build 18, Appcast and BuzzLink frame/medication protocols are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.6.3]: https://github.com/scottli139/beecord/releases/tag/v0.6.3
+
 ## [0.6.2] - 2026-12-25
 
 ### Added
