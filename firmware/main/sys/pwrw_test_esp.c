@@ -7,6 +7,10 @@
 //  - 所有重活（流式读 CSV 算固定效应 OLS、写临时 sidecar + rename + 回读校验、取消删除 CSV、扫描上次报告）
 //    全部投递到常驻 diag_worker 串行执行；worker 只回填单实例 job 结果缓冲并以 release 原子置 done，
 //    由下一拍 tick 统一迁移状态机，worker 不直接改状态机/对外快照，杜绝跨任务撕裂与锁车队。
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "sys/pwrw_test_esp.h"
 
 #include <dirent.h>
