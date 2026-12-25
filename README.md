@@ -8,7 +8,7 @@
 
 Record without a computer, synchronize when you choose, then play, transcribe, and export from a Finder-friendly local library. This repository contains the complete device firmware, Beecord Studio, the BuzzLink protocol, and a virtual device for development without hardware.
 
-[Capabilities](#what-works-today) · [Quick start](#quick-start) · [Privacy](#privacy-and-data-control) · [Documentation](#documentation) · [Contributing](#contributing)
+[Official Website](https://beecord.beeuc.com/) · [Capabilities](#what-works-today) · [Quick start](#quick-start) · [Privacy](#privacy-and-data-control) · [Documentation](#documentation) · [Contributing](#contributing)
 
 [![mac-test](https://github.com/scottli139/beecord/actions/workflows/mac-test.yml/badge.svg)](https://github.com/scottli139/beecord/actions/workflows/mac-test.yml) [![firmware-build](https://github.com/scottli139/beecord/actions/workflows/firmware-build.yml/badge.svg)](https://github.com/scottli139/beecord/actions/workflows/firmware-build.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-007AFF.svg)](#quick-start)
 
@@ -36,6 +36,7 @@ AI 自动会议纪要尚未实现。ESP32-S3-Touch-AMOLED-2.16 定位为桌面�
 
 **项目价值（面向开发者）**：单个仓库贯通固件、BuzzLink 协议、Beecord Studio 与本地转写，可脱离硬件开发测试；包含签名与公证、签名 A/B 固件升级与首启回滚；实现状态与验收记录如实公开，Apache-2.0 许可可复用。版本演进记录见 [Releases](https://github.com/scottli139/beecord/releases) 与 [CHANGELOG](CHANGELOG.md)。
 
+- [官方网站](https://beecord.beeuc.com/)（中文／English）
 - [无需硬件的快速体验](#try-beecord-studio-without-hardware)
 - [实体设备构建与烧录](#build-and-flash-the-watch-firmware)
 - [隐私与数据控制](#privacy-and-data-control)
