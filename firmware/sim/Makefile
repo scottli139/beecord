@@ -706,6 +706,10 @@ flows: $(BIN)
 		--frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-09.bmp
 	$(BIN) --scene pwr-health-recovered --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-10.bmp
 	$(BIN) --scene pwr-health-fail --expect-at 200:w2-home-fold-ok --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-extra-11.bmp
+	$(BIN) --scene pwr-health-bus-recovered --theme porcelain --expect-at 200:w2-home-fold-ok --expect-at 200:w2-health-i2c-recovered --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-health-bus-recovered-porcelain.bmp
+	$(BIN) --scene pwr-health-bus-recovered --theme graphite --expect-at 200:w2-home-fold-ok --expect-at 200:w2-health-i2c-recovered --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-health-bus-recovered-graphite.bmp
+	$(BIN) --scene pwr-health-bus-recovered --theme classic --expect-at 200:w2-home-fold-ok --expect-at 200:w2-health-i2c-recovered --frames-ms 500 --shot $(SHOTS)/flows/w2-health-bus-recovered-classic.bmp
+	$(BIN) --scene pwr-health-fail --theme porcelain --expect-at 200:w2-home-fold-ok --expect-at 200:w2-health-fail-banner --frames-ms 500 --expect-med-page pwr --shot $(SHOTS)/flows/w2-health-fail-banner-porcelain.bmp
 	# 优先级 1：未读复盘与体检同时存在时卡优先显示体检并进入体检运行视图
 	$(BIN) --scene pwr-widgets-incident --act 150:106:300 --expect-at 350:w2-card-pill=体检 \
 		--expect-at 350:w2-card-target-test --ptr tap@500:card-power --expect-at 800:w2-page-test \

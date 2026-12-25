@@ -250,8 +250,11 @@ pwrw_health_t pwrw_health_eval(const pwrw_health_input_t *in)
     if (in == NULL || !in->pct_known) {
         return PWRW_HEALTH_UNKNOWN;
     }
-    if (in->rail_fix_fail > 0u || in->i2c_resync_fail > 0u || in->consec_sample_errs >= 3u) {
+    if (in->rail_fix_fail > 0u || in->consec_sample_errs >= 3u) {
         return PWRW_HEALTH_FAIL;
+    }
+    if (in->i2c_resync_fail > 0u) {
+        return in->consec_sample_errs == 0u ? PWRW_HEALTH_RECOVERED : PWRW_HEALTH_FAIL;
     }
     if (in->rail_drift_events > 0u || in->adc_repair_count > 0u) {
         return PWRW_HEALTH_RECOVERED;

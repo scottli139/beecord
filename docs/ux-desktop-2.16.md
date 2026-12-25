@@ -387,7 +387,7 @@
   3. 双按钮行：`待机体检`（琥珀主按钮）＋ `导出诊断`（灰底次按钮），均高 48px 等宽；
   4. `供电健康` 卡（右上一个状态徽标，下面两行简述）；
   5. 整行提示按钮 `最近开关机与电压温度`（右侧 `下滑查看 ›`，点击平滑滚到下方）。
-  - 首屏原型对全部 7 种主页状态（常态、充电、USB 满充、低电、未知、已自愈、修复失败）在暖瓷／石墨双主题均断言：**提示条完整落在折叠线之上，后续内容整体落在折叠线之下，不露半截文字**。
+  - 首屏原型对全部 8 种主页场景（常态、充电、USB 满充、低电、未知、轨漂移已自愈、总线波动已自愈、修复失败）在暖瓷／石墨双主题均断言：**提示条完整落在折叠线之上，后续内容整体落在折叠线之下，不露半截文字**。
 - **下方滚动区**：点下滑提示条或直接下滑可见：
   - 「最近开关机与复位」3 行记录：异常或 USB 行可点进对应复盘详情（如 USB 行点进 `pwr-review` 的 `usb` 详情），正常行纯展示；
   - 「电压与温度」4 行中文参数：`电池电压`／`USB 输入`（未插 USB 显示 `未连接`）／`系统电压`／`PMIC 芯片温度`，卡内注明正常每 30 秒更新（打开页异步请求后台补采一次，低压跟踪时 5s）；
@@ -395,8 +395,8 @@
 - **特殊状态规则**：
   - **低电（如 12% 未充电）**：Hero 数字与副行橙色提示；体检按钮 **`disabled` 置灰**（低电不宜放电测试），导出按钮保持可用（导出耗时短、随时可取证）。
   - **采样未知**：电量 `--%`、电压温度 `--`，健康卡徽标为灰色 `待确认`（既不写“正常”也不误报故障），导出按钮仍可用以便导出原始错误计数。
-  - **守护已自愈（如电压轨漂移已自动纠正）**：健康卡琥珀 `已自愈`，列出已恢复次数；普通 I²C 瞬断自愈只作文字计数，健康徽标仍保持绿色 `正常`。
-  - **守护失败**：顶部出琥珀警示条 `供电保护异常 · 当前读数可能不准，建议导出诊断`，健康卡徽标 `需检查`，引导导出诊断（首屏紧凑布局保证 Hero、按钮、健康摘要与提示条仍全部完整可见）。
+  - **守护已自愈（电压轨漂移、ADC 自修复或重同步失败后采样已恢复）**：健康卡琥珀 `已自愈`（顶部不出异常横幅），列出已恢复次数；总线重同步曾失败但最新采样已恢复成功时显示 `总线曾波动已恢复 · 当前采样正常`＋`此前发生 N 次总线异常，均已自动恢复`；普通 I²C 瞬断自愈只作文字计数，健康徽标仍保持绿色 `正常`。（方案 1 修订规则，随下一版固件生效；已发布 `0.6.2` 对 `i2c_resync_fail>0` 锁存 `需检查`。）
+  - **守护失败（电压轨修复失败、连续采样失败 ≥3，或重同步失败后最新采样仍失败）**：顶部出琥珀警示条 `供电保护异常 · 当前读数可能不准，建议导出诊断`（横幅本身不可点，下方 `导出诊断` 按钮可用），健康卡徽标 `需检查`（首屏紧凑布局保证 Hero、按钮、健康摘要与提示条仍全部完整可见）。
 
 #### D. 异常复盘页（`pwr-review`）
 
@@ -805,6 +805,7 @@ W1 产品规则拍板记录与细化设计见 [`MEDICATION_PLAN.md`](MEDICATION_
 | `pwr-low` | [`?scene=pwr-low`](prototype/desktop-2.16.html?scene=pwr-low) | [暖瓷](images/prototype-desktop-pwr-low-porcelain.png) | [石墨](images/prototype-desktop-pwr-low-graphite.png) | 低电 12% 主页：副行低电提示，体检按钮实色 `disabled` 置灰、导出诊断可用 |
 | `pwr-unknown` | [`?scene=pwr-unknown`](prototype/desktop-2.16.html?scene=pwr-unknown) | [暖瓷](images/prototype-desktop-pwr-unknown-porcelain.png) | [石墨](images/prototype-desktop-pwr-unknown-graphite.png) | 采样未知主页：电量 `--%`、电压温度 `--`，健康卡灰徽标 `待确认`（不报正常也不误报故障） |
 | `pwr-health-recovered` | [`?scene=pwr-health-recovered`](prototype/desktop-2.16.html?scene=pwr-health-recovered) | [暖瓷](images/prototype-desktop-pwr-health-recovered-porcelain.png) | [石墨](images/prototype-desktop-pwr-health-recovered-graphite.png) | 守护已自愈主页：电压轨漂移已自动恢复＋总线自愈计数，健康徽标琥珀 `已自愈` |
+| `pwr-health-bus-recovered` | [`?scene=pwr-health-bus-recovered`](prototype/desktop-2.16.html?scene=pwr-health-bus-recovered) | [暖瓷](images/prototype-desktop-pwr-health-bus-recovered-porcelain.png) | [石墨](images/prototype-desktop-pwr-health-bus-recovered-graphite.png) | 总线重同步失败后采样已恢复自愈主页：无顶部异常横幅，健康徽标琥珀 `已自愈`，文案 `总线曾波动已恢复 · 当前采样正常`＋历史次数（方案 1 规则） |
 | `pwr-health-fail` | [`?scene=pwr-health-fail`](prototype/desktop-2.16.html?scene=pwr-health-fail) | [暖瓷](images/prototype-desktop-pwr-health-fail-porcelain.png) | [石墨](images/prototype-desktop-pwr-health-fail-graphite.png) | 守护修复失败主页：顶部琥珀警示条、紧凑 `需检查` 健康卡，首屏按钮与提示条仍完整可见 |
 | `pwr-review-loss` | [`?scene=pwr-review-loss`](prototype/desktop-2.16.html?scene=pwr-review-loss) | [暖瓷](images/prototype-desktop-pwr-review-loss-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-loss-graphite.png) | 复盘详情 `loss`：有电意外断电结论、断电前 4.14V/93%（注明最后落盘滞后）、双按钮一屏完整 |
 | `pwr-review-lowvolt` | [`?scene=pwr-review-lowvolt`](prototype/desktop-2.16.html?scene=pwr-review-lowvolt) | [暖瓷](images/prototype-desktop-pwr-review-lowvolt-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-lowvolt-graphite.png) | 复盘详情 `lowvolt`：低电压关机（3.44V/6%），建议充电后开机，可一键导出诊断 |

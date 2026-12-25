@@ -1167,6 +1167,11 @@ static void scene_pwr_health_recovered(void)
     desk_pwr_sim_apply_scene("pwr-health-recovered");
 }
 
+static void scene_pwr_health_bus_recovered(void)
+{
+    desk_pwr_sim_apply_scene("pwr-health-bus-recovered");
+}
+
 static void scene_pwr_health_fail(void)
 {
     desk_pwr_sim_apply_scene("pwr-health-fail");
@@ -1403,6 +1408,7 @@ static const sim_scene_t s_scenes[] = {
     { "pwr-low", 1200, scene_pwr_low },
     { "pwr-unknown", 1200, scene_pwr_unknown },
     { "pwr-health-recovered", 1200, scene_pwr_health_recovered },
+    { "pwr-health-bus-recovered", 1200, scene_pwr_health_bus_recovered },
     { "pwr-health-fail", 1200, scene_pwr_health_fail },
     { "pwr-review-loss", 1200, scene_pwr_review_loss },
     { "pwr-review-lowvolt", 1200, scene_pwr_review_lowvolt },

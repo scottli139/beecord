@@ -1237,11 +1237,17 @@ static void render_home(const pwrw_bridge_snapshot_t *s)
         if (s->pwr.rail_drift_events > 0u) {
             (void)snprintf(line1, sizeof(line1), "电压轨曾漂移 %u 次，已自动恢复",
                            (unsigned)s->pwr.rail_drift_events);
+            (void)snprintf(line2, sizeof(line2), "总线瞬断自愈 %u 次 · 当前采样正常",
+                           (unsigned)s->pwr.i2c_recover_ok);
+        } else if (s->pwr.i2c_resync_fail > 0u) {
+            (void)snprintf(line1, sizeof(line1), "%s", "总线曾波动已恢复 · 当前采样正常");
+            (void)snprintf(line2, sizeof(line2), "此前发生 %u 次总线异常，均已自动恢复",
+                           (unsigned)s->pwr.i2c_resync_fail);
         } else {
-            (void)snprintf(line1, sizeof(line1), "电源配置已自动恢复");
+            (void)snprintf(line1, sizeof(line1), "%s", "电源配置已自动恢复");
+            (void)snprintf(line2, sizeof(line2), "总线瞬断自愈 %u 次 · 当前采样正常",
+                           (unsigned)s->pwr.i2c_recover_ok);
         }
-        (void)snprintf(line2, sizeof(line2), "总线瞬断自愈 %u 次 · 当前采样正常",
-                       (unsigned)s->pwr.i2c_recover_ok);
         lbl_text(s_hu.health_l1, line1);
         lbl_text(s_hu.health_l2, line2);
         set_mt(s_hu.health_l1->lab, 4);
@@ -3035,7 +3041,8 @@ bool desk_pwr_sim_apply_scene(const char *name)
     if (strcmp(name, "pwr-home") == 0 || strcmp(name, "pwr-home-scrolled") == 0 ||
         strcmp(name, "pwr-charging") == 0 || strcmp(name, "pwr-usb-full") == 0 ||
         strcmp(name, "pwr-low") == 0 || strcmp(name, "pwr-unknown") == 0 ||
-        strcmp(name, "pwr-health-recovered") == 0 || strcmp(name, "pwr-health-fail") == 0) {
+        strcmp(name, "pwr-health-recovered") == 0 || strcmp(name, "pwr-health-bus-recovered") == 0 ||
+        strcmp(name, "pwr-health-fail") == 0) {
         fill_home_default_recent(e);
         if (strcmp(name, "pwr-charging") == 0) {
             set_pwr_vbus_fields(e, true, true, 93u, 4140u, 4971u, 720u);
@@ -3060,16 +3067,19 @@ bool desk_pwr_sim_apply_scene(const char *name)
             e->pwr.diag.adc_valid_mask &= (uint8_t)~(DIAG_ADC_VALID_DIE | DIAG_ADC_VALID_VBAT | DIAG_ADC_VALID_VSYS);
             e->health = PWRW_HEALTH_UNKNOWN;
         } else if (strcmp(name, "pwr-health-recovered") == 0) {
-            e->health = PWRW_HEALTH_RECOVERED;
             e->pwr.rail_drift_events = 1u;
             e->pwr.i2c_recover_ok = 4u;
+        } else if (strcmp(name, "pwr-health-bus-recovered") == 0) {
+            set_pwr_vbus_fields(e, true, false, 100u, 4154u, 5119u, 3812u);
+            e->pwr.diag.vsys_mv = 4400u;
+            e->pwr.i2c_first_err = 3u;
+            e->pwr.i2c_recover_ok = 2u;
+            e->pwr.i2c_resync_fail = 1u;
+            e->pwr.consec_sample_errs = 0u;
         } else if (strcmp(name, "pwr-health-fail") == 0) {
-            e->health = PWRW_HEALTH_FAIL;
+            e->pwr.rail_fix_fail = 1u;
         }
         pwrw_sim_bridge_sync_derived();
-        if (strcmp(name, "pwr-unknown") == 0) {
-            e->health = PWRW_HEALTH_UNKNOWN;
-        }
         refresh_cards_now();
         desk_shell_navigate(DESK_PAGE_PWR);
         desk_pwr_apply_theme();
@@ -3585,6 +3595,22 @@ bool desk_pwr_sim_eval_token(const char *tok)
             return false;
         }
         return true;
+    }
+    if (strcmp(tok, "w2-health-i2c-recovered") == 0) {
+        if (s_hu.health_badge == NULL || s_hu.health_badge->lab == NULL || s_hu.health_l1 == NULL ||
+            s_hu.health_l1->lab == NULL || s_hu.banner == NULL || s_hu.banner->obj == NULL) return false;
+        return strcmp(lv_label_get_text(s_hu.health_badge->lab), "已自愈") == 0 &&
+               s_hu.health_badge->tone == 2 &&
+               strcmp(lv_label_get_text(s_hu.health_l1->lab), "总线曾波动已恢复 · 当前采样正常") == 0 &&
+               lv_obj_is_hidden(s_hu.banner->obj);
+    }
+    if (strcmp(tok, "w2-health-fail-banner") == 0) {
+        if (s_hu.health_badge == NULL || s_hu.health_badge->lab == NULL || s_hu.banner == NULL ||
+            s_hu.banner->obj == NULL || s_hu.banner_lab == NULL || s_hu.banner_lab->lab == NULL) return false;
+        return strcmp(lv_label_get_text(s_hu.health_badge->lab), "需检查") == 0 &&
+               s_hu.health_badge->tone == 3 &&
+               !lv_obj_is_hidden(s_hu.banner->obj) &&
+               strcmp(lv_label_get_text(s_hu.banner_lab->lab), "供电保护异常 · 当前读数可能不准，建议导出诊断") == 0;
     }
     if (strcmp(tok, "w2-review-btns-fit") == 0) {
         return obj_fits_body(s_ru.btn_ack->obj, s_ru.hb.body) &&

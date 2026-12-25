@@ -278,14 +278,49 @@ static void test_health_four_grades_and_noise_immunity(void)
     h.adc_repair_count = 2u;
     CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
 
-    // 修复失败或重同步失败优先于已自愈。
+    // 电压轨修复失败或连续采样失败 >=3 保持需检查，优先于已自愈。
     h.rail_fix_fail = 1u;
+    h.i2c_resync_fail = 1u;
+    h.consec_sample_errs = 0u;
     CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
     h.rail_fix_fail = 0u;
-    h.i2c_resync_fail = 1u;
+    h.i2c_resync_fail = 0u;
+    h.adc_repair_count = 1u;
+    h.consec_sample_errs = 3u;
     CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
 
+    // I2C 重同步曾失败但最新采样已恢复成功（consec_sample_errs==0）：归已自愈而非锁存需检查。
+    memset(&h, 0, sizeof(h));
+    h.pct_known = true;
+    h.i2c_resync_fail = 1u;
+    h.consec_sample_errs = 0u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
+    h.i2c_resync_fail = 4u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
+    // 重同步失败后最近一次采样仍失败属当前仍异常，保持需检查；恢复成功（归 0）后自动转已自愈。
+    h.consec_sample_errs = 1u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
+    h.consec_sample_errs = 2u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
+    h.consec_sample_errs = 3u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
+    h.consec_sample_errs = 0u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
+
+    // 实机时间线序列：resyncFail 置位且采样失败当拍需检查 -> 下一拍采样成功即已自愈并稳定保持。
+    memset(&h, 0, sizeof(h));
+    h.pct_known = true;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_OK);
+    h.i2c_resync_fail = 1u;
+    h.consec_sample_errs = 1u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_FAIL);
+    h.consec_sample_errs = 0u;
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
+    CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_RECOVERED);
+
     // 采样未知优先于一切健康状态。
+    h.rail_fix_fail = 1u;
+    h.i2c_resync_fail = 5u;
     h.pct_known = false;
     CHECK_EQ_INT(pwrw_health_eval(&h), PWRW_HEALTH_UNKNOWN);
     CHECK_EQ_INT(pwrw_health_eval(NULL), PWRW_HEALTH_UNKNOWN);

@@ -92,6 +92,15 @@ void pwrw_sim_bridge_sync_derived(void)
     si->vbat_valid = s_snap.pwr.pct_known && s_snap.pwr.vbat_mv > 0u;
     si->vbat_mv = s_snap.pwr.vbat_mv;
     s_snap.supply_mode = pwrw_supply_classify(si);
+    pwrw_health_input_t hin = {
+        .pct_known = s_snap.pwr.pct_known,
+        .consec_sample_errs = s_snap.pwr.consec_sample_errs,
+        .rail_fix_fail = s_snap.pwr.rail_fix_fail,
+        .i2c_resync_fail = s_snap.pwr.i2c_resync_fail,
+        .rail_drift_events = s_snap.pwr.rail_drift_events,
+        .adc_repair_count = s_snap.pwr.adc_repair_count,
+    };
+    s_snap.health = pwrw_health_eval(&hin);
     pwrw_review_classify(&s_snap.review_in, &s_snap.review_res);
     s_snap.review_ready = true;
     s_snap.version++;

@@ -122,7 +122,9 @@ void pwrw_supply_timer_persist(const pwrw_supply_timer_t *t, uint32_t now_uptime
 bool pwrw_supply_timer_restore(pwrw_supply_timer_t *t, bool saved_valid, bool saved_vbus,
                                uint32_t saved_total_s, bool now_vbus, uint32_t now_uptime_s);
 
-// 四档电源健康哨兵：未知（采样无效）> 失败 > 已自愈 > 正常；普通 I2C 首错自愈不参与黄标。
+// 四档电源健康哨兵：未知（pct_known=false）> 需检查（rail_fix_fail>0 或 consec_sample_errs>=3，
+// 或 i2c_resync_fail>0 且最近一次采样仍失败）> 已自愈（轨漂移/ADC 修复，或 i2c_resync_fail>0 且采样已恢复）> 正常；
+// 普通 I2C 首错自愈不参与黄标；重同步失败后随下一次采样成功自动转为已自愈，不在单次开机内锁死需检查。
 pwrw_health_t pwrw_health_eval(const pwrw_health_input_t *in);
 
 // 最近开关机列表时间标签（本地时区 epoch 秒输入）：同日 "今天 HH:MM"，前一天 "昨天 HH:MM"，
