@@ -11,6 +11,7 @@
 > 2026-12-24（三部分固件开发主线落地）：实施计划经用户确认后，**首页 H1、W1 贴纸卡／通用多卡列表、汉诺塔模型／游戏页／贴纸入口卡／L3 静音限时通关特效**已全部实现到开发主线固件（2.16；2.06 无新增页面或符号），本地分次提交（未 push、未发版）。宿主测试、LVGL 仿真 scenes/themes/flows、截图逐张对照读图与 ASan 全部通过（见 [`TESTING.md`](TESTING.md) §2.29～§2.31）；**L4 实机验收在 Phase 5 统一进行，当前已发布正式版仍为 `0.5.10`（主页旧版、小组件页仅 W1 旧卡）**。下文各节中较早的“生产固件未改／计划评审阶段”字样均为对应日期存档，以本条最新进度为准。
 > 2026-12-24（节拍器 W5 Gate 0 原型评审稿）：参考 GitHub issue #34 与方猫boom 机械节拍器原理视频，新增**机械风节拍器（候选 W5）** Gate 0 HTML 原型（§4.9、§6.5、§8.6，共 18 场景与 54 张三主题截图，贴纸 `st-metro.svg`）。设计融入刻度滑块（上推减速下拉提速）、双排刻度牌中缝摆杆（两端换向发声）、铃拉杆五档 `无铃/2/3/4/6 拍`（对应机械拉杆 `0/2/3/4/6`）与发条旋钮主钮；不模拟机械误差、音量不可调或发条耗尽。**本轮只改 HTML 原型、贴纸 SVG、截图与文档，固件／仿真器代码未写，生产小组件页仍为 W1＋汉诺塔两卡**；固件开发须用户看图评审拍板后明确下令。
 > 2026-12-24（W5 节拍器固件实现与验收落地）：用户明确下达「现在可以启动节拍器实现了」并随后要求按流程提交发布 `0.6.1`（固件专用，Studio `0.5.10` 不动）。2.16 机械风节拍器已在固件与 `sim` 实现并通过宿主测试、`sim` flows／ASan 与实机 L4 验收（见 [`TESTING.md`](TESTING.md) §2.37 与 [`WIDGETS_AMOLED_2_16.md`](WIDGETS_AMOLED_2_16.md) §6A）：决策 `5B` 为用户拍板，第 `1/2/3/4/6` 项按推荐默认 A 落地；固件新增第 3 张生产卡使「小组件」页变为三卡纵向滚动。下方较早日期「未授权固件开发／原型评审稿」为 Gate 0 时点存档，以本条与 §4.9 固件落地补充为准。
+> 2026-12-25（W2 电源与诊断整合 Gate 0 原型评审稿）：用户选择将**包 1（三态供电解释＋电池计时＋异常复盘）＋包 2（健康哨兵）＋包 3（待机体检）**整体考虑，并要求导出功能扩展为**全部日志与诊断数据导出到 TF 卡**。已补齐 W2 整合方案（[`WIDGET_W2_POWER_DIAG_PLAN.md`](WIDGET_W2_POWER_DIAG_PLAN.md)）、32 个 HTML 原型场景（`pwr-` 前缀）与 64 张双主题 960×960 截图（§4.10、§6.6、§8.7），视觉规范见 `DESIGN_SYSTEM.md` §3A.4。**随后用户已对 PLAN §11 八项决策明确拍板全部选 A（`1 A 2 A 3 A 4 A 5 A 6 A 7 A 8 A`），方案与原型已按锁定值定稿（含第 7 项 A 的说明页「上次体检报告」回看入口行与第 4 条点击流程验证）**；当前仅待用户明确下达启动固件开发指令后才可写 C 代码。W2 仍未进生产，生产 `0.6.1` 小组件页仍为 W1＋节拍器＋汉诺塔三卡。下文较早各处「W2 未确认、不显示入口」均指未进生产状态，继续有效。
 > 配套原型：[`prototype/desktop-2.16.html`](prototype/desktop-2.16.html)（单文件 HTML，无外部依赖）。
 > 适用目标：ESP32-S3-Touch-AMOLED-2.16，480×480 AMOLED，定位为**桌面摆件／桌面录音终端**。
 > 本文记录已确认的核心交互，并单独保存未确认的小组件草案；不代表 2.16 整板已经通过硬件验收。当前 2.06 是既有手表基线，2.16 核心桌面已落地并进入实机验证。
@@ -343,6 +344,110 @@
 
 2.06 页面或入口；Studio 远程控制与 BuzzLink 新协议；跨页／后台持续打拍；Tap Tempo、三连音／附点／复合拍细分、自定义节奏编辑器、音色包下载；排行榜、streak、L2／L3 庆祝纸屑或通关音效；任何打断后的自动恢复；跨页仍跑的摆杆定时器。
 
+### 4.10 电源与诊断小组件（W2）与全量诊断导出（原型评审稿，未授权固件实现）
+
+> 本节与 [`WIDGET_W2_POWER_DIAG_PLAN.md`](WIDGET_W2_POWER_DIAG_PLAN.md)（完整产品与技术实施 PLAN）、[`WIDGETS_AMOLED_2_16.md`](WIDGETS_AMOLED_2_16.md) §6B、[`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) §3A.4 配套。**全部内容为 HTML 原型与已定稿设计规则，不是固件、仿真器或实机证据；八项决策已于 2026-12-25 全部按 A 拍板锁定（PLAN §11），未获用户明确启动开发指令前仍不写 C 代码、不进生产小组件页。**
+
+#### A. 入口、卡片顺序与返回规则
+
+- **候选四卡排序（已拍板 A，PLAN §11 第 1 项锁定）**：若 W2 获准上线，小组件列表按权重 `W1 吃药打卡(10) → 节拍器(30) → W2 电源状态(40) → 汉诺塔(90)` 排列，顺序为 **吃药打卡 → 节拍器 → 电源状态 → 汉诺塔**（工具在前娱乐在后，保住节拍器第 2 位）。
+  - 4 张卡走既定 `≥3` 纵向滚动分支：卡高固定 `126px`、间距 `8px`、页头标题旁 `4 项` 副标题、页脚移入列表末尾随内容滚动、不画右侧滚动条。
+  - 首屏完整露出第 1 张吃药卡与第 2 张节拍器，**第 3 张电源卡露出完整标题行（可视高度约 48px）** 提示下滑，第 4 张汉诺塔在折叠线以下。
+  - 页头右侧 meta 保持现有 `电量% · BLE 开启/关闭`，避免与 `4 项` 副标题挤占宽度。
+  - 从电源卡进详情再返回「小组件」时保留原列表滚动位置（与固件 `apply_list_layout(n)` 在 `n` 不变时不重置滚动一致）。
+- **全量诊断导出双入口（已拍板 A，PLAN §11 第 3 项锁定）**：
+  - **设置主入口**：设置页在「对时状态」下方、「关于」上方新增一行「诊断与导出」（右侧 `日志与故障数据 ›`）。点入导出页后返回按钮为 `< 设置`，底部导航高亮「设置」。
+  - **电源入口**：电源主页「导出诊断」按钮与复盘详情「导出诊断」按钮进入同一个导出页；返回按钮为 `< 电源`，底部导航高亮「小组件」。
+- **页面层级与系统浮层优先级**：
+  - 二级页 `电源与诊断` 从电源卡进入，返回 `< 小组件`；复盘详情与待机体检从电源主页进入，返回 `< 电源`。
+  - 长按 PWR 关机警告、低电全屏覆盖、用药提醒浮层、OTA 浮层的层级均高于上述新页面；新页面永不遮挡或延后它们。
+
+#### B. 五槽「电源状态」卡文案与状态优先级
+
+复用 §3A.1 五槽模板、`st-power` 贴纸、blue／amber 两组既有徽章令牌（pill 随徽章同色）与现有 `MINIBAR`（`64×8` 绿色细条）视觉；`pill` 均 ≤2 个汉字（`USB` 为 3 个 ASCII），适配固件 `s_pill[8]` 缓冲。优先级从高到低命中即返回：
+
+| 优先级 | 场景 | pill | 大号 `big`＋`sub` | `desc` 示例 | 点击进入 |
+|---|---|---|---|---|---|
+| 1 | 待机体检运行中（blue 徽章） | `体检` | `93%`＋`待机体检中` | `剩余 7 分钟 · 点按查看` | 体检页测量中视图 |
+| 2 | 有未读异常复盘（amber 徽章） | `复盘` | `93%`＋`上次意外断电`（或低电压关机／异常重启） | `断电前 4.14V · 点按查看` | 对应复盘详情页 |
+| 3 | 采样连续无效（blue） | `电量` | `--%`＋`读数暂不可用` | `采样异常 · 恢复后自动更新` | 电源主页 |
+| 4 | 低电预警（amber） | `低电` | `12%`＋`电量偏低` | `请接电源 · 低于 10% 将停录` | 电源主页 |
+| 5 | USB 充电中（blue） | `充电` | `93%`＋`充电中` | `USB 充电 12 分钟 · 4.14 V` | 电源主页 |
+| 6 | USB 已接未充电（blue） | `USB` | `100%`＋`USB 供电` | 满充：`满充停充 · 正在用 USB 供电`；其他：`已接 USB · 暂未充电` | 电源主页 |
+| 7 | 常态电池供电（blue） | `电量` | `93%`＋`电池供电` | `已用电池 2 小时 15 分` | 电源主页 |
+
+#### C. 电源与诊断主页（`pwr`）
+
+- **首屏（未滚动）从上到下**：
+  1. 条件横幅（仅有未读复盘或健康失败时出现，一行琥珀提示，可点）；
+  2. 状态英雄卡：左上 `当前电量`、右上 `更新于 12 秒前`（未知写 `采样异常`），大号 `93%`（未知 `--%`），状态行（`电池供电中`／`USB 充电中`／`USB 供电 · 电池已满`／`USB 供电 · 暂未充电`），副行为本次区间时长（低电时副行换为 `请接电源充电 · 低于 10% 停录 · 低电不测体检` 警示句）；
+  3. 双按钮行：`待机体检`（琥珀主按钮）＋ `导出诊断`（灰底次按钮），均高 48px 等宽；
+  4. `供电健康` 卡（右上一个状态徽标，下面两行简述）；
+  5. 整行提示按钮 `最近开关机与电压温度`（右侧 `下滑查看 ›`，点击平滑滚到下方）。
+  - 首屏原型对全部 7 种主页状态（常态、充电、USB 满充、低电、未知、已自愈、修复失败）在暖瓷／石墨双主题均断言：**提示条完整落在折叠线之上，后续内容整体落在折叠线之下，不露半截文字**。
+- **下方滚动区**：点下滑提示条或直接下滑可见：
+  - 「最近开关机与复位」3 行记录：异常或 USB 行可点进对应复盘详情（如 USB 行点进 `pwr-review` 的 `usb` 详情），正常行纯展示；
+  - 「电压与温度」4 行中文参数：`电池电压`／`USB 输入`（未插 USB 显示 `未连接`）／`系统电压`／`PMIC 芯片温度`，卡内注明正常每 30 秒更新（打开页异步请求后台补采一次，低压跟踪时 5s）；
+  - 底部居中两行边界说明：`芯片温度不代表电池或环境温度`／`本机无电池电流与有效电池温度读数 · 不预测剩余续航`。
+- **特殊状态规则**：
+  - **低电（如 12% 未充电）**：Hero 数字与副行橙色提示；体检按钮 **`disabled` 置灰**（低电不宜放电测试），导出按钮保持可用（导出耗时短、随时可取证）。
+  - **采样未知**：电量 `--%`、电压温度 `--`，健康卡徽标为灰色 `待确认`（既不写“正常”也不误报故障），导出按钮仍可用以便导出原始错误计数。
+  - **守护已自愈（如电压轨漂移已自动纠正）**：健康卡琥珀 `已自愈`，列出已恢复次数；普通 I²C 瞬断自愈只作文字计数，健康徽标仍保持绿色 `正常`。
+  - **守护失败**：顶部出琥珀警示条 `供电保护异常 · 当前读数可能不准，建议导出诊断`，健康卡徽标 `需检查`，引导导出诊断（首屏紧凑布局保证 Hero、按钮、健康摘要与提示条仍全部完整可见）。
+
+#### D. 异常复盘页（`pwr-review`）
+
+- **触发未读琥珀卡的类型**（已拍板 A，PLAN §11 第 6 项锁定）：`loss` 非预期断电、`lowvolt` 低电压／欠压关机、`panic` 系统异常或看门狗重启；**`USB` 复位不弹未读琥珀卡**（从列表点击查看，避免串口调试频繁触发）；**`SW` 软件重启**（如固件升级切槽）只在列表标「软件重启」绝不误报。已确认过的复盘写 NVS `boot_seq` 去重，重启不重复弹。
+- **页面结构（4 类均一屏完整放下）**：上方卡片标题行（左结论标题＋右类型徽标）与 2 行解释；下方 4 行 KV 事实参数（时间、电压/原因、电量/任务、补充保护或转储状态）＋ 1 行滞后/来源注释；底部并排双按钮 `知道了`（清未读回电源主页）与 `导出诊断`（直接进导出确认页）。
+- 各类核心差异：
+  - `loss`：强调「断电前电池仍有充足电量，多见于电池接触瞬断或外部供电瞬断」，电压注明为最后落盘值（常规最多滞后约 30 秒）；若断电前电压偏低则描述换对应低电子文案，若事故样本缺失或时间不可对齐则电压显示 `--` 并说明，不硬套 4.14V。
+  - `lowvolt`：写断电前低电压（示例 `3.44 V / 6%`），建议连接 USB 充电后开机；频繁轻用低电关机可导出排查。
+  - `panic`：英文底层原因映射成人话（如栈溢出写「程序栈空间溢出」），显示异常任务名（示例 `ui_task`）与「崩溃转储文件：已保存 · 导出时包含」；指令地址与 ELF 哈希说明在 manifest 供解析。
+  - `usb`：明确「由电脑串口工具连接、调试器或固件刷写触发，与电池掉电无关」。
+
+#### E. 待机体检流程（`pwr-test`）
+
+- **与生产承诺一致的红线：体检绝不静默用药提醒**。串口 `pwr slog` 原有的提醒抑制仅保留给工程串口工具；产品 UI 体检若遇到用药提醒实际触发，**自动提前结束测试，提醒照常亮屏响铃**。若提醒浮层正在显示，浮层覆盖在页面上方（全局优先级不变），用户处理完提醒后看到体检终止结论。
+- **说明页布局与第 7 项 A 的回看入口（已拍板锁定）**：自上而下依次为规则卡（3 条要点：电压变化率非 mA／提醒照常响铃遇提醒或开录自动结束／熄屏离页不中断完成不亮屏）→ `测试时长`（`5 分钟`／`10 分钟` 默认高亮／`20 分钟`）→ `开始测试` 主按钮（48px）→ 条件行 **`上次体检报告`**（仅在有最近有效报告时显示，左侧 `上次体检报告`、右侧最近斜率如 `-1.10 mV/min ›`，整行高 48px 复用开关行样式；点击打开最近一次报告视图；无报告时不渲染该行）。一次测试完成或点「再测一次」回说明页后该行即时更新斜率，形成「完成报告 → 再测一次 → 点上次报告回看」的闭环。原型 `pwr-test-intro` 场景已展示该行，双主题一屏完整放下且「开始测试」按钮过首屏可见硬断言。
+- **时长与门禁**：可选 `5 分钟`／`10 分钟`（默认高亮）／`20 分钟`。不可启动时顶部琥珀提示原因、按钮置灰且文字仍清晰可读：
+  - 仍插着 USB（以 VBUS 在位判断，满充停充也算插着）：`当前仍插着 USB：请拔掉 USB 线后再开始纯电池测试`（`pwr-test-need-unplug`）；
+  - 录音进行中：`录音进行中：录音优先，停止录音后再做待机测试`（`pwr-test-rec-block`）；
+  - 另含电量 <20% 或未知、存储卡不可用、OTA/导出/串口曲线记录占用、节拍器运行中（文案见 PLAN §6.2）。
+- **运行中页（`pwr-test-running`）**：大计时剩余 `07:24`、进度条、目标分钟徽标；下方三行显示有效熄屏累计、当前电池电压与电量、当前阶段（首分钟显示「前段弛豫中（斜率剔除首分钟）」）；说明「可熄屏或返回，后台继续测量 · 完成不自动亮屏」；底部并排 `取消并删除` 与 `提前结束出报告`（48px 高完整可见）。
+- **报告与中断页**：
+  - badge 只用**事实型标签**：`完整测量`（绿，完整跑满无亮屏剔除）／`参考有效`（蓝，完整跑满但剔除了亮屏段）／`参考结果`（琥珀，提前结束或中断但有效熄屏 ≥3 分钟）／`样本不足`（琥珀，有效熄屏 <3 分钟不算斜率，大数字显示 `--`）。
+  - 参数四行：`稳态电压变化`（如 `4.075 → 4.064 V（-11 mV）`）、`表显电量`（如 `93% → 93%（0%）`，零变化不带 `+` 号）、`有效熄屏时长`（含亮屏剔除时写 `8 分钟（剔除 2 分钟亮屏）`）、`记录文件`（如 `PL_W2T_0012.CSV`）。
+  - 中断页顶部多一条 1 行琥珀说明，例如 `因用药提醒自动结束 · 提醒已正常响铃`（`pwr-test-stop-med`）或 `中途接入 USB · 已自动结束测试`（`pwr-test-stop-usb`）。
+  - 底部固定一行口径注释：`注：电压斜率不是电流 mA · 相近电量区间对比 · CSV 已存 TF 卡`；按钮 `再测一次`／`完成` 全部在首屏完整可见。
+  - 原始 CSV 保留在 TF 卡，结论写入同名 `.json`；若设备在体检中途意外断电，下次进入体检页如实提示「上次测试未完成（可能中途断电），原始 CSV 已保留」而不伪造完成报告。
+
+#### F. 全量日志与诊断数据导出页（`pwr-export`）
+
+- **定位与信息层级**：面向用户反馈**任何**设备问题（电源、录音、同步、用药提醒、升级失败、异常重启等）的离线取证工具，因此在设置与电源双入口开放。
+- **确认页（`pwr-export-confirm`）**：
+  - 内容清单 4 行归纳 7 类文件（manifest 与固件匹配哈希最后落盘；启动历史/电源窗口/事故快照 JSONL；本次启动运行日志环与模块状态/任务栈余量；用药事件与崩溃转储），右上 `独立文件夹` 徽标；
+  - 整行开关按钮「隐藏用药计划中的药品名称」（默认 `开（推荐）`，点按切换 `开（推荐）`／`关`，高 ≥48px）；
+  - 一行保存位置与体积说明 `存至 TF 卡 / DIAG_20261225_091500/ · 约 230 KB`；
+  - 主按钮 `开始导出`（48px 高）＋ 一行隐私提示 `含设备标识与文件名，请按需分享 · 不删除录音与旧目录`；以上全部一屏完整可见。
+- **不可导出状态**：
+  - 无存储卡（`pwr-export-nocard`）：顶部琥珀 `未检测到存储卡：请插入 FAT32 存储卡`，开始按钮禁用；
+  - 录音中（`pwr-export-rec`）：顶部琥珀 `录音进行中：停止录音后再导出`，开始按钮禁用（提示现场计数已保留，停止录音后立即可导）；
+  - 其余拒绝条件（剩余空间 <4MB、OTA 中、BLE 文件同步传输中、格式化中、另一导出或 `pwr slog` 曲线记录中）沿用相同顶部横幅＋按钮禁用样式，文案见 PLAN §7.6。
+- **进行中（`pwr-export-running`）**：大号百分比 `45%`、蓝色进度条、当前阶段文案（如「正在写入运行日志与状态快照」）、右上 `3/8 文件` 计数；下方说明「可离开本页或熄屏，后台不会中断」「完成时不强制亮屏」；提供 `取消导出` 次按钮（取消后目录无 `manifest.json`，可忽略或电脑删除）。
+- **全部完成（`pwr-export-done`）**：
+  - 绿色 `全部成功` 徽标，文件夹路径、`8 个文件回读一致 · 218.4 KB`（无历史崩溃转储时总数为 7 个文件，属正常全部成功）；
+  - 崩溃转储行（`已包含 core_dump.elf` 或 `无历史崩溃转储（正常）`）、运行日志覆盖行（如 `本次启动 00:12:00 起（无截断）`）；
+  - 拷贝指引（含安全提醒）：`拷贝方法：先关机再取卡（或用读卡器），切勿开机直接拔卡；将整个文件夹原样发给技术支持。manifest.json 最后生成，存在即完整收尾。`；
+  - 按钮 `再导一份`／`完成`（按来源回设置或电源页）。
+- **部分完成（`pwr-export-partial`）**：琥珀徽标 `7/8 成功`，明确说明「成功文件完整可用，未完成原因已如实写入 manifest.json（status=partial），不会伪装成完整成功」，单列 `未完成文件` 与 `失败原因`，按钮 `重新导出（新建文件夹）`（不覆盖旧目录）与 `完成`。
+- **运行中插入新事件的全局规则**：导出中用户开录音 → 录音优先立即启动，导出后台主动中止且不写 manifest；导出中来用药提醒 → 提醒正常亮屏响铃覆盖页面，导出后台跑完不弹 toast 抢提醒。
+
+#### G. 触控、可读性与系统打断约束
+
+- 所有新按钮与开关行高度 **≥48px**，可点行 ≥48×48px；禁用态采用实色 `card2` 底＋`text2` 文字，**不叠 `opacity:.42` 与浅灰字双重变淡**，保证禁用原因按钮也能读清。
+- 长内容只在 `.subpage-content`（内容区）内纵向滚动，页头与底部五项导航钉住不动；不横向滚动。
+- 本模块页面全部为 L0 状态显示＋L1 按压反馈，无循环动画、无音效；体检页不申请屏幕保亮、不改用户 `screen_off` 设置；手动 PWR 熄屏后测量在后台继续，亮屏后按原状态恢复显示。
+
 ## 5. 格式化、异常与电源
 
 | 场景 | 桌面端表现 |
@@ -357,6 +462,8 @@
 | 异常断电恢复 | 开机显示恢复结果，修复后的文件进入列表并可重新下载 |
 | 低电 | <15% 橙色提示；达到停止阈值时自动保存并停止活动录音 |
 | 关机警告 | 全屏黑底高对比文字“即将关机…”与 3→2→1 倒计时；PWR 按住满 2.5s 触发并异步预断电落盘，2.5～6s 间松手立即取消不关机，持续按住至约 6s 由 PMIC 硬件断电；触发与取消已经实机确认 |
+
+> **交叉引用（2026-12-25 原型评审稿）**：低电 `<15%` 橙显与 `<10%` 连续确认停录的两档保护保持不变，W2 低电卡与主页只做一致文案解释并提供低电体检门禁；待机体检与诊断导出的电源门禁、熄屏与抢占规则见 §4.10-E／F 与 `WIDGET_W2_POWER_DIAG_PLAN.md` §6／§7。
 
 ## 6. 视觉与触控规格（核心已确认；实际安全区待到货复核）
 
@@ -489,6 +596,50 @@
 - 边界与调速：`metro-bpm-edit`（137 BPM）· [`metro-bpm-min` 暖瓷](images/prototype-desktop-metro-bpm-min-porcelain.png) · [`metro-bpm-max` 经典](images/prototype-desktop-metro-bpm-max-classic.png) · [`metro-swing-mid` 石墨](images/prototype-desktop-metro-swing-mid-graphite.png)
 - 中断与系统态：[`metro-interrupted-rec` 经典](images/prototype-desktop-metro-interrupted-rec-classic.png) · [`metro-beep-off` 暖瓷](images/prototype-desktop-metro-beep-off-porcelain.png) · [`metro-med-reminder` 暖瓷](images/prototype-desktop-metro-med-reminder-porcelain.png) · [`metro-power-overlay` 石墨](images/prototype-desktop-metro-power-overlay-graphite.png) · [`metro-screen-off` 暖瓷](images/prototype-desktop-metro-screen-off-porcelain.png)
 - 三卡石墨：[`widgets-metronome` 石墨](images/prototype-desktop-widgets-metronome-graphite.png) · [`widgets-metronome-scrolled` 石墨](images/prototype-desktop-widgets-metronome-scrolled-graphite.png)
+
+### 6.6 电源与诊断 W2 整合图版（原型评审稿，非固件、非实机、未上线）
+
+> 以下均为 `prototype/desktop-2.16.html` 无头 Chrome `?scene=<场景>&theme=porcelain|graphite&capture=screen` 渲染的 **960×960** PNG（不是固件仿真或实机抓帧）。暖瓷与石墨双主题各 32 张共 **64 张**已全部存入 `docs/images/` 并逐批读图检查。公开 README／微雪页面若引用须遵守 `DESIGN_SYSTEM.md` §3A.1-H 的未上线来源标注规则，**不得**当作当前 `0.6.1` 已交付功能图使用。
+
+![四卡首屏（W1＋节拍器完整，电源第 3 位露标题）](images/prototype-desktop-pwr-widgets-porcelain.png)
+
+![电源卡充电中（列表滚至电源完整可见位置）](images/prototype-desktop-pwr-widgets-charging-porcelain.png)
+
+![电源卡 USB 满充停充（石墨）](images/prototype-desktop-pwr-widgets-usb-full-graphite.png)
+
+![电源卡低电预警（12%）](images/prototype-desktop-pwr-widgets-low-porcelain.png)
+
+![电源卡异常复盘提醒（石墨）](images/prototype-desktop-pwr-widgets-incident-graphite.png)
+
+![电源主页常态首屏（暖瓷）](images/prototype-desktop-pwr-home-porcelain.png)
+
+![电源主页滚到底：开关机与电压温度（石墨）](images/prototype-desktop-pwr-home-scrolled-graphite.png)
+
+![USB 已接满充停充详情页](images/prototype-desktop-pwr-usb-full-porcelain.png)
+
+![低电主页（体检禁用、导出可用，石墨）](images/prototype-desktop-pwr-low-graphite.png)
+
+![异常复盘：非预期有电断电（暖瓷）](images/prototype-desktop-pwr-review-loss-porcelain.png)
+
+![异常复盘：系统异常重启（石墨）](images/prototype-desktop-pwr-review-panic-graphite.png)
+
+![待机体检说明与时长选择](images/prototype-desktop-pwr-test-intro-porcelain.png)
+
+![待机体检测量中（未拔 USB 阻断对照见场景表）](images/prototype-desktop-pwr-test-running-graphite.png)
+
+![待机体检正常完成报告（完整测量标签）](images/prototype-desktop-pwr-test-done-porcelain.png)
+
+![体检因用药提醒自动结束（提醒未静默，石墨）](images/prototype-desktop-pwr-test-stop-med-graphite.png)
+
+![设置页新增「诊断与导出」入口（滚到底可见，暖瓷）](images/prototype-desktop-pwr-settings-entry-porcelain.png)
+
+![全量诊断导出确认页（默认脱敏开）](images/prototype-desktop-pwr-export-confirm-porcelain.png)
+
+![全量诊断导出进行中（45%，石墨）](images/prototype-desktop-pwr-export-running-graphite.png)
+
+![全量诊断导出全部成功（含安全拷贝指引）](images/prototype-desktop-pwr-export-done-porcelain.png)
+
+![全量诊断导出部分成功如实提示（石墨）](images/prototype-desktop-pwr-export-partial-graphite.png)
 
 ## 7. 核心原型场景（主页 7 场景已升级 H1 基线；其余 23 场景为原已确认基线）
 
@@ -633,6 +784,56 @@ W1 产品规则拍板记录与细化设计见 [`MEDICATION_PLAN.md`](MEDICATION_
   - **真实交互与状态机（`Input.dispatchMouseEvent` 真实点击／拖拽／滚轮）**：`-1/+1/-10/+10` 加减与上下限原生禁用生效；刻度窗真实鼠标上推减速（`120` 降到 `<100`）下拉提速（回升 `>120`）且不弹 toast；`6 拍` 档切换 → 返回列表三卡 `pill` 与拍点数同步 → 再进参数 RAM 保留；`无铃` 档拍点等大无首拍放大；点发条旋钮开始摆杆随时间连续摆动且跨帧 DOM 节点数恒定，运行中调 BPM／音量／铃档持续运行不中断不弹 toast，停止后相位归零摆杆垂中（`x2=72`）；节拍器运行中点 `KEY3 单击` 先停节拍器（`stop_reason=rec`）再开录，录音中与暂停中各连点 10 次开始全部被拒且录音胶囊正确显示 `录音`／`暂停`，录音结束后返回仍不自动恢复并显示 `已停止 · 因录音中断，未自动恢复`；底部导航离开即停；运行中手动 PWR 熄屏立即停止、黑层吞点击、再唤醒不自动响；用药提醒／关机浮层覆盖后节拍器立即停且不续播；5B 独立发声（全局提示音关时可正常启停、开关来回切不中断节拍器且不弹 toast）与音频失败 `重试` 恢复均通过；三卡列表真实滚轮滚到底后点击第 3 张汉诺塔卡成功进入 `hanoi` 页；连续 100 次换肤与 50 次启停后对象节点数恒定、无残留运行定时器。
 - **尚未执行（属后续阶段）**：固件 C 模型／`lv_timer`／`beep_play` 流引擎均未实现，issue #34 的 Gate 1 音频与录音互斥 Spike、宿主 C 单测、`sim` 场景与 flows、双板串行构建、CI、2.16 L4 实机与听音验收均未开始，须用户评审本原型并明确授权开发后再做。
 
+### 8.7 W2 电源与诊断整合场景（HTML 原型 32 个 × 暖瓷／石墨 = 64 张，原型评审稿）
+
+> 32 个 `pwr-` 场景 ID 全部注册在 `sceneGroups` 的新分组「电源与诊断 W2（包 1+2+3 与全量导出整合评审稿）」中；通过 `applyScene` 的 `name.startsWith("pwr-")` 规则默认显示生产五项导航（同 `home-*` 既有先例），卡片相关场景导航「小组件」高亮，`pwr-settings-entry` 与从设置来源进入的导出页导航「设置」高亮。截图统一为 `capture=screen` 直出的 960×960 PNG，无头 Chrome CDP 生成。全部内容均为 HTML mock 原型证据，**不是固件、仿真器或实机证据**。
+
+| 场景 ID | 直达参数 | 暖瓷 PNG | 石墨 PNG | 画面与评审要点 |
+|---|---|---|---|---|
+| `pwr-widgets` | [`?scene=pwr-widgets`](prototype/desktop-2.16.html?scene=pwr-widgets) | [暖瓷](images/prototype-desktop-pwr-widgets-porcelain.png) | [石墨](images/prototype-desktop-pwr-widgets-graphite.png) | 四卡首屏默认位置：顺序吃药打卡 → 节拍器 → 电源状态（第 3 张露出标题行约 48px）→ 汉诺塔；页头 `4 项` 副标题，右上 `93% · BLE 关闭` |
+| `pwr-widgets-charging` | [`?scene=pwr-widgets-charging`](prototype/desktop-2.16.html?scene=pwr-widgets-charging) | [暖瓷](images/prototype-desktop-pwr-widgets-charging-porcelain.png) | [石墨](images/prototype-desktop-pwr-widgets-charging-graphite.png) | 列表滚至电源卡完整可见（下方完整衔接汉诺塔与页脚）：蓝色 `充电` pill、`93% 充电中`、`USB 充电 12 分钟 · 4.14 V` |
+| `pwr-widgets-usb-full` | [`?scene=pwr-widgets-usb-full`](prototype/desktop-2.16.html?scene=pwr-widgets-usb-full) | [暖瓷](images/prototype-desktop-pwr-widgets-usb-full-porcelain.png) | [石墨](images/prototype-desktop-pwr-widgets-usb-full-graphite.png) | 电源卡 USB 满充停充态：蓝色 `USB` pill、`100% USB 供电`、`满充停充 · 正在用 USB 供电`，不再显示歧义的「未充电」 |
+| `pwr-widgets-low` | [`?scene=pwr-widgets-low`](prototype/desktop-2.16.html?scene=pwr-widgets-low) | [暖瓷](images/prototype-desktop-pwr-widgets-low-porcelain.png) | [石墨](images/prototype-desktop-pwr-widgets-low-graphite.png) | 电源卡低电态（12%）：琥珀徽章与 `低电` pill、`电量偏低`、`请接电源 · 低于 10% 将停录` |
+| `pwr-widgets-incident` | [`?scene=pwr-widgets-incident`](prototype/desktop-2.16.html?scene=pwr-widgets-incident) | [暖瓷](images/prototype-desktop-pwr-widgets-incident-porcelain.png) | [石墨](images/prototype-desktop-pwr-widgets-incident-graphite.png) | 电源卡异常复盘态：琥珀徽章与 `复盘` pill、`93% 上次意外断电`、`断电前 4.14V · 点按查看` |
+| `pwr-home` | [`?scene=pwr-home`](prototype/desktop-2.16.html?scene=pwr-home) | [暖瓷](images/prototype-desktop-pwr-home-porcelain.png) | [石墨](images/prototype-desktop-pwr-home-graphite.png) | 电源主页常态首屏：Hero 卡＋双按钮（待机体检可用／导出诊断）＋绿色 `正常` 健康卡＋完整下滑提示条 |
+| `pwr-home-scrolled` | [`?scene=pwr-home-scrolled`](prototype/desktop-2.16.html?scene=pwr-home-scrolled) | [暖瓷](images/prototype-desktop-pwr-home-scrolled-porcelain.png) | [石墨](images/prototype-desktop-pwr-home-scrolled-graphite.png) | 同主页滚到底部：最近开关机 3 行（含可点 USB 行）＋电池电压／USB 输入／系统电压／PMIC 芯片温度＋30s 时效与无电流/无电池温度说明 |
+| `pwr-charging` | [`?scene=pwr-charging`](prototype/desktop-2.16.html?scene=pwr-charging) | [暖瓷](images/prototype-desktop-pwr-charging-porcelain.png) | [石墨](images/prototype-desktop-pwr-charging-graphite.png) | 电源主页 USB 充电中首屏：`USB 充电中`、本次充电已持续 12 分钟 |
+| `pwr-usb-full` | [`?scene=pwr-usb-full`](prototype/desktop-2.16.html?scene=pwr-usb-full) | [暖瓷](images/prototype-desktop-pwr-usb-full-porcelain.png) | [石墨](images/prototype-desktop-pwr-usb-full-graphite.png) | 电源主页 USB 满充停充首屏：`100%`、`USB 供电 · 电池已满`，消除满充无闪电困惑 |
+| `pwr-low` | [`?scene=pwr-low`](prototype/desktop-2.16.html?scene=pwr-low) | [暖瓷](images/prototype-desktop-pwr-low-porcelain.png) | [石墨](images/prototype-desktop-pwr-low-graphite.png) | 低电 12% 主页：副行低电提示，体检按钮实色 `disabled` 置灰、导出诊断可用 |
+| `pwr-unknown` | [`?scene=pwr-unknown`](prototype/desktop-2.16.html?scene=pwr-unknown) | [暖瓷](images/prototype-desktop-pwr-unknown-porcelain.png) | [石墨](images/prototype-desktop-pwr-unknown-graphite.png) | 采样未知主页：电量 `--%`、电压温度 `--`，健康卡灰徽标 `待确认`（不报正常也不误报故障） |
+| `pwr-health-recovered` | [`?scene=pwr-health-recovered`](prototype/desktop-2.16.html?scene=pwr-health-recovered) | [暖瓷](images/prototype-desktop-pwr-health-recovered-porcelain.png) | [石墨](images/prototype-desktop-pwr-health-recovered-graphite.png) | 守护已自愈主页：电压轨漂移已自动恢复＋总线自愈计数，健康徽标琥珀 `已自愈` |
+| `pwr-health-fail` | [`?scene=pwr-health-fail`](prototype/desktop-2.16.html?scene=pwr-health-fail) | [暖瓷](images/prototype-desktop-pwr-health-fail-porcelain.png) | [石墨](images/prototype-desktop-pwr-health-fail-graphite.png) | 守护修复失败主页：顶部琥珀警示条、紧凑 `需检查` 健康卡，首屏按钮与提示条仍完整可见 |
+| `pwr-review-loss` | [`?scene=pwr-review-loss`](prototype/desktop-2.16.html?scene=pwr-review-loss) | [暖瓷](images/prototype-desktop-pwr-review-loss-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-loss-graphite.png) | 复盘详情 `loss`：有电意外断电结论、断电前 4.14V/93%（注明最后落盘滞后）、双按钮一屏完整 |
+| `pwr-review-lowvolt` | [`?scene=pwr-review-lowvolt`](prototype/desktop-2.16.html?scene=pwr-review-lowvolt) | [暖瓷](images/prototype-desktop-pwr-review-lowvolt-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-lowvolt-graphite.png) | 复盘详情 `lowvolt`：低电压关机（3.44V/6%），建议充电后开机，可一键导出诊断 |
+| `pwr-review-panic` | [`?scene=pwr-review-panic`](prototype/desktop-2.16.html?scene=pwr-review-panic) | [暖瓷](images/prototype-desktop-pwr-review-panic-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-panic-graphite.png) | 复盘详情 `panic`：系统异常重启，「程序栈空间溢出」人话映射、`ui_task` 任务名与崩溃转储可导出提示（石墨深底对照清晰） |
+| `pwr-review-usb` | [`?scene=pwr-review-usb`](prototype/desktop-2.16.html?scene=pwr-review-usb) | [暖瓷](images/prototype-desktop-pwr-review-usb-porcelain.png) | [石墨](images/prototype-desktop-pwr-review-usb-graphite.png) | 复盘详情 `usb`（从最近开关机列表 USB 行进入）：USB 主机侧复位说明、当时电压与 USB 供电正常 |
+| `pwr-test-intro` | [`?scene=pwr-test-intro`](prototype/desktop-2.16.html?scene=pwr-test-intro) | [暖瓷](images/prototype-desktop-pwr-test-intro-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-intro-graphite.png) | 体检说明页（含第 7 项 A 入口）：规则卡＋默认 `10 分钟` 时长选择＋可用 `开始测试`＋下方 `上次体检报告 -1.10 mV/min ›` 回看行，一屏完整可见 |
+| `pwr-test-need-unplug` | [`?scene=pwr-test-need-unplug`](prototype/desktop-2.16.html?scene=pwr-test-need-unplug) | [暖瓷](images/prototype-desktop-pwr-test-need-unplug-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-need-unplug-graphite.png) | 体检未拔 USB 阻断：顶部琥珀提示，开始按钮实色禁用且文字清晰可读 |
+| `pwr-test-rec-block` | [`?scene=pwr-test-rec-block`](prototype/desktop-2.16.html?scene=pwr-test-rec-block) | [暖瓷](images/prototype-desktop-pwr-test-rec-block-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-rec-block-graphite.png) | 体检录音中阻断：录音优先原因提示，开始按钮禁用 |
+| `pwr-test-running` | [`?scene=pwr-test-running`](prototype/desktop-2.16.html?scene=pwr-test-running) | [暖瓷](images/prototype-desktop-pwr-test-running-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-running-graphite.png) | 体检测量中：剩余 `07:24` 大计时、进度条、有效熄屏累计与当前电压，取消与提前结束按钮完整可见 |
+| `pwr-test-done` | [`?scene=pwr-test-done`](prototype/desktop-2.16.html?scene=pwr-test-done) | [暖瓷](images/prototype-desktop-pwr-test-done-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-done-graphite.png) | 体检正常完成报告：绿徽标 `完整测量`、`-1.10 mV/min`、`0%` 电量变化、`PL_W2T_0012.CSV` 文件名，全部一屏可见 |
+| `pwr-test-done-lit` | [`?scene=pwr-test-done-lit`](prototype/desktop-2.16.html?scene=pwr-test-done-lit) | [暖瓷](images/prototype-desktop-pwr-test-done-lit-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-done-lit-graphite.png) | 含亮屏段报告：蓝徽标 `参考有效`，`8 分钟（剔除 2 分钟亮屏）` 说明 |
+| `pwr-test-stop-med` | [`?scene=pwr-test-stop-med`](prototype/desktop-2.16.html?scene=pwr-test-stop-med) | [暖瓷](images/prototype-desktop-pwr-test-stop-med-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-stop-med-graphite.png) | 体检因提醒中断：顶部 1 行琥珀 `因用药提醒自动结束 · 提醒已正常响铃`，事实标签 `参考结果` |
+| `pwr-test-stop-usb` | [`?scene=pwr-test-stop-usb`](prototype/desktop-2.16.html?scene=pwr-test-stop-usb) | [暖瓷](images/prototype-desktop-pwr-test-stop-usb-porcelain.png) | [石墨](images/prototype-desktop-pwr-test-stop-usb-graphite.png) | 体检中途接 USB 提前结束：参考结果与 CSV 保留说明，全部一屏完整 |
+| `pwr-settings-entry` | [`?scene=pwr-settings-entry`](prototype/desktop-2.16.html?scene=pwr-settings-entry) | [暖瓷](images/prototype-desktop-pwr-settings-entry-porcelain.png) | [石墨](images/prototype-desktop-pwr-settings-entry-graphite.png) | 设置页滚到底部展示新增 `诊断与导出` 行（在 `对时状态` 与 `关于` 之间），底部导航高亮「设置」 |
+| `pwr-export-confirm` | [`?scene=pwr-export-confirm`](prototype/desktop-2.16.html?scene=pwr-export-confirm) | [暖瓷](images/prototype-desktop-pwr-export-confirm-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-confirm-graphite.png) | 导出确认页：内容清单、`隐藏药品名称` 默认开、路径与约 230KB 大小、可用 `开始导出`、隐私提示，全部一屏可见 |
+| `pwr-export-nocard` | [`?scene=pwr-export-nocard`](prototype/desktop-2.16.html?scene=pwr-export-nocard) | [暖瓷](images/prototype-desktop-pwr-export-nocard-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-nocard-graphite.png) | 导出无卡互斥：顶部提示插入 FAT32 卡，`开始导出` 禁用且文字可读 |
+| `pwr-export-rec` | [`?scene=pwr-export-rec`](prototype/desktop-2.16.html?scene=pwr-export-rec) | [暖瓷](images/prototype-desktop-pwr-export-rec-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-rec-graphite.png) | 导出录音中互斥：提示停止录音后再导出，开始按钮禁用 |
+| `pwr-export-running` | [`?scene=pwr-export-running`](prototype/desktop-2.16.html?scene=pwr-export-running) | [暖瓷](images/prototype-desktop-pwr-export-running-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-running-graphite.png) | 导出进行中：`45%`、进度条、`3/8 文件` 与阶段文案、`取消导出` 按钮，一屏完整 |
+| `pwr-export-done` | [`?scene=pwr-export-done`](prototype/desktop-2.16.html?scene=pwr-export-done) | [暖瓷](images/prototype-desktop-pwr-export-done-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-done-graphite.png) | 导出全部成功：`8 个文件回读一致`、core dump 与日志覆盖说明、安全拷贝指引与 `完成` 按钮全在一屏 |
+| `pwr-export-partial` | [`?scene=pwr-export-partial`](prototype/desktop-2.16.html?scene=pwr-export-partial) | [暖瓷](images/prototype-desktop-pwr-export-partial-porcelain.png) | [石墨](images/prototype-desktop-pwr-export-partial-graphite.png) | 导出部分完成：琥珀 `7/8 成功`、如实列失败文件与原因、`重新导出（新建文件夹）` 与 `完成` 按钮完整可见 |
+
+**Gate 0 原型验证记录（2026-12-25，HTML 原型结果，非固件或实机证据）**：
+
+- **旧场景基线零意外变化**：改造前先用无头 Chrome CLI（`--window-size=480,480 --force-device-scale-factor=2`）拍 **17 个**既有代表场景暖瓷基线 PNG（含 `home`、`home-charging`、`home-low`、`widgets-med`、`widgets-metronome`、`widgets-metronome-scrolled`、`med-today`、`med-reminder-recording`、`hanoi`、`hanoi-won`、`settings`、`about`、旧 `power`、`widgets-three-preview`、`widgets-four-preview`、`metro`、`metro-bell-off`），全部改动后用相同 CLI 参数重拍逐字节 `cmp`：**`17/17` 逐字节一致，0 差异**（SHA256 与基点 commit 记录在本机忽略目录 `build/w2-pwr-gate0/baseline17_compare.json`）。
+- **64 张尺寸与自动布局审计全过**（可复跑脚本 `build/w2-pwr-gate0/render_verify.mjs`，报告 `build/w2-pwr-gate0/verify_report.json`，均为本机 gitignored 证据）：
+  - 64 张 PNG 逐张 IHDR 断言宽高 **960×960**；Runtime 未捕获 JS 异常 **0**；`#screen` 视口精确 `480×480`；可见 HTML 元素左右越界 **0**；卡片 `pill` 横向溢出 **0**。
+  - 四卡首屏标题顺序断言为 `吃药打卡 / 节拍器 / 电源状态 / 汉诺塔`，第 3 张电源卡可视露出高度在 `[42,62]`px 内（标题行完整不被切断）；未滚动首屏底部折叠线跨切元素断言 **0**（主页 7 个变体的下滑提示按钮与后续内容之间分界干净，其余非长滚页 `scrollH ≤ clientH + 1`）。
+  - 关键操作按钮首屏可见性硬断言全过：复盘双按钮、体检开始／运行双按钮／报告双按钮、导出开始／取消／完成／重试按钮全部 `fullyVisible=true`；`s_pill[8]` 约束（≤2 汉字或 ≤7 ASCII）人工与 DOM 双重核对通过。
+- **真实点击流程测试 4/4 通过（JS 异常 0；含第 7 项 A 回看入口）**：① 四卡点第 3 张电源卡 → 进电源主页 → 开体检 → 切 `20 分钟` → 开始 → 提前结束出报告 → 返回 → 开导出 → 切换脱敏开关 → 开始导出 → 真实定时器 1.5s 后自动完成 → 完成返回电源页；② 从 `pwr-settings-entry` 点「诊断与导出」行进入导出页、返回键为 `< 设置` 且正确回设置页；③ 从 `pwr-widgets-incident` 点复盘卡直达 `pwr-review` 对应类型、点「知道了」清未读并返回电源页；④（拍板第 7 项 A 后补）体检完成点「再测一次」回说明页出现「上次体检报告」行、点击后正确打开最近报告视图。同时 `pwr-test-intro` 已纳入按钮可见性硬断言（`开始测试` 完整可见），17 个旧场景基线在最终 HTML 上复跑仍为 17/17 逐字节一致（全部 64 张图均晚于最终 HTML 生成）。
+- **视觉读图检查**：64 张先拼 4 张全分辨率双主题对照总览图逐格读图，再对代表单图读原尺寸 PNG 复核；过程中发现并已修正的问题包括：主按钮折线下不可见、底部说明孤字换行、说明行超折叠线 6px、禁用按钮 `opacity` 叠加导致文字过淡、`pwr-low` 低电体检按钮未置灰、`pwr-unknown` 健康卡误写正常、复盘状态字段点击同步、`+0%` 显示、体检 badge 演示词 `下降平缓` 改为事实标签、滚动对齐残字与 `clip.scale` 倍率放大成 1920px。最终版复跑全部断言为 `sceneProblems: 0`，PNG 均为 960×960。
+- **尚未执行（属后续授权阶段）**：固件 C 模型／页面、`pslog` 参数化、PSRAM 日志环与后台导出任务均未实现；`st_power_40` 位图与 `charset.txt` 字表未改；固件 `sim` 同名场景与 flows、`test_host` 宿主测试、双板构建与 `.map` 隔离核对、CI 与 2.16 实机 L4 验收均未开始。须用户评审并明确下达启动开发指令后再做。
+
 ## 9. 评审结论（2026-12-08 已确认）
 
 1. 核心采用“桌面主页直接录音＋固定底部导航”，录音仍是产品核心；2026-12-08 时为四项（桌面／录音／同步／设置），2026-12-17 随 W1 增加第五项“小组件”。
@@ -642,6 +843,7 @@ W1 产品规则拍板记录与细化设计见 [`MEDICATION_PLAN.md`](MEDICATION_
 5. 当前视觉密度、字体大小、列表滚动和异常文案作为 480×480 LVGL 截图对照基线。
 6. **设置必须提供手动格式化存储卡入口**；显式确认、取消不写卡、忙碌拒绝和无卡状态按 §4.5 与 §5 实现。
 7. **W2／W3 小组件仍为未确认草案、不显示入口**（2026-12-08 的“小组件本期不开发”仅对旧草案仍有效）；W1 吃药打卡已于 2026-12-16 通过评审，并于 2026-12-17 落地（2.16 开发构建，未发布）。
+8. **2026-12-25 补充**：W2 已补齐「包 1＋包 2＋包 3＋全量诊断导出」整合 Gate 0 原型评审稿（§4.10、§6.6、§8.7，32 场景与 64 张双主题图，方案见 [`WIDGET_W2_POWER_DIAG_PLAN.md`](WIDGET_W2_POWER_DIAG_PLAN.md)），其中 **PLAN §11 八项决策已于 2026-12-25 由用户明确拍板全部选 A 锁定**；当前**仍未授权编写固件 C 代码、不进生产**，须用户明确下达启动开发指令后才可进入编码。旧 `power` 场景仅作历史草案存档。
 
 核心原型设计门槛已通过，下一项可开始独立 IDF 5.5.x／BSP 构建探针与板级接口改造。
 实现仍须逐页截图对照；原型通过不等于目标构建、实机验收或“已支持”。

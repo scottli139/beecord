@@ -1,0 +1,33 @@
+digraph pwrw_test_fsm {
+    graph [fontname="PingFang SC", rankdir=LR, bgcolor="white", pad="0.25", nodesep="0.35", ranksep="0.62", labelloc="t", label="待机体检状态与中断迁移（生产 UI 体检不静默提醒；串口 pwr slog 原行为不变）", fontsize=18];
+    node [fontname="PingFang SC", shape=box, style="rounded,filled", fontsize=11, margin="0.13,0.09", color="#475569", penwidth=1.2];
+    edge [fontname="PingFang SC", color="#64748b", penwidth=1.3, fontsize=10];
+
+    idle [label="IDLE / 说明页（intro）\n可选 5 / 10 / 20 分钟（默认 10）\n显示供电状态与不可启动原因", fillcolor="#f1f5f9", color="#475569"];
+
+    run [label="RUNNING（后台测量中）\npslog_start_ex(suppress_med=0)\n1Hz 写 PL_W2T_NNNN.CSV（选未占用名）\n熄屏 / 返回桌面 / 离开本页均继续\n完成不自动亮屏、不响铃", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+
+    fin_ok [label="收尾分析（diag_worker）\n读 CSV 有效点筛选与分段\n剔除首 60s 弛豫与亮屏段\n固定效应 OLS 斜率（mV/min）\n写同名 .json 摘要 sidecar", fillcolor="#dcfce7", color="#16a34a"];
+
+    fin_abort [label="中断收尾（diag_worker）\n停止 pslog 并关闭 CSV（保留文件）\n按同口径算有效熄屏（≥180s 才算斜率）\n写 .json（status=aborted_* + 原因）\nSD 写失败则不强求写 sidecar", fillcolor="#fef3c7", color="#d97706"];
+
+    done [label="完成报告（done）\n展示电压斜率 / 起止电压 / 表显电量变化\n有效熄屏占比 · CSV 文件名与口径说明\n卡面 pill 提示报告已就绪", fillcolor="#f0fdf4", color="#16a34a"];
+
+    stopped [label="提前结束 / 中断报告（stopped）\n顶部 1 行琥珀说明中断原因\n≥180s 给参考斜率并标参考，<180s 标样本不足\n用户查看后返回电源主页", fillcolor="#fffbeb", color="#d97706"];
+
+    idle -> run [label="开始测试\n全部启动门禁通过", color="#16a34a", penwidth=1.6];
+    run -> fin_ok [label="自然到时\npslog 正常结束", color="#16a34a", penwidth=1.6];
+    fin_ok -> done [color="#16a34a", penwidth=1.6];
+    done -> idle [label="再测一次 / 完成返回", color="#64748b"];
+
+    run -> fin_abort [label="提前结束按钮\n(end=early)", color="#d97706"];
+    run -> fin_abort [label="用药提醒实际提示\nprompt_count 沿增加\n不静默 · 提醒浮层正常覆盖", color="#ea580c", fontcolor="#9a3412"];
+    run -> fin_abort [label="VBUS_GOOD=1\n中途接入 USB / 外部供电", color="#d97706"];
+    run -> fin_abort [label="开始录音 / rec_busy\n（录音优先，开录不等收尾）\n或电量 <15% / 低压确认\n或 OTA 开始 / 节拍器运行", color="#dc2626", fontcolor="#991b1b"];
+    fin_abort -> stopped [color="#d97706"];
+    stopped -> idle [label="再测一次", color="#64748b"];
+
+    run -> idle [label="取消并删除\n停 pslog 后 remove(CSV)\n不写报告", color="#94a3b8", style=dashed];
+
+    note [shape=note, label="启动门禁（全部满足才可启动）\n1. VBUS_GOOD=0（确实未接 USB，不是仅 charging=false）\n2. 录音完全空闲（!rec_busy_or_starting）且非节拍器运行\n3. 非 OTA busy、无诊断导出在跑、无串口 pwr slog 在跑\n4. TF 卡已挂载且剩余 ≥4MB\n5. 电量已知且未充电 pct ≥20%（pctKnown=false 拒启）\n手动 PWR 熄屏不停止测试（与节拍器熄屏即停不同）", fillcolor="#f8fafc", color="#94a3b8", fontsize=10];
+}

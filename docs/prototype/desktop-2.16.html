@@ -551,6 +551,51 @@ body.theme-porcelain .metro-stage{border:1px solid var(--line)}
 .metro-crown-btn.blocked{opacity:.48}
 .metro-err{background:var(--danger-bg)!important;color:var(--danger-text)!important}
 .metro-run-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--action-fill);margin-right:6px;flex:none}
+/* W2 电源与诊断整合评审稿（仅新增 .pwr-* 作用域类，颜色全部复用现有语义变量） */
+.pwr-hero{padding:10px 14px;text-align:center}
+.pwr-hero-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:0;color:var(--text2);font-size:12px}
+.pwr-hero b{display:block;margin-top:0;font-size:36px;font-weight:300;line-height:38px;font-variant-numeric:tabular-nums;color:var(--green)}
+.pwr-hero.low b,.pwr-hero.low .pwr-hero-sub{color:var(--notice-text)}
+.pwr-hero-state{margin-top:2px;font-size:15px;font-weight:600;color:var(--text);line-height:20px}
+.pwr-hero-sub{margin-top:3px;color:var(--text2);font-size:12px;line-height:17px}
+.pwr-panel{margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--card)}
+body.theme-porcelain .pwr-panel{border:1px solid var(--line)}
+.pwr-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--text);line-height:20px}
+.pwr-kv{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:26px;padding:4px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:18px}
+.pwr-kv:last-child{border-bottom:0}
+.pwr-kv span{color:var(--text2);flex:none}
+.pwr-kv b{font-weight:500;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.pwr-line{margin-top:4px;color:var(--text2);font-size:12px;line-height:18px}
+.pwr-note{margin-top:8px;color:var(--text2);font-size:11px;line-height:16px}
+.pwr-actions2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.pwr-actions3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.pwr-primary{width:100%;margin-top:8px;height:48px;border:0;border-radius:10px;background:var(--action-fill);color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.pwr-secondary{width:100%;margin-top:8px;height:48px;border:0;border-radius:10px;background:var(--card2);color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.pwr-primary:disabled,.pwr-secondary:disabled{opacity:1;cursor:default;background:var(--card2);color:var(--text2)}
+.pwr-big-metric{text-align:center;margin-top:8px;font-size:30px;font-weight:300;line-height:36px;font-variant-numeric:tabular-nums;color:var(--text)}
+.pwr-metric-cap{text-align:center;color:var(--text2);font-size:11px;line-height:16px}
+.pwr-list{margin-top:4px;display:flex;flex-direction:column;gap:3px}
+.pwr-li{display:flex;align-items:flex-start;gap:7px;color:var(--text);font-size:12px;line-height:18px}
+.pwr-li:before{content:"";flex:none;width:5px;height:5px;margin-top:6px;border-radius:50%;background:var(--info-text)}
+.pwr-path{margin-top:4px;font-size:11px;line-height:16px;color:var(--text);font-variant-numeric:tabular-nums;word-break:break-all}
+.pwr-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin-top:6px;padding:6px 12px;border:0;border-radius:10px;background:var(--card2);color:var(--text);font-size:12px;cursor:pointer}
+.pwr-toggle b{font-weight:600;color:var(--green)}
+.pwr-banner-sm{display:flex;align-items:center;gap:7px;padding:7px 10px;margin-bottom:4px;border-radius:10px;background:var(--notice-bg);color:var(--notice-text);font-size:12px;line-height:18px}
+.pwr-banner-sm .icon{width:16px;height:16px;flex:none}
+.pwr-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pwr-title-row b{font-size:16px;font-weight:600;line-height:24px}
+.pwr-review-card .pwr-kv{min-height:24px;padding:3px 0}
+.pwr-kv-btn{width:100%;background:transparent;border:0;cursor:pointer;text-align:left}
+body.theme-modern .pwr-banner-sm{font-size:13px;line-height:18px;padding:7px 10px}
+body.theme-modern .pwr-hero-top{font-size:12px}
+body.theme-modern .pwr-hero-sub{font-size:12px;line-height:17px}
+body.theme-modern .pwr-kv{font-size:13px;min-height:26px}
+body.theme-modern .pwr-line{font-size:13px;line-height:18px}
+body.theme-modern .pwr-note{font-size:12px;line-height:17px}
+body.theme-modern .pwr-li{font-size:13px;line-height:19px}
+body.theme-modern .pwr-li:before{margin-top:7px}
+body.theme-modern .pwr-toggle{font-size:13px;min-height:48px}
+body.theme-modern .pwr-path{font-size:12px}
 </style>
 </head>
 <body>
@@ -765,7 +810,8 @@ const sceneGroups=[
 ["小组件扩展机制预览（仅版式，W2/W3 未确认）",[["widgets-three-preview","扩展预览 · 三卡通栏滚动"],["widgets-four-preview","扩展预览 · 四卡通栏滚动"]]],
 ["吃药打卡 W1（已通过评审）",[["widgets-med","小组件 · 仅吃药卡"],["med-today","吃药打卡 · 今日"],["med-multi-item","吃药打卡 · 多项逐项"],["med-snoozed","吃药打卡 · 稍后 10 分钟"],["med-snooze-limit","吃药打卡 · 稍后不可用"],["med-reprompt","用药提醒 · 第 3 次重提"],["med-missed","吃药打卡 · 错过"],["med-backfill","吃药打卡 · 补登"],["med-amend","吃药打卡 · 回改"],["med-reminder-idle","用药提醒 · 空闲到点"],["med-reminder-recording","用药提醒 · 录音中静默"],["med-reminder-paused","用药提醒 · 录音暂停静默"],["med-reminder-blocked","用药提醒 · 被停止确认阻塞"],["med-reminder-blocked-power","用药提醒 · 被关机警告阻塞"],["med-reminder-screen-off","用药提醒 · 熄屏唤醒"],["med-multi-due","用药提醒 · 多时段同时到点"],["med-midnight","吃药打卡 · 跨天宽限"],["med-unset","吃药打卡 · 未对时"],["med-time-suspect","吃药打卡 · 时间异常"],["med-empty","吃药打卡 · 无计划"],["med-no-schedule","吃药打卡 · 今日无安排"],["med-disabled-slot","吃药打卡 · 停用时段有记录"],["med-plan-updated","吃药打卡 · 计划已更新"],["med-disconnected","吃药打卡 · 待同步"],["med-unsaved","吃药打卡 · 待保存"],["med-synced","吃药打卡 · 已同步"],["med-time-changed","吃药打卡 · 时间变化后"]]],
 ["设置与系统",[["settings","设置"],["settings-auto-rotate-off","设置 · 自动旋转关"],["about","关于"],["settings-no-card","设置 · 无存储卡"],["storage-format-confirm","设置 · 手动格式化确认"],["storage-format-busy","设置 · 格式化忙碌"],["format-confirm","格式化 · 确认／取消"],["formatting","格式化 · 执行中"],["format-failed","格式化 · 失败重试"],["power-warning","电源 · 关机警告"]]],
-["外观主题 P0（已确认）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]]
+["外观主题 P0（已确认）",[["appearance","外观 · 即时预览与换肤"],["appearance-save-failed","外观 · 保存失败"]]],
+["电源与诊断 W2（包 1+2+3 与全量导出整合评审稿）",[["pwr-widgets","列表 · 四卡首屏（电源第 3 位露标题）"],["pwr-widgets-charging","列表卡 · 充电中"],["pwr-widgets-usb-full","列表卡 · USB 满充供电"],["pwr-widgets-low","列表卡 · 低电预警"],["pwr-widgets-incident","列表卡 · 异常复盘提醒"],["pwr-home","主页 · 电池供电常态首屏"],["pwr-home-scrolled","主页 · 滚到底（开关机与电压温度）"],["pwr-charging","主页 · USB 充电中"],["pwr-usb-full","主页 · USB 满充停充"],["pwr-low","主页 · 低电限制体检"],["pwr-unknown","主页 · 采样暂不可用"],["pwr-health-recovered","主页 · 守护已自愈记录"],["pwr-health-fail","主页 · 守护修复失败告警"],["pwr-review-loss","复盘 · 有电意外断电"],["pwr-review-lowvolt","复盘 · 低电压耗尽关机"],["pwr-review-panic","复盘 · 系统异常重启"],["pwr-review-usb","复盘 · USB 主机复位"],["pwr-test-intro","体检 · 说明与时长选择"],["pwr-test-need-unplug","体检 · 未拔 USB 阻断"],["pwr-test-rec-block","体检 · 录音中阻断"],["pwr-test-running","体检 · 测量中"],["pwr-test-done","体检 · 正常完成报告"],["pwr-test-done-lit","体检 · 含亮屏段已剔除报告"],["pwr-test-stop-med","体检 · 用药提醒中断恢复"],["pwr-test-stop-usb","体检 · 中途接 USB 提前结束"],["pwr-settings-entry","入口 · 设置页诊断与导出行"],["pwr-export-confirm","导出 · 确认与内容清单"],["pwr-export-nocard","导出 · 无存储卡互斥"],["pwr-export-rec","导出 · 录音中互斥"],["pwr-export-running","导出 · 写入进行中"],["pwr-export-done","导出 · 全部完成"],["pwr-export-partial","导出 · 部分完成（如实标注）"]]]
 ];
 const sceneNames=Object.fromEntries(sceneGroups.flatMap(([,items])=>items));
 const widgetSceneNames=new Set(["widgets","widgets-recording","power","level","widgets-med","med-today","med-multi-item","med-snoozed","med-snooze-limit","med-reprompt","med-missed","med-backfill","med-amend","med-reminder-idle","med-reminder-recording","med-reminder-paused","med-reminder-blocked","med-reminder-blocked-power","med-reminder-screen-off","med-multi-due","med-midnight","med-unset","med-time-suspect","med-empty","med-no-schedule","med-disabled-slot","med-plan-updated","med-disconnected","med-unsaved","med-synced","med-time-changed","widgets-hanoi","widgets-hanoi-progress","hanoi","hanoi-selected","hanoi-invalid","hanoi-mid","hanoi-six","hanoi-won","hanoi-screen-off","hanoi-recording","hanoi-med-reminder","hanoi-power-overlay","hanoi-won-normal","hanoi-near-win","widgets-three-preview","widgets-four-preview","metro","metro-run-accent","metro-run-beat","metro-swing-mid","metro-bpm-edit","metro-bpm-min","metro-bpm-max","metro-meter-6","metro-bell-off","metro-beep-off","metro-recording","metro-interrupted-rec","metro-med-reminder","metro-power-overlay","metro-screen-off","metro-audio-error","widgets-metronome","widgets-metronome-scrolled"]);
@@ -803,8 +849,8 @@ newMedSlot("lunch","午餐后","12:30",[["b12","维生素 B12","1 片","notdue"]
 newMedSlot("dinner","晚餐后","18:30",[["ca","钙片","1 片","notdue"]]),
 newMedSlot("bed","睡前","23:40",[["mg","镁","1 片","notdue"]],{enabled:false})
 ]}}
-function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);clearInterval(metroTimer);toastTimer=null;formatTimer=null;syncTimer=null;metroTimer=null}
-function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name==="home"||name.startsWith("home-");
+function resetTimers(){clearTimeout(toastTimer);clearTimeout(formatTimer);clearInterval(syncTimer);clearInterval(metroTimer);clearTimeout(pwrTimer);toastTimer=null;formatTimer=null;syncTimer=null;metroTimer=null;pwrTimer=null}
+function applyScene(name){resetTimers();S=fresh();S.scene=sceneNames[name]?name:"home";S.showWidgets=params.get("widgets")==="1"||widgetSceneNames.has(name)||name==="home"||name.startsWith("home-")||name.startsWith("pwr-");
 if(name==="home-unset")S.timeValid=false;
 if(name==="home-recording")S.rec={elapsed:767,paused:false,marks:[192],failed:false};
 if(name==="home-low")S.battery=12;
@@ -876,6 +922,7 @@ if(name==="hanoi-med-reminder"){S.page="hanoi";S.hanoi=hanoiPreset(4,7);S.hanoi.
 if(name==="hanoi-power-overlay"){S.page="hanoi";S.hanoi=hanoiPreset(4,5);S.hanoi.selected=2;S.overlay="power"}
 if(name==="widgets-hanoi"||name==="widgets-hanoi-progress"||name.startsWith("hanoi"))S.showHanoiCard=true;
 applyMetScene(name);
+applyPwrScene(name);
 $("scene-select").value=S.scene;render()}
 function pending(){return S.storage==="mounted"?S.files.filter(f=>!f.synced).length:0}
 function showToast(text,sticky=false){clearTimeout(toastTimer);S.toast=text;S.toastSticky=sticky;render();if(!sticky)toastTimer=setTimeout(()=>{S.toast="";render()},1800)}
@@ -915,7 +962,7 @@ function home(){
 function list(){let content;if(S.storage!=="mounted")content=`<div class="empty">${icon("alert")}<h3>${S.storage==="unavailable"?"无存储卡":"存储读取失败"}</h3><p>${S.storage==="unavailable"?"请插入 FAT32 存储卡并检查设备状态。无卡与空录音库是两种不同状态。":"请重新进入本页或重启设备后再试。"}</p></div>`;else if(!S.files.length)content=`<div class="empty">${icon("mic")}<h3>还没有录音</h3><p>回到桌面轻点“开始录音”，第一段录音会出现在这里。</p><button class="primary-small" data-action="start-rec">开始录音</button></div>`;else content=`<div class="list-summary"><span>已同步 ${S.files.length-pending()} · 待同步 ${pending()}</span><span>新到旧</span></div><div class="list-scroll" id="list-scroll"><div class="list-rows">${S.files.map(f=>`<div class="file-row"><div class="file-main"><b class="file-name" title="${f.name}">${f.name}</b><span class="file-meta">${f.date} · ${duration(f.seconds)} · ${f.size}</span></div><span class="file-state ${f.synced?"synced":""}">${f.synced?"✓ 已同步":"待同步"}</span></div>`).join("")}</div></div><div class="list-footer" id="list-footer">纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Beecord Studio 进行</div>`;return`<section class="view">${pageHead("录音",S.storage==="mounted"?`${S.files.length} 条`:"")}<div class="page-content">${content}</div></section>${nav("list")}`}
 function bleCopy(){return{off:["蓝牙已关闭","按需模式 · 开启后 60 秒内可用 Mac 连接","开启蓝牙"],window:["等待 Mac 连接",`可连接窗口 · ${S.windowRemaining} 秒后自动关闭`,"关闭蓝牙"],connected:["已连接 Studio","自动对时完成 · 业务空闲后自动关闭","关闭蓝牙"],download:["正在同步","连接与下载期间保持蓝牙开启","同步中，暂不可关"],wait:["等待完成确认","当前文件已入队，尚未标记已同步","同步中，暂不可关"],error:["蓝牙开启失败","本地录音和设置不受影响，可重试开启","重试开启"]}[S.ble]}
 function sync(){const[state,desc,button]=bleCopy(),active=["download","wait"].includes(S.ble),off=S.ble==="off"||S.ble==="error";return`<section class="view">${pageHead("同步")}<div class="page-content"><div class="sync-stack"><div class="sync-card"><div class="sync-state-row">${icon("sync")}<b>${state}</b><span class="state-pill">${S.settings.bleMode}</span></div><div class="sync-description">${desc}</div><button class="sync-button ${off?"off":""}" data-action="ble-toggle" ${active?"disabled":""}>${button}</button></div><div class="sync-mini-grid"><div class="sync-mini"><span>待同步</span><b>${pending()} 条</b></div><div class="sync-mini"><span>上次对时</span><b>${["connected","download","wait"].includes(S.ble)?"14:30":"本次未对时"}</b></div></div><div class="transfer-card">${active?`<div class="transfer-head"><span>${S.ble==="wait"?"等待 Mac 完成确认":"当前文件发送进度"}</span><b>${S.progress}%</b></div><div class="transfer-file">REC_0024.OGG · 等待 Mac 校验并确认</div><div class="progress"><i style="width:${S.progress}%"></i></div>`:`<div class="transfer-head"><span>由 Beecord Studio 发起文件同步</span>${icon("check")}</div><div class="transfer-note" style="margin-top:7px">连接后自动对时；同步完成后会更新录音状态。</div>`}</div></div></div></section>${nav("sync")}`}
-function settings(){const rows=[["timeout","熄屏时间",S.settings.timeout===0?"永不":S.settings.timeout+" 秒"],["autoRotate","自动旋转",S.settings.autoRotate?"开":"关"],["quality","录音质量",S.settings.quality],["beep","提示音",S.settings.beep?"开":"关"],["bleMode","蓝牙模式",S.settings.bleMode]];const formatBusy=Boolean(S.rec)||["download","wait"].includes(S.ble);const appearance=currentTheme!=="classic"?`<button class="setting-row" data-page="appearance"><span>外观</span><span class="setting-value">${themeNames[currentTheme]} ›</span></button>`:"";return`<section class="view">${pageHead("设置")}<div class="page-content"><div class="settings-list">${appearance}${rows.map(([key,label,value])=>`<button class="setting-row" data-setting="${key}"><span>${label}</span><span class="setting-value">${value} ›</span></button>`).join("")}<button class="setting-row" data-action="format-manual"><span>格式化存储卡</span><span class="setting-value">${S.storage!=="mounted"?"无可用存储卡":formatBusy?"任务完成后可操作":"全部数据将清除"} ›</span></button><div class="setting-row"><span>对时状态</span><span class="setting-value">${S.timeValid?"自动 · 12-08 14:30":"本次启动未对时"}</span></div><button class="setting-row" data-page="about"><span>关于</span><span class="setting-value">Beecord · 2.16 ›</span></button></div></div></section>${nav("settings")}`}
+function settings(){const rows=[["timeout","熄屏时间",S.settings.timeout===0?"永不":S.settings.timeout+" 秒"],["autoRotate","自动旋转",S.settings.autoRotate?"开":"关"],["quality","录音质量",S.settings.quality],["beep","提示音",S.settings.beep?"开":"关"],["bleMode","蓝牙模式",S.settings.bleMode]];const formatBusy=Boolean(S.rec)||["download","wait"].includes(S.ble);const appearance=currentTheme!=="classic"?`<button class="setting-row" data-page="appearance"><span>外观</span><span class="setting-value">${themeNames[currentTheme]} ›</span></button>`:"";return`<section class="view">${pageHead("设置")}<div class="page-content"><div class="settings-list">${appearance}${rows.map(([key,label,value])=>`<button class="setting-row" data-setting="${key}"><span>${label}</span><span class="setting-value">${value} ›</span></button>`).join("")}<button class="setting-row" data-action="format-manual"><span>格式化存储卡</span><span class="setting-value">${S.storage!=="mounted"?"无可用存储卡":formatBusy?"任务完成后可操作":"全部数据将清除"} ›</span></button><div class="setting-row"><span>对时状态</span><span class="setting-value">${S.timeValid?"自动 · 12-08 14:30":"本次启动未对时"}</span></div>${S.showDiagEntry?`<button class="setting-row" data-action="pwr-open-export" data-from="settings"><span>诊断与导出</span><span class="setting-value">日志与故障数据 ›</span></button>`:""}<button class="setting-row" data-page="about"><span>关于</span><span class="setting-value">Beecord · 2.16 ›</span></button></div></div></section>${nav("settings")}`}
 function appearanceCard(id){const selected=currentTheme===id;const themes={porcelain:{name:"暖瓷",desc:"暖白底色 · 墨黑文字 · 琥珀主操作",bg:"#f7f7f8",card:"#ffffff",accent:"#f5a623"},graphite:{name:"石墨",desc:"分层深灰 · 高亮文字 · 琥珀主操作",bg:"#141416",card:"#242427",accent:"#f5a623"}};const t=themes[id];return`<button class="appearance-card ${selected?"selected":""}" data-action="theme-select" data-theme="${id}" aria-pressed="${selected}"><span class="appearance-preview" style="--preview-bg:${t.bg};--preview-card:${t.card};--preview-accent:${t.accent}"></span><span class="appearance-copy"><b>${t.name}</b><span>${t.desc}</span></span><span class="appearance-check">${selected?icon("check"):""}</span></button>`}
 function appearance(){return`<section class="view"><div class="page-head"><button class="back-button" data-page="settings">${icon("back")}设置</button><span class="page-meta">即时预览</span></div><div class="page-content"><div class="appearance-list">${appearanceCard("porcelain")}${appearanceCard("graphite")}</div><p class="appearance-note">轻点立即应用并保存<br>两套主题共用相同字号、布局与状态含义</p></div></section>${nav("settings")}`}
 function about(){return`<section class="view"><div class="page-head"><button class="back-button" data-page="settings">${icon("back")}设置</button><span class="page-meta">关于</span></div><div class="page-content"><div class="about-hero"><div class="about-logo">Beecord</div><p>DESKTOP RECORDER</p></div><div class="about-rows"><div class="about-row"><span>目标板型</span><b>ESP32-S3-Touch-AMOLED-2.16</b></div><div class="about-row"><span>显示</span><b>480 × 480 · AMOLED</b></div><div class="about-row"><span>固件版本</span><b>FW 0.6.0</b></div><div class="about-row"><span>硬件信息</span><b>-- · 待读取</b></div></div><p class="about-note">Beecord · 本地录音 · BuzzLink<br>录音与转写数据由用户自行管理</p></div></section>${nav("settings")}`}
@@ -960,7 +1007,7 @@ function hanoiMiniPegs(h){const cols=h.pegs.map(stack=>`<span class="w-minipeg">
 function hanoiWidgetCard(){const h=S.hanoi||freshHanoi(4),won=hanoiWon(h);return featureCard({page:"hanoi",badge:"violet",iconId:won?"st-hanoi-won":"st-hanoi",title:"汉诺塔",pill:`${h.n} 层`,big:won?"已通关":h.moves>0?String(h.moves):"未开始",sub:won?`${h.moves} 步`:h.moves>0?"步":"",desc:`最少 ${hanoiMin(h.n)} 步 · 全部移到 C 柱`,visual:hanoiMiniPegs(h)})}
 function powerWidgetPreviewCard(){const low=S.battery<15;return featureCard({page:"power",badge:"blue",iconId:"st-power",title:"电源状态",pill:"电量",big:`${S.battery}%`,sub:low?"电量偏低":S.charging?"充电中":"未充电",desc:"电压与供电诊断",visual:`<span class="w-batt"><i style="width:${S.battery}%;background:${low?"var(--red)":"var(--green)"}"></i></span>`})}
 function levelWidgetPreviewCard(){const paused=Boolean(S.rec),pos=50+Math.max(-38,Math.min(38,S.level.roll*22));return featureCard({page:"level",badge:"mint",iconId:"st-level",title:"水平仪",pill:"测量",big:paused?"录音中暂停":`${S.level.pitch.toFixed(1)}°`,sub:paused?"":"俯仰",desc:paused?"停止录音后可使用":`横滚 ${S.level.roll.toFixed(1)}°`,visual:paused?"":`<span class="w-bubble"><i style="left:${pos}%"></i></span>`})}
-function widgets(){if(["widgets","widgets-recording"].includes(S.scene))return legacyWidgets();let cards,foot;if(S.widgetListMode==="three"||S.widgetListMode==="four"){cards=[medWidgetCard(),powerWidgetPreviewCard()];if(S.widgetListMode==="four")cards.push(levelWidgetPreviewCard());cards.push(hanoiWidgetCard());foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.showMetCard){if(S.showHanoiCard){cards=[medWidgetCard(),metWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else{cards=[medWidgetCard(),metWidgetCard()];foot="录音优先 · 节拍器录音时不可用 · 提醒规则不变"}}else if(S.showHanoiCard){cards=[medWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 游戏静音 · 提醒规则不变"}else{cards=[medWidgetCard()];foot="录音优先 · 录音中提醒仅显示，不播放提示音"}const scroll=cards.length>2,footHtml=`<div class="widget-footnote">${foot}</div>`;return`<section class="view">${scroll?pageHead("小组件",`${cards.length} 项`):pageHead("小组件")}<div class="page-content">${scroll?`<div class="widget-list scrollable" id="widget-list">${cards.join("")}${footHtml}</div>`:`<div class="widget-list" id="widget-list">${cards.join("")}</div>${footHtml}`}</div></section>${nav("widgets")}`}
+function widgets(){if(["widgets","widgets-recording"].includes(S.scene))return legacyWidgets();let cards,foot;if(S.showPowerCard){cards=[medWidgetCard(),metWidgetCard(),pwrWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.widgetListMode==="three"||S.widgetListMode==="four"){cards=[medWidgetCard(),powerWidgetPreviewCard()];if(S.widgetListMode==="four")cards.push(levelWidgetPreviewCard());cards.push(hanoiWidgetCard());foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else if(S.showMetCard){if(S.showHanoiCard){cards=[medWidgetCard(),metWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 向下滚动查看更多 · 提醒规则不变"}else{cards=[medWidgetCard(),metWidgetCard()];foot="录音优先 · 节拍器录音时不可用 · 提醒规则不变"}}else if(S.showHanoiCard){cards=[medWidgetCard(),hanoiWidgetCard()];foot="录音优先 · 游戏静音 · 提醒规则不变"}else{cards=[medWidgetCard()];foot="录音优先 · 录音中提醒仅显示，不播放提示音"}const scroll=cards.length>2,footHtml=`<div class="widget-footnote">${foot}</div>`;return`<section class="view">${scroll?pageHead("小组件",`${cards.length} 项`):pageHead("小组件")}<div class="page-content">${scroll?`<div class="widget-list scrollable" id="widget-list">${cards.join("")}${footHtml}</div>`:`<div class="widget-list" id="widget-list">${cards.join("")}</div>${footHtml}`}</div></section>${nav("widgets")}`}
 function medBanners(){let b="";if(!S.timeValid||!S.med.timeValid)b+=`<div class="inline-warning">${icon("alert")}<span>时间未确认，提醒已暂停。连接 Studio 对时后恢复计划；已保存的计划与记录完整保留。</span></div>`;else if(S.med.timeSuspect)b+=`<div class="inline-warning">${icon("alert")}<span>设备时间异常，提醒已暂停。连接 Studio 重新对时后恢复；已记录状态不会被改写。</span></div>`;if(S.med.unsaved>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved} 条记录在录音期间暂存，停止录音后自动保存；此时断电可能丢失。</span></div>`;if(S.med.pendingSync>0)b+=`<div class="inline-warning">${icon("sync")}<span>${S.med.unsaved>0?`${S.med.pendingSync} 条记录待连接 Studio 同步（其中 ${S.med.unsaved} 条待保存）。`:`${S.med.pendingSync} 条记录已保存在设备，待连接 Studio 同步。`}</span></div>`;if(S.med.planUpdated)b+=`<div class="inline-warning">${icon("check")}<span>计划已更新，今日列表已按新计划重新核对；已记录状态保留。</span></div>`;if(S.med.timeChanged)b+=`<div class="inline-warning">${icon("check")}<span>本地时间已变化，今日提醒已按新时间重新核对；已记录状态不会被改写。</span></div>`;return b}
 function medMainView(){const visible=medVisibleSlots();const slot=medCardSlot();let body=medBanners()+`<div class="med-info-line">${MED_TODAY} · 周二 · 设备本地日期</div>`;if(!visible.length){return body+`<div class="med-empty">${icon("pill")}<h3>今日没有安排</h3><p>计划存在，但今天没有匹配的时段（星期掩码或已停用）。${medNextOccurrence()?`下一次：${medNextOccurrence()}。`:"暂无后续安排。"}</p><p class="medical-note" style="margin-top:14px">仅用于记录与提醒，不替代医嘱或专业医疗判断</p></div>`}const a=medAggregate(slot),note=medSlotNote(slot),idx=S.med.slots.indexOf(slot);body+=`<div class="dose-card"><div class="dose-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="dose-items">${medItemLines(slot)}</div>`;if(a==="snoozed")body+=`<div class="med-subnote">已稍后 10 分钟，将在 ${medAddMinutes(slot.time,10)} 再次提醒（不增加提醒次数）。</div>`;if(medCanAct(slot))body+=medActions(slot);else if(a==="notdue")body+=`<div class="med-info-line">未到时间，不能提前打卡。</div>`;else if(a!=="empty"){const reason=a==="missed"?"已超过 60 分钟，自动记为错过。":a==="mixed-missed"?"含错过项，可逐项回改。":`已记录：${medSlotLabel(slot)}。`;body+=`<div class="med-info-line">${reason}${slot.updatedAt?` 修改于 ${slot.updatedAt}。`:""}</div><div style="margin-top:10px"><button class="med-link-button" data-action="med-open-slot" data-slot="${idx}">${slot.items.length>1?"查看逐项记录":"补登／回改"}</button></div>`}body+=`</div><div class="schedule-title">今日计划 · 已处理 ${medHandledSlots()}/${visible.length} 时段${medMissedItems()?` · 含 ${medMissedItems()} 项错过`:""}</div><div class="about-rows" style="margin-top:0">`;S.med.slots.forEach((s,i)=>{if(!medSlotVisible(s))return;const n=medSlotNote(s);body+=`<button class="schedule-row" style="width:100%;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--text);text-align:left;cursor:pointer" data-action="med-open-slot" data-slot="${i}"><span>${s.label} · ${s.time}${n?`<br><small style="color:var(--text2)">${n}</small>`:""}</span>${medStatusBadge(s)}</button>`});body+=`</div><p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return body}
 function medItemsView(slot){const idx=S.med.slots.indexOf(slot),valid=medTimeValid(),note=medSlotNote(slot);let html=`<button class="back-button med-backline" data-action="med-back">${icon("back")}今日列表</button><div class="med-detail-head"><h2>${slot.label} · ${slot.time}</h2>${medStatusBadge(slot)}</div>${note?`<div class="med-subnote">${note}</div>`:""}<div class="med-item-list">`;slot.items.forEach((item,j)=>{const fin=medFinal(item.status);const meta=[item.dose||"—",item.updatedAt?`修改于 ${item.updatedAt}`:"",item.auto?"自动记为错过":""].filter(Boolean).join(" · ");let actions;if(fin)actions=`<button class="med-link-button" data-action="med-item-amend" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>回改</button>`;else if(item.status==="notdue")actions=`<button class="med-link-button" disabled>未到时间</button>`;else actions=`<div class="med-mini-actions"><button class="primary" data-action="med-item-taken" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>已服用</button><button data-action="med-item-skip" data-slot="${idx}" data-item="${j}" ${valid?"":"disabled"}>跳过</button></div>`;html+=`<div class="med-item-row"><div class="med-item-main"><b>${item.name}</b><span class="med-item-meta">${meta}</span></div><span class="med-badge ${medItemBadgeClass(item.status)}">${medItemStatusText(item.status)}</span>${actions}</div>`});html+=`</div>`;if(medCanAct(slot))html+=`<div style="margin-top:10px">${medActions(slot)}</div>`;if(!valid)html+=`<div class="med-info-line">时间未确认或异常：当前仅可查看，不能打卡或修改。</div>`;html+=`<p class="medical-note">仅用于记录与提醒，不替代医嘱或专业医疗判断</p>`;return html}
@@ -1037,8 +1084,8 @@ if(S.overlay==="rec-error")return`<div class="overlay"><div class="dialog"><div 
 if(S.overlay==="manual-format")return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>格式化存储卡？</h2><p>将清除卡上全部录音和其他数据，未同步录音将永久丢失。Mac 上已经保存的副本不会被此操作删除。</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">格式化</button></div></div></div>`;
 if(S.overlay==="formatting")return`<div class="overlay"><div class="dialog"><div class="dialog-icon" style="background:var(--amber-soft);color:var(--amber)">${icon("settings")}</div><h2>正在格式化…</h2><p>请勿断电或拔出存储卡。格式化完成前请保持设备开启。</p><div class="indeterminate"><i></i></div></div></div>`;
 const failed=S.overlay==="format-failed";return`<div class="overlay"><div class="dialog"><div class="dialog-icon">${icon("alert")}</div><h2>${failed?"格式化失败":"无法识别存储卡"}</h2><p>${failed?"卡上数据可能仍不可用。请检查存储卡后显式重试，不会自动循环擦写。":"格式化为 FAT32？卡上全部数据将被清除。取消不会写入存储卡。"}</p><div class="dialog-actions"><button class="primary" data-action="format-cancel">取消</button><button class="danger" data-action="format-confirm">${failed?"重试":"格式化"}</button></div></div></div>`}
-function render(){if(!S)return;if(S.met)metroGuard();applyTheme();if(hanoiFxActive&&(S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi)||S.toast||currentTheme!==hanoiFxTheme))endHanoiCelebration();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="metronome"?metronomePage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;metroAfterRender();updateReadout()}
-function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",hanoi:"汉诺塔（草案）",sync:"同步",settings:"设置",appearance:"外观",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.pendingReminder?" ｜ 用药提醒等待中":""}${S.med.unsaved?` ｜ 待保存 ${S.med.unsaved} 条`:""}${S.med.timeSuspect?" ｜ 时间异常":""}${S.screenOff?" ｜ 已熄屏":""}${S.page==="metronome"?` ｜ 全局提示音：${S.settings.beep?"开":"关"}（节拍器独立发声）`:""}`}
+function render(){if(!S)return;if(S.met)metroGuard();applyTheme();if(hanoiFxActive&&(S.page!=="hanoi"||S.screenOff||S.overlay||!hanoiWon(S.hanoi)||S.toast||currentTheme!==hanoiFxTheme))endHanoiCelebration();let html=S.page==="home"?home():S.page==="list"?list():S.page==="widgets"?widgets():S.page==="med"?med():S.page==="power"?power():S.page==="pwr"?pwrPage():S.page==="pwr-test"?pwrTestPage():S.page==="pwr-review"?pwrReviewPage():S.page==="pwr-export"?pwrExportPage():S.page==="level"?level():S.page==="hanoi"?hanoiPage():S.page==="metronome"?metronomePage():S.page==="sync"?sync():S.page==="settings"?settings():S.page==="appearance"?appearance():S.page==="about"?about():S.page==="rec"?recording():home();html+=overlay();if(S.toast)html+=`<div class="toast">${S.toast}</div>`;if(S.screenOff)html+=`<div class="screen-off"></div>`;$("ui").innerHTML=html;metroAfterRender();pwrAfterRender();updateReadout()}
+function updateReadout(){const pageNames={home:"桌面",list:"录音列表",widgets:"小组件",med:"吃药打卡",power:"电源状态",level:"水平仪",hanoi:"汉诺塔（草案）",pwr:"电源与诊断","pwr-test":"待机体检","pwr-review":"异常复盘","pwr-export":"诊断导出",sync:"同步",settings:"设置",appearance:"外观",about:"关于",rec:"录音会话"};$("status-readout").textContent=`场景：${sceneNames[S.scene]||"交互预览"} ｜ 页面：${pageNames[S.page]} ｜ ${S.rec?(S.rec.paused?"录音已暂停":"录音 "+duration(S.rec.elapsed)):"空闲"} ｜ 待同步 ${pending()} 条${S.pendingReminder?" ｜ 用药提醒等待中":""}${S.med.unsaved?` ｜ 待保存 ${S.med.unsaved} 条`:""}${S.med.timeSuspect?" ｜ 时间异常":""}${S.screenOff?" ｜ 已熄屏":""}${S.page==="metronome"?` ｜ 全局提示音：${S.settings.beep?"开":"关"}（节拍器独立发声）`:""}`}
 function startRec(){if(S.met&&S.met.running)metroStop("rec");if(S.rec){S.page="rec";render();return}if(S.storage!=="mounted"){showToast(S.storage==="unavailable"?"无存储卡，无法开始录音":"请先检查存储卡");return}S.rec={elapsed:0,paused:false,marks:[],failed:false};S.page="rec";S.overlay=null;S.screenOff=false;render()}
 function stopRec(notice){if(!S.rec)return;S.files.unshift({name:`REC_${String(S.files.length+1).padStart(4,"0")}.OGG`,date:"12-08 14:32",seconds:Math.max(1,Math.floor(S.rec.elapsed)),size:"0.1 MB",synced:false});S.rec=null;S.overlay=null;S.page="home";const flushed=S.med.unsaved;S.med.unsaved=0;const tail=flushed?` · 已保存 ${flushed} 条暂存记录`:"";if(notice){S.toast=notice+tail;S.toastSticky=true;render()}else showToast("已保存录音"+tail)}
 function formatExecute(){S.overlay="formatting";render();formatTimer=setTimeout(()=>{S.storage="mounted";S.files=[];S.overlay=null;S.page="home";showToast("格式化完成")},1200)}
@@ -1070,7 +1117,7 @@ const actions={
 "alert-close":()=>{S.overlay=null;S.page="list";render()}
 };
 $("screen").addEventListener("scroll",e=>{if(e.target.id!=="list-scroll")return;const footer=$("list-footer");if(!footer)return;const atEnd=e.target.scrollTop+e.target.clientHeight>=e.target.scrollHeight-4;footer.textContent=atEnd?`已到末条 · 共 ${S.files.length} 条`:`纵向滚动查看全部 ${S.files.length} 条 · 播放与管理在 Beecord Studio 进行`},true);
-$("screen").addEventListener("click",e=>{if(S.screenOff)return;const el=e.target.closest("button");if(!el||el.disabled)return;if(el.dataset.page){if(el.dataset.page==="metronome"){S.showMetCard=true}if(S.hanoi){S.hanoi.selected=null;S.hanoi.notice="";S.hanoi.confirmReset=false}S.page=el.dataset.page;S.overlay=null;render();return}if(el.dataset.setting){const key=el.dataset.setting;if(key==="timeout"){const a=[30,60,10,0],i=a.indexOf(S.settings.timeout);S.settings.timeout=a[(i+1)%a.length]}if(key==="quality")S.settings.quality=S.settings.quality.startsWith("标准")?"省空间 24kbps":"标准 44kbps";if(key==="beep")S.settings.beep=!S.settings.beep;if(key==="autoRotate")S.settings.autoRotate=!S.settings.autoRotate;if(key==="bleMode")S.settings.bleMode=S.settings.bleMode==="按需"?"常开":"按需";render();return}const action=actions[el.dataset.action];if(action)action(el)});
+$("screen").addEventListener("click",e=>{if(S.screenOff)return;const el=e.target.closest("button");if(!el||el.disabled)return;if(el.dataset.page){if(S.showPowerCard&&S.page==="widgets"){const l=$("widget-list");if(l)S.widgetScrollY=l.scrollTop}if(S.showPowerCard&&el.dataset.page==="pwr-review")S.pwrReviewKind=S.pwr.reviewKind||"loss";if(el.dataset.page==="metronome"){S.showMetCard=true}if(S.hanoi){S.hanoi.selected=null;S.hanoi.notice="";S.hanoi.confirmReset=false}S.page=el.dataset.page;S.overlay=null;render();return}if(el.dataset.setting){const key=el.dataset.setting;if(key==="timeout"){const a=[30,60,10,0],i=a.indexOf(S.settings.timeout);S.settings.timeout=a[(i+1)%a.length]}if(key==="quality")S.settings.quality=S.settings.quality.startsWith("标准")?"省空间 24kbps":"标准 44kbps";if(key==="beep")S.settings.beep=!S.settings.beep;if(key==="autoRotate")S.settings.autoRotate=!S.settings.autoRotate;if(key==="bleMode")S.settings.bleMode=S.settings.bleMode==="按需"?"常开":"按需";render();return}const action=actions[el.dataset.action];if(action)action(el)});
 $("theme-select").addEventListener("change",e=>selectTheme(e.target.value));
 $("clock-size").onclick=()=>{params.set("clock",params.get("clock")==="72"?"64":"72");history.replaceState(null,"","?"+params.toString());applyTheme()};
 $("scene-select").addEventListener("change",e=>{const q=new URLSearchParams(location.search);q.set("scene",e.target.value);history.replaceState(null,"","?"+q.toString());applyScene(e.target.value)});
@@ -1187,6 +1234,244 @@ $("metro-med-now").onclick=()=>{if(S.met.running)metroStop("med");S.overlay="med
 $("metro-beep-toggle").onclick=()=>{S.settings.beep=!S.settings.beep;render()};
 
 
+// W2-PWR-DIAG-GATE0 电源与诊断整合原型（纯内存状态演示；capture=screen 下全部冻结确定性）
+let pwrTimer=null;
+function pwrMvText(mv,known){return known&&mv>0?((mv/1000).toFixed(2)+" V"):"--"}
+function pwrClock(sec){sec=Math.max(0,Math.ceil(sec));return p2(Math.floor(sec/60))+":"+p2(sec%60)}
+function pwrMinText(sec){sec=Math.max(0,Math.round(sec));const m=Math.floor(sec/60),s=sec%60;return m>0?(s>0?`${m} 分 ${s} 秒`:`${m} 分钟`):`${s} 秒`}
+function freshPwrModel(){return{pct:93,pctKnown:true,mode:"battery",durationText:"2 小时 15 分",vbatMv:4064,vbusMv:0,vsysMv:4071,dieC:35.5,updAgo:"12 秒前",health:"ok",reviewUnread:false,reviewKind:null,boots:[["今天 07:00","电源键开机",null],["昨天 23:18","手动关机 · 正常",null],["昨天 22:05","USB 复位 · 点按查看原因","usb"]]}}
+function freshPwrTestModel(){return{view:"intro",durMin:10,vbus:false,hasLastReport:false,lastSlopeText:"-1.10 mV/min",lastTimeText:"今天 08:20",running:false,remainS:444,elapsedS:156,effOffS:95,vbatNowMv:4064,steadyStartMv:4075,vbatEndMv:4064,pctStart:93,pctEnd:93,litS:0,totalS:600,endReason:"",csvName:"PL_W2T_0012.CSV",lastReport:null}}
+function freshPwrExportModel(){return{stage:"confirm",progress:0,stepText:"准备写入",filesDone:0,filesTotal:8,redact:true,dirName:"DIAG_20261225_091500",bytesText:"218.4 KB",logRange:"本次启动 00:12:00 起（无截断）",coreState:"present",partialFile:"",partialReason:"",errText:""}}
+function pwrReviewInfo(kind){
+  const map={
+    loss:{badge:"warn",badgeText:"非预期断电",title:"上次发生了意外断电",desc:"设备经历了一次非人为操作的断电后再上电。断电前电池仍有充足电量，多见于电池接触瞬断或外部供电瞬断。",rows:[["恢复开机时间","今天 08:42"],["断电前电池电压","4.14 V"],["断电前表显电量","93%"],["断电前持续运行","7 小时 42 分"]],note:"电压取自断电前最后一次落盘样本（常规最多滞后约 30 秒），不是断电瞬间的精确值。",cardSub:"上次意外断电",cardDesc:"断电前 4.14V · 点按查看"},
+    lowvolt:{badge:"danger",badgeText:"低电压关机",title:"上次因电池电量过低关机",desc:"断电前电池已跌至低电保护区。请连接 USB 充电后再开机；若轻度使用也常低电关机，建议导出诊断排查。",rows:[["发生时间","昨天 21:16"],["断电前电池电压","3.44 V"],["断电前表显电量","6%"],["保护机制","低电压确认保护已触发"]],note:"电压取自断电前最后落盘样本；设备另有 3.45 V 低压确认兜底保护。",cardSub:"低电压关机",cardDesc:"断电前 3.44V · 请充电后使用"},
+    panic:{badge:"danger",badgeText:"系统异常",title:"上次固件异常中止后自动重启",desc:"设备检测到严重软件异常并自动重启恢复。崩溃现场已保存在设备转储区，导出诊断时会原样写入 TF 卡供符号解析。",rows:[["发生时间","昨天 16:08"],["异常原因","程序栈空间溢出"],["异常任务","ui_task"],["崩溃转储文件","已保存 · 导出时包含"]],note:"异常原始代码、指令地址与固件 ELF 哈希均写入诊断包 manifest，供开发者精确匹配版本。",cardSub:"上次异常重启",cardDesc:"系统异常已恢复 · 点按查看"},
+    usb:{badge:"blue",badgeText:"USB 复位",title:"上次由 USB 主机侧触发重启",desc:"该复位类型由电脑串口工具连接、调试器或固件刷写触发，与电池掉电无关。复位时电池与 USB 电压均正常。",rows:[["发生时间","今天 09:09"],["复位类型","USB 接口复位（非掉电）"],["当时电池电压","4.15 V（93%）"],["当时 USB 输入","正常（约 4.96 V）"]],note:"此类复位不改变电池健康判断；若非本人操作，可导出诊断核对当时串口/连接记录。",cardSub:"USB 触发重启",cardDesc:"非电池掉电 · 点按查看详情"}
+  };
+  return map[kind]||map.loss;
+}
+function pwrWidgetCard(){
+  const p=S.pwr,known=p.pctKnown;
+  const bar=pct=>`<span class="w-minibar"><i style="width:${Math.max(0,Math.min(100,pct))}%;background:var(--green)"></i></span>`;
+  if(S.pwrTest.running){
+    return featureCard({page:"pwr-test",badge:"blue",iconId:"st-power",title:"电源状态",pill:"体检",big:known?`${p.pct}%`:"--%",sub:"待机体检中",desc:`剩余 ${pwrMinText(S.pwrTest.remainS)} · 点按查看`,visual:bar(known?p.pct:0)});
+  }
+  if(p.reviewUnread&&p.reviewKind){
+    const r=pwrReviewInfo(p.reviewKind);
+    return featureCard({page:"pwr-review",badge:"amber",iconId:"st-power",title:"电源状态",pill:"复盘",big:known?`${p.pct}%`:"--%",sub:r.cardSub,desc:r.cardDesc,visual:bar(known?p.pct:0)});
+  }
+  const low=known&&p.pct<15&&p.mode==="battery";
+  if(!known)return featureCard({page:"pwr",badge:"blue",iconId:"st-power",title:"电源状态",pill:"电量",big:"--%",sub:"读数暂不可用",desc:"采样异常 · 恢复后自动更新",visual:bar(0)});
+  if(low)return featureCard({page:"pwr",badge:"amber",iconId:"st-power",title:"电源状态",pill:"低电",big:`${p.pct}%`,sub:"电量偏低",desc:"请接电源 · 低于 10% 将停录",visual:bar(p.pct)});
+  if(p.mode==="charging")return featureCard({page:"pwr",badge:"blue",iconId:"st-power",title:"电源状态",pill:"充电",big:`${p.pct}%`,sub:"充电中",desc:`USB 充电 ${p.durationText} · ${pwrMvText(p.vbatMv,true)}`,visual:bar(p.pct)});
+  if(p.mode==="usb_idle")return featureCard({page:"pwr",badge:"blue",iconId:"st-power",title:"电源状态",pill:"USB",big:`${p.pct}%`,sub:"USB 供电",desc:p.usbFull===false?"已接 USB · 暂未充电":"满充停充 · 正在用 USB 供电",visual:bar(p.pct)});
+  return featureCard({page:"pwr",badge:"blue",iconId:"st-power",title:"电源状态",pill:"电量",big:`${p.pct}%`,sub:"电池供电",desc:`已用电池 ${p.durationText}`,visual:bar(p.pct)});
+}
+function pwrHead(title,backPage,backLabel,navPage){return{html:`<div class="page-head"><button class="back-button" data-page="${backPage}">${icon("back")}${backLabel}</button><span class="page-meta">${title}</span></div>`,navPage:navPage||"widgets"}}
+function pwrHealthPanel(){
+  const h=S.pwr.health;
+  if(h==="unknown")return`<div class="pwr-panel" style="margin-top:6px;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>供电健康</span><span class="med-badge">待确认</span></div><div class="pwr-line">电源采样暂不可用，健康状态待确认</div><div class="pwr-line">建议稍后重试或导出诊断查看原始计数</div></div>`;
+  if(h==="recovered")return`<div class="pwr-panel" style="margin-top:6px;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>供电健康</span><span class="med-badge warn">已自愈</span></div><div class="pwr-line">电压轨曾漂移 1 次，已自动恢复</div><div class="pwr-line">总线瞬断自愈 4 次 · 当前采样正常</div></div>`;
+  if(h==="fail")return`<div class="pwr-panel" style="margin-top:4px;padding:5px 12px"><div class="pwr-panel-head" style="font-size:12px"><span>供电健康</span><span class="med-badge danger">需检查</span></div><div style="margin-top:2px;color:var(--text2);font-size:12px;line-height:16px">电压轨修复或总线重同步失败，读数可能不准</div></div>`;
+  return`<div class="pwr-panel" style="margin-top:6px;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>供电健康</span><span class="med-badge ok">正常</span></div><div class="pwr-line">电压轨稳定 · 低电保护待命 · 落盘正常</div><div class="pwr-line">后台自愈统计无异常 · 更新于 ${S.pwr.updAgo}</div></div>`;
+}
+function pwrPage(){
+  const p=S.pwr,known=p.pctKnown,low=known&&p.pct<15&&p.mode==="battery";
+  let stateTitle="电池供电中",sub=`本次使用电池 ${p.durationText}`;
+  if(!known){stateTitle="电量读数暂不可用";sub="后台自动重试采样，恢复前不显示估算值"}
+  else if(p.mode==="charging"){stateTitle="USB 充电中";sub=`本次充电已持续 ${p.durationText}`}
+  else if(p.mode==="usb_idle"){stateTitle=p.usbFull===false?"USB 供电 · 暂未充电":"USB 供电 · 电池已满";sub=p.usbFull===false?`已接 USB ${p.durationText} · 当前未向电池充电`:`已接 USB ${p.durationText} · 满充保护停充，正在用 USB 供电`}
+  const lowTestBlock=!S.rec&&p.mode==="battery"&&p.pctKnown&&p.pct<20;
+  let banner="";
+  if(p.reviewUnread&&p.reviewKind){const r=pwrReviewInfo(p.reviewKind);banner=`<button class="pwr-banner-sm" style="width:100%;border:0;text-align:left;cursor:pointer" data-action="pwr-show-review" data-kind="${p.reviewKind}">${icon("alert")}<span>新记录：${r.cardSub} ›</span></button>`}
+  else if(p.health==="fail"){banner=`<div class="pwr-banner-sm">${icon("alert")}<span>供电保护异常 · 当前读数可能不准，建议导出诊断</span></div>`}
+  const kvV=pwrMvText(p.vbatMv,p.pctKnown||p.vbatMv>0);
+  const vbusTxt=(p.mode==="battery")?"未连接":pwrMvText(p.vbusMv,true);
+  const failMode=p.health==="fail";
+  const heroHtml=`<div class="power-hero pwr-hero${low?" low":""}" style="padding-top:8px;padding-bottom:8px"><div class="pwr-hero-top"><span>当前电量</span><span>${known?`更新于 ${p.updAgo}`:"采样异常"}</span></div><b>${known?p.pct+"%":"--%"}</b><div class="pwr-hero-state">${stateTitle}</div><div class="pwr-hero-sub">${low?"请接电源充电 · 低于 10% 停录 · 低电不测体检":sub}</div></div>`;
+  const actionsHtml=`<div class="pwr-actions2" style="margin-top:4px"><button class="hanoi-btn primary" data-action="pwr-open-test" ${lowTestBlock?"disabled":""}>待机体检</button><button class="hanoi-btn" data-action="pwr-open-export" data-from="pwr">导出诊断</button></div>`;
+  const hintHtml=`<button class="pwr-toggle pwr-next-hint" style="margin-top:4px" data-action="pwr-scroll-bottom"><span>最近开关机与电压温度</span><b style="color:var(--text2);font-weight:500">下滑查看 ›</b></button>`;
+  const restHtml=`<div id="pwr-after-hint"><div class="schedule-title" style="margin-top:12px">最近开关机与复位</div><div class="pwr-panel" style="margin-top:0;padding-top:6px;padding-bottom:6px">${p.boots.map(b=>b[2]?`<button type="button" class="pwr-kv pwr-kv-btn" data-action="pwr-show-review" data-kind="${b[2]}"><span>${b[0]}</span><b>${b[1]}</b></button>`:`<div class="pwr-kv"><span>${b[0]}</span><b>${b[1]}</b></div>`).join("")}</div><div class="schedule-title">电压与温度</div><div class="pwr-panel" style="margin-top:0"><div class="pwr-kv"><span>电池电压</span><b>${kvV}</b></div><div class="pwr-kv"><span>USB 输入</span><b>${vbusTxt}</b></div><div class="pwr-kv"><span>系统电压</span><b>${pwrMvText(p.vsysMv,p.vsysMv>0)}</b></div><div class="pwr-kv"><span>PMIC 芯片温度</span><b>${p.dieC!=null&&p.vbatMv>0?p.dieC.toFixed(1)+" °C":"--"}</b></div><div class="pwr-note">电压与芯片温度正常每 30 秒更新一次（打开本页会请求后台补采一次），不是每秒瞬时值。</div></div><p class="medical-note" style="padding-bottom:4px">芯片温度不代表电池或环境温度<br>本机无电池电流与有效电池温度读数 · 不预测剩余续航</p></div>`;
+  const html=`${banner}${heroHtml}${actionsHtml}${pwrHealthPanel()}${hintHtml}${restHtml}`;
+  return`<section class="view">${subHead("电源与诊断")}<div class="subpage-content" id="pwr-scroll">${html}</div></section>${nav("widgets")}`;
+}
+function pwrReviewPage(){
+  const kind=S.pwrReviewKind||S.pwr.reviewKind||"loss",r=pwrReviewInfo(kind);
+  const shortNotes={loss:"注：电压为断电前最后落盘值（常规最多滞后约 30 秒）",lowvolt:"注：电压取自断电前最后落盘样本，设备另有低压确认保护",panic:"注：指令地址、原始异常码与 ELF 哈希均写入诊断包 manifest",usb:"注：此类复位常见于串口工具或刷写，与电池电量无关"};
+  let html=`<div class="pwr-panel" style="margin-top:0"><div class="pwr-title-row"><b>${r.title}</b><span class="med-badge ${r.badge}">${r.badgeText}</span></div><div class="pwr-line" style="margin-top:6px">${r.desc}</div></div>`;
+  html+=`<div class="pwr-panel pwr-review-card">${r.rows.map(([k,v])=>`<div class="pwr-kv"><span>${k}</span><b>${v}</b></div>`).join("")}</div>`;
+  html+=`<p class="pwr-note" style="margin-top:4px;white-space:nowrap">${shortNotes[kind]}</p>`;
+  html+=`<div class="pwr-actions2"><button class="hanoi-btn" data-action="pwr-review-ack">知道了</button><button class="hanoi-btn primary" data-action="pwr-open-export" data-from="pwr">导出诊断</button></div>`;
+  return`<section class="view">${pwrHead("异常复盘","pwr","电源").html}<div class="subpage-content" id="pwr-scroll">${html}</div></section>${nav("widgets")}`;
+}
+function pwrTestBlockReason(){
+  const t=S.pwrTest;
+  if(S.rec)return"录音进行中：录音优先，停止录音后再做待机测试";
+  if(t.vbus)return"当前仍插着 USB：请拔掉 USB 线后再开始纯电池测试";
+  if(S.storage!=="mounted")return"存储卡不可用：测试记录需写入 TF 卡，请检查存储卡";
+  if(S.battery<20)return`当前电量 ${S.battery}%（低于 20%）：不建议放电测试，请先充电`;
+  return"";
+}
+function pwrSigned(n,suffix){return (n>0?"+":"")+n+(suffix||"")}
+function pwrTestMetrics(t){
+  const mins=t.effOffS/60,steadyStart=t.steadyStartMv;
+  const hasSlope=mins>=3&&steadyStart>0&&t.vbatEndMv>0;
+  const slope=hasSlope?((t.vbatEndMv-steadyStart)/mins):null;
+  const ratio=t.totalS>0?Math.round(t.effOffS*100/t.totalS):0;
+  return{hasSlope,slopeText:slope===null?"--":(slope>0?"+":"")+slope.toFixed(2)+" mV/min",deltaMv:(t.vbatEndMv-steadyStart),ratio};
+}
+function pwrTestReportHtml(t){
+  const m=pwrTestMetrics(t),stopped=t.view==="stopped";
+  let banner="",badgeHtml=m.hasSlope?`<span class="med-badge ok">完整测量</span>`:`<span class="med-badge warn">样本不足</span>`,titleText="待机体检报告";
+  if(stopped){
+    titleText="测试提前结束";
+    badgeHtml=`<span class="med-badge warn">${m.hasSlope?"参考结果":"样本不足"}</span>`;
+    const reasonMap={med:"因用药提醒自动结束 · 提醒已正常响铃",usb:"中途接入 USB · 已自动结束测试",rec:"因开始录音自动结束 · 录音优先"};
+    banner=`<div class="pwr-banner-sm">${icon("alert")}<span>${reasonMap[t.endReason]||reasonMap.usb}</span></div>`;
+  }else if(t.litS>0){
+    badgeHtml=m.hasSlope?`<span class="med-badge blue">参考有效</span>`:`<span class="med-badge warn">样本不足</span>`;
+  }
+  const offTxt=t.litS>0?`${pwrMinText(t.effOffS)}（剔除 ${pwrMinText(t.litS)}亮屏）`:`${pwrMinText(t.effOffS)}（占 ${m.ratio}%）`;
+  return`${banner}<div class="pwr-panel" style="margin-top:0;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>${titleText}</span>${badgeHtml}</div><div class="pwr-big-metric" style="margin-top:4px;line-height:32px;font-size:28px">${m.slopeText}</div><div class="pwr-metric-cap">${m.hasSlope?(stopped?"有效熄屏平均电压变化率（参考）":"有效熄屏平均电压变化率"):"有效熄屏不足 3 分钟，不计算斜率"}</div><div style="margin-top:4px"><div class="pwr-kv"><span>稳态电压变化</span><b>${(t.steadyStartMv/1000).toFixed(3)} → ${(t.vbatEndMv/1000).toFixed(3)} V（${pwrSigned(m.deltaMv," mV")}）</b></div><div class="pwr-kv"><span>表显电量</span><b>${t.pctStart}% → ${t.pctEnd}%（${pwrSigned(t.pctEnd-t.pctStart,"%")}）</b></div><div class="pwr-kv"><span>有效熄屏时长</span><b>${offTxt}</b></div><div class="pwr-kv"><span>记录文件</span><b>${t.csvName}</b></div></div></div>`+
+  `<div class="pwr-actions2" style="margin-top:6px"><button class="hanoi-btn" data-action="pwr-test-again">再测一次</button><button class="hanoi-btn primary" data-page="pwr">完成</button></div>`+
+  `<p class="pwr-note" style="margin-top:3px;white-space:nowrap">注：电压斜率不是电流 mA · 相近电量区间对比 · CSV 已存 TF 卡</p>`;
+}
+function pwrTestPage(){
+  const t=S.pwrTest,block=pwrTestBlockReason();
+  let html="";
+  if(t.view==="intro"){
+    if(block)html+=`<div class="pwr-banner-sm">${icon("alert")}<span>${block}</span></div>`;
+    html+=`<div class="pwr-panel" style="margin-top:0;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>熄屏待机耗电自测</span><span class="med-badge blue">纯电池</span></div><div class="pwr-list" style="gap:2px"><div class="pwr-li">拔 USB 熄屏静置，测电压变化率（非 mA）</div><div class="pwr-li">提醒照常响铃；提醒或开录发生自动结束</div><div class="pwr-li">熄屏与离页不中断 · 完成不自动亮屏</div></div></div>`;
+    html+=`<div class="schedule-title" style="margin:8px 0 4px">测试时长</div><div class="pwr-actions3" style="margin-top:0">${[5,10,20].map(d=>`<button class="hanoi-btn${t.durMin===d?" active":""}" data-action="pwr-test-dur" data-min="${d}" aria-pressed="${t.durMin===d}">${d} 分钟</button>`).join("")}</div>`;
+    html+=`<button class="pwr-primary" data-action="pwr-test-start" ${block?"disabled":""}>开始测试</button>`;
+    if(t.hasLastReport)html+=`<button class="pwr-toggle" data-action="pwr-open-last-test"><span>上次体检报告</span><b>${t.lastSlopeText} ›</b></button>`;
+  }else if(t.view==="running"){
+    const pct=Math.round(t.elapsedS*100/(t.durMin*60));
+    html+=`<div class="power-hero pwr-hero"><div class="pwr-hero-top"><span>待机体检进行中</span><span class="med-badge blue">目标 ${t.durMin} 分钟</span></div><b style="color:var(--text)">${pwrClock(t.remainS)}</b><div class="pwr-hero-sub">剩余时间 · 已测 ${pwrMinText(t.elapsedS)}</div><div class="progress" style="margin-top:10px"><i style="width:${Math.min(100,pct)}%"></i></div></div>`;
+    html+=`<div class="pwr-panel" style="padding-top:6px;padding-bottom:6px"><div class="pwr-kv" style="min-height:24px"><span>有效熄屏累计</span><b>${pwrMinText(t.effOffS)}</b></div><div class="pwr-kv" style="min-height:24px"><span>当前电池电压</span><b>${(t.vbatNowMv/1000).toFixed(3)} V（${S.battery}%）</b></div><div class="pwr-kv" style="min-height:24px"><span>当前阶段</span><b>${t.effOffS<60?"前段弛豫中（斜率剔除首分钟）":"稳态统计中"}</b></div></div>`;
+    html+=`<div class="pwr-note" style="text-align:center;white-space:nowrap;margin-top:4px">可熄屏或返回，后台继续测量 · 完成不自动亮屏</div>`;
+    html+=`<div class="pwr-actions2"><button class="hanoi-btn" data-action="pwr-test-cancel">取消并删除</button><button class="hanoi-btn primary" data-action="pwr-test-finish">提前结束出报告</button></div>`;
+  }else{
+    html=pwrTestReportHtml(t);
+  }
+  return`<section class="view">${pwrHead(t.view==="running"?"待机体检中":t.view==="intro"?"待机体检":"体检报告","pwr","电源").html}<div class="subpage-content" id="pwr-scroll">${html}</div></section>${nav("widgets")}`;
+}
+function pwrExportBlockReason(){
+  if(S.storage!=="mounted")return"未检测到存储卡：请插入 FAT32 存储卡";
+  if(S.rec)return"录音进行中：停止录音后再导出";
+  if(S.pwrExport.forceBusy)return S.pwrExport.forceBusy;
+  return"";
+}
+function pwrExportPage(){
+  const e=S.pwrExport,block=pwrExportBlockReason();
+  const fromSettings=S.pwrExportFrom==="settings";
+  let html="";
+  if(e.stage==="confirm"){
+    if(block)html+=`<div class="pwr-banner-sm">${icon("alert")}<span>${block}</span></div>`;
+    html+=`<div class="pwr-panel" style="margin-top:0;padding:8px 12px"><div class="pwr-panel-head"><span>导出全部日志与诊断数据</span><span class="med-badge blue">独立文件夹</span></div><div class="pwr-list" style="gap:1px"><div class="pwr-li">manifest 清单与固件匹配哈希（最后落盘）</div><div class="pwr-li">启动历史、电源窗口与事故快照 JSONL</div><div class="pwr-li">本次启动运行日志环 + 各模块状态与栈余量</div><div class="pwr-li">用药提醒事件 + 崩溃转储（如有）</div></div></div>`;
+    html+=`<button class="pwr-toggle" data-action="pwr-toggle-redact"><span>隐藏用药计划中的药品名称</span><b>${e.redact?"开（推荐）":"关"}</b></button>`;
+    html+=`<div class="pwr-line" style="margin-top:4px;white-space:nowrap">存至 TF 卡 / ${e.dirName}/ · 约 230 KB</div>`;
+    html+=`<button class="pwr-primary" style="margin-top:6px" data-action="pwr-export-start" ${block?"disabled":""}>开始导出</button>`;
+    html+=`<p class="pwr-note" style="margin-top:4px;white-space:nowrap">含设备标识与文件名，请按需分享 · 不删除录音与旧目录</p>`;
+  }else if(e.stage==="running"){
+    html+=`<div class="power-hero pwr-hero"><div class="pwr-hero-top"><span>正在导出诊断数据</span><span class="med-badge blue">${e.filesDone}/${e.filesTotal} 文件</span></div><b style="color:var(--text)">${e.progress}%</b><div class="pwr-hero-sub">${e.stepText}</div><div class="progress" style="margin-top:10px"><i style="width:${e.progress}%"></i></div></div>`;
+    html+=`<div class="pwr-panel"><div class="pwr-line" style="margin-top:0">后台任务写入中：可离开本页或熄屏，不会中断</div><div class="pwr-line">完成时不强制亮屏；录音/升级/同步中不可开始</div></div>`;
+    html+=`<button class="pwr-secondary" data-action="pwr-export-cancel">取消导出</button>`;
+  }else if(e.stage==="done"){
+    const coreLine=e.coreState==="present"?"已包含 core_dump.elf":"无历史崩溃转储（正常）";
+    html+=`<div class="pwr-panel" style="margin-top:0;padding-top:8px;padding-bottom:8px"><div class="pwr-panel-head"><span>诊断导出完成</span><span class="med-badge ok">全部成功</span></div><div class="pwr-path" style="margin-top:4px">TF 卡 / ${e.dirName}/</div><div style="margin-top:4px"><div class="pwr-kv"><span>写入与校验</span><b>${e.filesTotal} 个文件回读一致 · ${e.bytesText}</b></div><div class="pwr-kv"><span>崩溃转储</span><b>${coreLine}</b></div><div class="pwr-kv"><span>运行日志覆盖</span><b style="max-width:215px">${e.logRange}</b></div></div></div>`;
+    html+=`<p class="pwr-note" style="margin-top:6px">拷贝方法：先关机再取卡（或用读卡器），切勿开机直接拔卡；将整个文件夹原样发给技术支持。manifest.json 最后生成，存在即完整收尾。</p>`;
+    html+=`<div class="pwr-actions2" style="margin-top:6px"><button class="hanoi-btn" data-action="pwr-export-again">再导一份</button><button class="hanoi-btn primary" data-action="pwr-export-finish">完成</button></div>`;
+  }else if(e.stage==="partial"){
+    html+=`<div class="pwr-panel" style="margin-top:0"><div class="pwr-panel-head"><span>部分数据未导出</span><span class="med-badge warn">${e.filesDone}/${e.filesTotal} 成功</span></div><div class="pwr-line" style="margin-top:6px">成功文件完整可用，未完成原因已如实写入 manifest.json（status=partial），不会伪装成完整成功。</div><div class="pwr-kv" style="margin-top:6px"><span>未完成文件</span><b>${e.partialFile}</b></div><div class="pwr-kv"><span>失败原因</span><b style="max-width:220px">${e.partialReason}</b></div><div class="pwr-path" style="margin-top:6px">TF 卡 / ${e.dirName}/</div></div>`;
+    html+=`<button class="pwr-primary" data-action="pwr-export-again">重新导出（新建文件夹）</button><button class="pwr-secondary" data-action="pwr-export-finish">完成</button>`;
+  }
+  return`<section class="view">${pwrHead("诊断导出",fromSettings?"settings":"pwr",fromSettings?"设置":"电源",fromSettings?"settings":"widgets").html}<div class="subpage-content" id="pwr-scroll">${html}</div></section>${nav(fromSettings?"settings":"widgets")}`;
+}
+function applyPwrScene(name){
+  if(!name.startsWith("pwr-"))return;
+  S.pwr=freshPwrModel();S.pwrTest=freshPwrTestModel();S.pwrExport=freshPwrExportModel();
+  S.pwrExportFrom="pwr";S.pwrReviewKind=null;S.pwrScroll="";S.widgetScrollY=0;
+  S.showPowerCard=true;S.showMetCard=true;S.showHanoiCard=true;S.showDiagEntry=true;S.pwrEnabled=true;
+  S.battery=93;S.charging=false;
+  const cardVisibleScenes=["pwr-widgets-charging","pwr-widgets-usb-full","pwr-widgets-low","pwr-widgets-incident"];
+  if(cardVisibleScenes.includes(name))S.pwrListFocus=true;
+  if(name==="pwr-widgets"){S.page="widgets"}
+  else if(name==="pwr-widgets-charging"){S.page="widgets";S.pwr.mode="charging";S.pwr.durationText="12 分钟";S.pwr.vbatMv=4140;S.pwr.vbusMv=4971;S.pwr.vsysMv=4380;S.charging=true}
+  else if(name==="pwr-widgets-usb-full"){S.page="widgets";S.pwr.mode="usb_idle";S.pwr.pct=100;S.pwr.usbFull=true;S.pwr.vbatMv=4151;S.pwr.vbusMv=5114;S.pwr.vsysMv=4400;S.battery=100}
+  else if(name==="pwr-widgets-low"){S.page="widgets";S.pwr.pct=12;S.battery=12}
+  else if(name==="pwr-widgets-incident"){S.page="widgets";S.pwr.reviewUnread=true;S.pwr.reviewKind="loss"}
+  else if(name==="pwr-home"){S.page="pwr"}
+  else if(name==="pwr-home-scrolled"){S.page="pwr";S.pwrScroll="bottom"}
+  else if(name==="pwr-charging"){S.page="pwr";S.pwr.mode="charging";S.pwr.durationText="12 分钟";S.pwr.vbatMv=4140;S.pwr.vbusMv=4971;S.pwr.vsysMv=4380;S.charging=true;S.pwr.dieC=39.5}
+  else if(name==="pwr-usb-full"){S.page="pwr";S.pwr.mode="usb_idle";S.pwr.pct=100;S.pwr.usbFull=true;S.pwr.vbatMv=4151;S.pwr.vbusMv=5114;S.pwr.vsysMv=4400;S.battery=100;S.pwr.dieC=39.4}
+  else if(name==="pwr-low"){S.page="pwr";S.pwr.pct=12;S.battery=12;S.pwr.vbatMv=3680;S.pwr.vsysMv=3684}
+  else if(name==="pwr-unknown"){S.page="pwr";S.pwr.pctKnown=false;S.pwr.vbatMv=0;S.pwr.vsysMv=0;S.pwr.dieC=null;S.pwr.health="unknown"}
+  else if(name==="pwr-health-recovered"){S.page="pwr";S.pwr.health="recovered"}
+  else if(name==="pwr-health-fail"){S.page="pwr";S.pwr.health="fail"}
+  else if(name==="pwr-review-loss"){S.page="pwr-review";S.pwrReviewKind="loss";S.pwr.reviewUnread=true;S.pwr.reviewKind="loss"}
+  else if(name==="pwr-review-lowvolt"){S.page="pwr-review";S.pwrReviewKind="lowvolt";S.pwr.reviewUnread=true;S.pwr.reviewKind="lowvolt"}
+  else if(name==="pwr-review-panic"){S.page="pwr-review";S.pwrReviewKind="panic";S.pwr.reviewUnread=true;S.pwr.reviewKind="panic"}
+  else if(name==="pwr-review-usb"){S.page="pwr-review";S.pwrReviewKind="usb";S.pwr.reviewUnread=true;S.pwr.reviewKind="usb"}
+  else if(name==="pwr-test-intro"){S.page="pwr-test";S.pwrTest.hasLastReport=true;S.pwrTest.lastSlopeText="-1.10 mV/min"}
+  else if(name==="pwr-test-need-unplug"){S.page="pwr-test";S.pwrTest.vbus=true}
+  else if(name==="pwr-test-rec-block"){S.page="pwr-test";S.rec={elapsed:252,paused:false,marks:[],failed:false}}
+  else if(name==="pwr-test-running"){S.page="pwr-test";S.pwrTest.view="running";S.pwrTest.running=true}
+  else if(name==="pwr-test-done"){S.page="pwr-test";S.pwrTest.view="done";S.pwrTest.litS=0;S.pwrTest.effOffS=600;S.pwrTest.totalS=600}
+  else if(name==="pwr-test-done-lit"){S.page="pwr-test";S.pwrTest.view="done";S.pwrTest.litS=120;S.pwrTest.effOffS=480;S.pwrTest.totalS=600;S.pwrTest.steadyStartMv=4072}
+  else if(name==="pwr-test-stop-med"){S.page="pwr-test";S.pwrTest.view="stopped";S.pwrTest.endReason="med";S.pwrTest.elapsedS=380;S.pwrTest.effOffS=372;S.pwrTest.totalS=372;S.pwrTest.litS=8;S.pwrTest.steadyStartMv=4070;S.pwrTest.vbatEndMv=4065;S.pwrTest.pctEnd=93;S.pwrTest.totalS=380}
+  else if(name==="pwr-test-stop-usb"){S.page="pwr-test";S.pwrTest.view="stopped";S.pwrTest.endReason="usb";S.pwrTest.elapsedS=365;S.pwrTest.effOffS=360;S.pwrTest.totalS=365;S.pwrTest.litS=5;S.pwrTest.steadyStartMv=4070;S.pwrTest.vbatEndMv=4064;S.pwrTest.pctEnd=93}
+  else if(name==="pwr-settings-entry"){S.page="settings";S.pwrScroll="settings-bottom"}
+  else if(name==="pwr-export-confirm"){S.page="pwr-export";S.pwrExport.stage="confirm"}
+  else if(name==="pwr-export-nocard"){S.page="pwr-export";S.storage="unavailable";S.pwrExport.stage="confirm"}
+  else if(name==="pwr-export-rec"){S.page="pwr-export";S.rec={elapsed:252,paused:false,marks:[120],failed:false};S.pwrExport.stage="confirm"}
+  else if(name==="pwr-export-running"){S.page="pwr-export";S.pwrExport.stage="running";S.pwrExport.progress=45;S.pwrExport.stepText="正在写入运行日志与状态快照";S.pwrExport.filesDone=3}
+  else if(name==="pwr-export-done"){S.page="pwr-export";S.pwrExport.stage="done"}
+  else if(name==="pwr-export-partial"){S.page="pwr-export";S.pwrExport.stage="partial";S.pwrExport.filesDone=7;S.pwrExport.bytesText="204.1 KB";S.pwrExport.partialFile="medical_events.json";S.pwrExport.partialReason="用药事件存储读取超时"}
+}
+function pwrAfterRender(){
+  if(pwrTimer){clearTimeout(pwrTimer);pwrTimer=null}
+  if(!S)return;
+  if(S.page==="widgets"&&S.showPowerCard){
+    const l=$("widget-list");if(!l)return;
+    if(S.pwrListFocus){const cards=l.querySelectorAll(".w-card");if(cards.length>2){const c=cards[2],pad=parseFloat(getComputedStyle(l).paddingTop)||0;for(let k=0;k<3;k++)l.scrollTop+=Math.round(c.getBoundingClientRect().top-l.getBoundingClientRect().top-pad)}}
+    else if(S.widgetScrollY!=null)l.scrollTop=S.widgetScrollY;
+    S.pwrListFocus=false;
+    return;
+  }
+  if(S.page==="settings"&&S.pwrScroll==="settings-bottom"){const sl=document.querySelector(".settings-list");if(sl)sl.scrollTop=sl.scrollHeight;S.pwrScroll="";return}
+  if(!S.page||!S.page.startsWith("pwr"))return;
+  const sc=$("pwr-scroll");
+  if(sc&&S.pwrScroll==="bottom")sc.scrollTop=sc.scrollHeight;
+  S.pwrScroll="";
+  const frozen=params.get("capture")==="screen";
+  if(!frozen){
+    if(S.page==="pwr-test"&&S.pwrTest.view==="running"&&S.pwrTest.running){
+      pwrTimer=setTimeout(()=>{if(!S||S.pwrTest.view!=="running")return;const t=S.pwrTest;t.view="done";t.running=false;t.remainS=0;t.elapsedS=t.durMin*60;t.effOffS=t.durMin*60-t.litS;t.totalS=t.durMin*60;t.vbatEndMv=t.steadyStartMv-Math.max(2,Math.round(t.durMin*0.8));t.hasLastReport=true;t.lastSlopeText=pwrTestMetrics(t).slopeText;render()},4000);
+    }else if(S.page==="pwr-export"&&S.pwrExport.stage==="running"&&S.pwrExport.live){
+      pwrTimer=setTimeout(()=>{if(!S||S.pwrExport.stage!=="running")return;S.pwrExport.stage="done";S.pwrExport.filesDone=S.pwrExport.filesTotal;render()},1500);
+    }
+  }
+}
+Object.assign(actions,{
+  "pwr-open-test":()=>{S.page="pwr-test";S.pwrTest.view="intro";S.pwrTest.running=false;render()},
+  "pwr-open-export":el=>{if(el&&el.dataset.from)S.pwrExportFrom=el.dataset.from;else S.pwrExportFrom=S.page==="settings"?"settings":"pwr";S.pwrExport.stage="confirm";S.pwrExport.live=false;S.page="pwr-export";render()},
+  "pwr-show-review":el=>{const kind=(el&&el.dataset.kind)||"loss";S.pwrReviewKind=kind;S.page="pwr-review";render()},
+  "pwr-review-ack":()=>{S.pwr.reviewUnread=false;S.page="pwr";render()},
+  "pwr-test-dur":el=>{const d=Number(el.dataset.min);if([5,10,20].includes(d)){S.pwrTest.durMin=d;render()}},
+  "pwr-test-start":()=>{if(pwrTestBlockReason()){showToast(pwrTestBlockReason(),true);return}const t=S.pwrTest;t.view="running";t.running=true;t.remainS=t.durMin*60;t.elapsedS=0;t.effOffS=0;t.litS=0;t.totalS=t.durMin*60;t.steadyStartMv=S.pwr.vbatMv;t.vbatNowMv=S.pwr.vbatMv;render()},
+  "pwr-test-finish":()=>{const t=S.pwrTest;t.view="done";t.running=false;t.totalS=t.elapsedS||t.durMin*60;t.remainS=0;if(t.vbatEndMv===0)t.vbatEndMv=t.steadyStartMv-6;const mm=pwrTestMetrics(t);t.hasLastReport=true;if(mm.slopeText!=="--")t.lastSlopeText=mm.slopeText;render()},
+  "pwr-test-cancel":()=>{S.pwrTest.view="intro";S.pwrTest.running=false;S.page="pwr-test";render();showToast("已取消测试，本次临时记录已删除")},
+  "pwr-test-again":()=>{const t=S.pwrTest;const mm=pwrTestMetrics(t);if(mm.slopeText!=="--")t.lastSlopeText=mm.slopeText;t.hasLastReport=true;t.view="intro";t.running=false;render()},
+  "pwr-open-last-test":()=>{S.pwrTest.view="done";S.pwrTest.running=false;render()},
+  "pwr-scroll-bottom":()=>{const sc=$("pwr-scroll");if(sc)sc.scrollTop=sc.scrollHeight},
+  "pwr-toggle-redact":()=>{S.pwrExport.redact=!S.pwrExport.redact;render()},
+  "pwr-export-start":()=>{if(pwrExportBlockReason()){showToast(pwrExportBlockReason(),true);return}S.pwrExport.stage="running";S.pwrExport.progress=12;S.pwrExport.filesDone=0;S.pwrExport.stepText="正在汇总启动与电源历史";S.pwrExport.live=true;render()},
+  "pwr-export-cancel":()=>{S.pwrExport.stage="confirm";S.pwrExport.live=false;render();showToast("已取消导出；未完成目录无 manifest，可忽略")},
+  "pwr-export-again":()=>{S.pwrExport.stage="confirm";S.pwrExport.live=false;render()},
+  "pwr-export-finish":()=>{S.page=S.pwrExportFrom==="settings"?"settings":"pwr";render()}
+});
 initHanoiFxPool();
 applyScene(params.get("scene")||"home");
 </script>

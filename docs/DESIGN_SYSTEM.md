@@ -740,6 +740,70 @@ WCAG 对比度实测（按上表固件 `desk_theme.c` 实际色值计算；表�
    - **对象与内存预算**：详情页固定对象约 `170～200` 个 `lv_obj`（含 39 条刻度线与 12 根旋钮辐条；LVGL 对象在 PSRAM 堆），页面生命周期内只创建一次、切页只 `hidden` 复用（沿用 `desk_shell` `s_pages` 既有模式），**零 `malloc`、禁 `lv_obj_clean`**；流任务 1 个（建议栈约 4KB 内部 RAM 按 `uxTaskGetStackHighWaterMark` 收紧、优先级 4 介于 UI 3 与录音 5 之间、空闲时 `xQueueReceive(portMAX_DELAY)` 零 CPU），音频 PCM 小块缓冲为几百字节静态数组。连续 100 次换肤与 50 次启停对象总数恒定。
    - **测试闭环**：除 issue #34 §10 的 Gate 1 实机 Spike（拍准 10 分钟漂移／相邻间隔、录音三路径互斥零串音、反向阻断 `spk_open` 增量 0、提示音与用药 `svc_lock` 路径抢占无死锁、200 次启停 `create_calls` 不增长、栈水位）与 Gate 2～4 外，补机械 UI 特有验收：① 刻度拖动方向与整数精度（上推减速下拉提速、边界夹紧 `40/208`）；② 摆角极位与可闻拍点对齐（高速摄影或采样回录比对：拍点切换帧对应换向极位、音频点击落在极位附近标定误差内）；③ 无铃档首拍不敲铃且拍点等大、切回 `N 拍` 后下一拍点从新小节第 1 拍开始敲铃且摆杆角度无突跳；④ 三卡列表首次在生产逻辑落地后滚到底第 3 卡（汉诺塔）点击正常、页脚内收不压导航；⑤ 视觉刷新停止后（停止／熄屏／提醒／换肤／离页）`lv_timer` 处于 paused／0 回调、`lvlp` 正常进入熄屏暂停、`pauseSkipCnt` 不持续上涨、3s 空闲关麦正常执行。
 
+### 3A.4 电源与诊断小组件（W2）与全量诊断导出视觉规范（原型评审稿，未授权实现、未上线）
+
+> **状态（2026-12-25）**：Gate 0 HTML 原型与 PLAN §11 八项决策已按全 A 拍板定稿，**未写固件／仿真器 C 代码（待用户明确启动开发指令），未进生产，不属于 `0.6.1` 已交付界面**。本节与 [`WIDGET_W2_POWER_DIAG_PLAN.md`](WIDGET_W2_POWER_DIAG_PLAN.md)（产品与技术实施 PLAN）、[`ux-desktop-2.16.md`](ux-desktop-2.16.md) §4.10／§6.6／§8.7、[`WIDGETS_AMOLED_2_16.md`](WIDGETS_AMOLED_2_16.md) §6B 配套。生产小组件当前仍是 `W1 → 节拍器 → 汉诺塔` 三卡。
+
+#### A. 五槽卡与令牌复用（共享 `wcard` 零改动）
+
+- 电源卡严格复用 §3A.1 五槽 Feature Card 与 §3B 现代双主题度量：`432×126` 逻辑卡高、`14px` 圆角、`12px` 内边距、`48×48` 徽章底座＋`40×40` 贴纸（`st-power` 固定一张，不换达成变体）、标题＋`pill`、大数字＋小单位状态行＋右侧 `Visual`、单行 `desc`。卡面底色仍 `D_CARD`，不整卡铺彩色。
+- **徽章令牌只用既有 4 组中的两组**（零 palette 新字段、零新增 hex）：
+  - `WCARD_BADGE_BLUE`（复用现有 `info_bg` 系令牌）：常态电量、充电中、USB 供电、读数未知卡；
+  - `WCARD_BADGE_AMBER`（复用 W1 琥珀令牌）：低电预警卡、未读异常复盘提醒卡。
+  - 因固件 `desk_wcard.c` 中 `pill_box` 底色与文字自动跟随 `badge` 色，徽章底色与 pill 色天然一致；切徽章令牌即可同时切换徽章与 pill，不需要给 `wcard` 增加 `pill` 颜色参数。
+- **`pill` 文案长度**：`pill` 仅允许 ≤2 个汉字（如 `电量／充电／低电／复盘／体检`）或 `USB`（3 个 ASCII），适配 `desk_widgets` 现有 `s_pill[8]` 缓冲（不扩缓冲、不截断）。
+- **`Visual` 只用现有 `WCARD_VIS_MINIBAR`**：`64×8` 圆角细轨（`D_CARD2` 轨、圆角 4）；固件 `wcard` 的 `bar_fill` 固定 `D_SUCCESS` 色，本卡**沿用固定绿色填充、不为低电单独把进度条染红**（不修改共享 `wcard` 颜色逻辑，避免影响 W1 进度条）；`pct` 未知时 `bar_pct=0` 只画轨道。列表页卡面无任何动画。
+
+#### B. 页面骨架与既有组件映射（HTML 原型类 ↔ LVGL 实现）
+
+页面内容容器只在内容区纵向滚动，页头 `.page-head`（现代高 52）与底部五项导航（现代高 68，距底安全区沿用 `.view` 内边距）固定不动。LVGL 实现用显式 `pad_row`／`pad_column` 复刻间距（不用依赖 margin 塌陷的语义）：
+
+| 界面元素 | HTML 原型类／组件 | LVGL 构建与颜色令牌 | 尺寸与字号（现代生产口径） |
+|---|---|---|---|
+| 顶部单行提示条（条件出现） | `.pwr-banner-sm`（`alert` 线性图标＋一行文字） | 圆角 10 容器（`D_NOTICE_BG` 底、`D_NOTICE_TEXT` 字）＋已有 2px `alert` 线性图标＋ label | 高随一行自适应（padding 上下 7，字号 13、行高 18），**只写 ≤22 字保证一行放下**；不进图标池新形状 |
+| 状态英雄卡 | `.power-hero.pwr-hero` | 圆角 14 `D_CARD` 容器（暖瓷描边沿用 `.power-hero` 既有规则）＋列容器 | 内边距上下 8、左右 14；顶部左右小字 12px `D_TEXT2`；大数字 36px／weight 300／行高 38 `D_SUCCESS`（低电改 `D_NOTICE_TEXT` 系）；状态标题 15px/600 `D_TEXT`；副行 12～13px `D_TEXT2`（低电改 `notice_text`） |
+| 双按钮行 | `.pwr-actions2`（左主右次或左次右主按页面定义） | 横向 flex 等宽两按钮（`flex_grow=1`、列间距 8～10） | **按钮高固定 48px**（≥48 触控目标）；主按钮 `D_ACTION`（现代 `action_fill`）底＋墨色字，14px/600；次按钮 `D_CARD2` 底＋`D_TEXT` 字，14px/600 |
+| 详情信息卡 | `.pwr-panel`＋`.pwr-panel-head`＋`.pwr-kv` | 圆角 14 `D_CARD` 容器，纵向 flex，`pad_row` 4～6 | 卡标题行 13～14px/600 `D_TEXT`；KV 行左 `D_TEXT2`、右 `D_TEXT` 字重 500 右对齐（`b` 宽度上限防挤压左标签），现代行最小高 26px、字号 13px；行间 1px `D_LINE` 分隔、末行无分隔 |
+| 状态徽标（正常/自愈/需检查/待确认） | `.med-badge`（`ok/warn/danger/blue` 或默认灰） | 复用现有状态徽标映射：圆角 6～8 容器＋label | `ok`＝`success_bg`/`success` 绿系；`warn`＝`notice_bg`/`notice_text` 琥珀系；`danger`＝`danger_bg`/`danger_text` 红系；`blue`＝`info_bg`/`info_text` 蓝系；待确认默认 `card2`/`text2` 灰系；字号 12px、padding 3×7 |
+| 开关行 | `.pwr-toggle` | 整行可点按钮（圆角 10 `D_CARD2` 底，横向 space-between） | **最小高固定 48px**（≥48 触控）；左标签 13px `D_TEXT`，右状态字加粗（开＝绿 `D_SUCCESS`，关＝`D_TEXT2`） |
+| 导出/进度进度条 | `.progress`（既有类） | 圆角进度条（5px 高、半径 3） | 轨道 `D_CARD2`、填充蓝系（复用现有进度蓝令牌），宽按 `progress%` 改宽度不做旋转/缩放 |
+| 主/次通栏按钮（确认/结果页纵向） | `.pwr-primary`／`.pwr-secondary` | 宽 100% 按钮（圆角 10） | **高固定 48px**、字号 14px/600；主按钮同主操作色，次按钮 `D_CARD2` |
+| 辅助说明与注释 | `.pwr-note`／`.medical-note` | label（`D_TEXT2`，长注释允许左对齐 2～3 行自动换行；底部 1 行固定口径注用不换行短文案） | 12px、行高 16～17；单行长注必须控制在宽约 360px 内（≤27 个汉字当量）防孤字换行或横向溢出 |
+
+#### C. 禁用态、异常与未知态硬规则
+
+- **禁用态可读性优先**：禁用按钮一律用**实色 `D_CARD2` 底＋实色 `D_TEXT2` 文字**，**禁止**再叠 `opacity:0.42` 之类整体透明度（实机评审中发现 `text2` 叠 0.42 透明度后在暖瓷与石墨上都几乎看不清按钮字，原型已修正为不透明实色）。按钮旁或顶部必须有禁用原因文字，不只靠颜色表达不可点。
+- **未知不伪造**：采样无效显示 `--%`／`--`（文字色 `D_TEXT` 或 `D_TEXT2` 中性色），不把 `0%` 或 `0 V` 当未知显示；未插 USB 时 `USB 输入` 写中文 `未连接` 而非 `-- V` 或 `0 V`。
+- **温度与能力边界文字固定出现**：参数区附近必须有「PMIC 芯片温度」字样与「芯片温度不代表电池或环境温度」「无电池电流与有效电池温度读数、不预测剩余续航」说明；参数卡内注明 30s 周期更新时效（低压跟踪 5s）。
+- **首屏折叠线干净**：电源主页未滚动首屏以完整的「最近开关机与电压温度 ›」提示条收尾，提示条下方留 ≥8px 间距且后续内容块顶部落在可视内容底（原型 `388px`）以下——**不允许首屏底部露出半截文字行**。下拉列表或显式「滚到底」预览图允许在滚动容器顶/底按真实物理滚动露相邻条目，但不得遮挡按钮或导航。
+- **时间、百分比与斜率数字对齐**：倒计时、电压与百分比容器固定宽度或右对齐（LVGL 用固定宽 label＋对齐，避免数字跳动引起整行左右晃）。
+
+#### D. 反馈级别与愉悦边界
+
+- 电源模块全部界面只使用 **L0 状态展示＋L1 按压反馈**（卡片沿用模板既有徽章按压 `100ms` 轻沉 1px，按钮按压色沿用 `card2`／主色按压令牌）。
+- **不申请 L2／L3 庆祝名额**：无纸屑、无皇冠、无吉祥物、无无限循环动画对象、无完成提示音或自动亮屏。体检完成与诊断导出完成只更新静态徽标与状态页；系统原有提示音与提醒规则不被本模块改动。
+
+#### E. 与固件 LVGL 对齐的实现约束（防止原型好看但实现跑偏）
+
+- **禁非 LVGL 线程刷新**：后台快照到达只更新 RAM 模型与标脏请求，页面渲染统一在 LVGL worker 执行；**严禁非 LVGL worker 调 `lv_refr_now`**；切 `MADCTL` 后只标脏交 LVGL worker 重绘的长期约束不变。
+- **页面对象生命周期**：沿用 `desk_shell` `s_pages` 既有模式——页面 LVGL 对象只创建一次、切页仅 `hidden` 显隐复用、零运行期 `malloc`、禁 `lv_obj_clean`；KV 行、按钮、参数 label 数量按最大固定行数预建，按状态 `set_hidden` 切换而非反复建删对象。卡片复用 `desk_widgets` 现有 4 个 `wcard` 槽位（`WLIST_POOL=4`）不扩容。
+- **刷新脏检查**：`desk_widgets` 的 `s_hash` 纳入 `pwrw_card_sig()`（只含会改变卡面文本/`bar_pct`/`badge` 的字段，不含每秒递增但不改变显示文本的原始毫秒计数），熄屏 LVGL 暂停期间只更新后台快照不触发额外 LVGL 工作。
+- **线性图标零新增**：本模块只复用 `desk_icons` 已有的 `back`（返回）、`alert`（警示）等既有 2px 线性图标（信息行用徽章与文字表达），**不新增 `DESK_ICON_*` 枚举或线性图标形状**，不增加 `ICON_BUF_POOL` 压力。贴纸只新增 1 张 `st-power`（40×40，`4,800 B` `RGB565A8`）。
+
+#### F. §3A.1-G 新小组件接入 7 项 Checklist（W2 填写）
+
+1. **类别与顺序**：提醒／工具类，候选权重 `W1=10 → W5=30 → W2=40 → 汉诺塔=90`（保住节拍器第 2 位；权重 40 已经 PLAN §11 第 1 项 A 拍板锁定）。2.06 由 `BEECORD_HAS_PWR_WIDGET` 与 CMake 源列表双重隔离，不编入 `pwrw_*`／`desk_pwr`／`wicon_st_power_40`（2.06 map 专属符号计数 0）；共享 `cjk*` 字库补字按既有惯例做双板核量与 2.06 冒烟。
+2. **徽章色令牌**：只用 `blue`（常态/充电/USB/未知）与 `amber`（低电/未读复盘）两组既有令牌（`WCARD_BADGE_BLUE`／`WCARD_BADGE_AMBER`），pill 自动随徽章色；卡面仍 `D_CARD`，零 palette 新字段、零新增 hex。
+3. **原创 SVG 贴纸图标**：源文件 `prototype/icons/st-power.svg` 与原型内 `<symbol id="st-power">` 同图（实施时核对二者像素一致或统一以 `prototype/icons/st-power.svg` 为源生成并同步 HTML symbol）；仅 `1` 张常态贴纸，无达成变体；详情页只用既有 `back`／`alert` 线性图标，不扩 `ICON_BUF_POOL`。
+4. **五槽文案**：状态优先级与文案严格按 `ux-desktop-2.16.md` §4.10-B 表；未知 `big="--%"`＋`desc` 说明采样异常恢复后自动更新；无“敬请期待”或空演示占位；卡面与 `med` 一致**不显示药品名称**（导出开关默认隐藏药品与剂量）。
+5. **`Visual`**：`WCARD_VIS_MINIBAR`（`bar_pct` 取真实 0～100 `pct`，未知传 `0` 只画轨道）；列表必静态，不画摆杆或滚动动画。
+6. **反馈级别申请**：**L0＋L1**；不申请 L2／L3 白名单，不设置任何完成庆祝事件或音效；体检与导出进度条、剩余时间为状态指示器而非庆祝动效。
+7. **资源、隔离与测试门禁**：
+   - **字库 `fontcheck`**：实施 Phase 2 对全部新卡/页面真实渲染文本（含各条件分支、禁用原因与底部说明）与 `charset.txt` 比对补字（排除纯 ASCII 数字与 `·`），固定 `lv_font_conv` 流程重生成；**新增串口调试命令帮助文本一律用英文**（避免 `desk_console.c` 调试字符串被 `fontcheck` 扫出额外缺字），双板串行构建核量并做 2.06 字体与短录冒烟。
+   - **贴纸资产门禁**：`("st_power_40", "st-power.svg", 40, 40)` 加入 `gen_widget_icons.py` 与 `check_widget_icons.py`，重生成 `widget_icons.c/.h`；贴纸总量由 **`40,248 B` 增至 `45,048 B`**（新增 `4,800 B`），过 `widget_icon_check`；不改 `wcard` 源码因此既有卡像素零回归。
+   - **对象与内存预算**：`wcard` 对象池仍为 4 槽；新 LVGL 页面走 `s_pages` 只建一次切页 hidden 复用、零 `malloc`、禁 `lv_obj_clean`，连续 100 次换肤与 50 次进出页面对象总数恒定；PSRAM 日志环 64KB 与后台任务栈按 PLAN §8 预算实测栈水位。
+   - **布局自检（规则 7 必做）**：实现后必须实拍固件 `sim` 窗口截图（非仅 HTML 原型图或 AX 树），逐场景与 `prototype-desktop-pwr-*` 同场景原型图对比布局、间距、徽章色、字号层级与禁用态可读性；按 `TESTING.md` §2 跑对应宿主／`sim`／ASan 套件，并核对未改旧场景像素基线零变化。
+
 ## 3B. 2.16 外观主题（P0 已确认，P1／P2／P3 已实现并完成实机功能验证）
 
 > 暖瓷／石墨、暖瓷默认和 64px 大时间已于 2026-12-20 获用户确认。P2 已把双主题覆盖到全部页面、动态内容与浮层；
@@ -999,3 +1063,4 @@ WCAG 对比度实测（按上表固件 `desk_theme.c` 实际色值计算；表�
 | **P3 实机验证**：暖瓷 [设置](images/2.16/p3-live-settings-porcelain.png) · [外观](images/2.16/p3-live-appearance-porcelain.png)；石墨 [设置](images/2.16/p3-live-settings-graphite.png) · [外观](images/2.16/p3-live-appearance-graphite.png) | 2.16 实机 480×480 抓帧；点击石墨切换与重启恢复通过 |
 
 | 2.16 节拍器 W5 机械风原型（v1.54 Gate 0 评审稿，**非固件、非实机、未上线**）：暖瓷 [停止态](images/prototype-desktop-metro-porcelain.png) · [第 1 拍极位](images/prototype-desktop-metro-run-accent-porcelain.png) · [第 2 拍极位](images/prototype-desktop-metro-run-beat-porcelain.png) · [6 拍档](images/prototype-desktop-metro-meter-6-porcelain.png) · [录音阻断](images/prototype-desktop-metro-recording-porcelain.png) · [音频失败重试](images/prototype-desktop-metro-audio-error-porcelain.png) · [三卡首屏](images/prototype-desktop-widgets-metronome-porcelain.png) · [三卡滚到底](images/prototype-desktop-widgets-metronome-scrolled-porcelain.png)；石墨 [第 1 拍](images/prototype-desktop-metro-run-accent-graphite.png) · [拍间相位](images/prototype-desktop-metro-swing-mid-graphite.png) · [无铃档](images/prototype-desktop-metro-bell-off-graphite.png) · [三卡首屏](images/prototype-desktop-widgets-metronome-graphite.png)；经典 [上限 208](images/prototype-desktop-metro-bpm-max-classic.png)；全部 18 场景 × 3 主题共 54 张 PNG 均已存 `docs/images/`（`prototype-desktop-{scene}-{theme}.png`） | 源原型 `prototype/desktop-2.16.html`（`?scene=<场景>&theme=<主题>&capture=screen`，规格见 §3A.3、UX 见 `ux-desktop-2.16.md` §4.9／§8.6），贴纸源 `prototype/icons/st-metro.svg`；**固件代码未写、未上线**：若用于任何外部展示必须标注“原型设计预览，非当前正式固件界面”，不得放入当前已交付功能图或微雪已上线特性说明 |
+| 2.16 电源与诊断 W2 整合原型（v1 评审稿 Gate 0，**非固件、非实机、未上线**）：暖瓷 [四卡首屏](images/prototype-desktop-pwr-widgets-porcelain.png) · [主页常态](images/prototype-desktop-pwr-home-porcelain.png) · [USB 满充供电卡](images/prototype-desktop-pwr-widgets-usb-full-porcelain.png) · [复盘意外断电](images/prototype-desktop-pwr-review-loss-porcelain.png) · [体检报告](images/prototype-desktop-pwr-test-done-porcelain.png) · [导出确认](images/prototype-desktop-pwr-export-confirm-porcelain.png)；石墨 [主页低电](images/prototype-desktop-pwr-low-graphite.png) · [复盘 PANIC](images/prototype-desktop-pwr-review-panic-graphite.png) · [体检提醒中断](images/prototype-desktop-pwr-test-stop-med-graphite.png) · [导出部分完成](images/prototype-desktop-pwr-export-partial-graphite.png)；全部 32 场景 × 暖瓷／石墨共 64 张 PNG（960×960）已存 `docs/images/`（`prototype-desktop-{scene}-{theme}.png`） | 源原型 `prototype/desktop-2.16.html`（`?scene=<场景>&theme=porcelain\|graphite&capture=screen`，场景参数与完整 64 图索引见 `ux-desktop-2.16.md` §8.7，视觉规范 §3A.4，实施 PLAN `WIDGET_W2_POWER_DIAG_PLAN.md`），贴纸源 `prototype/icons/st-power.svg`；**固件代码未写、未上线、未进生产**：不得放入当前已交付功能图或微雪已上线特性说明，外部展示须标注“原型设计预览，非当前正式固件界面” |

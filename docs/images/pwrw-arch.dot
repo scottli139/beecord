@@ -1,0 +1,52 @@
+digraph pwrw_arch {
+    graph [fontname="PingFang SC", rankdir=LR, bgcolor="white", pad="0.3", nodesep="0.42", ranksep="0.72", labelloc="t", label="W2 电源与诊断整合：数据与存储流向（实线左→右单向；反向异步控制请求见正文接口表）", fontsize=18, newrank=true];
+    node [fontname="PingFang SC", shape=box, style="rounded,filled", fontsize=11, margin="0.14,0.10", color="#475569", penwidth=1.2];
+    edge [fontname="PingFang SC", color="#64748b", penwidth=1.3, fontsize=10];
+
+    legend [shape=plain, fontsize=10, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5">
+      <TR><TD BGCOLOR="#fee2e2">数据源</TD><TD BGCOLOR="#e0f2fe">后台任务 / RAM 设施</TD><TD BGCOLOR="#dcfce7">RAM 快照模型</TD><TD BGCOLOR="#f0fdf4">LVGL 只读 UI</TD><TD BGCOLOR="#fef9c3">TF 卡存储</TD></TR>
+    </TABLE>>];
+
+    s_axp [label="AXP2101（共享 I2C 0x34）\n1Hz st1/st2/VBAT/0xA4 SOC\n30s VBUS/VSYS/裸片温度\nVBUS_GOOD = st1 bit5\n无电流通道 · TS NTC 无效", fillcolor="#fee2e2", color="#dc2626"];
+    s_cnt [label="既有 RAM 计数与纯逻辑\n轨守护 drift/fixOk/fixFail\nI2C recoverOk/resyncFail\npower_guard / lpm / med status", fillcolor="#fee2e2", color="#dc2626"];
+    s_diag [label="NVS 启动历史与电源窗口\nbee_diag: pwr_a..d / pwr_inc\n16 条启动 resetReason\nexpected_manual_poweroff 标记", fillcolor="#fee2e2", color="#b91c1c"];
+    s_logsrc [label="各任务 ESP_LOG 运行日志\n（默认 INFO 级）", fillcolor="#fee2e2", color="#dc2626"];
+    s_cd [label="Flash coredump 分区（64KB）\nsummary.app_elf_sha256\n（可能来自旧版本固件）", fillcolor="#fee2e2", color="#ea580c"];
+
+    b_poll [label="后台：power_poll_task（1Hz，prio 1）\n缓存 vbus_present（复用已读 st1）\n30s guard 样本缓存 VBUS/VSYS/温度\n短拷历史/窗口并在后台做复盘判定\n维护 VBUS 沿电池使用区间计时", fillcolor="#e0f2fe", color="#0284c7", penwidth=1.5];
+    b_log [label="RAM 设施：PSRAM 日志环（新增 64KB）\nvprintf 钩子包装，原串口输出不变\n自旋锁内只做字节 memcpy\nISR 跳过 · PSRAM 分配失败自动降级\n重启即丢，跨重启靠 NVS + core dump", fillcolor="#e0f2fe", color="#0284c7"];
+    b_pslog [label="后台：pwr_slog 任务（既有，小改）\npslog_start_ex(suppress_med) 参数化\n串口 pwr slog 传 1（原行为不变）\nUI 体检传 0：不抑制用药提醒", fillcolor="#e0f2fe", color="#0891b2"];
+
+    u_snap [label="RAM 快照：pwrw 状态模型（纯逻辑 pwrw_*）\n原子版本号 seq + 只读快照结构体\n后台写入：供电三态 / 复盘结论 / 健康分级\n体检进度与报告 / 导出进度与结果\nLVGL 只按 seq 脏检查读取，零锁等待", fillcolor="#dcfce7", color="#16a34a", penwidth=1.6];
+    b_work [label="后台：diag_worker（按需单实例，prio 1）\n内部 SRAM 栈 8KB，串行执行两类任务：\n1）全量诊断包写 TF 卡（共 7 或 8 文件）\n2）体检 CSV 固定效应斜率与 .json sidecar\n先短拷快照到缓冲、解锁后再写卡", fillcolor="#e0f2fe", color="#1d4ed8", penwidth=1.6];
+
+    u_card [label="LVGL：desk_widgets / wcard 复用\n电源卡第 3 位（权重 40）\nWCARD_VIS_MINIBAR + blue/amber\ns_hash 纳入电源快照版本号", fillcolor="#f0fdf4", color="#16a34a"];
+    u_page [label="LVGL：desk_pwr 页面组（新增）\n电源主页 · 异常复盘详情\n待机体检向导与报告页\n诊断导出确认/进度/结果页", fillcolor="#f0fdf4", color="#16a34a"];
+    s_sd [label="TF 卡 FAT32（SDMMC 1-bit）\nDIAG_YYYYMMDD_HHMMSS/\n  manifest.json 最后写（存在即收尾）\n  boot/power JSONL + runtime_logs.txt\n  system/module/med JSON + core_dump.elf\nPL_W2T_NNNN.CSV + 同名 .json 摘要\n不删 REC_* 与旧 DIAG_* · 开机勿直接拔卡", fillcolor="#fef9c3", color="#ca8a04"];
+
+    { rank=same; s_axp; s_cnt; s_diag; s_logsrc; s_cd; }
+    { rank=same; b_poll; b_pslog; b_log; }
+    { rank=same; u_snap; b_work; }
+    { rank=same; u_card; u_page; }
+    { rank=same; s_sd; }
+
+    legend -> s_axp [style=invis, constraint=false];
+    s_axp -> b_poll [label="既有 1Hz/30s\n零新增常驻 I2C"];
+    s_cnt -> b_poll [label="原子读计数\n零 I2C"];
+    s_diag -> b_poll [label="短拷历史/窗口\n复盘在后台算好"];
+
+    b_poll -> u_snap [label="发布只读快照 seq", color="#16a34a", penwidth=1.5];
+    u_snap -> u_card [color="#16a34a"];
+    u_snap -> u_page [color="#16a34a"];
+
+    s_logsrc -> b_log [label="vprintf 钩子\n格式化后入环"];
+    s_logsrc -> b_pslog [style=invis, constraint=false];
+    s_cd -> b_pslog [style=invis, constraint=false];
+    b_log -> b_work [label="4KB 分块短拷\n写卡时不持锁"];
+    s_diag -> b_work [label="导出历史/窗口\n持锁短拷后解锁", constraint=false];
+    s_cd -> b_work [label="esp_partition_read\n二进制分块直写", constraint=false];
+    b_pslog -> b_work [label="结束通知收尾分析"];
+
+    b_pslog -> s_sd [label="1Hz 写 CSV\nfflush+fsync", color="#0891b2"];
+    b_work -> s_sd [label="写+fsync+回读 CRC32\nmanifest 最后落盘\n录音水位立即停写", color="#2563eb", penwidth=1.6];
+}
