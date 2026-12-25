@@ -488,8 +488,16 @@ Studio 只在本地持久化成功后发送 ACK。
   导致 5 s 命令超时并拖慢下载流控。
 - **快照发布（2026-12-16 确认，§9.4）**：`device_model` 主通道是**单写者 seqlock**（`device_model_write_begin/
   commit/publish` 的写者只有 `buzz_cmds` 任务，`desk_model.c` 的 100 ms `lv_timer` 按值拷贝快照），med 任务
-  **不得**直接写它。med 使用**独立子通道**：自有 PSRAM 结构 + 自有序号 + `device_model_med_snapshot()`，
-  100 ms 泵额外取一次；med 快照控制在 ≤ 2 KB，避免放大 LVGL 任务里的整块拷贝。备选方案（med 经 `buzz_cmds`
+  **不得**直接写它。med 使用**独立子通道**：自有 PSRAM 结构 + `device_model_med_snapshot()`，
+  100 ms 泵额外取一次；med 快照控制在 ≤ 2 KB，避免放大 LVGL 任务里的整块拷贝。（**2026-12-25 并发死锁修复更新**：
+  原实现为自有序号 seqlock，读方在奇数序号执行无界 `for(;;)` 自旋；而 `publish_locked()` 的调用者可来自低优先级 `med`
+  任务（优先级 2）与 BLE `buzz_cmds` 任务（优先级 4），写方在两次原子加号之间做约 1.98 KB PSRAM `memcpy` 窗口内可被抢占，
+  一旦 `med`（优先级 2）在序号奇数处被 LVGL 读者（优先级 3）压住自旋，`med` 无法再写回偶数序号，`IDLE0` 与默认优先级同为 2 的
+  串口 REPL 一并饿死，实机表现为画面卡死、触控无反应、看门狗报 `IDLE0 (CPU 0)` 但不重启（区别于主通道写者 `buzz_cmds`
+  优先级 4 高于读者 UI 3、写者总能抢占完成写）。现已改为**单缓冲＋写方内核互斥锁（FreeRTOS 带优先级继承）＋读方非阻塞
+  试取锁（`xSemaphoreTake(..., 0)`／宿主 `pthread_mutex_trylock`）**，读写全程互斥无撕裂，读方在锁占用时立即返回且不修改
+  `*out`（保留调用方上一拍完整快照），彻底消除自旋死锁；下文历史完成记录中的「自有序号／seqlock」均为当次实施快照。
+  验证与实机定位证据见 `TESTING.md` §2.42 与 `FIRMWARE.md`。）备选方案（med 经 `buzz_cmds`
   队列投递刷新项、由既有唯一写者合并）不采用。时间字段仍直接用快照里已有的 `time_set_valid` 与本地日历，
   med 不额外读 I²C。
 - 线程边界：

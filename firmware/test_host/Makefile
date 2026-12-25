@@ -134,7 +134,7 @@ test_diag_power: test_diag_power.c $(SYS)/diag_power.c $(SYS)/diag_power.h test.
 UI := ../main/ui
 test_device_model: test_device_model.c $(UI)/device_model.c $(UI)/device_model.h $(BLE)/buzz_ble_policy.h test.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -I$(UI) -I$(BLE) -o $(BUILD)/$@ $< $(UI)/device_model.c
+	$(CC) $(CFLAGS) -pthread -I$(UI) -I$(BLE) -o $(BUILD)/$@ $< $(UI)/device_model.c -pthread
 
 # ui_format（桌面/手表共享格式化）：纯逻辑，仅链自身
 test_ui_format: test_ui_format.c $(UI)/ui_format.c $(UI)/ui_format.h test.h

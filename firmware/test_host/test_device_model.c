@@ -1,4 +1,15 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "../main/ui/device_model.h"
 #include "test.h"
@@ -206,6 +217,177 @@ static void test_med_snapshot_subchannel_independent(void)
     device_model_med_snapshot(&out);
     CHECK_EQ_INT(out.generation, 2u);
 }
+
+static uint32_t med_lcg(uint32_t *state)
+{
+    *state = (*state * 1664525u) + 1013904223u;
+    return *state;
+}
+
+// 生成由 stamp 完全决定的字节模式（首字段 generation 由模块维护不参与校验）。
+static void med_fill_pattern(med_snapshot_t *s, uint32_t stamp)
+{
+    memset(s, 0, sizeof(*s));
+    uint32_t st = stamp ? stamp : 1u;
+    uint8_t *p = (uint8_t *)s;
+    for (size_t i = sizeof(s->generation); i < sizeof(*s); ++i) {
+        p[i] = (uint8_t)(med_lcg(&st) >> 24);
+    }
+    s->store_epoch = stamp;
+    s->max_seq = stamp;
+}
+
+static int med_pattern_valid(const med_snapshot_t *s)
+{
+    if (s->store_epoch == 0u) {
+        return 0;
+    }
+    med_snapshot_t expect;
+    med_fill_pattern(&expect, s->store_epoch);
+    return memcmp((const uint8_t *)&expect + sizeof(uint32_t),
+                  (const uint8_t *)s + sizeof(uint32_t),
+                  sizeof(*s) - sizeof(uint32_t)) == 0;
+}
+
+typedef struct {
+    pthread_mutex_t mu;
+    pthread_cond_t cv;
+    int done;
+    int expected;
+} med_stress_sync_t;
+
+typedef struct {
+    uint32_t seed_base;
+    uint32_t writes;
+    med_stress_sync_t *sync;
+} med_stress_warg_t;
+
+typedef struct {
+    uint32_t reads;
+    uint32_t torn;
+    uint32_t updates;
+    uint32_t prev_stamp;
+    med_snapshot_t out;
+    med_stress_sync_t *sync;
+} med_stress_rarg_t;
+
+static void med_stress_done(med_stress_sync_t *sync)
+{
+    pthread_mutex_lock(&sync->mu);
+    sync->done++;
+    pthread_cond_signal(&sync->cv);
+    pthread_mutex_unlock(&sync->mu);
+}
+
+static void *med_stress_writer(void *arg)
+{
+    med_stress_warg_t *a = (med_stress_warg_t *)arg;
+    for (uint32_t i = 0; i < a->writes; ++i) {
+        med_snapshot_t s;
+        med_fill_pattern(&s, a->seed_base + i + 1u);
+        device_model_med_publish(&s);
+        if ((i & 15u) == 0u) {
+            sched_yield();
+        }
+    }
+    med_stress_done(a->sync);
+    return NULL;
+}
+
+static void *med_stress_reader(void *arg)
+{
+    med_stress_rarg_t *a = (med_stress_rarg_t *)arg;
+    for (uint32_t i = 0; i < a->reads; ++i) {
+        device_model_med_snapshot(&a->out);
+        if (!med_pattern_valid(&a->out)) {
+            a->torn++;
+        } else if (a->out.store_epoch != a->prev_stamp) {
+            a->prev_stamp = a->out.store_epoch;
+            a->updates++;
+        }
+    }
+    med_stress_done(a->sync);
+    return NULL;
+}
+
+static void test_med_snapshot_concurrent_no_tear_no_deadlock(void)
+{
+    device_model_init();
+    med_snapshot_t seed;
+    med_fill_pattern(&seed, 0x100u);
+    device_model_med_publish(&seed);
+    med_snapshot_t init_out;
+    memset(&init_out, 0x55, sizeof(init_out));
+    device_model_med_snapshot(&init_out);
+    CHECK(med_pattern_valid(&init_out));
+
+    med_stress_sync_t sync;
+    pthread_mutex_init(&sync.mu, NULL);
+    pthread_cond_init(&sync.cv, NULL);
+    sync.done = 0;
+    sync.expected = 6;
+
+    med_stress_warg_t wargs[2];
+    med_stress_rarg_t rargs[4];
+    pthread_t wt[2];
+    pthread_t rt[4];
+    for (int i = 0; i < 2; ++i) {
+        wargs[i].seed_base = 100000u * (uint32_t)(i + 1);
+        wargs[i].writes = 6000u;
+        wargs[i].sync = &sync;
+        CHECK_EQ_INT(pthread_create(&wt[i], NULL, med_stress_writer, &wargs[i]), 0);
+    }
+    for (int i = 0; i < 4; ++i) {
+        memset(&rargs[i], 0, sizeof(rargs[i]));
+        rargs[i].reads = 40000u;
+        rargs[i].prev_stamp = init_out.store_epoch;
+        rargs[i].out = init_out;
+        rargs[i].sync = &sync;
+        CHECK_EQ_INT(pthread_create(&rt[i], NULL, med_stress_reader, &rargs[i]), 0);
+    }
+
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 10;
+    int timed_out = 0;
+    pthread_mutex_lock(&sync.mu);
+    while (sync.done < sync.expected) {
+        const int rc = pthread_cond_timedwait(&sync.cv, &sync.mu, &deadline);
+        if (rc == ETIMEDOUT && sync.done < sync.expected) {
+            timed_out = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&sync.mu);
+    if (timed_out) {
+        fprintf(stderr, "med stress timed out (possible deadlock)\n");
+        fflush(NULL);
+        _exit(1);
+    }
+    for (int i = 0; i < 2; ++i) pthread_join(wt[i], NULL);
+    for (int i = 0; i < 4; ++i) pthread_join(rt[i], NULL);
+    pthread_cond_destroy(&sync.cv);
+    pthread_mutex_destroy(&sync.mu);
+
+    uint64_t total_torn = 0;
+    uint64_t total_updates = 0;
+    for (int i = 0; i < 4; ++i) {
+        total_torn += rargs[i].torn;
+        total_updates += rargs[i].updates;
+    }
+    CHECK_EQ_INT(total_torn, 0u);
+    CHECK(total_updates > 0u);
+
+    // 压测结束后顺序发布立读必须拿到刚发布的精确快照
+    med_snapshot_t tail;
+    med_fill_pattern(&tail, 0xABCDEF01u);
+    device_model_med_publish(&tail);
+    med_snapshot_t after;
+    memset(&after, 0, sizeof(after));
+    device_model_med_snapshot(&after);
+    CHECK_EQ_INT(after.store_epoch, 0xABCDEF01u);
+    CHECK(med_pattern_valid(&after));
+}
 #endif
 
 int main(void)
@@ -220,6 +402,7 @@ int main(void)
     RUN_TEST(test_active_file_requires_active_session);
 #ifdef BEECORD_HAS_MED
     RUN_TEST(test_med_snapshot_subchannel_independent);
+    RUN_TEST(test_med_snapshot_concurrent_no_tear_no_deadlock);
 #endif
     return test_report();
 }

@@ -104,7 +104,9 @@ void device_model_publish(const device_snapshot_t *snapshot);
 void device_model_snapshot(device_snapshot_t *out);
 
 #ifdef BEECORD_HAS_MED
-// 用药提醒独立子通道（W1 T2.5）：写者只有 med 服务任务；与主通道序号互不影响。
+// 用药提醒独立子通道（W1 T2.5）：单缓冲 + 写方内核互斥锁（FreeRTOS 带优先级继承）+ 读方非阻塞试取锁，
+// 与主通道互不影响。读写拷贝全程互斥无撕裂；锁被写者占用时读方立即返回且不修改 *out
+//（调用方沿用上一拍快照），绝不自旋或阻塞等待写方。
 void device_model_med_init(void);
 void device_model_med_publish(const med_snapshot_t *snapshot);
 void device_model_med_snapshot(med_snapshot_t *out);
