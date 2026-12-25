@@ -24,6 +24,7 @@
 
 #ifdef ESP_PLATFORM
 #include "esp_attr.h"
+#include "esp_timer.h"
 #include "sys/rtc.h"
 #include "sys/rtc_pcf.h"
 #define DPWR_EXT_RAM EXT_RAM_BSS_ATTR
@@ -82,12 +83,18 @@ typedef struct {
     uint8_t fr;
     uint8_t cr;
     uint8_t wrap;
+    uint8_t applied_fr;
+    uint8_t applied_cr;
+    uint8_t applied_wrap_mode;
+    bool applied_ok;
 } dp_lbl_t;
 
 typedef struct {
     lv_obj_t *box;
     lv_obj_t *lab;
     int tone; // 0 默认灰 / 1 ok / 2 warn / 3 danger / 4 blue
+    int applied_tone;
+    bool applied_ok;
 } dp_badge_t;
 
 enum {
@@ -106,6 +113,8 @@ typedef struct {
     bool primary;
     bool active;
     bool disabled;
+    uint8_t applied_key;
+    bool applied_ok;
 } dp_ctl_t;
 
 typedef struct {
@@ -140,7 +149,9 @@ static lv_obj_t *s_banners[DP_BANNER_MAX];
 static uint16_t s_banners_n;
 static lv_obj_t *s_bar_tracks[DP_BAR_MAX];
 static lv_obj_t *s_bar_fills[DP_BAR_MAX];
+static uint8_t s_bar_last_pct[DP_BAR_MAX];
 static uint16_t s_bars_n;
+
 
 // ---------- 动作码 ----------
 
@@ -170,6 +181,7 @@ enum {
 };
 
 static void dp_action_run(uint16_t action, uint8_t index);
+static uint32_t s_dp_action_calls;
 
 // ---------- 小工具与构件构造函数 ----------
 
@@ -209,8 +221,31 @@ static void set_hidden(lv_obj_t *o, bool hidden)
 
 static void set_mt(lv_obj_t *o, int32_t mt)
 {
-    if (o != NULL) {
+    if (o != NULL && (lv_obj_get_style_margin_top(o, 0) != mt)) {
         lv_obj_set_style_margin_top(o, mt, 0);
+    }
+}
+
+static void set_pad_h(lv_obj_t *o, int32_t v)
+{
+    if (o != NULL && (lv_obj_get_style_pad_left(o, 0) != v ||
+                      lv_obj_get_style_pad_right(o, 0) != v)) {
+        lv_obj_set_style_pad_hor(o, v, 0);
+    }
+}
+
+static void set_pad_v(lv_obj_t *o, int32_t v)
+{
+    if (o != NULL && (lv_obj_get_style_pad_top(o, 0) != v ||
+                      lv_obj_get_style_pad_bottom(o, 0) != v)) {
+        lv_obj_set_style_pad_ver(o, v, 0);
+    }
+}
+
+static void set_min_h(lv_obj_t *o, int32_t v)
+{
+    if (o != NULL && (lv_obj_get_style_min_height(o, 0) != v)) {
+        lv_obj_set_style_min_height(o, v, 0);
     }
 }
 
@@ -253,9 +288,16 @@ static const lv_font_t *fr_font(uint8_t fr)
     }
 }
 
-static void lbl_apply(dp_lbl_t *l)
+static void lbl_apply_f(dp_lbl_t *l, bool force)
 {
     if (l == NULL || l->lab == NULL) {
+        return;
+    }
+    const lv_label_long_mode_t lm = l->wrap == CLIP_WRAP ? LV_LABEL_LONG_WRAP
+                                  : (l->wrap == CLIP_CLIP ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_DOT);
+    const uint8_t wm = l->fr == FR_KEEP ? 0xFFu : (uint8_t)lm;
+    if (!force && l->applied_ok && l->applied_fr == l->fr &&
+        l->applied_cr == l->cr && l->applied_wrap_mode == wm) {
         return;
     }
     const lv_font_t *f = fr_font(l->fr);
@@ -264,9 +306,17 @@ static void lbl_apply(dp_lbl_t *l)
     }
     lv_obj_set_style_text_color(l->lab, cr_color(l->cr), 0);
     if (l->fr != FR_KEEP) {
-        lv_label_set_long_mode(l->lab, l->wrap == CLIP_WRAP ? LV_LABEL_LONG_WRAP
-                                   : (l->wrap == CLIP_CLIP ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_DOT));
+        lv_label_set_long_mode(l->lab, lm);
     }
+    l->applied_fr = l->fr;
+    l->applied_cr = l->cr;
+    l->applied_wrap_mode = wm;
+    l->applied_ok = true;
+}
+
+static void lbl_apply(dp_lbl_t *l)
+{
+    lbl_apply_f(l, false);
 }
 
 static void lbl_style(dp_lbl_t *l, uint8_t fr, uint8_t cr)
@@ -319,6 +369,7 @@ static dp_lbl_t *lbl_make(lv_obj_t *parent, const char *text, uint8_t fr, uint8_
     l->fr = fr;
     l->cr = cr;
     l->wrap = wrap;
+    l->applied_ok = false;
     lv_obj_set_style_pad_all(o, 0, 0);
     lv_obj_set_style_margin_all(o, 0, 0);
     lv_obj_set_clickable(o, false);
@@ -347,9 +398,12 @@ static lv_obj_t *panel_make(lv_obj_t *parent, uint16_t pad_h, uint16_t pad_v, in
     return p;
 }
 
-static void badge_apply(dp_badge_t *b)
+static void badge_apply_f(dp_badge_t *b, bool force)
 {
     if (b == NULL || b->box == NULL) {
+        return;
+    }
+    if (!force && b->applied_ok && b->applied_tone == b->tone) {
         return;
     }
     lv_color_t bg = D_CARD2, fg = D_TEXT2;
@@ -380,6 +434,13 @@ static void badge_apply(dp_badge_t *b)
         lv_obj_set_style_pad_all(b->lab, 0, 0);
         lv_label_set_long_mode(b->lab, LV_LABEL_LONG_CLIP);
     }
+    b->applied_tone = b->tone;
+    b->applied_ok = true;
+}
+
+static void badge_apply(dp_badge_t *b)
+{
+    badge_apply_f(b, false);
 }
 
 static dp_badge_t *badge_make(lv_obj_t *parent, const char *text, int tone)
@@ -391,6 +452,7 @@ static dp_badge_t *badge_make(lv_obj_t *parent, const char *text, int tone)
     b->box = lv_obj_create(parent);
     b->lab = lv_label_create(b->box);
     b->tone = tone;
+    b->applied_ok = false;
     badge_apply(b);
     set_text(b->lab, text);
     return b;
@@ -472,9 +534,15 @@ static dp_ctl_t *ctl_make(lv_obj_t *parent, uint8_t kind, uint16_t action, uint8
     return c;
 }
 
-static void ctl_apply(dp_ctl_t *c)
+static void ctl_apply_f(dp_ctl_t *c, bool force)
 {
     if (c == NULL || c->obj == NULL) {
+        return;
+    }
+    const uint8_t key = c->kind == CSK_BTN
+                            ? (uint8_t)((c->disabled ? 1u : 0u) | (((c->primary || c->active) && !c->disabled) ? 2u : 0u))
+                            : 0u;
+    if (!force && c->applied_ok && c->applied_key == key) {
         return;
     }
     if (c->kind == CSK_BTN) {
@@ -502,6 +570,13 @@ static void ctl_apply(dp_ctl_t *c)
         lv_obj_set_style_bg_opa(c->obj, 0, 0);
         lv_obj_set_style_border_width(c->obj, 0, 0);
     }
+    c->applied_key = key;
+    c->applied_ok = true;
+}
+
+static void ctl_apply(dp_ctl_t *c)
+{
+    ctl_apply_f(c, false);
 }
 
 static lv_obj_t *s_sym_objs[16];
@@ -674,6 +749,7 @@ static lv_obj_t *progress_bar_make(lv_obj_t *parent, int32_t mt)
     lv_obj_set_width(fill, LV_PCT(0));
     s_bar_tracks[s_bars_n] = track;
     s_bar_fills[s_bars_n] = fill;
+    s_bar_last_pct[s_bars_n] = 0xFFu;
     s_bars_n++;
     return track;
 }
@@ -686,7 +762,10 @@ static void bar_set_pct(lv_obj_t *track, uint32_t pct)
     for (uint16_t i = 0u; i < s_bars_n; ++i) {
         if (s_bar_tracks[i] == track && s_bar_fills[i] != NULL) {
             const int32_t w = (int32_t)(pct > 100u ? 100u : pct);
-            lv_obj_set_width(s_bar_fills[i], LV_PCT(w));
+            if (s_bar_last_pct[i] != (uint8_t)w) {
+                lv_obj_set_width(s_bar_fills[i], LV_PCT(w));
+                s_bar_last_pct[i] = (uint8_t)w;
+            }
             return;
         }
     }
@@ -925,6 +1004,8 @@ static lv_obj_t *body_scroll_make(lv_obj_t *page)
     lv_obj_set_scrollable(b, true);
     lv_obj_set_scroll_dir(b, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(b, LV_SCROLLBAR_MODE_OFF);
+    // 滚动体作为非按钮卡片/文本区域的命中背景（子级按钮仍优先命中），避免命中外层不可滚动页根导致父链跳过本滚动体。
+    lv_obj_set_clickable(b, true);
     return b;
 }
 
@@ -1215,24 +1296,24 @@ static void render_home(const pwrw_bridge_snapshot_t *s)
     ctl_apply(s_hu.btn_test);
 
     // 健康卡四档
-    lv_obj_set_style_min_height(s_hu.health_l1->lab, 18, 0);
-    lv_obj_set_style_min_height(s_hu.health_l2->lab, 18, 0);
+    set_min_h(s_hu.health_l1->lab, 18);
+    set_min_h(s_hu.health_l2->lab, 18);
     char line1[64], line2[128], ago[24];
     (void)snprintf(ago, sizeof(ago), "%u 秒前", (unsigned)(s->pwr.sample_age_ms / 1000u));
     set_hidden(s_hu.health_l2->lab, false);
     lbl_style(s_hu.health_title, FR_PANEL_HEAD, CR_TEXT);
     lbl_style(s_hu.health_l1, FR_LINE, CR_TEXT2);
-    lv_obj_set_style_pad_hor(s_hu.health, 12, 0);
+    set_pad_h(s_hu.health, 12);
     if (s->health == PWRW_HEALTH_UNKNOWN) {
         set_mt(s_hu.health, 6);
-        lv_obj_set_style_pad_ver(s_hu.health, 8, 0);
+        set_pad_v(s_hu.health, 8);
         badge_set(s_hu.health_badge, "待确认", 0);
         lbl_text(s_hu.health_l1, "电源采样暂不可用，健康状态待确认");
         lbl_text(s_hu.health_l2, "建议稍后重试或导出诊断查看原始计数");
         set_mt(s_hu.health_l1->lab, 4);
     } else if (s->health == PWRW_HEALTH_RECOVERED) {
         set_mt(s_hu.health, 6);
-        lv_obj_set_style_pad_ver(s_hu.health, 8, 0);
+        set_pad_v(s_hu.health, 8);
         badge_set(s_hu.health_badge, "已自愈", 2);
         if (s->pwr.rail_drift_events > 0u) {
             (void)snprintf(line1, sizeof(line1), "电压轨曾漂移 %u 次，已自动恢复",
@@ -1253,9 +1334,9 @@ static void render_home(const pwrw_bridge_snapshot_t *s)
         set_mt(s_hu.health_l1->lab, 4);
     } else if (s->health == PWRW_HEALTH_FAIL) {
         set_mt(s_hu.health, 4);
-        lv_obj_set_style_pad_ver(s_hu.health, 3, 0);
-        lv_obj_set_style_min_height(s_hu.health_l1->lab, 16, 0);
-        lv_obj_set_style_text_font(s_hu.health_title->lab, fr_font(FR_CALLOUT), 0);
+        set_pad_v(s_hu.health, 3);
+        set_min_h(s_hu.health_l1->lab, 16);
+        lbl_style(s_hu.health_title, FR_CALLOUT, CR_TEXT);
         badge_set(s_hu.health_badge, "需检查", 3);
         lbl_style(s_hu.health_l1, FR_CALLOUT, CR_TEXT2);
         lbl_text(s_hu.health_l1, "电压轨修复或总线重同步失败，读数可能不准");
@@ -1263,7 +1344,7 @@ static void render_home(const pwrw_bridge_snapshot_t *s)
         set_hidden(s_hu.health_l2->lab, true);
     } else {
         set_mt(s_hu.health, 6);
-        lv_obj_set_style_pad_ver(s_hu.health, 8, 0);
+        set_pad_v(s_hu.health, 8);
         badge_set(s_hu.health_badge, "正常", 1);
         lbl_text(s_hu.health_l1, "电压轨稳定 · 低电保护待命 · 落盘正常");
         if (s->pwr.i2c_recover_ok > 0u) {
@@ -2268,7 +2349,7 @@ static void render_export(const pwrw_bridge_snapshot_t *s)
         (void)snprintf(pline, sizeof(pline), "存至 TF 卡 / %s/ · 约 230 KB",
                        s_preview_dir[0] != '\0' ? s_preview_dir : dir_lbl);
         lbl_text(s_eu.c_path, pline);
-        lv_obj_set_style_min_height(s_eu.c_path->lab, 18, 0);
+        set_min_h(s_eu.c_path->lab, 18);
         return;
     }
 
@@ -2282,8 +2363,8 @@ static void render_export(const pwrw_bridge_snapshot_t *s)
         lbl_text(s_eu.run_sub, pct < 12u ? "正在汇总启动与电源历史"
                               : (pct < 80u ? "正在写入运行日志与状态快照" : "正在回读校验与生成清单"));
         bar_set_pct(s_eu.run_bar, pct);
-        lv_obj_set_style_min_height(s_eu.run_l1->lab, 18, 0);
-        lv_obj_set_style_min_height(s_eu.run_l2->lab, 18, 0);
+        set_min_h(s_eu.run_l1->lab, 18);
+        set_min_h(s_eu.run_l2->lab, 18);
         return;
     }
 
@@ -2492,6 +2573,7 @@ bool desk_pwr_export_from_settings(void)
 
 static void dp_action_run(uint16_t action, uint8_t index)
 {
+    s_dp_action_calls++;
     switch (action) {
     case ACT_NONE:
         return;
@@ -2675,9 +2757,9 @@ static void kv_cb(lv_event_t *e)
 
 static void retheme_common(void)
 {
-    for (uint16_t i = 0u; i < s_lbls_n; ++i) lbl_apply(&s_lbls[i]);
-    for (uint16_t i = 0u; i < s_badges_n; ++i) badge_apply(&s_badges[i]);
-    for (uint16_t i = 0u; i < s_ctls_n; ++i) ctl_apply(&s_ctls[i]);
+    for (uint16_t i = 0u; i < s_lbls_n; ++i) lbl_apply_f(&s_lbls[i], true);
+    for (uint16_t i = 0u; i < s_badges_n; ++i) badge_apply_f(&s_badges[i], true);
+    for (uint16_t i = 0u; i < s_ctls_n; ++i) ctl_apply_f(&s_ctls[i], true);
     for (uint16_t i = 0u; i < s_kvs_n; ++i) {
         if (s_kvs[i].row != NULL) {
             lv_obj_set_style_border_color(s_kvs[i].row, D_LINE, 0);
@@ -2730,7 +2812,20 @@ void desk_pwr_apply_theme(void)
     }
 }
 
-void desk_pwr_render(void)
+static uint32_t s_dp_perf_calls;
+static uint32_t s_dp_perf_sum_us;
+static uint32_t s_dp_perf_max_us;
+
+static int64_t dp_now_us(void)
+{
+#ifdef ESP_PLATFORM
+    return esp_timer_get_time();
+#else
+    return 0;
+#endif
+}
+
+static void desk_pwr_render_w2(void)
 {
     if (!s_created) {
         return;
@@ -2791,6 +2886,48 @@ void desk_pwr_render(void)
     }
 }
 
+void desk_pwr_render(void)
+{
+    const int64_t t0 = dp_now_us();
+    desk_pwr_render_w2();
+    const int64_t dt = dp_now_us() - t0;
+    const uint32_t us = dt > 0 ? (uint32_t)dt : 0u;
+    s_dp_perf_calls++;
+    s_dp_perf_sum_us += us;
+    if (us > s_dp_perf_max_us) {
+        s_dp_perf_max_us = us;
+    }
+}
+
+void desk_pwr_perf_stats(uint32_t *out_calls, uint32_t *out_sum_us, uint32_t *out_max_us,
+                         bool reset_counters)
+{
+    if (out_calls != NULL) *out_calls = s_dp_perf_calls;
+    if (out_sum_us != NULL) *out_sum_us = s_dp_perf_sum_us;
+    if (out_max_us != NULL) *out_max_us = s_dp_perf_max_us;
+    if (reset_counters) {
+        s_dp_perf_calls = 0u;
+        s_dp_perf_sum_us = 0u;
+        s_dp_perf_max_us = 0u;
+        s_dp_action_calls = 0u;
+    }
+}
+
+void *desk_pwr_debug_body_obj(void)
+{
+    return (void *)s_hu.hb.body;
+}
+
+int32_t desk_pwr_debug_scroll_y(void)
+{
+    return s_hu.hb.body != NULL ? lv_obj_get_scroll_y(s_hu.hb.body) : -1;
+}
+
+uint32_t desk_pwr_debug_action_calls(void)
+{
+    return s_dp_action_calls;
+}
+
 void desk_pwr_create_pages(lv_obj_t *page_pwr, lv_obj_t *page_review,
                            lv_obj_t *page_test, lv_obj_t *page_export)
 {
@@ -2817,6 +2954,8 @@ void desk_pwr_create_pages(lv_obj_t *page_pwr, lv_obj_t *page_review,
 #ifndef ESP_PLATFORM
 // ---------- 仿真测试接口（不进目标符号表） ----------
 
+lv_obj_t *lv_indev_search_obj(lv_obj_t *obj, lv_point_t *point);
+
 static void refresh_cards_now(void)
 {
 #ifdef BEECORD_HAS_MED
@@ -2825,6 +2964,7 @@ static void refresh_cards_now(void)
 }
 
 static uint32_t s_mark_scroll_y;
+static int32_t s_mark_pwr_body_scroll_y;
 
 void desk_pwr_sim_reset_for_scene(void)
 {
@@ -2846,6 +2986,7 @@ void desk_pwr_sim_reset_for_scene(void)
     s_home_scroll_cmd = 1u;
     s_prev_cur = (desk_page_t)0xFFu;
     s_mark_scroll_y = 0u;
+    s_mark_pwr_body_scroll_y = 0;
     compute_preview_dir();
     sync_test_backend_to_ui(false);
 }
@@ -3408,6 +3549,18 @@ void desk_pwr_sim_act(uint8_t act, int32_t arg)
             lv_obj_update_layout(desk_widgets_sim_list_obj());
         }
         return;
+    case 116:
+        if (s_hu.hb.body != NULL) {
+            s_mark_pwr_body_scroll_y = lv_obj_get_scroll_y(s_hu.hb.body);
+        }
+        return;
+    case 117:
+        if (s_hu.hb.body != NULL) {
+            lv_obj_update_layout(s_hu.hb.body);
+            lv_obj_scroll_to_y(s_hu.hb.body, arg, LV_ANIM_OFF);
+            lv_obj_update_layout(s_hu.hb.body);
+        }
+        return;
     case 115:
         pwrw_test_sim_edit()->last_incomplete = (arg != 0);
         pwrw_test_sim_commit();
@@ -3640,6 +3793,25 @@ bool desk_pwr_sim_eval_token(const char *tok)
         }
         return obj_fits_body(s_eu.p_again->obj, s_eu.hb.body) &&
                obj_fits_body(s_eu.p_done->obj, s_eu.hb.body);
+    }
+    if (strcmp(tok, "w2-pwr-body-hit-self") == 0) {
+        if (s_hu.hb.body == NULL || s_hu.hero == NULL || s_hu.health == NULL || chain_hidden_self(s_hu.hero)) {
+            return false;
+        }
+        lv_obj_update_layout(s_hu.hb.body);
+        lv_obj_t *boxes[2] = { s_hu.hero, s_hu.health };
+        for (int i = 0; i < 2; ++i) {
+            lv_area_t a;
+            lv_obj_get_coords(boxes[i], &a);
+            lv_point_t pt = { (int32_t)((a.x1 + a.x2) / 2), (int32_t)((a.y1 + a.y2) / 2) };
+            if (lv_indev_search_obj(lv_scr_act(), &pt) != s_hu.hb.body) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (strcmp(tok, "w2-pwr-body-scroll-kept") == 0) {
+        return s_hu.hb.body != NULL && lv_obj_get_scroll_y(s_hu.hb.body) == s_mark_pwr_body_scroll_y;
     }
     if (strcmp(tok, "w2-list-scroll-kept") == 0) {
         lv_obj_t *list = desk_widgets_sim_list_obj();

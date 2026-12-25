@@ -465,6 +465,16 @@ uint32_t screen_pwr_get_keep_awake_holds(void)
     return (uint32_t)atomic_load_explicit(&s_keep_awake_holds, memory_order_relaxed);
 }
 
+void screen_pwr_set_indev(lv_indev_t *indev)
+{
+    board_display_lock(0);
+    s_indev = indev;
+    if (s_indev != NULL && s_black != NULL) {
+        lv_indev_enable(s_indev, !s_off);
+    }
+    board_display_unlock();
+}
+
 esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev)
 {
     ESP_RETURN_ON_FALSE(screen != NULL, ESP_ERR_INVALID_ARG, TAG, "screen null");

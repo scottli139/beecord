@@ -41,6 +41,9 @@ esp_err_t board_display_init(uint8_t task_priority, uint32_t task_stack,
                              lv_display_t **out_display);
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io);
+// 触控 I²C 底层被动调用/失败计数（2.16 实现；只读观测，不改变总线时序）
+void board_touch_io_stats(uint32_t *out_calls, uint32_t *out_attempts, uint32_t *out_first_fail,
+                          uint32_t *out_retry_ok, uint32_t *out_final_fail);
 // timeout_ms=0 表示永久等待；非零值表示限时等待。获取成功返回 true。
 bool board_display_lock(uint32_t timeout_ms);
 void board_display_unlock(void);

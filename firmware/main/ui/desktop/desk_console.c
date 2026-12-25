@@ -9,6 +9,7 @@
 #include "esp_check.h"
 #include "esp_console.h"
 #include "esp_err.h"
+#include "esp_timer.h"
 
 #include "board.h"
 #include "desk_rec.h"
@@ -68,8 +69,65 @@ static int ui_inj_ensure_indev(void)
     return s_inj_indev != NULL ? 0 : 1;
 }
 
+static void bc_b64_encode(const uint8_t *in, size_t len, char *out)
+{
+    static const char tab[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t o = 0u;
+    for (size_t i = 0; i < len; i += 3u) {
+        uint32_t v = (uint32_t)in[i] << 16;
+        const size_t rem = len - i;
+        if (rem > 1u) v |= (uint32_t)in[i + 1u] << 8;
+        if (rem > 2u) v |= in[i + 2u];
+        out[o++] = tab[(v >> 18) & 0x3Fu];
+        out[o++] = tab[(v >> 12) & 0x3Fu];
+        out[o++] = rem > 1u ? tab[(v >> 6) & 0x3Fu] : '=';
+        out[o++] = rem > 2u ? tab[v & 0x3Fu] : '=';
+    }
+}
+
+static int ui_cmd_bmpchunk(int argc, char **argv)
+{
+    if (argc < 4) {
+        printf("Usage: ui bmpchunk <off> <len>\n");
+        return 1;
+    }
+    const long off = atol(argv[2]);
+    const long want = atol(argv[3]);
+    if (off < 0 || want <= 0 || want > 12288) {
+        printf("bmpchunk bad range\n");
+        return 1;
+    }
+    char full[128];
+    snprintf(full, sizeof(full), "%s/snap.bmp", BOARD_SD_MOUNT_POINT);
+    FILE *f = fopen(full, "rb");
+    if (f == NULL) {
+        printf("bmpchunk open failed\n");
+        return 1;
+    }
+    if (fseek(f, off, SEEK_SET) != 0) {
+        fclose(f);
+        printf("bmpchunk seek failed\n");
+        return 1;
+    }
+    static uint8_t s_bc_raw[12288];
+    static char s_bc_b64[16384];
+    const size_t n = fread(s_bc_raw, 1, (size_t)want, f);
+    fclose(f);
+    bc_b64_encode(s_bc_raw, n, s_bc_b64);
+    const size_t olen = 4u * ((n + 2u) / 3u);
+    printf("-----BEGIN BMPCHUNK off=%ld n=%u-----\n", off, (unsigned)n);
+    fwrite(s_bc_b64, 1, olen, stdout);
+    fputc('\n', stdout);
+    fflush(stdout);
+    printf("-----END BMPCHUNK-----\n");
+    return 0;
+}
+
 static int cmd_ui_inject(int argc, char **argv)
 {
+    if (strcmp(argv[1], "bmpchunk") == 0) {
+        return ui_cmd_bmpchunk(argc, argv);
+    }
     if (strcmp(argv[1], "hstate") == 0) {
 #if defined(BEECORD_HAS_HANOI)
         int32_t st[16];
@@ -133,6 +191,48 @@ static int cmd_ui_inject(int argc, char **argv)
         printf("iup done\n");
         return 0;
     }
+    if (strcmp(argv[1], "idrag") == 0 && argc >= 7) {
+        if (screen_pwr_is_off()) {
+            printf("idrag rejected: screen off\n");
+            return 1;
+        }
+        if (ui_inj_ensure_indev() != 0) {
+            return 1;
+        }
+        const int x0 = atoi(argv[2]);
+        const int y0 = atoi(argv[3]);
+        const int x1 = atoi(argv[4]);
+        const int y1 = atoi(argv[5]);
+        int steps = atoi(argv[6]);
+        int step_ms = argc >= 8 ? atoi(argv[7]) : 20;
+        if (x0 < 0 || x0 >= 480 || x1 < 0 || x1 >= 480 || y0 < 0 || y0 >= 480 || y1 < 0 || y1 >= 480) {
+            printf("idrag coord out of range\n");
+            return 1;
+        }
+        if (steps < 2) steps = 2;
+        if (steps > 200) steps = 200;
+        if (step_ms < 10) step_ms = 10;
+        if (step_ms > 100) step_ms = 100;
+        const uint32_t budget_ms = (uint32_t)steps * (uint32_t)step_ms + 3000u;
+        s_inj_x = x0;
+        s_inj_y = y0;
+        s_inj_hold = true;
+        s_inj_until_tick = lv_tick_get() + budget_ms;
+        usleep(30000u);
+        const int64_t t0 = esp_timer_get_time();
+        for (int i = 1; i <= steps; ++i) {
+            s_inj_x = x0 + ((x1 - x0) * i) / steps;
+            s_inj_y = y0 + ((y1 - y0) * i) / steps;
+            s_inj_until_tick = lv_tick_get() + budget_ms;
+            usleep((useconds_t)step_ms * 1000u);
+        }
+        s_inj_hold = false;
+        usleep(120000u);
+        const int64_t dt_ms = (esp_timer_get_time() - t0) / 1000LL;
+        printf("idrag done from=(%d,%d) to=(%d,%d) steps=%d step_ms=%d elapsed_ms=%lld\n",
+               x0, y0, x1, y1, steps, step_ms, (long long)dt_ms);
+        return 0;
+    }
     if (strcmp(argv[1], "hgrid") == 0 && argc >= 7) {
         const int x = atoi(argv[2]);
         const int y = atoi(argv[3]);
@@ -162,7 +262,7 @@ static int cmd_ui_inject(int argc, char **argv)
         printf("hgrid ref=%p ok=%d total=81 bad=%d\n", (void *)ref, ok, 81 - ok);
         return (ref != NULL && ok == 81) ? 0 : 1;
     }
-    printf("Usage: ui itap <x> <y> [ms] | ui idown <x> <y> | ui iup | ui hgrid <x> <y> <w> <h> <inset>\n");
+    printf("Usage: ui itap <x> <y> [ms] | ui idown <x> <y> | ui iup | ui idrag <x0> <y0> <x1> <y1> <steps> [step_ms] | ui hgrid <x> <y> <w> <h> <inset>\n");
     return 1;
 }
 #endif
@@ -244,9 +344,21 @@ static int cmd_ui(int argc, char **argv)
         ui_debug_touch_dump();
         return 0;
     }
+    if (argc >= 2 && strcmp(argv[1], "tstat") == 0) {
+        const bool reset = argc >= 3 && strcmp(argv[2], "reset") == 0;
+        ui_debug_touch_stats(reset);
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "tprobe") == 0) {
+        const int ms = argc >= 3 ? atoi(argv[2]) : 4000;
+        ui_debug_touch_probe(ms);
+        return 0;
+    }
 #if defined(BEECORD_UI_INJECT)
     if (argc >= 2 && (strcmp(argv[1], "itap") == 0 || strcmp(argv[1], "idown") == 0 ||
-                      strcmp(argv[1], "iup") == 0 || strcmp(argv[1], "hgrid") == 0 ||
+                      strcmp(argv[1], "iup") == 0 || strcmp(argv[1], "idrag") == 0 ||
+                      strcmp(argv[1], "bmpchunk") == 0 ||
+                      strcmp(argv[1], "hgrid") == 0 ||
                       strcmp(argv[1], "hstate") == 0)) {
         return cmd_ui_inject(argc, argv);
     }
@@ -377,6 +489,8 @@ static int cmd_ui(int argc, char **argv)
                "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui theme 1|2  switch porcelain/graphite theme\n"
                "  ui touch  打印触摸控制器原始触点（摸屏时连发观察）\n"
+               "  ui tstat [reset]  touch hold and render window stats\n"
+               "  ui tprobe [ms]   touch I2C read probe and stats (default 4000ms)\n"
                "  ui scroll <y>  列表滚动到 Y 坐标（虚拟列表验收）\n"
                "  ui set <0-6>  触发设置行点击（0外观/1熄屏/2质量/3提示音/4蓝牙/5格式化，6auto-rotate）\n");
         return 1;

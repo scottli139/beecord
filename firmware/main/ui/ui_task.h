@@ -39,6 +39,9 @@ esp_err_t ui_msg_post(const ui_msg_t *msg);
 
 // 触摸调试：打印 esp_lcd_touch 读取路径的原始触点（REPL `ui touch`）
 void ui_debug_touch_dump(void);
+// 2.16 触摸与渲染窗口统计（REPL `ui tstat [reset]`）；桌面任务实现
+void ui_debug_touch_stats(bool reset_counters);
+void ui_debug_touch_probe(int duration_ms);
 
 // 页面导航 API（供 scr_* / REPL 调试使用）
 void ui_nav_to_home(void);   // 回表盘主页（tile 0,0）

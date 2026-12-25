@@ -21,6 +21,11 @@ void desk_pwr_create_pages(lv_obj_t *page_pwr, lv_obj_t *page_review,
                            lv_obj_t *page_test, lv_obj_t *page_export);
 void desk_pwr_apply_theme(void);
 void desk_pwr_render(void); // 100ms 模型泵调用，仅刷新当前可见 W2 子页（含页面进入边沿请求）
+void desk_pwr_perf_stats(uint32_t *out_calls, uint32_t *out_sum_us, uint32_t *out_max_us,
+                         bool reset_counters); // 只读性能计数；reset_counters=true 清零计数
+int32_t desk_pwr_debug_scroll_y(void);
+void *desk_pwr_debug_body_obj(void);
+uint32_t desk_pwr_debug_action_calls(void);
 
 // 小组件「电源状态」贴纸卡模型与脏检查签名（供 desk_widgets.c 在 LVGL 上下文调用）。
 // big/sub/pill/desc 为调用方槽位缓冲（对应 desk_widgets s_state/s_meta/s_pill/s_desc）。

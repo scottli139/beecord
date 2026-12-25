@@ -33,6 +33,17 @@ bool board_display_lvgl_resume_worker(void);
 esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
                           esp_lcd_panel_io_handle_t *out_io);
 
+static inline void board_touch_io_stats(uint32_t *out_calls, uint32_t *out_attempts,
+                                        uint32_t *out_first_fail, uint32_t *out_retry_ok,
+                                        uint32_t *out_final_fail)
+{
+    if (out_calls != NULL) *out_calls = 0u;
+    if (out_attempts != NULL) *out_attempts = 0u;
+    if (out_first_fail != NULL) *out_first_fail = 0u;
+    if (out_retry_ok != NULL) *out_retry_ok = 0u;
+    if (out_final_fail != NULL) *out_final_fail = 0u;
+}
+
 #ifdef __cplusplus
 }
 #endif

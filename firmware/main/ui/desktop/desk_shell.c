@@ -288,6 +288,8 @@ void desk_shell_refresh_theme(void)
     lv_obj_invalidate(s_screen);
 }
 
+static void render_secondary_now(desk_page_t page, const device_snapshot_t *snapshot);
+
 void desk_shell_navigate(desk_page_t page)
 {
     if (page >= DESK_PAGE_COUNT || s_pages[page] == NULL) {
@@ -304,6 +306,8 @@ void desk_shell_navigate(desk_page_t page)
         lv_obj_set_hidden(s_pages[i], i != (uint8_t)page);
     }
     desk_shell_refresh_theme();
+
+    render_secondary_now(page, desk_shell_device_snapshot());
 }
 
 desk_page_t desk_shell_current(void)
@@ -342,6 +346,21 @@ bool desk_shell_power_charging(void)
     return s_power_charging;
 }
 
+static void render_secondary_now(desk_page_t page, const device_snapshot_t *snapshot)
+{
+    if (snapshot == NULL) {
+        return;
+    }
+    switch (page) {
+    case DESK_PAGE_HOME: desk_home_render(snapshot); break;
+    case DESK_PAGE_LIST: desk_list_render(snapshot); break;
+    case DESK_PAGE_SYNC: desk_sync_render(snapshot); break;
+    case DESK_PAGE_SETTINGS: desk_settings_render(snapshot); break;
+    case DESK_PAGE_ABOUT: desk_about_render(snapshot); break;
+    default: break;
+    }
+}
+
 void desk_shell_render(const device_snapshot_t *snapshot)
 {
 #ifdef BEECORD_HAS_HANOI
@@ -353,11 +372,7 @@ void desk_shell_render(const device_snapshot_t *snapshot)
 #ifdef BEECORD_HAS_PWR_WIDGET
     desk_pwr_render();
 #endif
-    desk_home_render(snapshot);
-    desk_list_render(snapshot);
-    desk_sync_render(snapshot);
-    desk_settings_render(snapshot);
-    desk_about_render(snapshot);
+    render_secondary_now(s_current, snapshot);
 }
 
 // ---------- 共享助手 ----------

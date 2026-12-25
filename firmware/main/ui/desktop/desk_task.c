@@ -7,6 +7,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "board.h"
 #include "esp_check.h"
@@ -14,8 +15,10 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 
 #include "audio/buzz_recorder.h"
 #include "buzz_cmds.h"
@@ -29,6 +32,7 @@
 #include "desk_rec.h"
 #include "desk_settings.h"
 #include "desk_shell.h"
+#include "desk_pwr.h"
 #include "desk_sync.h"
 #include "desk_theme.h"
 #include "screen_pwr.h"
@@ -40,6 +44,7 @@
 #include "sys/power.h"
 #include "sys/power_axp.h"
 #include "theme.h"
+#include "touch_hold.h"
 #include "ui_rec.h"
 #include "ui_snapshot.h"
 #include "ui_toast.h"
@@ -59,6 +64,328 @@ static lv_obj_t *s_scr_main;
 static bool s_ready;
 static esp_lcd_touch_handle_t s_tp;
 static lv_indev_t *s_indev;
+
+static touch_hold_t s_touch_hold;
+static lv_timer_t *s_touch_poll_timer;
+
+typedef struct {
+    uint32_t samples;
+    uint32_t raw_ok;
+    uint32_t raw_ack_err;
+    uint32_t raw_other_err;
+    uint32_t get_err;
+    uint32_t rep_press_edges;
+    uint32_t rep_release_edges;
+    uint32_t rev_frames;
+    uint32_t max_step_px;
+    uint32_t refr_frames;
+    uint64_t refr_dur_sum_us;
+    uint32_t refr_dur_max_us;
+    uint32_t refr_gap_n;
+    uint64_t refr_gap_sum_us;
+    uint32_t refr_gap_max_us;
+    uint32_t inv_calls;
+    uint64_t inv_pixels;
+} touch_win_stats_t;
+
+static touch_win_stats_t s_tw;
+static bool s_diag_prev_pressed;
+static bool s_diag_have_pt;
+static int32_t s_diag_prev_x;
+static int32_t s_diag_prev_y;
+static int32_t s_diag_prev_dir_y;
+static int64_t s_refr_start_us;
+static int64_t s_prev_refr_ready_us;
+
+static void touch_diag_note_output(uint8_t out_count, int32_t x, int32_t y)
+{
+    const bool pressed = out_count > 0u;
+    if (pressed && !s_diag_prev_pressed) {
+        s_tw.rep_press_edges++;
+    } else if (!pressed && s_diag_prev_pressed) {
+        s_tw.rep_release_edges++;
+    }
+    if (pressed && s_diag_prev_pressed && s_diag_have_pt) {
+        const int32_t dx = x - s_diag_prev_x;
+        const int32_t dy = y - s_diag_prev_y;
+        const int32_t adx = dx < 0 ? -dx : dx;
+        const int32_t ady = dy < 0 ? -dy : dy;
+        const uint32_t step = (uint32_t)(adx + ady);
+        if (step > s_tw.max_step_px) {
+            s_tw.max_step_px = step;
+        }
+        if (dy != 0) {
+            const int32_t dir = dy > 0 ? 1 : -1;
+            if (s_diag_prev_dir_y != 0 && dir != s_diag_prev_dir_y) {
+                s_tw.rev_frames++;
+            }
+            s_diag_prev_dir_y = dir;
+        }
+    }
+    if (!pressed) {
+        s_diag_prev_dir_y = 0;
+    }
+    s_diag_prev_pressed = pressed;
+    if (pressed) {
+        s_diag_have_pt = true;
+        s_diag_prev_x = x;
+        s_diag_prev_y = y;
+    }
+}
+
+// 适配层 custom_touch_read 契约：返回 ESP_OK 时按 *count（>0 按下 / 0 释放）处理；
+// 非 ESP_OK 会被适配层强制转为释放，因此固定路径恒返回 ESP_OK 并自行决定保持或释放。
+static esp_err_t desk_touch_custom_read(esp_lcd_touch_handle_t tp,
+                                        esp_lcd_touch_point_data_t *points, uint8_t *count,
+                                        uint8_t max_count, void *user_ctx)
+{
+    (void)user_ctx;
+    if (tp == NULL || points == NULL || count == NULL || max_count == 0u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_tw.samples++;
+    esp_err_t gr = ESP_OK;
+    uint8_t n = 0u;
+    const esp_err_t rr = esp_lcd_touch_read_data(tp);
+    if (rr == ESP_OK) {
+        s_tw.raw_ok++;
+        gr = esp_lcd_touch_get_data(tp, points, &n, max_count);
+        if (gr != ESP_OK) {
+            s_tw.get_err++;
+        }
+    } else if (rr == ESP_ERR_INVALID_RESPONSE) {
+        s_tw.raw_ack_err++;
+    } else {
+        s_tw.raw_other_err++;
+    }
+
+    touch_hold_out_t ho;
+    const bool ok = (rr == ESP_OK && gr == ESP_OK);
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    touch_hold_step(&s_touch_hold, ok, n,
+                    ok && n > 0u ? (int32_t)points[0].x : 0,
+                    ok && n > 0u ? (int32_t)points[0].y : 0, now_ms, &ho);
+    if (ho.count > 0u) {
+        points[0].x = (uint16_t)ho.x;
+        points[0].y = (uint16_t)ho.y;
+        points[0].track_id = 0u;
+        points[0].strength = 0u;
+    }
+    *count = ho.count;
+    touch_diag_note_output(*count, ho.x, ho.y);
+    return ESP_OK;
+}
+
+static void touch_hold_poll_timer_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    if (s_indev != NULL && touch_hold_is_pressed(&s_touch_hold)) {
+        (void)esp_lv_adapter_touch_notify_interrupt(s_indev);
+    }
+}
+
+
+static void ui_refr_perf_cb(lv_event_t *e)
+{
+    const lv_event_code_t code = lv_event_get_code(e);
+    const int64_t now = esp_timer_get_time();
+    if (code == LV_EVENT_RENDER_START) {
+        s_refr_start_us = now;
+        if (s_prev_refr_ready_us > 0) {
+            const int64_t gap = now - s_prev_refr_ready_us;
+            if (gap >= 0 && gap < 100000LL) {
+                s_tw.refr_gap_n++;
+                s_tw.refr_gap_sum_us += (uint64_t)gap;
+                if ((uint32_t)gap > s_tw.refr_gap_max_us) {
+                    s_tw.refr_gap_max_us = (uint32_t)gap;
+                }
+            }
+        }
+    } else if (code == LV_EVENT_RENDER_READY) {
+        const int64_t dt = s_refr_start_us > 0 ? now - s_refr_start_us : 0;
+        const uint32_t us = dt > 0 ? (uint32_t)dt : 0u;
+        s_tw.refr_frames++;
+        s_tw.refr_dur_sum_us += (uint64_t)us;
+        if (us > s_tw.refr_dur_max_us) {
+            s_tw.refr_dur_max_us = us;
+        }
+        s_prev_refr_ready_us = now;
+    }
+}
+
+static void ui_inv_perf_cb(lv_event_t *e)
+{
+    const lv_area_t *area = lv_event_get_param(e);
+    if (area == NULL) {
+        return;
+    }
+    const int32_t w = lv_area_get_width(area);
+    const int32_t h = lv_area_get_height(area);
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    s_tw.inv_calls++;
+    s_tw.inv_pixels += (uint64_t)((uint32_t)w * (uint32_t)h);
+}
+
+static lv_display_t *s_disp;
+static lv_timer_t *s_touch_retry_timer;
+static int s_touch_retry_left;
+
+static esp_err_t touch_try_init_once(void)
+{
+    board_display_lock(0);
+    if (s_indev != NULL && s_tp != NULL) {
+        board_display_unlock();
+        return ESP_OK;
+    }
+    esp_lcd_panel_io_handle_t tp_io = NULL;
+    esp_lcd_touch_handle_t tp = NULL;
+    esp_err_t ret = board_touch_new(&tp, &tp_io);
+    lv_indev_t *indev = NULL;
+    if (ret == ESP_OK) {
+        const esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(s_disp, tp);
+        indev = esp_lv_adapter_register_touch(&touch_cfg);
+        if (indev == NULL) {
+            ret = ESP_FAIL;
+        }
+    }
+    if (ret == ESP_OK) {
+        s_tp = tp;
+        s_indev = indev;
+        const esp_lv_adapter_touch_callbacks_t tcb = {
+            .custom_touch_read = desk_touch_custom_read,
+            .user_ctx = NULL,
+        };
+        (void)esp_lv_adapter_set_touch_callbacks(s_indev, &tcb);
+        lv_timer_t *rt = lv_indev_get_read_timer(s_indev);
+        if (rt != NULL) {
+            lv_timer_set_period(rt, 16u);
+        }
+        if (s_touch_poll_timer == NULL) {
+            s_touch_poll_timer = lv_timer_create(touch_hold_poll_timer_cb, 20u, NULL);
+        }
+        screen_pwr_set_indev(s_indev);
+        board_display_unlock();
+        return ESP_OK;
+    }
+
+    s_indev = NULL;
+    s_tp = NULL;
+    if (tp != NULL) {
+        esp_lcd_touch_del(tp);
+    }
+    if (tp_io != NULL) {
+        esp_lcd_panel_io_del(tp_io);
+    }
+    board_display_unlock();
+    ESP_LOGW(TAG, "touch init attempt failed (%s)", esp_err_to_name(ret));
+    return ret;
+}
+
+static void touch_retry_timer_cb(lv_timer_t *timer)
+{
+    if (s_touch_retry_left > 0) {
+        s_touch_retry_left--;
+    }
+    const esp_err_t ret = touch_try_init_once();
+    if (ret == ESP_OK || s_touch_retry_left <= 0) {
+        if (s_touch_retry_timer == timer) {
+            s_touch_retry_timer = NULL;
+        }
+        lv_timer_delete(timer);
+    }
+}
+
+void ui_debug_touch_stats(bool reset_counters)
+{
+    touch_win_stats_t tw;
+    touch_hold_t hold;
+    uint32_t dp_calls = 0u, dp_sum_us = 0u, dp_max_us = 0u, acts = 0u;
+    int32_t scroll_y = -1;
+
+    if (!board_display_lock(500)) {
+        printf("tstat busy (lvgl lock timeout)\n");
+        return;
+    }
+    if (reset_counters) {
+        memset(&s_tw, 0, sizeof(s_tw));
+        s_refr_start_us = 0;
+        s_prev_refr_ready_us = 0;
+        s_touch_hold.calls = 0u;
+        s_touch_hold.ok_reads = 0u;
+        s_touch_hold.fail_reads = 0u;
+        s_touch_hold.hold_frames = 0u;
+        s_touch_hold.timeout_releases = 0u;
+        s_touch_hold.press_edges = 0u;
+        s_touch_hold.release_edges = 0u;
+        desk_pwr_perf_stats(NULL, NULL, NULL, true);
+        s_diag_prev_pressed = s_touch_hold.pressed;
+        s_diag_have_pt = s_touch_hold.pressed;
+        s_diag_prev_x = s_touch_hold.x;
+        s_diag_prev_y = s_touch_hold.y;
+        s_diag_prev_dir_y = 0;
+    }
+    tw = s_tw;
+    hold = s_touch_hold;
+    desk_pwr_perf_stats(&dp_calls, &dp_sum_us, &dp_max_us, false);
+    acts = desk_pwr_debug_action_calls();
+    scroll_y = desk_pwr_debug_scroll_y();
+    const int cur_page = (int)desk_shell_current();
+    board_display_unlock();
+
+    uint32_t io_calls = 0u, io_attempts = 0u, io_first_fail = 0u, io_retry_ok = 0u, io_final_fail = 0u;
+    board_touch_io_stats(&io_calls, &io_attempts, &io_first_fail, &io_retry_ok, &io_final_fail);
+
+    const uint64_t inv_px = tw.inv_pixels;
+    const uint32_t inv_n = tw.inv_calls;
+    const uint32_t refr_n = tw.refr_frames;
+    const uint32_t refr_avg = refr_n > 0u ? (uint32_t)(tw.refr_dur_sum_us / refr_n) : 0u;
+    const uint32_t gap_avg = tw.refr_gap_n > 0u ? (uint32_t)(tw.refr_gap_sum_us / tw.refr_gap_n) : 0u;
+    const uint32_t dp_avg = dp_calls > 0u ? dp_sum_us / dp_calls : 0u;
+
+    printf("tstat mode=fix page=%d scrOff=%d scrollY=%ld acts=%u "
+           "samples=%u rawOk=%u ackErr=%u otherErr=%u getErr=%u "
+           "holdF=%u holdTO=%u pEdge=%u rEdge=%u revF=%u maxStep=%u touchInit=%d bodyPtr=%p\n",
+           cur_page, screen_pwr_is_off() ? 1 : 0, (long)scroll_y, (unsigned)acts,
+           (unsigned)tw.samples, (unsigned)tw.raw_ok, (unsigned)tw.raw_ack_err,
+           (unsigned)tw.raw_other_err, (unsigned)tw.get_err,
+           (unsigned)hold.hold_frames, (unsigned)hold.timeout_releases,
+           (unsigned)tw.rep_press_edges, (unsigned)tw.rep_release_edges,
+           (unsigned)tw.rev_frames, (unsigned)tw.max_step_px,
+           (s_indev != NULL && s_tp != NULL) ? 1 : 0, desk_pwr_debug_body_obj());
+    printf("tstat2 refrN=%u refrAvgUs=%u refrMaxUs=%u gapAvgUs=%u gapMaxUs=%u "
+           "invN=%u invPx=%llu dpN=%u dpAvgUs=%u dpMaxUs=%u ioCum=%u/%u/%u/%u ioAtt=%u\n",
+           (unsigned)refr_n, (unsigned)refr_avg, (unsigned)tw.refr_dur_max_us,
+           (unsigned)gap_avg, (unsigned)tw.refr_gap_max_us,
+           (unsigned)inv_n, (unsigned long long)inv_px, (unsigned)dp_calls,
+           (unsigned)dp_avg, (unsigned)dp_max_us,
+           (unsigned)io_calls, (unsigned)io_first_fail,
+           (unsigned)io_retry_ok, (unsigned)io_final_fail, (unsigned)io_attempts);
+    if (reset_counters) {
+        printf("tstat reset window counters (state kept)\n");
+    }
+}
+
+void ui_debug_touch_probe(int duration_ms)
+{
+    if (duration_ms < 200) duration_ms = 200;
+    if (duration_ms > 15000) duration_ms = 15000;
+    if (s_indev == NULL) {
+        printf("tprobe touch indev unavailable\n");
+        return;
+    }
+    const int64_t t0 = esp_timer_get_time();
+    const int64_t budget_us = (int64_t)duration_ms * 1000LL;
+    while (esp_timer_get_time() - t0 < budget_us) {
+        (void)esp_lv_adapter_touch_notify_interrupt(s_indev);
+        usleep(5000u);
+    }
+    usleep(80000u);
+    const uint32_t elapsed_ms = (uint32_t)((esp_timer_get_time() - t0) / 1000LL);
+    printf("tprobe done durationMs=%u\n", (unsigned)elapsed_ms);
+    ui_debug_touch_stats(false);
+}
 
 // ---------- 消息队列 ----------
 
@@ -265,33 +592,35 @@ esp_err_t ui_init(void)
     ESP_RETURN_ON_ERROR(board_display_init(UI_TASK_PRIO, UI_TASK_STACK, &disp), TAG,
                         "display init failed");
 
-    esp_lcd_panel_io_handle_t tp_io = NULL;
-    esp_lcd_touch_handle_t tp = NULL;
-    esp_err_t touch_ret = board_touch_new(&tp, &tp_io);
-    if (touch_ret == ESP_OK) {
-        const esp_lv_adapter_touch_config_t touch_cfg =
-            ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
-        s_indev = esp_lv_adapter_register_touch(&touch_cfg);
-        if (s_indev == NULL) {
-            touch_ret = ESP_FAIL;
+    s_disp = disp;
+    touch_hold_init(&s_touch_hold);
+    esp_err_t touch_ret = ESP_FAIL;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        touch_ret = touch_try_init_once();
+        if (touch_ret == ESP_OK) {
+            break;
+        }
+        if (attempt < 2) {
+            vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
     if (touch_ret != ESP_OK) {
-        ESP_LOGW(TAG, "touch init failed (%s), continue without touch",
+        ESP_LOGW(TAG, "touch init failed after boot retries (%s), schedule background retry",
                  esp_err_to_name(touch_ret));
-        if (tp != NULL) {
-            esp_lcd_touch_del(tp);
+        board_display_lock(0);
+        s_touch_retry_left = 30;
+        if (s_touch_retry_timer == NULL) {
+            s_touch_retry_timer = lv_timer_create(touch_retry_timer_cb, 2000, NULL);
         }
-        if (tp_io != NULL) {
-            esp_lcd_panel_io_del(tp_io);
-        }
-    } else {
-        s_tp = tp;
+        board_display_unlock();
     }
 
     ESP_RETURN_ON_ERROR(board_display_brightness_init(), TAG, "brightness init failed");
 
     board_display_lock(0);
+    lv_display_add_event_cb(disp, ui_refr_perf_cb, LV_EVENT_RENDER_START, NULL);
+    lv_display_add_event_cb(disp, ui_refr_perf_cb, LV_EVENT_RENDER_READY, NULL);
+    lv_display_add_event_cb(disp, ui_inv_perf_cb, LV_EVENT_INVALIDATE_AREA, NULL);
 
     s_scr_main = lv_obj_create(NULL);
     ui_theme_apply_screen(s_scr_main);

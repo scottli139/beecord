@@ -140,6 +140,20 @@ lv_indev_t *esp_lv_adapter_register_touch(const esp_lv_adapter_touch_config_t *c
     return NULL;
 }
 
+esp_err_t esp_lv_adapter_set_touch_callbacks(lv_indev_t *touch,
+                                             const esp_lv_adapter_touch_callbacks_t *cbs)
+{
+    (void)touch;
+    (void)cbs;
+    return ESP_OK;
+}
+
+bool esp_lv_adapter_touch_notify_interrupt(lv_indev_t *touch)
+{
+    (void)touch;
+    return false;
+}
+
 lv_indev_t *ui_touch_indev_create(lv_display_t *disp, esp_lcd_touch_handle_t touch)
 {
     (void)disp;

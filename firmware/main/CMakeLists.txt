@@ -18,6 +18,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "ui/desktop/desk_model.c"
         "ui/desktop/desk_icons.c"
         "ui/desktop/desk_console.c"
+        "ui/touch_hold.c"
         "ui/desktop/desk_theme.c"
         "ui/desktop/lv_mem_esp.c")
     set(BEECORD_UI_FORM_INCLUDES "ui/desktop")

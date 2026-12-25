@@ -45,6 +45,7 @@ ROOT := ../../build/sim-2.16
 STUBS := stubs-desk stubs
 FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/ui/ui_toast.c $(FW)/ui/screen_pwr.c $(FW)/ui/ui_rec.c \
+           $(FW)/ui/touch_hold.c \
            $(FW)/ui/desktop/desk_task.c $(FW)/ui/desktop/desk_shell.c \
            $(FW)/ui/desktop/desk_home.c $(FW)/ui/desktop/desk_list.c \
            $(FW)/ui/desktop/desk_widgets.c $(FW)/ui/desktop/desk_wcard.c \
@@ -666,6 +667,11 @@ flows: $(BIN)
 	$(BIN) --scene pwr-widgets --theme graphite --frames-ms 800 \
 		--expect-widget-cards 4 --expect-at 200:w2-pwr-slot-2 --expect-at 200:w2-card-big=93% \
 		--shot $(SHOTS)/flows/w2-list-4cards-graphite.bmp
+	$(BIN) --scene pwr-home --frames-ms 300 --expect-at 200:w2-pwr-body-hit-self --expect-at 260:w2-home-fold-ok --shot $(SHOTS)/flows/w2-pwr-body-hit-self.bmp
+	$(BIN) --scene pwr-home --act 100:117:80 --act 200:116:0 --frames-ms 600 \
+		--expect-at 350:w2-pwr-body-scroll-kept --act 400:117:120 --act 420:116:0 \
+		--expect-at 560:w2-pwr-body-scroll-kept --expect-at 580:w2-page-pwr \
+		--shot $(SHOTS)/flows/w2-pwr-body-scroll-kept.bmp
 	$(BIN) --scene pwr-widgets --act 100:114:70 --act 300:111:0 --ptr tap@500:card-power \
 		--expect-at 750:w2-page-pwr --expect-at 750:w2-refresh-req \
 		--ptr tap@950:pwr-back --expect-at 1200:w2-page-widgets \

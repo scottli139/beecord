@@ -24,6 +24,8 @@ esp_err_t screen_pwr_init(lv_obj_t *screen, lv_indev_t *indev);
 
 // 亮/熄屏（REPL `screen off|on` 与唤醒路径用）；返回当前是否已熄屏
 bool screen_pwr_set_on(bool on);
+// 延迟补注册触摸 indev 后同步给电源管理（已持或自取 LVGL 锁，按当前熄/亮屏态启用状态对齐）
+void screen_pwr_set_indev(lv_indev_t *indev);
 bool screen_pwr_is_off(void);
 
 // 当前是否有覆盖在黑层之上或依赖 LVGL 定时器的浮层/toast/警告处于可见活动态（只读）
