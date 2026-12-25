@@ -899,6 +899,46 @@ static void test_removed_rows_plan_flag_and_ids_action(void)
     CHECK(med_service_apply_action(&act_unknown) < 0);
 }
 
+static void test_diag_copy_snapshot_readonly(void)
+{
+    med_service_diag_copy_snapshot(NULL);
+    setup();
+    med_service_diag_snapshot_t empty_snap;
+    memset(&empty_snap, 0x5A, sizeof(empty_snap));
+    med_service_diag_copy_snapshot(&empty_snap);
+    CHECK(empty_snap.inited);
+    CHECK_EQ_INT(empty_snap.event_count, 0u);
+
+    CHECK_EQ_INT(apply_plan(7, "08:00", true, 127), 0);
+    set_clock(2026, 12, 16, 8, 0, 0);
+    med_service_tick();
+    med_action_t act;
+    memset(&act, 0, sizeof(act));
+    act.kind = (uint8_t)MED_ACTION_TAKEN;
+    act.slot_index = 0u;
+    act.item_index = 0u;
+    CHECK_EQ_INT(med_service_apply_action(&act), 0);
+
+    const med_service_status_t before = get_status();
+    med_service_diag_snapshot_t snap;
+    med_service_diag_copy_snapshot(&snap);
+    const med_service_status_t after = get_status();
+
+    CHECK(snap.inited);
+    CHECK_EQ_INT(snap.plan.plan_version, 7u);
+    CHECK(snap.plan.slot_count >= 1u);
+    CHECK(strcmp(snap.local_date, "2026-12-16") == 0);
+    CHECK(snap.time_valid);
+    CHECK_EQ_INT(snap.meta.store_epoch, before.store_epoch);
+    CHECK_EQ_INT(snap.meta.next_seq, after.max_seq + 1u);
+    CHECK_EQ_INT(snap.event_count, before.buffered_count);
+    CHECK(snap.event_count > 0u);
+    CHECK_EQ_INT(snap.rem_count, before.rem_count);
+    CHECK(snap.events[0].seq >= 1u);
+    CHECK_EQ_INT(memcmp(snap.events[0].slot_id, before.rem[0].slot_id, MED_ID_BYTES), 0);
+    CHECK(s_mem.save_count > 0);
+}
+
 int main(void)
 {
     RUN_TEST(test_init_state_and_plan_commands);
@@ -914,5 +954,6 @@ int main(void)
     RUN_TEST(test_cross_midnight_carry_and_new_day_rem);
     RUN_TEST(test_restart_next_day_rem_pruned);
     RUN_TEST(test_removed_rows_plan_flag_and_ids_action);
+    RUN_TEST(test_diag_copy_snapshot_readonly);
     return test_report();
 }

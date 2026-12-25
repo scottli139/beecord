@@ -258,3 +258,116 @@ pwrw_health_t pwrw_health_eval(const pwrw_health_input_t *in)
     }
     return PWRW_HEALTH_OK;
 }
+
+static void civil_from_days(int64_t z, unsigned *month, unsigned *day)
+{
+    z += 719468;
+    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const uint32_t doe = (uint32_t)(z - era * 146097);
+    const uint32_t yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+    const uint32_t doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+    const uint32_t mp = (5u * doy + 2u) / 153u;
+    *day = (unsigned)(doy - (153u * mp + 2u) / 5u + 1u);
+    *month = (unsigned)(mp < 10u ? mp + 3u : mp - 9u);
+}
+
+size_t pwrw_format_boot_time_label(int64_t boot_rtc_epoch_s, bool rtc_valid, uint32_t seq,
+                                   int64_t now_rtc_epoch_s, bool now_rtc_valid,
+                                   char *out, size_t cap)
+{
+    if (out == NULL || cap == 0u) {
+        return 0u;
+    }
+    out[0] = '\0';
+    int n = -1;
+    if (!rtc_valid || boot_rtc_epoch_s < 0) {
+        n = snprintf(out, cap, "启动 #%u", (unsigned)seq);
+    } else {
+        const int64_t bdays = boot_rtc_epoch_s / 86400;
+        const uint32_t sod = (uint32_t)(boot_rtc_epoch_s - bdays * 86400);
+        const unsigned hh = (unsigned)(sod / 3600u);
+        const unsigned mm = (unsigned)((sod % 3600u) / 60u);
+        if (now_rtc_valid && now_rtc_epoch_s >= 0) {
+            const int64_t ndays = now_rtc_epoch_s / 86400;
+            const int64_t diff = ndays - bdays;
+            if (diff == 0) {
+                n = snprintf(out, cap, "今天 %02u:%02u", hh, mm);
+            } else if (diff == 1) {
+                n = snprintf(out, cap, "昨天 %02u:%02u", hh, mm);
+            }
+        }
+        if (n < 0) {
+            unsigned mon = 0u, day = 0u;
+            civil_from_days(bdays, &mon, &day);
+            n = snprintf(out, cap, "%02u-%02u %02u:%02u", mon, day, hh, mm);
+        }
+    }
+    if (n < 0 || (size_t)n >= cap) {
+        out[0] = '\0';
+        return 0u;
+    }
+    return (size_t)n;
+}
+
+static uint16_t crc16_ccitt_false(const uint8_t *data, size_t len)
+{
+    uint16_t crc = 0xFFFFu;
+    for (size_t i = 0u; i < len; ++i) {
+        crc ^= (uint16_t)((uint16_t)data[i] << 8);
+        for (unsigned b = 0u; b < 8u; ++b) {
+            crc = (crc & 0x8000u) != 0u ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+size_t pwrw_supply_kv_encode(const pwrw_supply_kv_t *kv, uint8_t *out, size_t cap)
+{
+    if (kv == NULL || out == NULL || cap < PWRW_SUPPLY_KV_SIZE) {
+        return 0u;
+    }
+    memset(out, 0, PWRW_SUPPLY_KV_SIZE);
+    out[0] = 'P';
+    out[1] = 'I';
+    out[2] = 1u;
+    out[3] = kv->vbus_present ? 1u : 0u;
+    out[4] = (uint8_t)(kv->total_s & 0xFFu);
+    out[5] = (uint8_t)((kv->total_s >> 8) & 0xFFu);
+    out[6] = (uint8_t)((kv->total_s >> 16) & 0xFFu);
+    out[7] = (uint8_t)((kv->total_s >> 24) & 0xFFu);
+    const uint64_t ep = (uint64_t)kv->start_rtc_epoch_s;
+    for (unsigned i = 0u; i < 8u; ++i) {
+        out[8u + i] = (uint8_t)((ep >> (8u * i)) & 0xFFu);
+    }
+    const uint16_t crc = crc16_ccitt_false(out, 18u);
+    out[18] = (uint8_t)(crc & 0xFFu);
+    out[19] = (uint8_t)((crc >> 8) & 0xFFu);
+    return PWRW_SUPPLY_KV_SIZE;
+}
+
+bool pwrw_supply_kv_decode(const uint8_t *data, size_t len, pwrw_supply_kv_t *out)
+{
+    if (data == NULL || out == NULL || len != PWRW_SUPPLY_KV_SIZE) {
+        return false;
+    }
+    if (data[0] != 'P' || data[1] != 'I' || data[2] != 1u || (data[3] & 0xFEu) != 0u ||
+        data[16] != 0u || data[17] != 0u) {
+        return false;
+    }
+    const uint16_t crc = (uint16_t)((uint16_t)data[18] | ((uint16_t)data[19] << 8));
+    if (crc != crc16_ccitt_false(data, 18u)) {
+        return false;
+    }
+    uint32_t total_s = 0u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        total_s |= (uint32_t)data[4u + i] << (8u * i);
+    }
+    uint64_t ep = 0u;
+    for (unsigned i = 0u; i < 8u; ++i) {
+        ep |= (uint64_t)data[8u + i] << (8u * i);
+    }
+    out->vbus_present = (data[3] & 1u) != 0u;
+    out->total_s = total_s;
+    out->start_rtc_epoch_s = (int64_t)ep;
+    return true;
+}

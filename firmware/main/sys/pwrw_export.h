@@ -106,6 +106,35 @@ int pwrw_export_value_or_redact(bool redact, const char *src, char *dst, size_t 
 int pwrw_export_make_dirname(const char *date_hms, uint32_t boot_seq, uint32_t uptime_s,
                              uint32_t collision_index, char *out, size_t cap);
 
+#define PWRW_EXPORT_MIN_FREE_BYTES ((uint64_t)4u * 1024u * 1024u)
+
+typedef enum {
+    PWRW_EXPORT_GATE_OK = 0,
+    PWRW_EXPORT_GATE_NO_SD,
+    PWRW_EXPORT_GATE_LOW_SPACE,
+    PWRW_EXPORT_GATE_REC_BUSY,
+    PWRW_EXPORT_GATE_OTA_BUSY,
+    PWRW_EXPORT_GATE_DL_BUSY,
+    PWRW_EXPORT_GATE_FORMAT_BUSY,
+    PWRW_EXPORT_GATE_EXPORT_RUNNING,
+    PWRW_EXPORT_GATE_PSLOG_RUNNING
+} pwrw_export_gate_t;
+
+typedef struct {
+    bool sd_mounted;
+    bool format_busy;
+    uint64_t sd_free_bytes;
+    bool rec_busy;
+    bool ota_busy;
+    bool dl_busy;
+    bool export_running;
+    bool pslog_running;
+} pwrw_export_gate_in_t;
+
+// 导出启动硬门禁（后台与 worker 开写前双查共用）：优先级 运行中导出 > 格式化 > 无卡 > 录音 > OTA > 同步 > 空间 > pslog。
+pwrw_export_gate_t pwrw_export_gate_check(const pwrw_export_gate_in_t *in);
+const char *pwrw_export_gate_name(pwrw_export_gate_t gate); // 英文短标识（日志/串口状态用）
+
 // manifest 计数与状态推导（数据文件口径，不含 manifest.json 自身）。
 uint32_t pwrw_manifest_files_expected(const pwrw_manifest_in_t *in);
 uint32_t pwrw_manifest_files_succeeded(const pwrw_manifest_in_t *in);

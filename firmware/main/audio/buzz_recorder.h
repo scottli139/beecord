@@ -94,6 +94,9 @@ const char *buzz_recorder_current_path(void); // 当前会话路径（无会话�
 
 // M5.3 电平排查：原始块 RMS 诊断（最近/会话最小/最大；min 无数据时为 0）
 void buzz_recorder_meter_diag(uint32_t *last_rms, uint32_t *min_rms, uint32_t *max_rms);
+// 最近一次/当前录音 Opus 管线计数只读拷贝（无会话时返回上次残留计数，调用方结合 state 判读）。
+void buzz_recorder_pipe_counters(uint32_t *frames, uint64_t *samples_in,
+                                 uint64_t *bytes_out, uint32_t *encode_errs);
 
 // M5.3：码率设置（bps，如 44000/24000；0 = 默认 BUZZ_REC_PIPE_BITRATE）。
 // 作用于下一次 start 创建的 Opus 编码器；get 返回生效值（默认档返回 0）。

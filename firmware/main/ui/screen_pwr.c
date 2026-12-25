@@ -126,6 +126,29 @@ void screen_pwr_dump_lvgl_lp_trace(void)
         prev_t = e.t_ms;
     }
 }
+uint32_t screen_pwr_copy_lvgl_lp_trace(screen_lvgl_lp_trace_item_t *out, uint32_t max_items)
+{
+    if (out == NULL || max_items == 0u) {
+        return 0u;
+    }
+    const uint32_t total = __atomic_load_n(&s_lvlp_trace_seq, __ATOMIC_RELAXED);
+    const uint32_t start = total > LVLP_TRACE_CAP ? total - LVLP_TRACE_CAP : 0u;
+    uint32_t n_out = 0u;
+    for (uint32_t n = start; n < total && n_out < max_items; n++) {
+        for (uint32_t k = 0; k < LVLP_TRACE_CAP; k++) {
+            if (s_lvlp_trace[k].seq == n + 1u) {
+                out[n_out].seq = s_lvlp_trace[k].seq;
+                out[n_out].t_ms = s_lvlp_trace[k].t_ms;
+                out[n_out].aux = s_lvlp_trace[k].aux;
+                out[n_out].type = s_lvlp_trace[k].type;
+                n_out++;
+                break;
+            }
+        }
+    }
+    return n_out;
+}
+
 static bool s_lp_active;     // 当前熄屏是否已启用底层低功耗路径
 static uint8_t s_lp_kind;    // 当前生效的低功耗类型（1=deep standby, 2=display off）
 static bool s_lp_fused;      // 出错熔断：本启动内退回纯黑层

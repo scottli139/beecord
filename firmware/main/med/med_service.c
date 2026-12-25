@@ -1522,6 +1522,47 @@ void med_service_get_status(med_service_status_t *out)
     svc_unlock();
 }
 
+void med_service_diag_copy_snapshot(med_service_diag_snapshot_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    svc_lock();
+    out->inited = s_svc.inited;
+    if (!s_svc.inited) {
+        svc_unlock();
+        return;
+    }
+    memcpy(out->local_date, s_svc.local_date, sizeof(out->local_date) - 1u);
+    out->local_date[sizeof(out->local_date) - 1u] = '\0';
+    out->time_valid = s_svc.time_valid;
+    out->time_suspect = s_svc.time_suspect;
+    out->last_save_ok = s_store.last_save_ok;
+    out->unsaved_count = s_svc.unsaved_count;
+    out->today_count = (s_svc.time_valid && s_svc.local_date[0] != '\0')
+                           ? med_store_today_count(&s_store, s_svc.local_date)
+                           : 0u;
+    out->plan = s_store.plan;
+    out->meta = s_store.meta;
+    const uint8_t rem_n = med_store_rem_count(&s_store);
+    out->rem_count = rem_n <= MED_STORE_REM_MAX ? rem_n : (uint8_t)MED_STORE_REM_MAX;
+    for (uint8_t i = 0; i < out->rem_count; ++i) {
+        const med_rem_entry_t *re = med_store_rem_at(&s_store, i);
+        if (re != NULL) {
+            out->rem[i] = *re;
+        }
+    }
+    uint32_t n_ev = 0u;
+    for (uint8_t sh = 0; sh < s_store.shard_count && n_ev < MED_STORE_MAX_EVENTS; ++sh) {
+        for (uint8_t i = 0; i < s_store.shard_event_count[sh] && n_ev < MED_STORE_MAX_EVENTS; ++i) {
+            out->events[n_ev++] = s_store.events[sh][i];
+        }
+    }
+    out->event_count = n_ev;
+    svc_unlock();
+}
+
 void med_service_clear_alert_pending(void)
 {
     if (!s_svc.inited) {

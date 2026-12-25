@@ -291,6 +291,64 @@ static void test_health_four_grades_and_noise_immunity(void)
     CHECK_EQ_INT(pwrw_health_eval(NULL), PWRW_HEALTH_UNKNOWN);
 }
 
+static void test_boot_time_label_local_days(void)
+{
+    char buf[32];
+    // 2026-12-25 12:00:00 UTC = 1798190400（2026-12-25 00:00:00 UTC = 1798156800 = 20812 * 86400）
+    const int64_t day0 = 20812LL * 86400LL;
+    CHECK(pwrw_format_boot_time_label(day0 + 8 * 3600 + 42 * 60, true, 99u,
+                                      day0 + 18 * 3600, true, buf, sizeof(buf)) > 0u);
+    CHECK(strcmp(buf, "今天 08:42") == 0);
+    pwrw_format_boot_time_label(day0 + 23 * 3600 + 59 * 60, true, 1u,
+                                day0 + 86400 + 60, true, buf, sizeof(buf));
+    CHECK(strcmp(buf, "昨天 23:59") == 0);
+    // 跨日边界：23:59:59 与次日 00:00:00 相差 1 秒也算昨天
+    pwrw_format_boot_time_label(day0 + 86399, true, 1u, day0 + 86400, true, buf, sizeof(buf));
+    CHECK(strcmp(buf, "昨天 23:59") == 0);
+    // 其他日期走 MM-DD HH:MM（2026-12-20 = day0 - 5*86400）
+    pwrw_format_boot_time_label(day0 - 5 * 86400 + 3600, true, 1u, day0, true, buf, sizeof(buf));
+    CHECK(strcmp(buf, "12-20 01:00") == 0);
+    // now RTC 无效时退化为 MM-DD HH:MM；boot RTC 无效回退 启动 #seq
+    pwrw_format_boot_time_label(day0 + 3661, true, 1u, 0, false, buf, sizeof(buf));
+    CHECK(strcmp(buf, "12-25 01:01") == 0);
+    pwrw_format_boot_time_label(-1, false, 391u, day0, true, buf, sizeof(buf));
+    CHECK(strcmp(buf, "启动 #391") == 0);
+    CHECK_EQ_INT(pwrw_format_boot_time_label(-1, false, 7u, day0, true, buf, 4u), 0u);
+    CHECK_EQ_INT(buf[0], '\0');
+}
+
+static void test_supply_kv_roundtrip_and_crc_reject(void)
+{
+    pwrw_supply_kv_t kv = {.vbus_present = true, .total_s = 7321u, .start_rtc_epoch_s = 1798190400LL};
+    uint8_t raw[PWRW_SUPPLY_KV_SIZE];
+    CHECK_EQ_INT(pwrw_supply_kv_encode(&kv, raw, sizeof(raw)), PWRW_SUPPLY_KV_SIZE);
+    pwrw_supply_kv_t dec;
+    memset(&dec, 0, sizeof(dec));
+    CHECK(pwrw_supply_kv_decode(raw, sizeof(raw), &dec));
+    CHECK(dec.vbus_present);
+    CHECK_EQ_INT(dec.total_s, 7321u);
+    CHECK(dec.start_rtc_epoch_s == 1798190400LL);
+
+    kv.vbus_present = false;
+    kv.total_s = 0u;
+    kv.start_rtc_epoch_s = -1;
+    CHECK_EQ_INT(pwrw_supply_kv_encode(&kv, raw, sizeof(raw)), PWRW_SUPPLY_KV_SIZE);
+    CHECK(pwrw_supply_kv_decode(raw, sizeof(raw), &dec));
+    CHECK(!dec.vbus_present);
+    CHECK_EQ_INT(dec.total_s, 0u);
+    CHECK_EQ_INT(dec.start_rtc_epoch_s, -1);
+
+    raw[5] ^= 0x40u;
+    CHECK(!pwrw_supply_kv_decode(raw, sizeof(raw), &dec));
+    raw[5] ^= 0x40u;
+    raw[3] |= 0x80u;
+    // flags 高位非 0 拒绝（同时 CRC 也会变，双重校验）
+    CHECK(!pwrw_supply_kv_decode(raw, sizeof(raw), &dec));
+    raw[3] &= 0x01u;
+    CHECK(!pwrw_supply_kv_decode(raw, sizeof(raw) - 1u, &dec));
+    CHECK_EQ_INT(pwrw_supply_kv_encode(&kv, raw, sizeof(raw) - 1u), 0u);
+}
+
 int main(void)
 {
     RUN_TEST(test_format_helpers_and_small_buffers);
@@ -298,5 +356,7 @@ int main(void)
     RUN_TEST(test_card_priorities_and_exact_strings);
     RUN_TEST(test_supply_timer_edges_persist_restore_wrap);
     RUN_TEST(test_health_four_grades_and_noise_immunity);
+    RUN_TEST(test_boot_time_label_local_days);
+    RUN_TEST(test_supply_kv_roundtrip_and_crc_reject);
     return test_report();
 }

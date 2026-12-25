@@ -50,6 +50,12 @@
 #ifdef BEECORD_HAS_MED
 #include "med_service.h"
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "sys/pwrw_bridge_esp.h"
+#include "sys/pwrw_export.h"
+#include "sys/pwrw_export_esp.h"
+#include "sys/pwrw_log_ring_esp.h"
+#endif
 
 static const char *TAG = "console";
 
@@ -1166,6 +1172,197 @@ static int diag_coredump_print(bool export_b64)
     return 0;
 }
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+static const char *cli_review_kind_name(pwrw_review_class_t cls)
+{
+    switch (cls) {
+    case PWRW_REVIEW_NORMAL: return "normal";
+    case PWRW_REVIEW_SW_RESET: return "sw_reset";
+    case PWRW_REVIEW_LOSS: return "loss";
+    case PWRW_REVIEW_LOWVOLT: return "lowvolt";
+    case PWRW_REVIEW_PANIC: return "panic";
+    case PWRW_REVIEW_USB: return "usb";
+    default: return "unknown";
+    }
+}
+
+static const char *cli_supply_mode_name(pwrw_supply_mode_t m)
+{
+    switch (m) {
+    case PWRW_SUPPLY_CHARGING: return "charging";
+    case PWRW_SUPPLY_USB_FULL: return "usb_full";
+    case PWRW_SUPPLY_USB_IDLE: return "usb_idle";
+    default: return "battery";
+    }
+}
+
+static int cmd_diag_pwrw(int argc, char **argv)
+{
+    if (argc >= 3 && strcmp(argv[2], "ack") == 0) {
+        pwrw_bridge_request_ack_review();
+        printf("pwrw review ack requested\n");
+        return 0;
+    }
+    static EXT_RAM_BSS_ATTR pwrw_bridge_snapshot_t s_cli_snap;
+    const bool have = pwrw_bridge_get_snapshot(&s_cli_snap);
+    printf("pwrw snap: valid=%d\n", have ? 1 : 0);
+    if (have) {
+        const power_axp_status_snapshot_t *p = &s_cli_snap.pwr;
+        printf("power: sampleOk=%d pctKnown=%d uiPct=%u rawPct=%u smoothPct=%u vbat=%umV chg=%d vbus=%d(vld=%d) bat=%d\n",
+               p->sample_ok ? 1 : 0, p->pct_known ? 1 : 0, (unsigned)p->ui_pct,
+               (unsigned)p->raw_pct, (unsigned)p->smoothed_pct, (unsigned)p->vbat_mv,
+               p->charging ? 1 : 0, p->vbus_present ? 1 : 0, p->vbus_valid ? 1 : 0,
+               p->battery_present ? 1 : 0);
+        printf("sample: ageMs=%" PRId32 " readOk=%" PRIu32 " readErrs=%" PRIu32 " consecErr=%" PRIu32
+               " diagValid=%d diagAgeMs=%" PRId32 " diagSeq=%" PRIu32 "\n",
+               p->sample_age_ms == UINT32_MAX ? (int32_t)-1 : (int32_t)p->sample_age_ms, p->read_ok,
+               p->read_errs, p->consec_sample_errs, p->diag_valid ? 1 : 0,
+               p->diag_age_ms == UINT32_MAX ? (int32_t)-1 : (int32_t)p->diag_age_ms, p->diag_seq);
+        printf("supply: mode=%s(%d) vbusPresent=%d intervalS=%" PRIu32 " restored=%d startRtc=%" PRId64
+               " health=%d lowPct=%d vlow=%d lowTrack=%d\n",
+               cli_supply_mode_name(s_cli_snap.supply_mode), (int)s_cli_snap.supply_mode,
+               s_cli_snap.supply_in.vbus_present ? 1 : 0, s_cli_snap.interval_duration_s,
+               s_cli_snap.interval_restored ? 1 : 0, s_cli_snap.interval_start_rtc_epoch_s,
+               (int)s_cli_snap.health, p->low_pct_confirmed ? 1 : 0, p->vlow_confirmed ? 1 : 0,
+               p->low_track ? 1 : 0);
+        printf("guard: rails=%" PRIu32 "/%" PRIu32 "/%" PRIu32 " adcRep=%" PRIu32 "/%" PRIu32
+               " i2c=%" PRIu32 "/%" PRIu32 "/%" PRIu32 "\n",
+               p->rail_drift_events, p->rail_fix_ok, p->rail_fix_fail, p->adc_repair_count,
+               p->adc_repair_fails_total, p->i2c_first_err, p->i2c_recover_ok, p->i2c_resync_fail);
+        printf("review: ready=%d kind=%s seq=%" PRIu32 " ack=%" PRIu32 " unread=%d expectedOff=%d"
+               " aligned=%d preVbat=%u prePct=%u coredump=%d label=%s\n",
+               s_cli_snap.review_ready ? 1 : 0,
+               cli_review_kind_name(s_cli_snap.review_res.cls), s_cli_snap.review_in.seq,
+               s_cli_snap.review_ack_seq, s_cli_snap.has_unread_review ? 1 : 0,
+               s_cli_snap.review_in.expected_manual_poweroff ? 1 : 0,
+               s_cli_snap.review_res.has_aligned_pre_power ? 1 : 0,
+               (unsigned)s_cli_snap.review_res.pre_vbat_mv, (unsigned)s_cli_snap.review_res.pre_pct,
+               s_cli_snap.review_in.coredump_present ? 1 : 0, s_cli_snap.review_in.time_label);
+        for (uint32_t i = 0u; i < s_cli_snap.recent_count && i < PWRW_BRIDGE_RECENT_CAP; ++i) {
+            const pwrw_recent_boot_t *r = &s_cli_snap.recent[i];
+            printf("recent[%lu]: seq=%" PRIu32 " rst=%u time=\"%s\" type=\"%s\" detail=%d\n",
+                   (unsigned long)i, r->seq, (unsigned)r->reset_reason, r->time_label,
+                   r->type_label, r->detail_available ? 1 : 0);
+        }
+        printf("biz: rec=%d ota=%d dl=%d fmt=%d sd=%d metro=%d pslog=%d lines=%" PRIu32
+               " gen=%" PRIu32 " stop=%d\n",
+               s_cli_snap.rec_busy ? 1 : 0, s_cli_snap.ota_busy ? 1 : 0,
+               s_cli_snap.ble_dl_busy ? 1 : 0, s_cli_snap.format_busy ? 1 : 0,
+               s_cli_snap.sd_mounted ? 1 : 0, s_cli_snap.metronome_running ? 1 : 0,
+               s_cli_snap.pslog_running ? 1 : 0, power_axp_pslog_lines_written(),
+               power_axp_pslog_generation(), (int)power_axp_pslog_stop_reason());
+        printf("logRing: en=%d cap=%" PRIu32 " used=%" PRIu32 " dropped=%" PRIu64 " isrSkip=%" PRIu32 "\n",
+               s_cli_snap.log_ring.enabled ? 1 : 0, s_cli_snap.log_ring.capacity_bytes,
+               s_cli_snap.log_ring.used_bytes, (unsigned long long)s_cli_snap.log_ring.dropped_bytes,
+               s_cli_snap.log_ring.isr_skipped_count);
+    }
+
+    pwrw_export_status_t est;
+    pwrw_export_esp_get_status(&est);
+    printf("export: st=%d(%s) gate=%s done=%" PRIu32 "/%" PRIu32 " data=%" PRIu32 "/%" PRIu32
+           " manifest=%d redact=%d stalled=%d durMs=%" PRIu32 " stallMs=%" PRIu32 " hwmb=%" PRIu32 "\n",
+           est.state, pwrw_export_state_name(est.state), pwrw_export_gate_name(est.block_gate),
+           est.files_done, est.files_total, est.files_succeeded_data, est.files_expected_data,
+           est.manifest_written ? 1 : 0, est.redact_names ? 1 : 0, est.stalled ? 1 : 0,
+           est.duration_ms, est.stall_ms, est.worker_stack_hwm_bytes);
+    printf("exportDir: name=\"%s\" path=\"%s\" lastErr=%" PRId32 " startMs=%" PRIu32 " endMs=%" PRIu32 "\n",
+           est.dir_name, est.dir_path, est.last_error, est.start_uptime_ms, est.end_uptime_ms);
+    return have ? 0 : 1;
+}
+
+static int cmd_diag_exportsd(int argc, char **argv)
+{
+    if (argc >= 3 && strcmp(argv[2], "cancel") == 0) {
+        pwrw_export_request_cancel();
+        printf("exportsd cancel requested\n");
+        return 0;
+    }
+    bool redact = true;
+    if (argc >= 3) {
+        if (strcmp(argv[2], "full") == 0) {
+            redact = false;
+        } else if (strcmp(argv[2], "redact") != 0) {
+            printf("Usage: diag exportsd [redact|full|cancel]  (default redact; serial status: diag pwrw)\n");
+            return 1;
+        }
+    }
+    const pwrw_export_gate_t gate = pwrw_export_request_start(redact);
+    printf("exportsd request: gate=%s redact=%d\n", pwrw_export_gate_name(gate), redact ? 1 : 0);
+    return gate == PWRW_EXPORT_GATE_OK ? 0 : 1;
+}
+
+static int cmd_diag_exportread(int argc, char **argv)
+{
+    if (argc < 3 || argv[2] == NULL || argv[3] == NULL ||
+        !pwrw_export_is_allowed_bundle_file(argv[2], argv[3])) {
+        printf("Usage: diag exportread <DIAG_dir> <allowed_file> (strict whitelist)\n");
+        return 1;
+    }
+    if (pwrw_export_is_running()) {
+        printf("export still running, wait until done before exportread\n");
+        return 1;
+    }
+    char full[160];
+    snprintf(full, sizeof(full), "%s/%s/%s", BOARD_SD_MOUNT_POINT, argv[2], argv[3]);
+    struct stat st;
+    if (stat(full, &st) != 0 || st.st_size < 0) {
+        printf("bundle file not found: %s\n", full);
+        return 1;
+    }
+    FILE *f = fopen(full, "rb");
+    if (f == NULL) {
+        printf("bundle fopen failed: %s\n", full);
+        return 1;
+    }
+    const long size = (long)st.st_size;
+    printf("-----BEGIN %s size=%ld send=%ld-----\n", argv[3], size, size);
+    fflush(stdout);
+
+    static uint8_t s_er_raw[GET_CHUNK_RAW];
+    static uint8_t s_er_b64[GET_B64_LINE];
+    long sent = 0;
+    while (sent < size) {
+        size_t want = (size_t)(size - sent);
+        if (want > sizeof(s_er_raw)) {
+            want = sizeof(s_er_raw);
+        }
+        const size_t n = fread(s_er_raw, 1, want, f);
+        if (n == 0u) {
+            break;
+        }
+        b64_encode(s_er_raw, n, (char *)s_er_b64);
+        const size_t olen = 4u * ((n + 2u) / 3u);
+        fwrite(s_er_b64, 1, olen, stdout);
+        fputc('\n', stdout);
+        fflush(stdout);
+        sent += (long)n;
+    }
+    fclose(f);
+    printf("-----END %s sent=%ld-----\n", argv[3], sent);
+    fflush(stdout);
+    return sent == size ? 0 : 1;
+}
+
+static int cmd_pwrw_top(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        return cmd_diag_pwrw(2, argv);
+    }
+    if (strcmp(argv[1], "ack") == 0) {
+        pwrw_bridge_request_ack_review();
+        printf("pwrw review ack requested\n");
+        return 0;
+    }
+    if (strcmp(argv[1], "refresh") == 0) {
+        pwrw_bridge_request_refresh();
+        printf("pwrw refresh requested\n");
+        return 0;
+    }
+    printf("Usage: pwrw [status|ack|refresh]\n");
+    return 1;
+}
+#endif // BEECORD_HAS_PWR_WIDGET
+
 static int cmd_diag(int argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "history") == 0) {
@@ -1190,6 +1387,17 @@ static int cmd_diag(int argc, char **argv)
     if (strcmp(argv[1], "coredump") == 0) {
         return diag_coredump_print(argc >= 3 && strcmp(argv[2], "base64") == 0);
     }
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (strcmp(argv[1], "pwrw") == 0) {
+        return cmd_diag_pwrw(argc, argv);
+    }
+    if (strcmp(argv[1], "exportsd") == 0) {
+        return cmd_diag_exportsd(argc, argv);
+    }
+    if (strcmp(argv[1], "exportread") == 0) {
+        return cmd_diag_exportread(argc, argv);
+    }
+#endif
 #if defined(BEECORD_DIAG_TEST_COMMANDS)
     if (strcmp(argv[1], "clear") == 0) {
         return diag_history_clear() == 0 ? 0 : 1;
@@ -1228,6 +1436,12 @@ static int cmd_diag(int argc, char **argv)
            "  diag flush               主动保存当前电源现场\n"
            "  diag coredump            查看崩溃转储摘要\n"
            "  diag coredump base64     导出崩溃转储\n");
+#ifdef BEECORD_HAS_PWR_WIDGET
+    printf("  diag pwrw [ack]          W2 电源/复盘/导出状态快照或复盘确认\n"
+           "  diag exportsd [redact|full|cancel]  后台全量诊断导出 TF 卡（默认药名剂量脱敏）\n"
+           "  diag exportread <DIAG_dir> <file>   白名单子目录文件 base64 拉取\n"
+           "  pwrw [status|ack|refresh] W2 只读快照 / 复盘确认 / 异步补采请求\n");
+#endif
     return 1;
 }
 
@@ -1493,6 +1707,15 @@ esp_err_t console_cmd_start_repl(void)
         .func = &cmd_med,
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&med_cmd), TAG, "register med failed");
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    const esp_console_cmd_t pwrw_cmd = {
+        .command = "pwrw",
+        .help = "W2 电源诊断灰度状态（只读快照 / ack / refresh）",
+        .hint = "[status|ack|refresh]",
+        .func = &cmd_pwrw_top,
+    };
+    ESP_RETURN_ON_ERROR(esp_console_cmd_register(&pwrw_cmd), TAG, "register pwrw failed");
 #endif
 
     ESP_RETURN_ON_ERROR(esp_console_start_repl(repl), TAG, "repl start failed");

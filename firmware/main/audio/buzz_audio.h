@@ -84,6 +84,15 @@ typedef struct {
 void buzz_audio_get_diag(buzz_audio_diag_t *out);
 void buzz_audio_dump_mic_events(void);
 
+// 麦事件只读拷贝（kind: 1=CLOSE_B 2=CLOSE_E 3=OPEN_B 4=OPEN_OK 5=OPEN_FAIL），按 seq 升序，返回条数。
+typedef struct {
+    uint32_t seq;
+    uint32_t t_ms;
+    uint8_t kind;
+} buzz_audio_mic_event_t;
+
+uint32_t buzz_audio_copy_mic_events(buzz_audio_mic_event_t *out, uint32_t max_items);
+
 #ifdef __cplusplus
 }
 #endif

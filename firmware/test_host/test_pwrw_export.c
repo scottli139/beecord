@@ -263,6 +263,40 @@ static void test_manifest_sha_separation_warnings_and_json_file(void)
     }
 }
 
+static void test_export_gate_truth_table(void)
+{
+    pwrw_export_gate_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.sd_mounted = true;
+    in.sd_free_bytes = 64u * 1024u * 1024u;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_OK);
+
+    in.pslog_running = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_PSLOG_RUNNING);
+    in.sd_free_bytes = PWRW_EXPORT_MIN_FREE_BYTES - 1u;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_LOW_SPACE);
+    in.sd_free_bytes = PWRW_EXPORT_MIN_FREE_BYTES;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_PSLOG_RUNNING);
+    in.pslog_running = false;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_OK);
+
+    in.dl_busy = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_DL_BUSY);
+    in.ota_busy = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_OTA_BUSY);
+    in.rec_busy = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_REC_BUSY);
+    in.sd_mounted = false;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_NO_SD);
+    in.format_busy = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_FORMAT_BUSY);
+    in.export_running = true;
+    CHECK_EQ_INT(pwrw_export_gate_check(&in), PWRW_EXPORT_GATE_EXPORT_RUNNING);
+    CHECK_EQ_INT(pwrw_export_gate_check(NULL), PWRW_EXPORT_GATE_NO_SD);
+    CHECK(strcmp(pwrw_export_gate_name(PWRW_EXPORT_GATE_OK), "ok") == 0);
+    CHECK(strcmp(pwrw_export_gate_name(PWRW_EXPORT_GATE_REC_BUSY), "rec_busy") == 0);
+}
+
 int main(void)
 {
     RUN_TEST(test_crc32_known_vectors_and_streaming);
@@ -270,5 +304,6 @@ int main(void)
     RUN_TEST(test_whitelists_and_dirnames);
     RUN_TEST(test_manifest_counts_and_auto_status);
     RUN_TEST(test_manifest_sha_separation_warnings_and_json_file);
+    RUN_TEST(test_export_gate_truth_table);
     return test_report();
 }

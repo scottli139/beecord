@@ -36,6 +36,9 @@
 #ifdef BEECORD_HAS_MED
 #include "med/med_service.h"
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "sys/pwrw_bridge_esp.h"
+#endif
 
 static const char *TAG = "power";
 
@@ -80,6 +83,21 @@ static bool s_battery_present;
 static esp_err_t s_last_sample_err = ESP_ERR_INVALID_STATE;
 static diag_pmic_config_t s_boot_config;
 static bool s_boot_config_valid;
+
+#ifdef BEECORD_HAS_PWR_WIDGET
+// 只读状态缓存：写方仅 power_poll_task（含其调用的 sample_once/do_adc_repair），读者短临界区拷贝。
+static portMUX_TYPE s_pwr_cache_mux = portMUX_INITIALIZER_UNLOCKED;
+static power_axp_status_snapshot_t s_pwr_cache;
+static uint32_t s_consec_sample_errs;
+static uint32_t s_adc_repair_count;
+static uint32_t s_adc_repair_fails_total;
+static volatile bool s_diag_refresh_pending;
+
+#define PWRW_DIAG_REFRESH_COOLDOWN_MS 10000u
+
+static void cache_diag_store(const diag_power_sample_t *sample, esp_err_t err);
+static void cache_1hz_store(esp_err_t sample_ret, const power_guard_out_t *gout);
+#endif // BEECORD_HAS_PWR_WIDGET
 
 // 寄存器读：先写 reg 地址再读（新驱动单 API 完成 restart）
 static esp_err_t sample_once(void);
@@ -349,6 +367,14 @@ static bool do_adc_repair(const diag_power_sample_t *pre_sample, uint32_t now_s)
     bool wrote_any = false;
     const esp_err_t err = repair_adc_config(&ok_all, &wrote_any);
     power_guard_note_repair_result(&s_guard, now_s, ok_all);
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (ok_all && wrote_any) {
+        __atomic_add_fetch(&s_adc_repair_count, 1u, __ATOMIC_RELAXED);
+    }
+    if (!ok_all) {
+        __atomic_add_fetch(&s_adc_repair_fails_total, 1u, __ATOMIC_RELAXED);
+    }
+#endif
 
     (void)sample_once(); // 刷新基础电压/电量缓存（内部仅接纳有效值）
     diag_power_sample_t after;
@@ -464,10 +490,10 @@ esp_err_t power_axp_debug_read_regs(uint8_t reg, uint8_t *buf, uint32_t len)
     return read_regs(reg, buf, len);
 }
 
+static uint32_t s_next_rail_check_s;
 static uint32_t s_rail_drift_events;
 static uint32_t s_rail_fix_ok;
 static uint32_t s_rail_fix_fail;
-static uint32_t s_next_rail_check_s;
 
 // DCDC 配置守护：读 0x80..0x85 与干净基线比对；发现差异须隔 20ms 二次读值完全一致且 STATUS1 正常
 // 才认定为真实漂移（排除 I2C 读毛刺/指针错位）。恢复时只写差异项并逐项读回校验、任一步失败即停。
@@ -665,11 +691,15 @@ int power_axp_mon_stop(void)
 
 static TaskHandle_t s_pslog_task_handle;
 static volatile bool s_pslog_stop_req;
+static volatile bool s_pslog_running;
 static FILE *s_pslog_file;
 static uint32_t s_pslog_lines;
 static uint32_t s_pslog_duration_ms;
+static uint32_t s_pslog_generation;
+static power_axp_pslog_stop_reason_t s_pslog_stop_reason;
 static char s_pslog_name[24];
 static bool s_slog_prev_med_suppress;
+static bool s_pslog_did_suppress;
 
 #ifdef BEECORD_HAS_MED
 static bool slog_med_suppress_get(void)
@@ -691,20 +721,30 @@ static void slog_med_suppress_set(bool on)
 }
 #endif
 
+static bool pslog_flush_check(FILE *f)
+{
+    if (fflush(f) != 0 || ferror(f)) {
+        return false;
+    }
+    return fsync(fileno(f)) == 0;
+}
+
 static void pwr_slog_task(void *arg)
 {
     (void)arg;
     FILE *f = s_pslog_file;
     const uint32_t duration_ms = s_pslog_duration_ms;
+    bool io_err = false;
     if (f != NULL) {
-        fprintf(f, "t_ms,up_ms,st1,st2,vbat_mv,vbus_mv,vsys_mv,reg34,scr_off,err\n");
-        fflush(f);
-        (void)fsync(fileno(f));
+        if (fprintf(f, "t_ms,up_ms,st1,st2,vbat_mv,vbus_mv,vsys_mv,reg34,scr_off,err\n") < 0 ||
+            !pslog_flush_check(f)) {
+            io_err = true;
+        }
     }
     const int64_t start_us = esp_timer_get_time();
     const TickType_t step_ticks = pdMS_TO_TICKS(1000u) > 0u ? pdMS_TO_TICKS(1000u) : 1u;
     TickType_t next_wake = xTaskGetTickCount();
-    while (f != NULL && !s_pslog_stop_req &&
+    while (f != NULL && !io_err && !s_pslog_stop_req &&
            (uint32_t)((esp_timer_get_time() - start_us) / 1000LL) < duration_ms) {
         uint8_t adc[10] = { 0 };
         uint8_t st[2] = { 0xFFu, 0xFFu };
@@ -719,19 +759,32 @@ static void pwr_slog_task(void *arg)
             (uint32_t)(((uint16_t)(adc[6] & 0x3Fu) << 8) | adc[7]) : 0u;
         const uint32_t t_ms = (uint32_t)((esp_timer_get_time() - start_us) / 1000LL);
         const uint32_t up_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
-        fprintf(f, "%" PRIu32 ",%" PRIu32 ",%02X,%02X,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%02X,%u,%u\n",
-                t_ms, up_ms, st[0], st[1], vbat, vbus, vsys, adc[0],
-                (unsigned)(screen_pwr_is_off() ? 1u : 0u), err_mask);
-        fflush(f);
-        (void)fsync(fileno(f));
-        s_pslog_lines++;
+        if (fprintf(f, "%" PRIu32 ",%" PRIu32 ",%02X,%02X,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%02X,%u,%u\n",
+                    t_ms, up_ms, st[0], st[1], vbat, vbus, vsys, adc[0],
+                    (unsigned)(screen_pwr_is_off() ? 1u : 0u), err_mask) < 0 ||
+            !pslog_flush_check(f)) {
+            io_err = true;
+            break;
+        }
+        __atomic_add_fetch(&s_pslog_lines, 1u, __ATOMIC_RELAXED);
         vTaskDelayUntil(&next_wake, step_ticks);
     }
     if (f != NULL) {
         fclose(f);
     }
-    slog_med_suppress_set(s_slog_prev_med_suppress);
+    if (s_pslog_did_suppress) {
+        slog_med_suppress_set(s_slog_prev_med_suppress);
+        s_pslog_did_suppress = false;
+    }
     s_pslog_file = NULL;
+    power_axp_pslog_stop_reason_t reason = POWER_AXP_PSLOG_STOP_DURATION;
+    if (io_err) {
+        reason = POWER_AXP_PSLOG_STOP_IO_ERROR;
+    } else if (s_pslog_stop_req) {
+        reason = POWER_AXP_PSLOG_STOP_REQUESTED;
+    }
+    __atomic_store_n(&s_pslog_stop_reason, (int)reason, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_pslog_running, false, __ATOMIC_RELEASE);
     printf("PSLOG_DONE name=%s lines=%lu\n", s_pslog_name, (unsigned long)s_pslog_lines);
     fflush(stdout);
     s_pslog_task_handle = NULL;
@@ -739,6 +792,11 @@ static void pwr_slog_task(void *arg)
 }
 
 int power_axp_pslog_start(const char *name, uint32_t duration_s)
+{
+    return power_axp_pslog_start_ex(name, duration_s, true);
+}
+
+int power_axp_pslog_start_ex(const char *name, uint32_t duration_s, bool suppress_med)
 {
     if (name == NULL) {
         return 1;
@@ -761,7 +819,7 @@ int power_axp_pslog_start(const char *name, uint32_t duration_s)
         printf("slog duration must be 10..1200 s\n");
         return 1;
     }
-    if (s_pslog_task_handle != NULL) {
+    if (s_pslog_task_handle != NULL || __atomic_load_n(&s_pslog_running, __ATOMIC_ACQUIRE)) {
         printf("slog already running\n");
         return 1;
     }
@@ -776,22 +834,34 @@ int power_axp_pslog_start(const char *name, uint32_t duration_s)
     s_pslog_duration_ms = duration_s * 1000u;
     s_pslog_lines = 0u;
     s_pslog_stop_req = false;
+    __atomic_store_n(&s_pslog_stop_reason, (int)POWER_AXP_PSLOG_STOP_NONE, __ATOMIC_RELAXED);
     memset(s_pslog_name, 0, sizeof(s_pslog_name));
     memcpy(s_pslog_name, name, len);
-    s_slog_prev_med_suppress = slog_med_suppress_get();
-    slog_med_suppress_set(true);
+    if (suppress_med) {
+        s_slog_prev_med_suppress = slog_med_suppress_get();
+        slog_med_suppress_set(true);
+        s_pslog_did_suppress = true;
+    } else {
+        s_pslog_did_suppress = false;
+    }
+    __atomic_store_n(&s_pslog_running, true, __ATOMIC_RELEASE);
     // 栈在内部 SRAM（xTaskCreate 默认），写 FATFS/SDMMC 不关闭内部 SPI flash cache
     if (xTaskCreate(pwr_slog_task, "pwr_slog", 6144u, NULL, tskIDLE_PRIORITY + 1u,
                     &s_pslog_task_handle) != pdPASS) {
-        slog_med_suppress_set(s_slog_prev_med_suppress);
+        __atomic_store_n(&s_pslog_running, false, __ATOMIC_RELEASE);
+        if (s_pslog_did_suppress) {
+            slog_med_suppress_set(s_slog_prev_med_suppress);
+            s_pslog_did_suppress = false;
+        }
         fclose(f);
         s_pslog_file = NULL;
         s_pslog_task_handle = NULL;
         printf("slog task create failed\n");
         return 1;
     }
-    printf("slog started file=%s period=1s duration=%lu s med_suppress=1(RAM)\n", path,
-           (unsigned long)duration_s);
+    __atomic_add_fetch(&s_pslog_generation, 1u, __ATOMIC_RELAXED);
+    printf("slog started file=%s period=1s duration=%lu s med_suppress=%d(RAM)\n", path,
+           (unsigned long)duration_s, suppress_med ? 1 : 0);
     return 0;
 }
 
@@ -808,8 +878,40 @@ int power_axp_pslog_stop(void)
 
 void power_axp_pslog_status(void)
 {
-    printf("slog running=%d lines=%lu name=%s\n", s_pslog_task_handle != NULL ? 1 : 0,
-           (unsigned long)s_pslog_lines, s_pslog_name);
+    printf("slog running=%d lines=%lu name=%s\n", power_axp_pslog_running() ? 1 : 0,
+           (unsigned long)__atomic_load_n(&s_pslog_lines, __ATOMIC_RELAXED), s_pslog_name);
+}
+
+bool power_axp_pslog_running(void)
+{
+    return __atomic_load_n(&s_pslog_running, __ATOMIC_ACQUIRE);
+}
+
+uint32_t power_axp_pslog_lines_written(void)
+{
+    return __atomic_load_n(&s_pslog_lines, __ATOMIC_RELAXED);
+}
+
+uint32_t power_axp_pslog_generation(void)
+{
+    return __atomic_load_n(&s_pslog_generation, __ATOMIC_RELAXED);
+}
+
+power_axp_pslog_stop_reason_t power_axp_pslog_stop_reason(void)
+{
+    return (power_axp_pslog_stop_reason_t)__atomic_load_n(&s_pslog_stop_reason, __ATOMIC_RELAXED);
+}
+
+void power_axp_pslog_get_name(char *out, uint32_t cap)
+{
+    if (out == NULL || cap == 0u) {
+        return;
+    }
+    uint32_t i = 0u;
+    for (; i + 1u < cap && s_pslog_name[i] != '\0'; ++i) {
+        out[i] = s_pslog_name[i];
+    }
+    out[i] = '\0';
 }
 
 int power_axp_key_trace(uint32_t duration_ms)
@@ -965,6 +1067,12 @@ static esp_err_t sample_once(void)
     vTaskDelay(pdMS_TO_TICKS(10));
     ESP_RETURN_ON_ERROR(read_regs(REG_PERCENT, &pct, 1), TAG, "read PERCENT");
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+    portENTER_CRITICAL(&s_pwr_cache_mux);
+    s_pwr_cache.vbus_present = (st1 & 0x20u) != 0u;
+    s_pwr_cache.vbus_valid = true;
+    portEXIT_CRITICAL(&s_pwr_cache_mux);
+#endif
     s_battery_present = (st1 & 0x08u) != 0u;
     if (!s_battery_present) {
         return ESP_ERR_NOT_FOUND; // STATUS1 bit3 电池不在位：按无效样本处理
@@ -1012,6 +1120,9 @@ static void power_poll_task(void *arg)
         s_last_sample_err = sample_ret;
         if (sample_ret != ESP_OK) {
             s_read_errs++;
+#ifdef BEECORD_HAS_PWR_WIDGET
+            s_consec_sample_errs++;
+#endif
             if (s_read_errs % FAIL_LOG_EVERY == 1u) {
                 ESP_LOGW(TAG, "AXP read failed %" PRIu32 " times（共 %" PRIu32
                              " 次），跳过本次采样",
@@ -1019,6 +1130,9 @@ static void power_poll_task(void *arg)
             }
         } else {
             s_read_ok++;
+#ifdef BEECORD_HAS_PWR_WIDGET
+            s_consec_sample_errs = 0u;
+#endif
         }
 
         const uint32_t now_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
@@ -1036,10 +1150,21 @@ static void power_poll_task(void *arg)
             ui_msg_post(&msg); // 队列满丢弃：1Hz 低采样，下一拍自然恢复
         }
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+        cache_1hz_store(sample_ret, &gout);
+#endif
+
         diag_power_sample_t sample;
         bool have_sample = false;
+#ifdef BEECORD_HAS_PWR_WIDGET
+        esp_err_t diag_err = ESP_OK;
+#endif
         if ((gout.actions & POWER_GUARD_ACT_SAMPLE) != 0u) {
+#ifdef BEECORD_HAS_PWR_WIDGET
+            diag_err = power_axp_diag_sample(&sample);
+#else
             (void)power_axp_diag_sample(&sample);
+#endif
             have_sample = true;
         }
 
@@ -1073,11 +1198,33 @@ static void power_poll_task(void *arg)
                 ESP_LOGW(TAG, "PWR IRQ enable lost (%02X), schedule reconfig", sample.irq_enable[1]);
             }
         }
+#ifdef BEECORD_HAS_PWR_WIDGET
+        if (have_sample) {
+            __atomic_store_n(&s_diag_refresh_pending, false, __ATOMIC_RELAXED);
+            diag_esp_fill_power_sample(&sample);
+            cache_diag_store(&sample, diag_err);
+        } else if (__atomic_exchange_n(&s_diag_refresh_pending, false, __ATOMIC_RELAXED)) {
+            const uint32_t ref_now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+            const uint32_t ref_age_ms = s_pwr_cache.diag_valid
+                                            ? (uint32_t)(ref_now_ms - s_pwr_cache.diag_uptime_ms)
+                                            : UINT32_MAX;
+            if (ref_age_ms >= PWRW_DIAG_REFRESH_COOLDOWN_MS) {
+                diag_power_sample_t ref_sample;
+                const esp_err_t ref_err = power_axp_diag_sample(&ref_sample);
+                diag_esp_fill_power_sample(&ref_sample);
+                cache_diag_store(&ref_sample, ref_err);
+            }
+        }
+#endif
         // 麦空闲关/开的 ES7210 I2C 序列放在本轮 PMIC 采样/守护/落盘完成之后执行，避免 ES7210
         // 电源/时钟切换窗口紧贴本任务下一笔 PMIC 读；发生切换后给共享总线 60ms 静置恢复窗口。
         if (lpm_service_mic_actuator_tick()) {
             vTaskDelay(pdMS_TO_TICKS(60));
         }
+#ifdef BEECORD_HAS_PWR_WIDGET
+        // W2 只读快照桥 1Hz 发布与 NVS 小 KV 持久化（本任务内部 SRAM 栈上下文）
+        pwrw_bridge_tick_1hz();
+#endif
     }
 }
 
@@ -1188,3 +1335,82 @@ void power_axp_get_debug(float *vbat_mv, uint8_t *raw_pct, uint8_t *smoothed_pct
         *read_errs = s_read_errs;
     }
 }
+
+#ifdef BEECORD_HAS_PWR_WIDGET
+static void cache_diag_store(const diag_power_sample_t *sample, esp_err_t err)
+{
+    if (sample == NULL) {
+        return;
+    }
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    portENTER_CRITICAL(&s_pwr_cache_mux);
+    s_pwr_cache.diag = *sample;
+    s_pwr_cache.diag_valid = true;
+    s_pwr_cache.diag_uptime_ms = now_ms;
+    s_pwr_cache.diag_seq++;
+    s_pwr_cache.diag_last_err = (int32_t)err;
+    portEXIT_CRITICAL(&s_pwr_cache_mux);
+}
+
+static void cache_1hz_store(esp_err_t sample_ret, const power_guard_out_t *gout)
+{
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    const uint32_t rail_drift = __atomic_load_n(&s_rail_drift_events, __ATOMIC_RELAXED);
+    const uint32_t rail_ok = __atomic_load_n(&s_rail_fix_ok, __ATOMIC_RELAXED);
+    const uint32_t rail_fail = __atomic_load_n(&s_rail_fix_fail, __ATOMIC_RELAXED);
+    const uint32_t adc_rep = __atomic_load_n(&s_adc_repair_count, __ATOMIC_RELAXED);
+    const uint32_t adc_fail = __atomic_load_n(&s_adc_repair_fails_total, __ATOMIC_RELAXED);
+    uint32_t i2c_d[3] = { 0 };
+    power_axp_get_i2c_diag(i2c_d);
+    portENTER_CRITICAL(&s_pwr_cache_mux);
+    s_pwr_cache.sample_ok = (sample_ret == ESP_OK);
+    s_pwr_cache.sample_uptime_ms = now_ms;
+    s_pwr_cache.vbat_mv = (uint16_t)(s_vbat_mv > 0.0f ? (s_vbat_mv + 0.5f) : 0.0f);
+    s_pwr_cache.last_raw_vbat_mv = s_last_vbat_mv;
+    s_pwr_cache.last_reg34 = s_last_reg34;
+    s_pwr_cache.raw_pct = s_raw_pct;
+    s_pwr_cache.ui_pct = gout->ui_pct;
+    s_pwr_cache.smoothed_pct = power_display_pct(&s_guard.power);
+    s_pwr_cache.pct_known = (gout->ui_pct != POWER_PCT_UNKNOWN);
+    s_pwr_cache.charging = s_charging;
+    s_pwr_cache.battery_present = s_battery_present;
+    s_pwr_cache.read_ok = s_read_ok;
+    s_pwr_cache.read_errs = s_read_errs;
+    s_pwr_cache.consec_sample_errs = s_consec_sample_errs;
+    s_pwr_cache.low_pct_confirmed = power_is_low(&s_guard.power);
+    s_pwr_cache.vlow_confirmed = s_guard.vlow_confirmed;
+    s_pwr_cache.low_track = s_guard.low_track;
+    s_pwr_cache.low_count = s_guard.power.low_count;
+    s_pwr_cache.rail_drift_events = rail_drift;
+    s_pwr_cache.rail_fix_ok = rail_ok;
+    s_pwr_cache.rail_fix_fail = rail_fail;
+    s_pwr_cache.adc_repair_count = adc_rep;
+    s_pwr_cache.adc_repair_fails_total = adc_fail;
+    s_pwr_cache.i2c_first_err = i2c_d[0];
+    s_pwr_cache.i2c_recover_ok = i2c_d[1];
+    s_pwr_cache.i2c_resync_fail = i2c_d[2];
+    portEXIT_CRITICAL(&s_pwr_cache_mux);
+}
+
+void power_axp_get_status_snapshot(power_axp_status_snapshot_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    portENTER_CRITICAL(&s_pwr_cache_mux);
+    *out = s_pwr_cache;
+    portEXIT_CRITICAL(&s_pwr_cache_mux);
+    out->sample_age_ms = out->sample_uptime_ms != 0u ? (uint32_t)(now_ms - out->sample_uptime_ms)
+                                                    : UINT32_MAX;
+    out->diag_age_ms = out->diag_valid ? (uint32_t)(now_ms - out->diag_uptime_ms) : UINT32_MAX;
+}
+
+void power_axp_request_diag_sample_refresh(void)
+{
+    __atomic_store_n(&s_diag_refresh_pending, true, __ATOMIC_RELEASE);
+    if (s_power_task_handle != NULL) {
+        xTaskNotifyGive(s_power_task_handle);
+    }
+}
+#endif // BEECORD_HAS_PWR_WIDGET

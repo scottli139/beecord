@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "sdkconfig.h"
 #include "board.h"
@@ -338,6 +339,31 @@ lpm_policy_out_t lpm_service_refresh(void)
     apply_policy_side_effects_locked(&s_last_out);
     policy_unlock();
     return out;
+}
+
+void lpm_service_get_diag(lpm_service_diag_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    policy_lock();
+    out->req_mode = s_req_mode;
+    out->eff_mask = s_last_out.mask;
+    out->cap_mask = exec_cap_mask();
+    out->state = (int)s_last_out.state;
+    out->want_lvgl_pause = s_last_out.want_lvgl_pause;
+    out->mic_allow_idle_close = s_last_out.mic_allow_idle_close;
+    out->hold_cpu_freq_max = s_last_out.hold_cpu_freq_max;
+    out->hold_no_light_sleep = s_last_out.hold_no_light_sleep;
+    out->pm_tickless_active = s_last_out.pm_tickless_active;
+    out->pm_tickless_compiled = s_last_in.pm_tickless_compiled;
+    out->mic_idle_fused = s_policy.mic_idle_fused;
+    out->mic_consec_fail = s_policy.mic_consec_fail;
+    out->pm_min_freq_target = s_pm_min_freq_target;
+    out->pm_cfg_err_cnt = s_pm_cfg_err_cnt;
+    out->pm_lock_err_cnt = s_pm_lock_err_cnt;
+    policy_unlock();
 }
 
 void lpm_service_print_summary(void)

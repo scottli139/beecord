@@ -122,6 +122,28 @@ static void mic_ev_push(uint8_t kind)
     s_mic_ev_seq[slot] = n + 1u;
 }
 
+uint32_t buzz_audio_copy_mic_events(buzz_audio_mic_event_t *out, uint32_t max_items)
+{
+    if (out == NULL || max_items == 0u) {
+        return 0u;
+    }
+    const uint32_t total = __atomic_load_n(&s_mic_ev_next, __ATOMIC_RELAXED);
+    const uint32_t start = total > MIC_EV_CAP ? total - MIC_EV_CAP : 0u;
+    uint32_t n_out = 0u;
+    for (uint32_t n = start; n < total && n_out < max_items; n++) {
+        for (uint32_t k = 0; k < MIC_EV_CAP; k++) {
+            if (s_mic_ev_seq[k] == n + 1u) {
+                out[n_out].seq = s_mic_ev_seq[k];
+                out[n_out].t_ms = s_mic_ev_t[k];
+                out[n_out].kind = s_mic_ev_st[k];
+                n_out++;
+                break;
+            }
+        }
+    }
+    return n_out;
+}
+
 void buzz_audio_dump_mic_events(void)
 {
     static const char *const names[] = {"?", "CLOSE_B", "CLOSE_E", "OPEN_B", "OPEN_OK", "OPEN_FAIL"};

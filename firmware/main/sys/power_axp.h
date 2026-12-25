@@ -14,6 +14,9 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "esp_err.h"
 
 #include "sys/diag_power.h"
@@ -57,8 +60,74 @@ void power_axp_dump_i2c_events(void);
 // TF 卡电源曲线记录（纯电池拔 USB 压测用）：1Hz 写 /sdcard/PL_<name>.CSV 并每秒 fflush 到 SD，
 // 不依赖 NVS 也不禁用 flash cache；后台独立低优先级任务（内部 SRAM 栈）执行，可用 pwr slog stop 提前停止。
 int power_axp_pslog_start(const char *name, uint32_t duration_s);
+
+// suppress_med=false 时不读取也不修改用药提醒的 RAM 抑制标志（供非体检类曲线记录复用）。
+int power_axp_pslog_start_ex(const char *name, uint32_t duration_s, bool suppress_med);
 int power_axp_pslog_stop(void);
 void power_axp_pslog_status(void);
+
+typedef enum {
+    POWER_AXP_PSLOG_STOP_NONE = 0,
+    POWER_AXP_PSLOG_STOP_DURATION = 1,
+    POWER_AXP_PSLOG_STOP_REQUESTED = 2,
+    POWER_AXP_PSLOG_STOP_IO_ERROR = 3,
+} power_axp_pslog_stop_reason_t;
+
+// 以下 pslog 状态 getter 均不打印、不取 I2C，可在任意任务上下文调用。
+// running 在文件 fclose 与状态恢复完成后才清 false；generation 每次成功启动加 1。
+bool power_axp_pslog_running(void);
+uint32_t power_axp_pslog_lines_written(void);
+uint32_t power_axp_pslog_generation(void);
+power_axp_pslog_stop_reason_t power_axp_pslog_stop_reason(void);
+void power_axp_pslog_get_name(char *out, uint32_t cap);
+
+// 1Hz 基础采样与 30s（或手动补采）完整电源现场只读缓存快照。
+// 所有数据由 power_poll_task 单线程写入；本接口只做短临界区结构拷贝，不触发 I2C 或 SD/NVS 操作。
+typedef struct {
+    bool sample_ok;             // 最近一次 1Hz sample_once 是否成功
+    uint32_t sample_uptime_ms;  // 最近一次 1Hz sample_once 完成时刻（ms，0=尚未完成）
+    uint32_t sample_age_ms;     // 读取时刻距 sample_uptime_ms 的毫秒数（从未完成为 UINT32_MAX）
+    uint16_t vbat_mv;           // 最近有效 VBAT（mV）
+    uint16_t last_raw_vbat_mv;  // 最近一次原始读取 VBAT（未过调试位过滤）
+    uint8_t last_reg34;         // 最近一次原始 VBAT 高字节寄存器
+    uint8_t raw_pct;            // 最近有效原始百分比
+    uint8_t ui_pct;             // 表显平滑百分比（未知 0xFF）
+    uint8_t smoothed_pct;       // power_display_pct 值
+    bool pct_known;             // 表显电量是否已知
+    bool charging;              // STATUS2 充电态
+    bool vbus_present;          // STATUS1 bit5（VBUS 在位）；读失败保持上次值
+    bool vbus_valid;            // 本次启动至少成功读到过一次 STATUS1
+    bool battery_present;       // STATUS1 bit3
+    uint32_t read_ok;
+    uint32_t read_errs;
+    uint32_t consec_sample_errs;
+    bool low_pct_confirmed;     // power_is_low（<10% 连续确认低电）
+    bool vlow_confirmed;        // 3.45V 电压兜底确认
+    bool low_track;             // 低压跟踪模式
+    uint8_t low_count;          // 当前连续低样本计数
+    uint32_t rail_drift_events;
+    uint32_t rail_fix_ok;
+    uint32_t rail_fix_fail;
+    uint32_t adc_repair_count;        // 本启动 ADC 配置实际修复成功次数
+    uint32_t adc_repair_fails_total;  // 本启动 ADC 修复失败累计次数（不因后续成功清零）
+    uint32_t i2c_first_err;
+    uint32_t i2c_recover_ok;
+    uint32_t i2c_resync_fail;
+
+    bool diag_valid;            // 是否已有缓存的完整电源诊断样本
+    uint32_t diag_uptime_ms;    // 缓存诊断样本采集时刻（ms）
+    uint32_t diag_age_ms;       // 读取时刻距 diag_uptime_ms 的毫秒数
+    uint32_t diag_seq;          // 缓存诊断样本更新序号（每次更新 +1）
+    int32_t diag_last_err;      // 最近一次完整诊断采样返回的 esp_err_t
+    diag_power_sample_t diag;   // 缓存的完整电源现场（含 ADC/DCDC/status/保护/IRQ）
+} power_axp_status_snapshot_t;
+
+void power_axp_get_status_snapshot(power_axp_status_snapshot_t *out);
+
+// 异步请求补采一次完整电源诊断样本（在 power_poll_task 上下文执行）：
+// 距上次缓存诊断样本 <10s 时直接忽略（冷却期不重复读 I2C）；>=10s 时唤醒电源任务立即补采。
+// 若当拍周期采样已更新缓存也视为已满足并消费请求。只置原子标志并唤醒电源任务，不阻塞调用方。
+void power_axp_request_diag_sample_refresh(void);
 
 // I2C 自愈统计：out[0]=首次失败计数, out[1]=探活后重试成功计数, out[2]=探活/芯片ID校验失败计数。
 void power_axp_get_i2c_diag(uint32_t out[3]);

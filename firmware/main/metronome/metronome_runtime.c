@@ -316,6 +316,11 @@ metronome_model_t metronome_app_model(void)
     return m;
 }
 
+bool metronome_app_is_running_atomic(void)
+{
+    return atomic_load_explicit(&s_rt_running, memory_order_relaxed);
+}
+
 metronome_start_result_t metronome_app_start(void)
 {
     rt_lock();

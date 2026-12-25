@@ -36,6 +36,8 @@ void metronome_app_cycle_vol(void);
 bool metronome_app_get_visual(uint64_t now_us, float *out_phase_beats,
                               uint8_t *out_beat_index, float *out_angle_deg);
 bool metronome_app_rec_busy(void);
+// 无锁原子镜像读取运行态（不取互斥锁、不触发 init，可在电源轮询任务上下文调用）。
+bool metronome_app_is_running_atomic(void);
 uint32_t metronome_app_store_save_count(void);
 void metronome_app_seq_counts(uint64_t *bells, uint64_t *clicks);
 

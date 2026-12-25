@@ -27,6 +27,9 @@
 #include "sys/rtc_pcf.h"
 #include "sys/settings.h"
 #include "sys/sync_marks.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "sys/pwrw_export_esp.h"
+#endif
 #include "ui/device_model.h"
 #include "ui/screen_pwr.h"
 #include "esp_log.h"
@@ -107,6 +110,11 @@ static int file_handler(void *ctx, const buzz_frame_t *req, uint8_t *resp,
 
 static bool fw_business_idle(void)
 {
+#ifdef BEECORD_HAS_PWR_WIDGET
+    if (pwrw_export_is_running()) {
+        return false;
+    }
+#endif
     return !s_formatting && !s_reject_storage_io &&
            buzz_recorder_state() == BUZZ_REC_STATE_IDLE && !buzz_dl_busy() &&
            buzz_sdcard_mounted();
@@ -468,10 +476,18 @@ static void handle_local_ble(bool enable)
                             : BUZZ_BLE_POLICY_EVT_REQUEST_OFF);
 }
 
+bool buzz_cmds_storage_formatting(void)
+{
+    return __atomic_load_n(&s_formatting, __ATOMIC_ACQUIRE);
+}
+
 static void handle_local_format(buzz_format_action_t action)
 {
     device_model_snapshot(&s_model_build);
-    const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_dl_busy() || buzz_fw_busy();
+    bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE || buzz_dl_busy() || buzz_fw_busy();
+#ifdef BEECORD_HAS_PWR_WIDGET
+    busy = busy || pwrw_export_is_running();
+#endif
     device_storage_state_t state = s_model_build.storage_state;
     device_format_event_t evt;
     if (action == BUZZ_FORMAT_CANCEL) {

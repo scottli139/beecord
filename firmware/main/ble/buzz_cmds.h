@@ -47,6 +47,8 @@ esp_err_t buzz_cmds_cycle_setting(buzz_local_setting_t setting);
 // DEVICE_NOTICE_THEME_SAVE_OK / _FAILED 通知 UI；LVGL 任务栈在 PSRAM，禁止直接写 Flash。
 esp_err_t buzz_cmds_set_theme(uint8_t theme);
 esp_err_t buzz_cmds_format_action(buzz_format_action_t action);
+// 原子只读当前是否正在执行格式化（导出/体检门禁可跨任务无锁查询）。
+bool buzz_cmds_storage_formatting(void);
 // 请求开启/关闭射频；异步在 buzz 服务任务执行，下载中拒绝关闭并反馈。
 esp_err_t buzz_cmds_set_ble(bool enabled);
 

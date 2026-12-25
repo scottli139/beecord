@@ -115,6 +115,26 @@ void med_service_clear_alert_pending(void);
 void med_service_diag_set_suppress(bool suppress);
 bool med_service_diag_suppressed(void);
 
+// 诊断导出只读快照（调用方分配，锁内仅 memcpy 原始结构，不做任何 NVS/SD I/O）：
+// events 按存储分片顺序排列（每条自带 seq），不含写盘 scratch。
+typedef struct {
+    bool inited;
+    char local_date[MED_DATE_LEN + 1];
+    bool time_valid;
+    bool time_suspect;
+    bool last_save_ok;
+    uint32_t unsaved_count;
+    uint32_t today_count;
+    med_plan_t plan;
+    med_store_meta_t meta;
+    uint8_t rem_count;
+    med_rem_entry_t rem[MED_STORE_REM_MAX];
+    uint32_t event_count;
+    med_event_t events[MED_STORE_MAX_EVENTS];
+} med_service_diag_snapshot_t;
+
+void med_service_diag_copy_snapshot(med_service_diag_snapshot_t *out);
+
 #ifdef __cplusplus
 }
 #endif

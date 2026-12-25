@@ -51,6 +51,16 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     set(BEECORD_ORIENT_SRCS
         "sys/orient_policy.c"
         "sys/orient_service.c")
+    # W2 电源与诊断（跟踪 issue #35）：纯逻辑＋后台桥＋日志环＋全量导出，仅 2.16 编入
+    set(BEECORD_PWRW_SRCS
+        "sys/pwrw_model.c"
+        "sys/pwrw_review.c"
+        "sys/pwrw_test.c"
+        "sys/pwrw_export.c"
+        "sys/pwrw_log_ring.c"
+        "sys/pwrw_log_ring_esp.c"
+        "sys/pwrw_bridge_esp.c"
+        "sys/pwrw_export_esp.c")
 else()
     set(BEECORD_UI_FORM_SRCS
         "ui/ui_task.c"
@@ -69,6 +79,7 @@ else()
     set(BEECORD_METRONOME_SRCS "")
     set(BEECORD_METRONOME_INCLUDES "")
     set(BEECORD_ORIENT_SRCS "")
+    set(BEECORD_PWRW_SRCS "")
 endif()
 
 idf_component_register(SRCS "main.c"
@@ -147,6 +158,7 @@ idf_component_register(SRCS "main.c"
                             ${BEECORD_HANOI_SRCS}
                             ${BEECORD_METRONOME_SRCS}
                             ${BEECORD_ORIENT_SRCS}
+                            ${BEECORD_PWRW_SRCS}
                        INCLUDE_DIRS "."
                                     "proto"
                                     "audio"
@@ -181,6 +193,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_MED=1)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_HANOI=1)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_METRONOME=1)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BEECORD_HAS_PWR_WIDGET=1)
     if(CONFIG_PM_ENABLE AND CONFIG_FREERTOS_USE_TICKLESS_IDLE)
         target_link_libraries(${COMPONENT_LIB} INTERFACE
             "-Wl,--wrap=vApplicationSleep" "-Wl,--wrap=esp_light_sleep_start")

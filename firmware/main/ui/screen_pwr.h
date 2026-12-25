@@ -53,6 +53,16 @@ typedef struct {
 
 void screen_pwr_get_lvgl_lp_diag(screen_lvgl_lp_diag_t *out);
 void screen_pwr_dump_lvgl_lp_trace(void);
+
+typedef struct {
+    uint32_t seq;
+    uint32_t t_ms;
+    uint32_t aux;
+    uint8_t type;
+} screen_lvgl_lp_trace_item_t;
+
+// 只读拷贝最近最多 max_items 条 LP trace（按 seq 升序，最旧在前），返回实际条数；不取 LVGL 锁。
+uint32_t screen_pwr_copy_lvgl_lp_trace(screen_lvgl_lp_trace_item_t *out, uint32_t max_items);
 // 无锁 seqlock 读取指定 resume 序号对应的“resume→下一次 msg_pump 排空入口”间隔；未记录到返回 false。
 bool screen_pwr_get_wake_latency_us(uint32_t resume_seq, uint32_t *out_us);
 

@@ -45,6 +45,27 @@ void lpm_service_dump_pm_locks(void);              // esp_pm_dump_locks(stdout) 
 esp_err_t lpm_service_set_min_freq(int min_freq_mhz); // RAM 目标 min_freq_mhz（仅允许 80 或 160）
 esp_err_t lpm_service_start_p2_autotest(uint32_t seconds); // 设 mode 2 并武装 N 秒后自动回 mode 1（PM 配置/锁出错提前熔断回退）
 
+// 诊断导出只读快照（锁内仅结构拷贝，不触发 refresh 或执行器动作）。
+typedef struct {
+    int req_mode;               // -1 表示未显式设档
+    uint32_t eff_mask;          // s_last_out.mask
+    uint32_t cap_mask;          // exec_cap_mask 有效位掩码
+    int state;                  // lpm_state_t
+    bool want_lvgl_pause;
+    bool mic_allow_idle_close;
+    bool hold_cpu_freq_max;
+    bool hold_no_light_sleep;
+    bool pm_tickless_active;
+    bool pm_tickless_compiled;
+    bool mic_idle_fused;
+    uint8_t mic_consec_fail;
+    int pm_min_freq_target;
+    uint32_t pm_cfg_err_cnt;
+    uint32_t pm_lock_err_cnt;
+} lpm_service_diag_t;
+
+void lpm_service_get_diag(lpm_service_diag_t *out);
+
 #ifdef __cplusplus
 }
 #endif

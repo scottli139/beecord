@@ -125,6 +125,24 @@ bool pwrw_supply_timer_restore(pwrw_supply_timer_t *t, bool saved_valid, bool sa
 // 四档电源健康哨兵：未知（采样无效）> 失败 > 已自愈 > 正常；普通 I2C 首错自愈不参与黄标。
 pwrw_health_t pwrw_health_eval(const pwrw_health_input_t *in);
 
+// 最近开关机列表时间标签（本地时区 epoch 秒输入）：同日 "今天 HH:MM"，前一天 "昨天 HH:MM"，
+// 其他日期 "MM-DD HH:MM"；boot RTC 无效时回退 "启动 #<seq>"。成功返回字符数，失败 0。
+size_t pwrw_format_boot_time_label(int64_t boot_rtc_epoch_s, bool rtc_valid, uint32_t seq,
+                                   int64_t now_rtc_epoch_s, bool now_rtc_valid,
+                                   char *out, size_t cap);
+
+#define PWRW_SUPPLY_KV_SIZE 20u
+
+typedef struct {
+    bool vbus_present;          // 保存时的供电类型（VBUS 是否在位）
+    uint32_t total_s;           // 保存时刻本区间已累计秒数
+    int64_t start_rtc_epoch_s;  // 区间起点本地 epoch 秒（无效为 -1）
+} pwrw_supply_kv_t;
+
+// 供电区间持久化小 KV 编解码（20B，magic 'PI' + ver1 + CRC16-CCITT-FALSE）。
+size_t pwrw_supply_kv_encode(const pwrw_supply_kv_t *kv, uint8_t *out, size_t cap);
+bool pwrw_supply_kv_decode(const uint8_t *data, size_t len, pwrw_supply_kv_t *out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -23,6 +23,9 @@
 #include "rtc.h"
 #include "rtc_pcf.h"
 #include "settings.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "sys/pwrw_log_ring_esp.h"
+#endif
 #include "storage/buzz_sdcard.h"
 #include "ui/screen_pwr.h"
 
@@ -34,6 +37,7 @@ static nvs_handle_t s_h;
 static SemaphoreHandle_t s_mux;
 static temperature_sensor_handle_t s_temp_sensor;
 static bool s_temp_valid;
+static volatile bool s_expected_manual_poweroff_consumed;
 
 static bool diag_lock(void)
 {
@@ -119,6 +123,9 @@ static void diag_temperature_init(void)
 
 esp_err_t diag_esp_init(void)
 {
+#ifdef BEECORD_HAS_PWR_WIDGET
+    pwrw_log_ring_esp_init_early();
+#endif
     if (s_h != 0) {
         return ESP_OK;
     }
@@ -247,6 +254,7 @@ esp_err_t diag_esp_record_boot(void)
             }
         }
     }
+    __atomic_store_n(&s_expected_manual_poweroff_consumed, expected_off, __ATOMIC_RELEASE);
     int capture_rc = 0;
     if (diag_power_should_capture_incident(record.reset_reason == ESP_RST_POWERON, expected_off)) {
         capture_rc = diag_power_capture_poweron(seq);
@@ -623,4 +631,113 @@ int diag_esp_print_power(bool json)
     }
     diag_unlock();
     return 0;
+}
+
+bool diag_esp_expected_poweroff_consumed(void)
+{
+    return __atomic_load_n(&s_expected_manual_poweroff_consumed, __ATOMIC_ACQUIRE);
+}
+
+uint32_t diag_esp_copy_boot_history(diag_boot_record_t *out, uint32_t max_count,
+                                    uint32_t *out_next_seq, bool *out_save_ok,
+                                    uint32_t *out_rejected)
+{
+    if (!diag_lock()) {
+        return 0u;
+    }
+    const uint32_t total = diag_history_count();
+    const uint32_t n = (out != NULL && total > max_count) ? max_count : (out != NULL ? total : 0u);
+    const uint32_t start = total - n;
+    if (out != NULL) {
+        for (uint32_t i = 0u; i < n; ++i) {
+            const diag_boot_record_t *p = diag_history_at(start + i);
+            if (p != NULL) {
+                out[i] = *p;
+            }
+        }
+    }
+    if (out_next_seq != NULL) {
+        *out_next_seq = diag_history_next_seq();
+    }
+    if (out_save_ok != NULL) {
+        *out_save_ok = diag_history_last_save_ok();
+    }
+    if (out_rejected != NULL) {
+        *out_rejected = diag_history_rejected();
+    }
+    diag_unlock();
+    return n;
+}
+
+static bool diag_esp_copy_power_slot_locked(uint8_t slot, diag_esp_power_slot_snap_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->current_slot = diag_power_current_slot();
+    out->valid = diag_power_slot_info(slot, &out->info);
+    if (!out->valid) {
+        return false;
+    }
+    const diag_pmic_config_t *cfg = diag_power_config(slot);
+    if (cfg != NULL) {
+        out->config = *cfg;
+    }
+    uint32_t c = out->info.count < DIAG_POWER_CAPACITY ? out->info.count : DIAG_POWER_CAPACITY;
+    for (uint32_t i = 0u; i < c; ++i) {
+        const diag_power_sample_t *s = diag_power_at(slot, i);
+        if (s != NULL) {
+            out->samples[i] = *s;
+        } else {
+            c = i;
+            break;
+        }
+    }
+    out->count = c;
+    return true;
+}
+
+bool diag_esp_copy_power_slot(uint8_t slot, diag_esp_power_slot_snap_t *out)
+{
+    if (out == NULL || slot >= DIAG_POWER_SLOT_COUNT) {
+        return false;
+    }
+    if (!diag_lock()) {
+        return false;
+    }
+    const bool ok = diag_esp_copy_power_slot_locked(slot, out);
+    diag_unlock();
+    return ok;
+}
+
+uint32_t diag_esp_copy_all_power_slots(diag_esp_power_slot_snap_t *out_slots, uint32_t max_slots)
+{
+    if (out_slots == NULL || max_slots == 0u) {
+        return 0u;
+    }
+    if (!diag_lock()) {
+        return 0u;
+    }
+    const uint32_t n = max_slots < DIAG_POWER_SLOT_COUNT ? max_slots : DIAG_POWER_SLOT_COUNT;
+    for (uint32_t i = 0u; i < n; ++i) {
+        (void)diag_esp_copy_power_slot_locked((uint8_t)i, &out_slots[i]);
+    }
+    diag_unlock();
+    return n;
+}
+
+void diag_esp_get_store_stats(diag_esp_store_stats_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    if (!diag_lock()) {
+        memset(out, 0, sizeof(*out));
+        return;
+    }
+    out->last_save_ok = diag_power_last_save_ok();
+    out->save_errors = diag_power_save_failure_count();
+    out->rejected = diag_power_rejected();
+    out->history_rejected = diag_history_rejected();
+    out->history_save_ok = diag_history_last_save_ok();
+    out->current_slot = diag_power_current_slot();
+    diag_unlock();
 }

@@ -6,6 +6,9 @@
 #include "buzz_recorder.h"
 #include "buzz_audio.h"
 #include "sys/lpm_service.h"
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "sys/pwrw_export_esp.h"
+#endif
 
 #include <dirent.h>
 #include <errno.h>
@@ -718,6 +721,9 @@ esp_err_t buzz_recorder_init(esp_codec_dev_handle_t mic)
 
 esp_err_t buzz_recorder_start(buzz_rec_fmt_t fmt)
 {
+#ifdef BEECORD_HAS_PWR_WIDGET
+    pwrw_export_notify_recording_start();
+#endif
     if (s_task == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -894,6 +900,23 @@ uint8_t buzz_recorder_level_peak(void)
     uint8_t peak = s_win_peak;
     s_win_peak = s_inst_level; // 读后续窗从当前瞬时档起算
     return peak;
+}
+
+void buzz_recorder_pipe_counters(uint32_t *frames, uint64_t *samples_in,
+                                 uint64_t *bytes_out, uint32_t *encode_errs)
+{
+    if (frames != NULL) {
+        *frames = s_pipe.stats.frames;
+    }
+    if (samples_in != NULL) {
+        *samples_in = s_pipe.stats.samples_in;
+    }
+    if (bytes_out != NULL) {
+        *bytes_out = s_pipe.stats.bytes_out;
+    }
+    if (encode_errs != NULL) {
+        *encode_errs = s_pipe.stats.encode_errs;
+    }
 }
 
 void buzz_recorder_meter_diag(uint32_t *last_rms, uint32_t *min_rms, uint32_t *max_rms)

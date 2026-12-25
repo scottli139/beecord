@@ -270,6 +270,47 @@ int pwrw_export_make_dirname(const char *date_hms, uint32_t boot_seq, uint32_t u
     return 0;
 }
 
+pwrw_export_gate_t pwrw_export_gate_check(const pwrw_export_gate_in_t *in)
+{
+    if (in == NULL) {
+        return PWRW_EXPORT_GATE_NO_SD;
+    }
+    if (in->export_running) {
+        return PWRW_EXPORT_GATE_EXPORT_RUNNING;
+    }
+    if (in->format_busy) {
+        return PWRW_EXPORT_GATE_FORMAT_BUSY;
+    }
+    if (!in->sd_mounted) {
+        return PWRW_EXPORT_GATE_NO_SD;
+    }
+    if (in->rec_busy) {
+        return PWRW_EXPORT_GATE_REC_BUSY;
+    }
+    if (in->ota_busy) {
+        return PWRW_EXPORT_GATE_OTA_BUSY;
+    }
+    if (in->dl_busy) {
+        return PWRW_EXPORT_GATE_DL_BUSY;
+    }
+    if (in->sd_free_bytes < PWRW_EXPORT_MIN_FREE_BYTES) {
+        return PWRW_EXPORT_GATE_LOW_SPACE;
+    }
+    if (in->pslog_running) {
+        return PWRW_EXPORT_GATE_PSLOG_RUNNING;
+    }
+    return PWRW_EXPORT_GATE_OK;
+}
+
+const char *pwrw_export_gate_name(pwrw_export_gate_t gate)
+{
+    static const char *const names[] = {
+        "ok", "no_sd", "low_space", "rec_busy", "ota_busy",
+        "dl_busy", "format_busy", "export_running", "pslog_running",
+    };
+    return (unsigned)gate < sizeof(names) / sizeof(names[0]) ? names[gate] : "unknown";
+}
+
 uint32_t pwrw_manifest_files_expected(const pwrw_manifest_in_t *in)
 {
     if (in == NULL) {
