@@ -61,9 +61,13 @@ void power_axp_dump_i2c_events(void);
 // 不依赖 NVS 也不禁用 flash cache；后台独立低优先级任务（内部 SRAM 栈）执行，可用 pwr slog stop 提前停止。
 int power_axp_pslog_start(const char *name, uint32_t duration_s);
 
-// suppress_med=false 时不读取也不修改用药提醒的 RAM 抑制标志（供非体检类曲线记录复用）。
+// suppress_med=false 时不读取也不修改用药提醒的 RAM 抑制标志（UI 待机体检或无需抑制提醒的记录使用）。
 int power_axp_pslog_start_ex(const char *name, uint32_t duration_s, bool suppress_med);
 int power_axp_pslog_stop(void);
+#ifdef BEECORD_HAS_PWR_WIDGET
+// 无 printf、纯置原子停止请求的 pslog 停止（供 UI 体检后台状态机调用；不影响串口 pwr slog stop 原文本）。
+void power_axp_pslog_request_stop_quiet(void);
+#endif
 void power_axp_pslog_status(void);
 
 typedef enum {

@@ -135,6 +135,20 @@ typedef struct {
 
 void med_service_diag_copy_snapshot(med_service_diag_snapshot_t *out);
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+// W2 体检 1Hz 提醒沿监测专用：svc_lock 内只拷 rem_count 与各 slot 的 prompt_count（约百余字节），
+// 不调用 refresh_time_locked（避免 read_clock 触发 RTC I²C）、不碰 NVS/SD/事件数组。
+typedef struct {
+    uint8_t count;
+    struct {
+        uint8_t slot_id[MED_ID_BYTES];
+        uint8_t prompt_count;
+    } items[MED_STORE_REM_MAX];
+} med_diag_rem_prompts_t;
+
+void med_service_diag_copy_rem_prompts(med_diag_rem_prompts_t *out);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

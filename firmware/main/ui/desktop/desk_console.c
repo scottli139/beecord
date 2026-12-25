@@ -21,6 +21,9 @@
 #ifdef BEECORD_HAS_METRONOME
 #include "metronome_runtime.h"
 #endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+#include "desk_pwr.h"
+#endif
 
 static const char *TAG = "desk_console";
 
@@ -282,8 +285,23 @@ static int cmd_ui(int argc, char **argv)
 #endif
         } else if (strcmp(argv[2], "rec") == 0) {
             desk_rec_show(true);
+#ifdef BEECORD_HAS_PWR_WIDGET
+        } else if (strcmp(argv[2], "pwr") == 0) {
+            desk_pwr_open_home();
+        } else if (strcmp(argv[2], "pwr-review") == 0) {
+            desk_pwr_open_review_current();
+        } else if (strcmp(argv[2], "pwr-test") == 0) {
+            desk_shell_navigate(DESK_PAGE_PWR_TEST);
+        } else if (strcmp(argv[2], "pwr-export") == 0) {
+            desk_pwr_open_export(false);
+#endif
         } else {
-            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec\n");
+            printf("page 须为 home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec%s\n",
+#ifdef BEECORD_HAS_PWR_WIDGET
+                   "|pwr|pwr-review|pwr-test|pwr-export");
+#else
+                   "");
+#endif
             board_display_unlock();
             return 1;
         }
@@ -312,9 +330,19 @@ static int cmd_ui(int argc, char **argv)
     if (argc >= 3 && strcmp(argv[1], "set") == 0) {
         const int index = atoi(argv[2]);
         const bool has_rot = board_display_rotation_supported();
-        if (index < 0 || index > (has_rot ? 6 : 5)) {
-            printf("设置项越界：0=外观 1=熄屏 2=质量 3=提示音 4=蓝牙模式 5=格式化%s\n",
-                   has_rot ? " 6=auto-rotate" : "");
+#ifdef BEECORD_HAS_PWR_WIDGET
+        const int max_idx = has_rot ? 7 : 6; // 7 = W2 诊断与导出（k_debug_map 末位）
+#else
+        const int max_idx = has_rot ? 6 : 5;
+#endif
+        if (index < 0 || index > max_idx) {
+            printf("设置项越界：0=外观 1=熄屏 2=质量 3=提示音 4=蓝牙模式 5=格式化%s%s\n",
+                   has_rot ? " 6=auto-rotate" : "",
+#ifdef BEECORD_HAS_PWR_WIDGET
+                   has_rot ? " 7=诊断导出" : " 6=诊断导出");
+#else
+                   "");
+#endif
             return 1;
         }
         const ui_msg_t msg = { .src = UI_MSG_SRC_DEBUG, .code = 3, .value = index };
@@ -344,7 +372,7 @@ static int cmd_ui(int argc, char **argv)
     if (!snap_sd && !snap_usb) {
         printf("Usage:\n  ui snap   截当前屏幕存 /sdcard/snap.bmp（配合 get snap.bmp 导出）\n"
                "  ui snapusb  Base64 BMP console output\n"
-               "  ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec  调试跳页\n"
+               "  ui page home|list|widgets|med|sync|settings|about|appearance|hanoi|metronome|rec|pwr|pwr-review|pwr-test|pwr-export  调试跳页\n"
                "  ui format cancel|confirm\n"
                "  ui ble    触发同步页蓝牙开关事件\n"
                "  ui theme 1|2  switch porcelain/graphite theme\n"

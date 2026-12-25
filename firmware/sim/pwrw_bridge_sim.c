@@ -5,6 +5,7 @@
 
 #include "lvgl.h"
 #include "sys/diag_power.h"
+#include "sys/pwrw_test_esp.h"
 
 static pwrw_bridge_snapshot_t s_snap;
 static pwrw_export_status_t s_st;
@@ -303,7 +304,7 @@ pwrw_export_gate_t pwrw_export_check_gate_now(void)
     in.rec_busy = s_snap.rec_busy;
     in.ota_busy = s_snap.ota_busy;
     in.dl_busy = s_snap.ble_dl_busy;
-    in.pslog_running = s_snap.pslog_running;
+    in.pslog_running = s_snap.pslog_running || pwrw_test_esp_is_active();
     in.export_running = pwrw_export_is_running();
     in.sd_free_bytes = PWRW_EXPORT_MIN_FREE_BYTES;
     return pwrw_export_gate_check(&in);

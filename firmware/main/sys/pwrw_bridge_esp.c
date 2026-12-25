@@ -1,4 +1,5 @@
 #include "pwrw_bridge_esp.h"
+#include "pwrw_test_esp.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -425,6 +426,10 @@ void pwrw_bridge_tick_1hz(void)
     s_pub = s_stage;
     s_pub_valid = true;
     portEXIT_CRITICAL(&s_pub_mux);
+
+    // W2 待机体检后台状态机 1Hz 控制 tick（本任务上下文；测试用 pslog suppress_med=false 不静默提醒）。
+    const uint32_t cur_boot_seq = s_review_ready ? s_review_in_base.seq : 0u;
+    pwrw_test_esp_tick_1hz(cur_boot_seq);
 }
 
 void pwrw_bridge_request_refresh(void)

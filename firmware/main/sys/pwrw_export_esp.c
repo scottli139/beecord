@@ -60,6 +60,7 @@
 #include "med/med_service.h"
 #endif
 #include "sys/pwrw_bridge_esp.h"
+#include "sys/pwrw_test_esp.h"
 
 static const char *TAG = "pwrw_exp";
 
@@ -79,7 +80,10 @@ static const char *TAG = "pwrw_exp";
 #endif
 
 typedef struct {
+    uint8_t kind; // 0=全量导出任务（受 s_state/s_cancel_req 控制），1=通用回调任务（fn/arg）
     bool redact_names;
+    void (*fn)(void *);
+    void *arg;
 } pwrw_export_job_t;
 
 static volatile int s_state = PWRW_EXPORT_ST_IDLE;
@@ -185,7 +189,7 @@ static void collect_gate_in(pwrw_export_gate_in_t *in, bool check_fat_space)
     in->rec_busy = buzz_recorder_rec_busy_or_starting();
     in->ota_busy = buzz_fw_busy();
     in->dl_busy = buzz_dl_busy();
-    in->pslog_running = power_axp_pslog_running();
+    in->pslog_running = power_axp_pslog_running() || pwrw_test_esp_is_active();
     in->export_running = pwrw_export_is_running();
     in->sd_free_bytes = PWRW_EXPORT_MIN_FREE_BYTES; // 快速门禁默认空间不拦；由 worker FAT 实测复核
     if (check_fat_space && in->sd_mounted && !in->format_busy) {
@@ -213,7 +217,7 @@ static bool ensure_worker_started(void)
     int expected = 0;
     if (__atomic_compare_exchange_n(&s_worker_init_state, &expected, 1, false,
                                     __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
-        QueueHandle_t q = xQueueCreate(1u, sizeof(pwrw_export_job_t));
+        QueueHandle_t q = xQueueCreate(4u, sizeof(pwrw_export_job_t));
         if (q == NULL) {
             __atomic_store_n(&s_worker_init_state, 0, __ATOMIC_RELEASE);
             return false;
@@ -298,7 +302,7 @@ pwrw_export_gate_t pwrw_export_request_start(bool redact_names)
     update_st_fields_locked(&ns);
 
     pwrw_export_job_t job = {
-        .redact_names = redact_names,
+        .kind = 0u, .redact_names = redact_names, .fn = NULL, .arg = NULL,
     };
     if (xQueueSend(s_worker_q, &job, 0u) != pdTRUE) {
         set_state_both(PWRW_EXPORT_ST_ERROR);
@@ -308,6 +312,17 @@ pwrw_export_gate_t pwrw_export_request_start(bool redact_names)
         return PWRW_EXPORT_GATE_EXPORT_RUNNING;
     }
     return PWRW_EXPORT_GATE_OK;
+}
+
+bool pwrw_diag_worker_post(void (*fn)(void *), void *arg)
+{
+    if (fn == NULL || !ensure_worker_started() || s_worker_q == NULL) {
+        return false;
+    }
+    pwrw_export_job_t job = {
+        .kind = 1u, .redact_names = false, .fn = fn, .arg = arg,
+    };
+    return xQueueSend(s_worker_q, &job, 0u) == pdTRUE;
 }
 
 void pwrw_export_request_cancel(void)
@@ -2213,6 +2228,16 @@ static void diag_worker_main(void *arg)
     for (;;) {
         pwrw_export_job_t job;
         if (xQueueReceive(s_worker_q, &job, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (job.kind == 1u) {
+            if (job.fn != NULL) {
+                job.fn(job.arg);
+            }
+            const uint32_t hwm_b = (uint32_t)uxTaskGetStackHighWaterMark(NULL) * (uint32_t)sizeof(StackType_t);
+            portENTER_CRITICAL(&s_status_mux);
+            s_st.worker_stack_hwm_bytes = hwm_b;
+            portEXIT_CRITICAL(&s_status_mux);
             continue;
         }
         if (__atomic_load_n(&s_state, __ATOMIC_ACQUIRE) != PWRW_EXPORT_ST_QUEUED) {

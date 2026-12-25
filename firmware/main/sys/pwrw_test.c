@@ -665,3 +665,452 @@ int pwrw_test_build_sidecar_json(const pwrw_test_sidecar_in_t *in, char *out, si
     }
     return 0;
 }
+
+void pwrw_test_report_canonicalize(pwrw_test_report_t *r)
+{
+    if (r == NULL) {
+        return;
+    }
+    if (!r->has_slope) {
+        r->slope_mv_per_min = 0.0;
+    } else {
+        const double scaled = r->slope_mv_per_min * 1000.0;
+        const int64_t milli = scaled >= 0.0 ? (int64_t)(scaled + 0.5) : (int64_t)(scaled - 0.5);
+        r->slope_mv_per_min = (double)milli / 1000.0;
+    }
+    r->ratio_pct = r->elapsed_s > 0u
+                       ? (uint32_t)(((uint64_t)r->effective_screen_off_s * 100u + r->elapsed_s / 2u) /
+                                    r->elapsed_s)
+                       : 0u;
+    if (r->ratio_pct > 100u) {
+        r->ratio_pct = 100u;
+    }
+    r->pct_start = (r->pct_start >= 0 && r->pct_start <= 100) ? r->pct_start : -1;
+    r->pct_end = (r->pct_end >= 0 && r->pct_end <= 100) ? r->pct_end : -1;
+    r->delta_mv = r->vbat_refs_valid
+                      ? ((int32_t)r->vbat_ref_end_mv - (int32_t)r->vbat_ref_start_mv)
+                      : 0;
+}
+
+void pwrw_test_sidecar_to_report(const pwrw_test_sidecar_data_t *in, pwrw_test_report_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    if (in == NULL) {
+        return;
+    }
+    out->requested_duration_s = in->requested_duration_s;
+    out->elapsed_s = in->elapsed_s;
+    out->effective_screen_off_s = in->effective_screen_off_s;
+    out->screen_on_s = in->screen_on_s;
+    out->removed_segments_count = in->removed_segments_count;
+    out->pct_start = in->pct_start;
+    out->pct_end = in->pct_end;
+    out->has_slope = in->has_slope;
+    out->slope_mv_per_min = in->slope_mv_per_min;
+    out->vbat_refs_valid = (in->vbat_ref_start_mv >= 2000 && in->vbat_ref_end_mv >= 2000);
+    out->vbat_ref_start_mv = out->vbat_refs_valid ? (uint16_t)in->vbat_ref_start_mv : 0u;
+    out->vbat_ref_end_mv = out->vbat_refs_valid ? (uint16_t)in->vbat_ref_end_mv : 0u;
+    pwrw_test_report_canonicalize(out);
+    out->badge = pwrw_test_badge_for(in->status, out->has_slope, out->screen_on_s);
+}
+
+int pwrw_test_parse_pl_w2t_filename(const char *filename, uint32_t *seq_out, bool *is_json_out)
+{
+    if (filename == NULL) {
+        return -1;
+    }
+    const size_t len = strlen(filename);
+    bool is_json;
+    if (len == 15u) {
+        if (memcmp(filename + 11, ".CSV", 4) != 0) {
+            return -1;
+        }
+        is_json = false;
+    } else if (len == 16u) {
+        if (memcmp(filename + 11, ".json", 5) != 0) {
+            return -1;
+        }
+        is_json = true;
+    } else {
+        return -1;
+    }
+    if (memcmp(filename, "PL_W2T_", 7) != 0) {
+        return -1;
+    }
+    uint32_t seq = 0u;
+    for (size_t i = 7u; i < 11u; ++i) {
+        const char c = filename[i];
+        if (c < '0' || c > '9') {
+            return -1;
+        }
+        seq = seq * 10u + (uint32_t)(c - '0');
+    }
+    if (seq_out != NULL) {
+        *seq_out = seq;
+    }
+    if (is_json_out != NULL) {
+        *is_json_out = is_json;
+    }
+    return 0;
+}
+
+static const char *sidecar_skip_ws(const char *p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+        ++p;
+    }
+    return p;
+}
+
+static bool sidecar_valid_delim(const char *p)
+{
+    p = sidecar_skip_ws(p);
+    return *p == ',' || *p == '}';
+}
+
+static bool sidecar_find_key(const char *json, const char *key, const char **val_out)
+{
+    char pat[48];
+    (void)snprintf(pat, sizeof(pat), "\"%s\":", key);
+    const char *pos = strstr(json, pat);
+    if (pos == NULL) {
+        return false;
+    }
+    if (strstr(pos + strlen(pat), pat) != NULL) {
+        return false; // 重复键拒绝
+    }
+    *val_out = sidecar_skip_ws(pos + strlen(pat));
+    return true;
+}
+
+static bool sidecar_parse_int(const char *v, int64_t min_v, int64_t max_v, int64_t *out)
+{
+    if (v == NULL) {
+        return false;
+    }
+    const char *p = v;
+    bool neg = false;
+    if (*p == '-') {
+        neg = true;
+        ++p;
+    }
+    if (*p < '0' || *p > '9') {
+        return false;
+    }
+    if (*p == '0' && p[1] >= '0' && p[1] <= '9') {
+        return false; // 前导零非规范 JSON 整数
+    }
+    uint64_t uacc = 0u;
+    while (*p >= '0' && *p <= '9') {
+        if (uacc > 100000000000ULL) {
+            return false;
+        }
+        uacc = uacc * 10u + (uint64_t)(*p - '0');
+        ++p;
+    }
+    if (!sidecar_valid_delim(p)) {
+        return false;
+    }
+    const int64_t val = neg ? -(int64_t)uacc : (int64_t)uacc;
+    if (val < min_v || val > max_v) {
+        return false;
+    }
+    *out = val;
+    return true;
+}
+
+static bool sidecar_parse_str(const char *v, char *buf, size_t cap)
+{
+    if (v == NULL || buf == NULL || cap == 0u || *v != 0x22) {
+        return false;
+    }
+    const char *p = v + 1;
+    size_t n = 0u;
+    while (*p != '\0' && *p != 0x22) {
+        const unsigned char c = (unsigned char)*p;
+        if (c < 0x20u || c == '\\' || c >= 0x7Fu) {
+            return false; // 拒绝转义/控制字符/非 ASCII（生成端本就只输出白名单 ASCII）
+        }
+        if (n + 1u >= cap) {
+            return false;
+        }
+        buf[n++] = (char)c;
+        ++p;
+    }
+    if (*p != 0x22 || !sidecar_valid_delim(p + 1)) {
+        return false;
+    }
+    buf[n] = '\0';
+    return true;
+}
+
+static bool sidecar_parse_bool(const char *v, bool *out)
+{
+    if (v == NULL) {
+        return false;
+    }
+    if (strncmp(v, "true", 4) == 0 && sidecar_valid_delim(v + 4)) {
+        *out = true;
+        return true;
+    }
+    if (strncmp(v, "false", 5) == 0 && sidecar_valid_delim(v + 5)) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+static bool sidecar_parse_mv(int64_t mv, bool *ok)
+{
+    *ok = (mv == -1 || (mv >= 2000 && mv <= 5000));
+    return *ok;
+}
+
+static bool sidecar_structure_strict(const char *json)
+{
+    if (json == NULL) {
+        return false;
+    }
+    const char *begin = sidecar_skip_ws(json);
+    if (*begin != '{') {
+        return false;
+    }
+    const char *end = json + strlen(json);
+    while (end > begin && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) {
+        --end;
+    }
+    if (end <= begin + 1 || end[-1] != '}') {
+        return false;
+    }
+
+    // 扁平单对象严格扫描：仅 begin 处一个 {、end-1 处一个 }，字符串外无其他花/方括号；
+    // 全串禁反斜杠（本格式无转义字符串）、无控制字符；顶层冒号总数恰为 19、逗号总数恰为 18。
+    bool in_str = false;
+    size_t colons = 0u, commas = 0u;
+    for (const char *p = begin; p < end; ++p) {
+        const unsigned char ch = (unsigned char)*p;
+        if (ch < 0x20u || ch == '\\') {
+            return false;
+        }
+        if (in_str) {
+            if (ch == 0x22u) {
+                in_str = false;
+            }
+        } else {
+            if (ch == 0x22u) {
+                in_str = true;
+            } else if (ch == '{') {
+                if (p != begin) {
+                    return false;
+                }
+            } else if (ch == '}') {
+                if (p != end - 1) {
+                    return false;
+                }
+            } else if (ch == '[' || ch == ']') {
+                return false;
+            } else if (ch == ':') {
+                ++colons;
+            } else if (ch == ',') {
+                ++commas;
+            }
+        }
+    }
+    return !in_str && colons == 19u && commas == 18u;
+}
+
+int pwrw_test_parse_sidecar_json(const char *json, pwrw_test_sidecar_data_t *out)
+{
+    if (out == NULL) {
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+#define PWRW_SC_FAIL(code) do { memset(out, 0, sizeof(*out)); return (code); } while (0)
+
+    if (!sidecar_structure_strict(json)) {
+        PWRW_SC_FAIL(-1);
+    }
+
+    const char *v = NULL;
+    int64_t iv = 0;
+
+    if (!sidecar_find_key(json, "schemaVersion", &v) ||
+        !sidecar_parse_int(v, 1, 1, &iv)) {
+        PWRW_SC_FAIL(-2);
+    }
+
+    if (!sidecar_find_key(json, "csvFile", &v) ||
+        !sidecar_parse_str(v, out->csv_file, sizeof(out->csv_file))) {
+        PWRW_SC_FAIL(-3);
+    }
+    uint32_t csv_seq = 0u;
+    bool is_json = true;
+    if (pwrw_test_parse_pl_w2t_filename(out->csv_file, &csv_seq, &is_json) != 0 || is_json) {
+        PWRW_SC_FAIL(-3);
+    }
+
+    if (!sidecar_find_key(json, "fwVersion", &v) ||
+        !sidecar_parse_str(v, out->fw_version, sizeof(out->fw_version))) {
+        PWRW_SC_FAIL(-4);
+    }
+    for (const char *p = out->fw_version; *p != '\0'; ++p) {
+        const char ch = *p;
+        const bool okc = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                         (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '+' || ch == '-';
+        if (!okc) {
+            PWRW_SC_FAIL(-4);
+        }
+    }
+
+    if (!sidecar_find_key(json, "fwBuild", &v) ||
+        !sidecar_parse_int(v, 0, 100000000, &iv)) {
+        PWRW_SC_FAIL(-5);
+    }
+    out->fw_build = (uint32_t)iv;
+    if (!sidecar_find_key(json, "bootSeq", &v) ||
+        !sidecar_parse_int(v, 0, 1000000000, &iv)) {
+        PWRW_SC_FAIL(-5);
+    }
+    out->boot_seq = (uint32_t)iv;
+
+    char st[12];
+    if (!sidecar_find_key(json, "status", &v) || !sidecar_parse_str(v, st, sizeof(st))) {
+        PWRW_SC_FAIL(-6);
+    }
+    if (strcmp(st, "done") == 0) {
+        out->status = PWRW_TEST_STATUS_DONE;
+    } else if (strcmp(st, "early") == 0) {
+        out->status = PWRW_TEST_STATUS_EARLY;
+    } else if (strcmp(st, "aborted") == 0) {
+        out->status = PWRW_TEST_STATUS_ABORTED;
+    } else {
+        PWRW_SC_FAIL(-6);
+    }
+
+    char rk[20];
+    if (!sidecar_find_key(json, "reason", &v) || !sidecar_parse_str(v, rk, sizeof(rk))) {
+        PWRW_SC_FAIL(-7);
+    }
+    bool r_found = false;
+    for (int r = 0; r <= (int)PWRW_TEST_REASON_SD_IO; ++r) {
+        if (strcmp(rk, pwrw_test_reason_key((pwrw_test_reason_t)r)) == 0) {
+            out->reason = (pwrw_test_reason_t)r;
+            r_found = true;
+            break;
+        }
+    }
+    if (!r_found) {
+        PWRW_SC_FAIL(-7);
+    }
+
+    int64_t vals[5] = { 0 };
+    static const char *const ukeys[5] = {
+        "requestedDurationS", "elapsedS", "effectiveScreenOffS", "screenOnS", "removedSegmentsCount",
+    };
+    static const int64_t umin[5] = { 10, 0, 0, 0, 0 };
+    static const int64_t umax[5] = { 3600, 86400, 86400, 86400, 1000000 };
+    for (size_t i = 0; i < 5u; ++i) {
+        if (!sidecar_find_key(json, ukeys[i], &v) ||
+            !sidecar_parse_int(v, umin[i], umax[i], &vals[i])) {
+            PWRW_SC_FAIL(-8);
+        }
+    }
+    out->requested_duration_s = (uint32_t)vals[0];
+    out->elapsed_s = (uint32_t)vals[1];
+    out->effective_screen_off_s = (uint32_t)vals[2];
+    out->screen_on_s = (uint32_t)vals[3];
+    out->removed_segments_count = (uint32_t)vals[4];
+    if ((uint64_t)out->effective_screen_off_s > (uint64_t)out->elapsed_s + 4u ||
+        (uint64_t)out->screen_on_s > (uint64_t)out->elapsed_s + 4u ||
+        (uint64_t)out->effective_screen_off_s + (uint64_t)out->screen_on_s >
+            (uint64_t)out->elapsed_s + 8u) {
+        PWRW_SC_FAIL(-8);
+    }
+
+    if (!sidecar_find_key(json, "pctStart", &v) || !sidecar_parse_int(v, -1, 100, &iv)) {
+        PWRW_SC_FAIL(-9);
+    }
+    out->pct_start = (int32_t)iv;
+    if (!sidecar_find_key(json, "pctEnd", &v) || !sidecar_parse_int(v, -1, 100, &iv)) {
+        PWRW_SC_FAIL(-9);
+    }
+    out->pct_end = (int32_t)iv;
+
+    int64_t mv_a = -1, mv_b = -1;
+    bool ok_a = false, ok_b = false;
+    if (!sidecar_find_key(json, "vbatRefStartMv", &v) ||
+        !sidecar_parse_int(v, -1, 5000, &mv_a) || !sidecar_parse_mv(mv_a, &ok_a)) {
+        PWRW_SC_FAIL(-10);
+    }
+    if (!sidecar_find_key(json, "vbatRefEndMv", &v) ||
+        !sidecar_parse_int(v, -1, 5000, &mv_b) || !sidecar_parse_mv(mv_b, &ok_b)) {
+        PWRW_SC_FAIL(-10);
+    }
+    if ((mv_a >= 2000) != (mv_b >= 2000)) {
+        PWRW_SC_FAIL(-10);
+    }
+    out->vbat_ref_start_mv = (int32_t)mv_a;
+    out->vbat_ref_end_mv = (int32_t)mv_b;
+
+    if (!sidecar_find_key(json, "slopeMvPerMinMilli", &v)) {
+        PWRW_SC_FAIL(-11);
+    }
+    if (strncmp(v, "null", 4) == 0 && sidecar_valid_delim(v + 4)) {
+        out->has_slope = false;
+        out->slope_mv_per_min = 0.0;
+    } else {
+        if (!sidecar_parse_int(v, -1000000, 1000000, &iv)) {
+            PWRW_SC_FAIL(-11);
+        }
+        out->has_slope = true;
+        out->slope_mv_per_min = (double)iv / 1000.0;
+    }
+    if (out->has_slope && !(mv_a >= 2000)) {
+        PWRW_SC_FAIL(-11);
+    }
+
+    if (!sidecar_find_key(json, "startRtcEpochS", &v) ||
+        !sidecar_parse_int(v, -100000000000LL, 100000000000LL, &iv)) {
+        PWRW_SC_FAIL(-12);
+    }
+    out->start_rtc_epoch_s = iv;
+    if (!sidecar_find_key(json, "startRtcValid", &v) ||
+        !sidecar_parse_bool(v, &out->start_rtc_valid)) {
+        PWRW_SC_FAIL(-12);
+    }
+#undef PWRW_SC_FAIL
+    return 0;
+}
+
+size_t pwrw_test_format_slope_text(const pwrw_test_report_t *r, char *buf, size_t cap)
+{
+    if (r == NULL || buf == NULL || cap == 0u) {
+        return 0u;
+    }
+    char tmp[32];
+    if (!r->has_slope) {
+        (void)snprintf(tmp, sizeof(tmp), "--");
+    } else {
+        double s = r->slope_mv_per_min;
+        if (s > 999.0) {
+            s = 999.0;
+        } else if (s < -999.0) {
+            s = -999.0;
+        } else if (s > -0.005 && s < 0.0) {
+            s = 0.0; // 消除 "-0.00" 显示
+        }
+        (void)snprintf(tmp, sizeof(tmp), "%s%.2f mV/min", s > 0.0 ? "+" : "", s);
+    }
+    size_t n = strlen(tmp);
+    if (n >= cap) {
+        n = cap - 1u;
+    }
+    if (n > 0u) {
+        memcpy(buf, tmp, n);
+    }
+    buf[n] = '\0';
+    return n;
+}

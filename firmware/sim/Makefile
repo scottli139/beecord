@@ -73,7 +73,7 @@ FW_SRCS := $(FW)/ui/theme.c $(FW)/ui/device_model.c $(FW)/ui/ui_format.c \
            $(FW)/sys/pwrw_model.c $(FW)/sys/pwrw_review.c $(FW)/sys/pwrw_test.c \
            $(FW)/sys/pwrw_export.c
 SIM_SRCS := sim_main.c sim_backend.c sim_display.c sim_scene.c sim_keys.c \
-            sim_board.c sim_freertos.c sim_pointer.c pwrw_bridge_sim.c
+            sim_board.c sim_freertos.c sim_pointer.c pwrw_bridge_sim.c pwrw_test_sim.c
 # 2.16 桌面 sim 与 test_host 一致开启用药提醒、汉诺塔、节拍器与 W2 电源诊断宏（仅桌面分支）
 FORM_CFLAGS := -I$(FW)/ui/desktop -I$(FW)/med -I$(FW)/hanoi -I$(FW)/metronome \
                -DBEECORD_HAS_MED=1 -DBEECORD_HAS_HANOI=1 -DBEECORD_HAS_METRONOME=1 \
@@ -755,6 +755,39 @@ flows: $(BIN)
 	$(BIN) --scene pwr-review-lowvolt --theme graphite --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-28.bmp
 	$(BIN) --scene pwr-review-panic --theme porcelain --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-29.bmp
 	$(BIN) --scene pwr-review-usb --theme graphite --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-extra-30.bmp
+	# W2 Phase 3 体检后端闭环：开始测试 -> 离页后台继续且卡优先级 1 -> 点卡回 running -> 取消删除回 intro
+	$(BIN) --scene pwr-test-intro --ptr tap@200:pwr-test-start --expect-at 500:w2-test-view=running \
+		--ptr tap@700:nav-widgets --expect-at 1000:w2-page-widgets --expect-at 1000:w2-card-pill=体检 \
+		--expect-at 1000:w2-card-target-test --ptr tap@1200:card-power --expect-at 1500:w2-page-test \
+		--expect-at 1500:w2-test-view=running --ptr tap@1700:pwr-test-cancel \
+		--expect-at 2050:w2-test-view=intro --frames-ms 2150 --expect-med-page pwr-test \
+		--shot $(SHOTS)/flows/w2-test-start-card-cancel.bmp
+	# 体检运行与导出互斥 + 再进体检恢复 running + 提前结束出报告 + 完成回电源主页
+	$(BIN) --scene pwr-home --ptr tap@150:pwr-open-test --expect-at 450:w2-page-test \
+		--expect-at 450:w2-test-view=intro --ptr tap@600:pwr-test-start --expect-at 900:w2-test-view=running \
+		--ptr tap@1050:pwr-back --expect-at 1350:w2-page-pwr --ptr tap@1500:pwr-open-export \
+		--expect-at 1800:w2-page-export --expect-at 1800:w2-exp-start-dis --expect-at 1800:w2-exp-btn-fit \
+		--ptr tap@1950:pwr-back --expect-at 2250:w2-page-pwr --ptr tap@2400:pwr-open-test \
+		--expect-at 2700:w2-test-view=running --ptr tap@2850:pwr-test-finish \
+		--expect-at 3200:w2-test-view=report --expect-at 3200:w2-test-btn-fit \
+		--ptr tap@3350:pwr-test-done --expect-at 3650:w2-page-pwr --frames-ms 3750 \
+		--expect-med-page pwr --shot $(SHOTS)/flows/w2-test-exp-mutex-report.bmp
+	# 上次未完成（孤儿 CSV）诚实提示：提示显示、不阻断开始、开始按钮在折叠线上方
+	$(BIN) --scene pwr-test-intro --act 150:115:1 --expect-at 350:w2-test-incomplete=1 \
+		--expect-at 350:w2-test-start-fit --expect-at 350:w2-test-start-en --frames-ms 500 \
+		--expect-med-page pwr-test --shot $(SHOTS)/flows/w2-test-orphan-hint.bmp
+	# W2 classic 主题折叠线与按钮几何回归（三主题全覆盖）
+	$(BIN) --scene pwr-home --theme classic --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-en --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-home-fold.bmp
+	$(BIN) --scene pwr-low --theme classic --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-low-fold.bmp
+	$(BIN) --scene pwr-charging --theme classic --expect-at 200:w2-home-fold-ok --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-charging-fold.bmp
+	$(BIN) --scene pwr-usb-full --theme classic --expect-at 200:w2-home-fold-ok --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-usbfull-fold.bmp
+	$(BIN) --scene pwr-unknown --theme classic --expect-at 200:w2-home-fold-ok --expect-at 200:w2-home-test-dis --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-unknown-fold.bmp
+	$(BIN) --scene pwr-health-recovered --theme classic --expect-at 200:w2-home-fold-ok --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-recovered-fold.bmp
+	$(BIN) --scene pwr-health-fail --theme classic --expect-at 200:w2-home-fold-ok --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-fail-fold.bmp
+	$(BIN) --scene pwr-review-loss --theme classic --expect-at 200:w2-review-btns-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-review-fit.bmp
+	$(BIN) --scene pwr-test-intro --theme classic --expect-at 200:w2-test-btn-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-test-intro-fit.bmp
+	$(BIN) --scene pwr-test-done --theme classic --expect-at 200:w2-test-btn-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-test-done-fit.bmp
+	$(BIN) --scene pwr-export-confirm --theme classic --expect-at 200:w2-exp-btn-fit --frames-ms 500 --shot $(SHOTS)/flows/w2-classic-export-fit.bmp
 	@for f in $$(ls $(SHOTS)/flows/*.bmp); do \
 		sips -s format png $$f --out $${f%.bmp}.png >/dev/null || exit 1; \
 	done

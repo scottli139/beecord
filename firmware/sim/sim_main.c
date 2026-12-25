@@ -124,7 +124,7 @@ static void fire_acts(uint32_t now_ms)
         if (!a->fired && a->at_ms <= now_ms) {
             a->fired = true;
 #ifdef BEECORD_HAS_PWR_WIDGET
-            if (a->code >= 105 && a->code <= 114) {
+            if (a->code >= 105 && a->code <= 115) {
                 board_display_lock(0);
                 desk_pwr_sim_act((uint8_t)a->code, a->value);
                 board_display_unlock();

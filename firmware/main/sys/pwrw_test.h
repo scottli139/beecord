@@ -233,6 +233,49 @@ int pwrw_test_analyze_csv_text(const char *csv, uint32_t requested_duration_s,
 // sidecar JSON 生成：成功 0；容量不足/NULL -1；csv_file 含非白名单字符 -2。
 int pwrw_test_build_sidecar_json(const pwrw_test_sidecar_in_t *in, char *out, size_t cap);
 
+// sidecar JSON 解析结果（与 pwrw_test_build_sidecar_json 对称；纯数据无 esp_* 依赖）。
+typedef struct {
+    char csv_file[24];
+    char fw_version[32];
+    uint32_t fw_build;
+    uint32_t boot_seq;
+    pwrw_test_status_t status;
+    pwrw_test_reason_t reason;
+    uint32_t requested_duration_s;
+    uint32_t elapsed_s;
+    uint32_t effective_screen_off_s;
+    uint32_t screen_on_s;
+    uint32_t removed_segments_count;
+    int32_t pct_start;
+    int32_t pct_end;
+    int32_t vbat_ref_start_mv;         // 无效 -1
+    int32_t vbat_ref_end_mv;           // 无效 -1
+    bool has_slope;
+    double slope_mv_per_min;           // 由 slopeMvPerMinMilli/1000.0 还原（量化一致）
+    int64_t start_rtc_epoch_s;
+    bool start_rtc_valid;
+} pwrw_test_sidecar_data_t;
+
+// 报告统一口径规范化：斜率量化到 0.001 mV/min（与 sidecar milli 存储往返逐位一致）、
+// 有效熄屏比例按秒字段重算、参考电压差值重算；不改 badge（badge 由含 status 的调用方计算）。
+void pwrw_test_report_canonicalize(pwrw_test_report_t *r);
+
+// 由 sidecar 数据重建 canonical 报告（badge 用 pwrw_test_badge_for(in->status,...) 重算）。
+void pwrw_test_sidecar_to_report(const pwrw_test_sidecar_data_t *in, pwrw_test_report_t *out);
+
+// 解析本模块生成的 sidecar JSON：严格校验全部 19 个键唯一、类型/分隔符/范围/一致性合法，
+// schemaVersion 必须为 1，csvFile 必须是 PL_W2T_NNNN.CSV 且与后续扫描序号可核对。
+// 成功返回 0；任何缺失/重复键、畸形/转义字符串/尾随垃圾/越界或矛盾字段返回负值并清零 *out。
+int pwrw_test_parse_sidecar_json(const char *json, pwrw_test_sidecar_data_t *out);
+
+// 严格识别体检文件名 PL_W2T_NNNN.CSV（15 字符）或 PL_W2T_NNNN.json（16 字符）：
+// 成功 0 并输出 0000..9999 序号与是否 .json；其他名字/小写后缀/路径分隔符/长度不符返回 -1。
+int pwrw_test_parse_pl_w2t_filename(const char *filename, uint32_t *seq_out, bool *is_json_out);
+
+// 斜率展示文本统一格式化：有斜率 "%s%.2f mV/min"（正带 +、负不带多余 0，消除 -0.00），无斜率 "--"。
+// 成功返回写入字符数（不含 NUL），参数无效返回 0。
+size_t pwrw_test_format_slope_text(const pwrw_test_report_t *r, char *buf, size_t cap);
+
 #ifdef __cplusplus
 }
 #endif

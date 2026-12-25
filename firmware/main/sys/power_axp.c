@@ -865,6 +865,13 @@ int power_axp_pslog_start_ex(const char *name, uint32_t duration_s, bool suppres
     return 0;
 }
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+void power_axp_pslog_request_stop_quiet(void)
+{
+    s_pslog_stop_req = true;
+}
+#endif
+
 int power_axp_pslog_stop(void)
 {
     if (s_pslog_task_handle == NULL) {

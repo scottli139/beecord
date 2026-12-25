@@ -54,6 +54,10 @@ pwrw_export_gate_t pwrw_export_request_start(bool redact_names);
 // 非阻塞请求取消当前/排队中的导出（置原子标志，worker 在下一个分块边界退出，不写 manifest）。
 void pwrw_export_request_cancel(void);
 
+// 共享常驻 diag_worker 投递非导出短收尾任务（如体检 CSV 斜率分析与 sidecar 落盘、报告扫描）。
+// 与导出在同一 worker 串行执行，互不并发访问 SD；非阻塞投递，队列满或未就绪返回 false。
+bool pwrw_diag_worker_post(void (*fn)(void *), void *arg);
+
 // 开录入口抢占通知：置原子录音抢占标志并唤醒检查；开录路径绝不等待导出退出。
 void pwrw_export_notify_recording_start(void);
 

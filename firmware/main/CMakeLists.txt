@@ -56,6 +56,7 @@ if(BEECORD_BOARD STREQUAL "esp32_s3_touch_amoled_2_16")
         "sys/pwrw_model.c"
         "sys/pwrw_review.c"
         "sys/pwrw_test.c"
+        "sys/pwrw_test_esp.c"
         "sys/pwrw_export.c"
         "sys/pwrw_log_ring.c"
         "sys/pwrw_log_ring_esp.c"

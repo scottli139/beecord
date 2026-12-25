@@ -54,6 +54,7 @@
 #include "sys/pwrw_bridge_esp.h"
 #include "sys/pwrw_export.h"
 #include "sys/pwrw_export_esp.h"
+#include "sys/pwrw_test_esp.h"
 #include "sys/pwrw_log_ring_esp.h"
 #endif
 
@@ -1343,8 +1344,108 @@ static int cmd_diag_exportread(int argc, char **argv)
     return sent == size ? 0 : 1;
 }
 
+static const char *cli_test_stage_name(uint8_t st)
+{
+    switch (st) {
+    case PWRW_TEST_STAGE_IDLE: return "idle";
+    case PWRW_TEST_STAGE_RUNNING: return "running";
+    case PWRW_TEST_STAGE_STOPPING: return "stopping";
+    case PWRW_TEST_STAGE_FINALIZING: return "finalizing";
+    case PWRW_TEST_STAGE_REPORT: return "report";
+    default: return "unknown";
+    }
+}
+
+static const char *cli_test_block_key(pwrw_test_block_t b)
+{
+    switch (b) {
+    case PWRW_TEST_BLOCK_OK: return "ok";
+    case PWRW_TEST_BLOCK_VBUS: return "vbus";
+    case PWRW_TEST_BLOCK_REC: return "rec";
+    case PWRW_TEST_BLOCK_FW: return "fw";
+    case PWRW_TEST_BLOCK_EXPORT: return "export";
+    case PWRW_TEST_BLOCK_SLOG: return "slog";
+    case PWRW_TEST_BLOCK_FORMAT: return "format";
+    case PWRW_TEST_BLOCK_METRONOME: return "metro";
+    case PWRW_TEST_BLOCK_SD: return "sd";
+    case PWRW_TEST_BLOCK_PCT_UNKNOWN: return "pct_unknown";
+    case PWRW_TEST_BLOCK_LOW_PCT: return "low_pct";
+    default: return "unknown";
+    }
+}
+
+static int cmd_pwrw_test(int argc, char **argv)
+{
+    static EXT_RAM_BSS_ATTR pwrw_test_esp_status_t s_ts;
+    const char *sub = argc >= 2 ? argv[1] : "status";
+    if (strcmp(sub, "start") == 0) {
+        if (argc < 3) {
+            printf("Usage: pwrw test start <5|10|20>\n");
+            return 1;
+        }
+        const char *dstr = argv[2];
+        if (strcmp(dstr, "5") != 0 && strcmp(dstr, "10") != 0 && strcmp(dstr, "20") != 0) {
+            printf("Usage: pwrw test start <5|10|20>\n");
+            return 1;
+        }
+        const uint8_t dur = (uint8_t)(strcmp(dstr, "5") == 0 ? 5u : (strcmp(dstr, "10") == 0 ? 10u : 20u));
+        const pwrw_test_block_t blk = pwrw_test_esp_request_start(dur);
+        printf("PWRW_TEST_START gate=%s code=%d\n", cli_test_block_key(blk), (int)blk);
+        return blk == PWRW_TEST_BLOCK_OK ? 0 : 1;
+    }
+    if (strcmp(sub, "finish") == 0) {
+        pwrw_test_esp_finish_early();
+        printf("PWRW_TEST_CMD finish_requested\n");
+        return 0;
+    }
+    if (strcmp(sub, "cancel") == 0) {
+        pwrw_test_esp_request_cancel();
+        printf("PWRW_TEST_CMD cancel_requested\n");
+        return 0;
+    }
+    if (strcmp(sub, "status") != 0) {
+        printf("Usage: pwrw test [start <5|10|20>|finish|cancel|status]\n");
+        return 1;
+    }
+    pwrw_test_esp_get_status(&s_ts);
+    long long slope_milli = -2147483648LL;
+    if (s_ts.stage == PWRW_TEST_STAGE_REPORT && s_ts.cur.report.has_slope) {
+        slope_milli = (long long)(s_ts.cur.report.slope_mv_per_min * 1000.0 +
+                                  (s_ts.cur.report.slope_mv_per_min >= 0.0 ? 0.5 : -0.5));
+    }
+    printf("PWRW_TEST stage=%s dur=%u running=%d fin=%d remain=%lu elapsed=%lu eff=%lu lit=%lu "
+           "vbat=%u status=%d reason=%d has_slope=%d slope_milli=%lld badge=%d csv=%s last=%d "
+           "incomplete=%d last_slope=%.24s rep_ev=%lu can_ev=%lu err_ev=%lu ver=%lu\n",
+           cli_test_stage_name(s_ts.stage), (unsigned)s_ts.dur_min, s_ts.running ? 1 : 0,
+           s_ts.finishing ? 1 : 0, (unsigned long)s_ts.remain_s, (unsigned long)s_ts.elapsed_s,
+           (unsigned long)s_ts.eff_off_s, (unsigned long)s_ts.lit_s, (unsigned)s_ts.vbat_now_mv,
+           s_ts.stage == PWRW_TEST_STAGE_REPORT ? (int)s_ts.cur.test_status : -1,
+           s_ts.stage == PWRW_TEST_STAGE_REPORT ? (int)s_ts.cur.reason : -1,
+           (s_ts.stage == PWRW_TEST_STAGE_REPORT && s_ts.cur.report.has_slope) ? 1 : 0,
+           slope_milli, s_ts.stage == PWRW_TEST_STAGE_REPORT ? (int)s_ts.cur.report.badge : -1,
+           s_ts.stage == PWRW_TEST_STAGE_REPORT && s_ts.cur.csv_name[0] != '\0' ? s_ts.cur.csv_name : "-",
+           s_ts.has_last_report ? 1 : 0, s_ts.last_incomplete ? 1 : 0,
+           s_ts.last_slope_text[0] != '\0' ? s_ts.last_slope_text : "--",
+           (unsigned long)s_ts.report_event_seq, (unsigned long)s_ts.cancel_event_seq,
+           (unsigned long)s_ts.error_event_seq, (unsigned long)s_ts.version);
+    if (s_ts.error_event_seq > 0u && s_ts.error_text[0] != '\0' && !s_ts.error_is_block) {
+        printf("PWRW_TEST_ERR text=%s\n", s_ts.error_text);
+    }
+    return 0;
+}
+
 static int cmd_pwrw_top(int argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "restart") == 0) {
+        printf("pwrw restart now (SW reboot for review/NVS persistence grey test)\n");
+        fflush(stdout);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        esp_restart();
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "test") == 0) {
+        return cmd_pwrw_test(argc - 1, argv + 1);
+    }
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         return cmd_diag_pwrw(2, argv);
     }
@@ -1358,7 +1459,7 @@ static int cmd_pwrw_top(int argc, char **argv)
         printf("pwrw refresh requested\n");
         return 0;
     }
-    printf("Usage: pwrw [status|ack|refresh]\n");
+    printf("Usage: pwrw [status|ack|refresh|restart|test ...]\n");
     return 1;
 }
 #endif // BEECORD_HAS_PWR_WIDGET
@@ -1440,7 +1541,8 @@ static int cmd_diag(int argc, char **argv)
     printf("  diag pwrw [ack]          W2 电源/复盘/导出状态快照或复盘确认\n"
            "  diag exportsd [redact|full|cancel]  后台全量诊断导出 TF 卡（默认药名剂量脱敏）\n"
            "  diag exportread <DIAG_dir> <file>   白名单子目录文件 base64 拉取\n"
-           "  pwrw [status|ack|refresh] W2 只读快照 / 复盘确认 / 异步补采请求\n");
+           "  pwrw [status|ack|refresh] W2 只读快照 / 复盘确认 / 异步补采请求\n"
+           "  pwrw test [start 5|10|20|finish|cancel|status]  UI 同源待机体检灰度控制\n");
 #endif
     return 1;
 }
@@ -1711,8 +1813,8 @@ esp_err_t console_cmd_start_repl(void)
 #ifdef BEECORD_HAS_PWR_WIDGET
     const esp_console_cmd_t pwrw_cmd = {
         .command = "pwrw",
-        .help = "W2 电源诊断灰度状态（只读快照 / ack / refresh）",
-        .hint = "[status|ack|refresh]",
+        .help = "W2 电源诊断灰度状态（只读快照 / ack / refresh / test）",
+        .hint = "[status|ack|refresh|restart] | test [start 5|10|20|finish|cancel|status]",
         .func = &cmd_pwrw_top,
     };
     ESP_RETURN_ON_ERROR(esp_console_cmd_register(&pwrw_cmd), TAG, "register pwrw failed");

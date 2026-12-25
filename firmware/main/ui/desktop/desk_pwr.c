@@ -15,6 +15,7 @@
 #include "sys/pwrw_model.h"
 #include "sys/pwrw_review.h"
 #include "sys/pwrw_test.h"
+#include "sys/pwrw_test_esp.h"
 #include "sys/pwrw_bridge_esp.h"
 #include "sys/pwrw_export_esp.h"
 #include "theme.h"
@@ -28,6 +29,7 @@
 #define DPWR_EXT_RAM EXT_RAM_BSS_ATTR
 #else
 #include "pwrw_bridge_sim.h"
+#include "pwrw_test_sim.h"
 #include "sim_backend.h"
 #define DPWR_EXT_RAM
 #endif
@@ -713,6 +715,10 @@ typedef struct {
     bool stopped;
     char end_reason[8];
     char csv_name[24];
+    bool ols_valid;
+    pwrw_test_report_t ols;
+    uint8_t reason;        // pwrw_test_reason_t
+    uint8_t test_status;   // pwrw_test_status_t
 } dp_test_fields_t;
 
 typedef struct {
@@ -725,6 +731,13 @@ typedef struct {
     bool has_last_report;
     dp_test_fields_t last;
     char last_slope_text[24];
+    bool viewing_last;
+    bool backend_finishing;
+    bool last_incomplete;
+    bool ev_init;
+    uint32_t seen_report_ev;
+    uint32_t seen_cancel_ev;
+    uint32_t seen_error_ev;
 } dp_test_model_t;
 
 enum {
@@ -1033,7 +1046,7 @@ static void build_home(lv_obj_t *page)
 
     s_hu.t1 = lbl_make(s_hu.after_box, "最近开关机与复位", FR_SECTION, CR_TEXT2, CLIP_CLIP);
     if (s_hu.t1 != NULL) {
-        lv_obj_set_style_margin_top(s_hu.t1->lab, 12, 0);
+        lv_obj_set_style_margin_top(s_hu.t1->lab, 18, 0);
         lv_obj_set_width(s_hu.t1->lab, LV_PCT(100));
     }
     s_hu.boots_panel = panel_make(s_hu.after_box, 12, 6, 6);
@@ -1375,6 +1388,16 @@ static void render_review(const pwrw_bridge_snapshot_t *s)
     pwrw_review_view_t view;
     memset(&view, 0, sizeof(view));
     if (pwrw_review_build_view(in, &res, &view) != 0) {
+        lbl_text(s_ru.title, "无异常复盘详情");
+        lbl_text(s_ru.desc, "本次启动不属于异常复盘类，返回电源主页查看最近开关机记录。");
+        badge_set(s_ru.badge, "正常", 1);
+        lbl_text(s_ru.kv[0]->k, "发生时间");
+        lbl_text(s_ru.kv[0]->v, in->time_label[0] != '\0' ? in->time_label : "--");
+        for (uint8_t i = 1u; i < 4u; ++i) {
+            lbl_text(s_ru.kv[i]->k, "");
+            lbl_text(s_ru.kv[i]->v, "");
+        }
+        lbl_text(s_ru.note, "");
         return;
     }
     lbl_text(s_ru.title, view.title);
@@ -1550,7 +1573,7 @@ static pwrw_test_gate_in_t test_gate_input(const pwrw_bridge_snapshot_t *s, bool
 {
     pwrw_test_gate_in_t in;
     memset(&in, 0, sizeof(in));
-    in.vbus_sample_ok = s->pwr.sample_ok;
+    in.vbus_sample_ok = s->pwr.sample_ok && s->pwr.vbus_valid;
     in.vbus_present = s->supply_in.vbus_present;
     in.rec_busy = s->rec_busy;
     in.fw_busy = s->ota_busy;
@@ -1608,17 +1631,99 @@ static bool test_gate_text(pwrw_test_block_t b, uint8_t pct, char *out, size_t c
     }
 }
 
+static void fill_fields_from_slot(dp_test_fields_t *f, const pwrw_test_report_slot_t *slot)
+{
+    memset(f, 0, sizeof(*f));
+    f->ols = slot->report;
+    f->ols_valid = true;
+    f->test_status = slot->test_status;
+    f->status = slot->test_status;
+    f->reason = slot->reason;
+    f->stopped = (slot->test_status == PWRW_TEST_STATUS_ABORTED);
+    f->eff_off_s = slot->report.effective_screen_off_s;
+    f->lit_s = slot->report.screen_on_s;
+    f->elapsed_s = slot->report.elapsed_s;
+    f->total_s = slot->report.elapsed_s > 0u ? slot->report.elapsed_s : slot->report.requested_duration_s;
+    f->steady_start_mv = slot->report.vbat_ref_start_mv;
+    f->vbat_end_mv = slot->report.vbat_ref_end_mv;
+    f->vbat_now_mv = slot->report.vbat_ref_end_mv;
+    f->pct_start = slot->report.pct_start;
+    f->pct_end = slot->report.pct_end;
+    f->remain_s = 0u;
+    copy_cap(f->csv_name, sizeof(f->csv_name), slot->csv_name);
+}
+
+static const char *test_stop_banner_text(const dp_test_fields_t *f)
+{
+    switch (f->reason) {
+    case PWRW_TEST_REASON_MED:
+        return "因用药提醒自动结束 · 提醒已正常响铃";
+    case PWRW_TEST_REASON_USB:
+        return "中途接入 USB · 已自动结束测试";
+    case PWRW_TEST_REASON_REC:
+        return "因开始录音自动结束 · 录音优先";
+    case PWRW_TEST_REASON_LOW:
+        return "因电量偏低自动结束测试，请先充电";
+    case PWRW_TEST_REASON_FW:
+        return "因固件升级自动结束测试";
+    case PWRW_TEST_REASON_METRO:
+        return "因节拍器启动自动结束测试";
+    case PWRW_TEST_REASON_SD_IO:
+        return "存储写入失败，测试已停止，请检查 TF 卡";
+    default:
+        return "测试提前结束 · 原始记录已保留";
+    }
+}
+
 static void test_report_view(const dp_test_fields_t *f, pwrw_test_badge_t *badge_out,
                              char *slope_text, size_t slope_cap, char *cap_text, size_t cap_cap,
-                             char vals[4][64])
+                             char vals[4][80])
 {
+    if (f->ols_valid) {
+        const pwrw_test_report_t *r = &f->ols;
+        const bool has_slope = r->has_slope;
+        *badge_out = r->badge;
+        (void)pwrw_test_format_slope_text(r, slope_text, slope_cap);
+        if (has_slope) {
+            copy_cap(cap_text, cap_cap, f->stopped ? "有效熄屏平均电压变化率（参考）"
+                                                   : "有效熄屏平均电压变化率");
+        } else {
+            copy_cap(cap_text, cap_cap, "有效熄屏不足 3 分钟，不计算斜率");
+        }
+        char a[16], b[16], dur_e[32], dur_l[32];
+        if (r->vbat_refs_valid) {
+            fmt_mv3(r->vbat_ref_start_mv, a, sizeof(a));
+            fmt_mv3(r->vbat_ref_end_mv, b, sizeof(b));
+            (void)snprintf(vals[0], 80, "%.12s → %.12s V（%s%d mV）", a, b,
+                           r->delta_mv > 0 ? "+" : "", (int)r->delta_mv);
+        } else {
+            copy_cap(vals[0], 80, "--");
+        }
+        if (r->pct_start >= 0 && r->pct_end >= 0) {
+            const int dpct = r->pct_end - r->pct_start;
+            (void)snprintf(vals[1], 80, "%d%% → %d%%（%s%d%%）",
+                           (int)r->pct_start, (int)r->pct_end, dpct > 0 ? "+" : "", dpct);
+        } else {
+            copy_cap(vals[1], 80, "--");
+        }
+        (void)pwrw_fmt_test_min_cn(r->effective_screen_off_s, dur_e, sizeof(dur_e));
+        if (r->screen_on_s > 0u) {
+            (void)pwrw_fmt_test_min_cn(r->screen_on_s, dur_l, sizeof(dur_l));
+            (void)snprintf(vals[2], 80, "%.20s（剔除 %.20s亮屏）", dur_e, dur_l);
+        } else {
+            (void)snprintf(vals[2], 80, "%.24s（占 %u%%）", dur_e, (unsigned)r->ratio_pct);
+        }
+        copy_cap(vals[3], 80, f->csv_name[0] != '\0' ? f->csv_name : "--");
+        return;
+    }
+
     const bool has_slope = f->eff_off_s >= PWRW_TEST_MIN_SLOPE_EFF_S &&
                            f->steady_start_mv > 0u && f->vbat_end_mv > 0u;
     const double mins = (double)f->eff_off_s / 60.0;
-    const double slope = has_slope ? ((double)((int32_t)f->vbat_end_mv - (int32_t)f->steady_start_mv) / mins) : 0.0;
-    const pwrw_test_badge_t badge = pwrw_test_badge_for((pwrw_test_status_t)f->status, has_slope, f->lit_s);
-    *badge_out = badge;
-
+    const double slope = has_slope
+                             ? ((double)((int32_t)f->vbat_end_mv - (int32_t)f->steady_start_mv) / mins)
+                             : 0.0;
+    *badge_out = pwrw_test_badge_for((pwrw_test_status_t)f->status, has_slope, f->lit_s);
     if (has_slope) {
         (void)snprintf(slope_text, slope_cap, "%s%.2f mV/min", slope > 0.0 ? "+" : "", slope);
         copy_cap(cap_text, cap_cap, f->stopped ? "有效熄屏平均电压变化率（参考）"
@@ -1627,26 +1732,126 @@ static void test_report_view(const dp_test_fields_t *f, pwrw_test_badge_t *badge
         copy_cap(slope_text, slope_cap, "--");
         copy_cap(cap_text, cap_cap, "有效熄屏不足 3 分钟，不计算斜率");
     }
-
     char a[16], b[16], dur_e[32], dur_l[32];
     fmt_mv3(f->steady_start_mv, a, sizeof(a));
     fmt_mv3(f->vbat_end_mv, b, sizeof(b));
     const int dmv = (int)f->vbat_end_mv - (int)f->steady_start_mv;
-    (void)snprintf(vals[0], 64, "%s → %s V（%s%d mV）", a, b, dmv > 0 ? "+" : "", dmv);
-
+    (void)snprintf(vals[0], 80, "%.12s → %.12s V（%s%d mV）", a, b, dmv > 0 ? "+" : "", dmv);
     const int dpct = (int)f->pct_end - (int)f->pct_start;
-    (void)snprintf(vals[1], 64, "%d%% → %d%%（%s%d%%）", (int)f->pct_start, (int)f->pct_end,
+    (void)snprintf(vals[1], 80, "%d%% → %d%%（%s%d%%）", (int)f->pct_start, (int)f->pct_end,
                    dpct > 0 ? "+" : "", dpct);
-
     (void)pwrw_fmt_test_min_cn(f->eff_off_s, dur_e, sizeof(dur_e));
     if (f->lit_s > 0u) {
         (void)pwrw_fmt_test_min_cn(f->lit_s, dur_l, sizeof(dur_l));
-        (void)snprintf(vals[2], 64, "%.20s（剔除 %.20s亮屏）", dur_e, dur_l);
+        (void)snprintf(vals[2], 80, "%.20s（剔除 %.20s亮屏）", dur_e, dur_l);
     } else {
-        const uint32_t ratio = f->total_s > 0u ? (uint32_t)(((uint64_t)f->eff_off_s * 100u + f->total_s / 2u) / f->total_s) : 0u;
-        (void)snprintf(vals[2], 64, "%s（占 %u%%）", dur_e, (unsigned)ratio);
+        const uint32_t ratio = f->total_s > 0u
+                                   ? (uint32_t)(((uint64_t)f->eff_off_s * 100u + f->total_s / 2u) / f->total_s)
+                                   : 0u;
+        (void)snprintf(vals[2], 80, "%.24s（占 %u%%）", dur_e, (unsigned)ratio);
     }
-    copy_cap(vals[3], 64, f->csv_name[0] != '\0' ? f->csv_name : "--");
+    copy_cap(vals[3], 80, f->csv_name[0] != '\0' ? f->csv_name : "--");
+}
+
+// 后端权威体检状态 -> 本地视图缓存（目标与 sim 共用同一函数；不在此处主动亮屏或跨一级页导航）。
+static void sync_test_backend_to_ui(bool emit_events)
+{
+    pwrw_test_esp_status_t ts;
+    pwrw_test_esp_get_status(&ts);
+
+    if (!s_test.ev_init) {
+        s_test.ev_init = true;
+        s_test.seen_report_ev = ts.report_event_seq;
+        s_test.seen_cancel_ev = ts.cancel_event_seq;
+        s_test.seen_error_ev = ts.error_event_seq;
+    }
+
+    if (s_test.seen_cancel_ev != ts.cancel_event_seq) {
+        s_test.seen_cancel_ev = ts.cancel_event_seq;
+        if (emit_events) {
+            s_test.view = DP_TEST_INTRO;
+            s_test.viewing_last = false;
+            s_test.running = false;
+            s_test.backend_finishing = false;
+            if (s_created) {
+                ui_toast_show("已取消测试，本次临时记录已删除", false);
+            }
+        }
+    }
+    if (s_test.seen_error_ev != ts.error_event_seq) {
+        s_test.seen_error_ev = ts.error_event_seq;
+        if (emit_events) {
+            s_test.view = DP_TEST_INTRO;
+            s_test.viewing_last = false;
+            s_test.running = false;
+            s_test.backend_finishing = false;
+            if (s_created) {
+                char etxt[96];
+                if (ts.error_is_block) {
+                    if (!test_gate_text((pwrw_test_block_t)ts.block_code, ts.pct_now,
+                                        etxt, sizeof(etxt))) {
+                        copy_cap(etxt, sizeof(etxt), "当前状态不可开始待机体检");
+                    }
+                } else {
+                    copy_cap(etxt, sizeof(etxt), ts.error_text);
+                }
+                if (etxt[0] != '\0') {
+                    ui_toast_show(etxt, true);
+                }
+            }
+        }
+    }
+
+    const bool busy_view = ts.stage == PWRW_TEST_STAGE_RUNNING ||
+                           ts.stage == PWRW_TEST_STAGE_STOPPING ||
+                           ts.stage == PWRW_TEST_STAGE_FINALIZING;
+    if (busy_view) {
+        s_test.viewing_last = false;
+        s_test.view = DP_TEST_RUNNING;
+        s_test.running = ts.running;
+        s_test.dur_min = ts.dur_min;
+        s_test.backend_finishing = ts.finishing;
+        dp_test_fields_t *f = &s_test.cur;
+        f->ols_valid = false;
+        f->total_s = ts.total_s;
+        f->remain_s = ts.remain_s;
+        f->elapsed_s = ts.elapsed_s;
+        f->eff_off_s = ts.eff_off_s;
+        f->lit_s = ts.lit_s;
+        f->vbat_now_mv = ts.vbat_now_mv;
+        f->steady_start_mv = ts.vbat_now_mv;
+        return;
+    }
+
+    s_test.backend_finishing = false;
+    if (ts.stage == PWRW_TEST_STAGE_REPORT) {
+        fill_fields_from_slot(&s_test.cur, &ts.cur);
+        s_test.running = false;
+        if (ts.report_event_seq != s_test.seen_report_ev) {
+            s_test.seen_report_ev = ts.report_event_seq;
+            s_test.viewing_last = false;
+            if (desk_shell_current() == DESK_PAGE_PWR_TEST) {
+                s_test.view = DP_TEST_REPORT;
+            }
+        }
+    } else {
+        s_test.running = false;
+    }
+
+    if (s_test.viewing_last && ts.has_last_report) {
+        fill_fields_from_slot(&s_test.cur, &ts.last);
+        s_test.view = DP_TEST_REPORT;
+    } else if (s_test.viewing_last && !ts.has_last_report) {
+        s_test.viewing_last = false;
+        s_test.view = DP_TEST_INTRO;
+    }
+
+    s_test.has_last_report = ts.has_last_report;
+    if (ts.has_last_report) {
+        fill_fields_from_slot(&s_test.last, &ts.last);
+        copy_cap(s_test.last_slope_text, sizeof(s_test.last_slope_text), ts.last_slope_text);
+    }
+    s_test.last_incomplete = ts.last_incomplete;
 }
 
 static void render_test(const pwrw_bridge_snapshot_t *s)
@@ -1659,16 +1864,16 @@ static void render_test(const pwrw_bridge_snapshot_t *s)
     lbl_text(s_tu.hb.meta, v_intro ? "待机体检" : (v_run ? "待机体检中" : "体检报告"));
 
     if (v_intro) {
-        pwrw_export_status_t est;
-        pwrw_export_esp_get_status(&est);
         const bool exp_busy = pwrw_export_is_running();
         pwrw_test_gate_in_t gin = test_gate_input(s, exp_busy);
         const pwrw_test_block_t blk = pwrw_test_gate_check(&gin);
         char gtxt[96];
         const bool blocked = test_gate_text(blk, s->supply_in.pct, gtxt, sizeof(gtxt));
-        set_hidden(s_tu.intro_banner->obj, !blocked);
-        if (blocked) {
-            lbl_text(s_tu.intro_banner_lab, gtxt);
+        const bool show_banner = blocked || s_test.last_incomplete;
+        set_hidden(s_tu.intro_banner->obj, !show_banner);
+        if (show_banner) {
+            lbl_text(s_tu.intro_banner_lab,
+                     blocked ? gtxt : "上次测试未完成（可能中途断电），原始 CSV 已保留在存储卡");
             set_mt(s_tu.rule_panel, 4);
         } else {
             set_mt(s_tu.rule_panel, 0);
@@ -1697,17 +1902,23 @@ static void render_test(const pwrw_bridge_snapshot_t *s)
 
     if (v_run) {
         const dp_test_fields_t *f = &s_test.cur;
-        const uint32_t total = s_test.dur_min * 60u;
-        const uint32_t pct = total > 0u ? (uint32_t)(((uint64_t)f->elapsed_s * 100u + total / 2u) / total) : 0u;
+        const uint32_t total = f->total_s > 0u ? f->total_s : (uint32_t)s_test.dur_min * 60u;
+        const uint32_t pct = total > 0u
+                                 ? (uint32_t)(((uint64_t)f->elapsed_s * 100u + total / 2u) / total)
+                                 : 0u;
         char b[64], dur[32];
         (void)snprintf(b, sizeof(b), "目标 %u 分钟", (unsigned)s_test.dur_min);
         badge_set(s_tu.run_badge, b, 4);
         (void)snprintf(b, sizeof(b), "%02u:%02u", (unsigned)(f->remain_s / 60u),
                        (unsigned)(f->remain_s % 60u));
         lbl_text(s_tu.run_big, b);
-        (void)pwrw_fmt_test_min_cn(f->elapsed_s, dur, sizeof(dur));
-        (void)snprintf(b, sizeof(b), "剩余时间 · 已测 %s", dur);
-        lbl_text(s_tu.run_sub, b);
+        if (s_test.backend_finishing) {
+            lbl_text(s_tu.run_sub, "正在生成体检报告，请稍候");
+        } else {
+            (void)pwrw_fmt_test_min_cn(f->elapsed_s, dur, sizeof(dur));
+            (void)snprintf(b, sizeof(b), "剩余时间 · 已测 %s", dur);
+            lbl_text(s_tu.run_sub, b);
+        }
         bar_set_pct(s_tu.run_bar, pct > 100u ? 100u : pct);
 
         (void)pwrw_fmt_test_min_cn(f->eff_off_s, dur, sizeof(dur));
@@ -1717,13 +1928,22 @@ static void render_test(const pwrw_bridge_snapshot_t *s)
         (void)snprintf(line, sizeof(line), "%s V（%u%%）", mv,
                        (unsigned)(s->supply_in.pct <= 100u ? s->supply_in.pct : 0u));
         lbl_text(s_tu.run_kv[1]->v, line);
-        lbl_text(s_tu.run_kv[2]->v, f->eff_off_s < 60u ? "前段弛豫中（斜率剔除首分钟）" : "稳态统计中");
+        lbl_text(s_tu.run_kv[2]->v, s_test.backend_finishing ? "收尾分析与写卡中"
+                                   : (f->eff_off_s < 60u ? "前段弛豫中（斜率剔除首分钟）" : "稳态统计中"));
+        if (s_tu.run_cancel != NULL) {
+            s_tu.run_cancel->disabled = s_test.backend_finishing;
+            ctl_apply(s_tu.run_cancel);
+        }
+        if (s_tu.run_finish != NULL) {
+            s_tu.run_finish->disabled = s_test.backend_finishing;
+            ctl_apply(s_tu.run_finish);
+        }
         return;
     }
 
     const dp_test_fields_t *f = &s_test.cur;
     pwrw_test_badge_t bt;
-    char slope[32], cap[64], vals[4][64];
+    char slope[32], cap[64], vals[4][80];
     test_report_view(f, &bt, slope, sizeof(slope), cap, sizeof(cap), vals);
 
     int btone = 1;
@@ -1738,13 +1958,7 @@ static void render_test(const pwrw_bridge_snapshot_t *s)
 
     set_hidden(s_tu.rep_banner->obj, !f->stopped);
     if (f->stopped) {
-        const char *bt_txt = "中途接入 USB · 已自动结束测试";
-        if (strcmp(f->end_reason, "med") == 0) {
-            bt_txt = "因用药提醒自动结束 · 提醒已正常响铃";
-        } else if (strcmp(f->end_reason, "rec") == 0) {
-            bt_txt = "因开始录音自动结束 · 录音优先";
-        }
-        lbl_text(s_tu.rep_banner_lab, bt_txt);
+        lbl_text(s_tu.rep_banner_lab, test_stop_banner_text(f));
         set_mt(s_tu.rep_panel, 4);
         lbl_text(s_tu.rep_title, "测试提前结束");
     } else {
@@ -1946,7 +2160,11 @@ static void export_gate_text(pwrw_export_gate_t g, char *out, size_t cap)
         copy_cap(out, cap, "正在格式化存储卡：请稍后再导出");
         break;
     case PWRW_EXPORT_GATE_PSLOG_RUNNING:
-        copy_cap(out, cap, "电源曲线记录中：记录结束后再导出");
+        if (pwrw_test_esp_is_active()) {
+            copy_cap(out, cap, "待机体检记录中，结束体检后可导出");
+        } else {
+            copy_cap(out, cap, "电源曲线记录中：记录结束后再导出");
+        }
         break;
     case PWRW_EXPORT_GATE_EXPORT_RUNNING:
         copy_cap(out, cap, "导出进行中");
@@ -2103,8 +2321,10 @@ static void compute_card_view(pwrw_card_view_t *cv)
         ci.supply.pct = s_card_snap.pwr.ui_pct;
     }
     ci.battery_interval_s = s_card_snap.interval_duration_s;
-    ci.test_running = s_test.running;
-    ci.test_remain_s = s_test.cur.remain_s;
+    pwrw_test_esp_status_t ts_card;
+    pwrw_test_esp_get_status(&ts_card);
+    ci.test_running = pwrw_test_esp_is_active();
+    ci.test_remain_s = ts_card.remain_s;
     ci.has_unread_review = s_card_snap.has_unread_review;
     ci.review_class = s_card_snap.review_res.cls;
     ci.review_has_vbat = s_card_snap.review_res.has_aligned_pre_power;
@@ -2223,6 +2443,24 @@ void desk_pwr_open_home(void)
 
 void desk_pwr_open_review_current(void)
 {
+    pwrw_bridge_snapshot_t snap;
+    if (pwrw_bridge_get_snapshot(&snap)) {
+        const pwrw_review_input_t *in = &snap.review_in;
+        pwrw_review_input_t fallback_in;
+        if (!snap.review_ready) {
+            memset(&fallback_in, 0, sizeof(fallback_in));
+            fallback_in.seq = 1u;
+            fallback_in.reset_reason = PWRW_RESET_USB;
+            in = &fallback_in;
+        }
+        pwrw_review_result_t res;
+        pwrw_review_classify(in, &res);
+        pwrw_review_view_t view;
+        if (pwrw_review_build_view(in, &res, &view) != 0) {
+            ui_toast_show("本次无异常复盘详情", false);
+            return;
+        }
+    }
     s_rev_has_ov = false;
     desk_shell_navigate(DESK_PAGE_PWR_REVIEW);
 }
@@ -2246,59 +2484,6 @@ bool desk_pwr_export_from_settings(void)
 
 // ---------- 动作分发与点击回调 ----------
 
-static bool finish_test_fields(dp_test_fields_t *f, uint8_t status, bool stopped,
-                               const char *reason)
-{
-    f->status = status;
-    f->stopped = stopped;
-    copy_cap(f->end_reason, sizeof(f->end_reason), reason != NULL ? reason : "");
-    f->remain_s = 0u;
-    if (f->elapsed_s == 0u) {
-        f->elapsed_s = f->total_s;
-    }
-    f->vbat_end_mv = f->vbat_now_mv;
-    return true;
-}
-
-static void save_last_from_cur(void)
-{
-    s_test.last = s_test.cur;
-    s_test.has_last_report = true;
-    pwrw_test_badge_t bt;
-    char slope[32], cap[64], vals[4][64];
-    test_report_view(&s_test.cur, &bt, slope, sizeof(slope), cap, sizeof(cap), vals);
-    if (strcmp(slope, "--") != 0) {
-        copy_cap(s_test.last_slope_text, sizeof(s_test.last_slope_text), slope);
-    }
-}
-
-static void tick_test_sim(void)
-{
-    if (s_test.view != DP_TEST_RUNNING || !s_test.running || s_test.sim_frozen) {
-        return;
-    }
-    const uint32_t now_ms = lv_tick_get();
-    uint32_t el = (uint32_t)((now_ms - s_test.sim_start_ms) / 1000u);
-    const uint32_t total = s_test.cur.total_s > 0u ? s_test.cur.total_s : (uint32_t)s_test.dur_min * 60u;
-    if (el > total) {
-        el = total;
-    }
-    s_test.cur.elapsed_s = el;
-    s_test.cur.remain_s = total > el ? total - el : 0u;
-    s_test.cur.eff_off_s = el;
-    s_test.cur.vbat_now_mv = s_test.cur.steady_start_mv > (uint16_t)(el / 60u)
-                                 ? (uint16_t)(s_test.cur.steady_start_mv - (uint16_t)(el / 60u))
-                                 : s_test.cur.steady_start_mv;
-    if (s_test.cur.remain_s == 0u) {
-        s_test.cur.total_s = total;
-        s_test.running = false;
-        s_test.sim_frozen = true;
-        finish_test_fields(&s_test.cur, PWRW_TEST_STATUS_DONE, false, "");
-        save_last_from_cur();
-        s_test.view = DP_TEST_REPORT;
-    }
-}
-
 static void dp_action_run(uint16_t action, uint8_t index)
 {
     switch (action) {
@@ -2318,11 +2503,11 @@ static void dp_action_run(uint16_t action, uint8_t index)
         if (s_hu.btn_test != NULL && s_hu.btn_test->disabled) {
             return;
         }
-        if (!s_test.running) {
-            s_test.view = DP_TEST_INTRO;
-        } else {
-            // 体检进行中再进体检页展示运行进度（真实产品语义：查看进行中的测量）
+        s_test.viewing_last = false;
+        if (pwrw_test_esp_is_active()) {
             s_test.view = DP_TEST_RUNNING;
+        } else {
+            s_test.view = DP_TEST_INTRO;
         }
         desk_shell_navigate(DESK_PAGE_PWR_TEST);
         break;
@@ -2363,74 +2548,61 @@ static void dp_action_run(uint16_t action, uint8_t index)
         }
         break;
     case ACT_TEST_START: {
-        if (!pwrw_bridge_get_snapshot(&s_card_snap)) {
-            return;
-        }
-        pwrw_export_status_t est;
-        pwrw_export_esp_get_status(&est);
-        pwrw_test_gate_in_t gin = test_gate_input(&s_card_snap, pwrw_export_is_running());
-        const pwrw_test_block_t blk = pwrw_test_gate_check(&gin);
+        const pwrw_test_block_t blk = pwrw_test_esp_request_start(s_test.dur_min);
         if (blk != PWRW_TEST_BLOCK_OK) {
             char gtxt[96];
-            (void)test_gate_text(blk, s_card_snap.supply_in.pct, gtxt, sizeof(gtxt));
+            uint8_t pct = 0u;
+            if (pwrw_bridge_get_snapshot(&s_card_snap) && s_card_snap.supply_in.pct_known) {
+                pct = s_card_snap.supply_in.pct;
+            }
+            if (!test_gate_text(blk, pct, gtxt, sizeof(gtxt))) {
+                copy_cap(gtxt, sizeof(gtxt), "当前状态不可开始待机体检");
+            }
             ui_toast_show(gtxt, true);
             return;
         }
-#ifdef ESP_PLATFORM
-        // Phase 2 边界：目标端待机体检 pwr_slog 测量后端在 Phase 3 接入；不在 Phase 2 伪造测量运行。
-        ui_toast_show("待机体检记录将在下一阶段开放", true);
-#else
+        s_test.viewing_last = false;
         s_test.view = DP_TEST_RUNNING;
         s_test.running = true;
-        s_test.sim_frozen = false;
-        s_test.sim_start_ms = lv_tick_get();
+        s_test.backend_finishing = false;
         memset(&s_test.cur, 0, sizeof(s_test.cur));
         s_test.cur.total_s = (uint32_t)s_test.dur_min * 60u;
         s_test.cur.remain_s = s_test.cur.total_s;
-        s_test.cur.vbat_now_mv = s_card_snap.pwr.vbat_mv > 0u ? s_card_snap.pwr.vbat_mv : 4064u;
-        s_test.cur.steady_start_mv = s_test.cur.vbat_now_mv;
-        s_test.cur.vbat_end_mv = s_test.cur.vbat_now_mv;
-        s_test.cur.pct_start = s_card_snap.pwr.pct_known ? s_card_snap.pwr.ui_pct : -1;
-        s_test.cur.pct_end = s_test.cur.pct_start;
-        s_test.cur.status = PWRW_TEST_STATUS_DONE;
-        s_test.cur.stopped = false;
-        (void)pwrw_test_make_csv_filename(12u, s_test.cur.csv_name, sizeof(s_test.cur.csv_name));
-#endif
+        if (pwrw_bridge_get_snapshot(&s_card_snap)) {
+            s_test.cur.vbat_now_mv = s_card_snap.pwr.vbat_mv;
+            s_test.cur.steady_start_mv = s_test.cur.vbat_now_mv;
+            s_test.cur.vbat_end_mv = s_test.cur.vbat_now_mv;
+        }
         break;
     }
     case ACT_TEST_LAST:
         if (s_test.has_last_report) {
             s_test.cur = s_test.last;
             s_test.view = DP_TEST_REPORT;
+            s_test.viewing_last = true;
             s_test.running = false;
         }
         break;
     case ACT_TEST_CANCEL:
-        s_test.running = false;
-        s_test.sim_frozen = true;
-        s_test.view = DP_TEST_INTRO;
-        ui_toast_show("已取消测试，本次临时记录已删除", true);
+        pwrw_test_esp_request_cancel();
+        s_test.backend_finishing = true;
+        sync_test_backend_to_ui(true);
         break;
     case ACT_TEST_FINISH:
-        if (s_test.running) {
-            s_test.running = false;
-            s_test.sim_frozen = true;
-            s_test.cur.total_s = s_test.cur.total_s > 0u ? s_test.cur.total_s
-                                                         : (uint32_t)s_test.dur_min * 60u;
-            s_test.cur.status = PWRW_TEST_STATUS_EARLY;
-            finish_test_fields(&s_test.cur, PWRW_TEST_STATUS_EARLY, false, "");
-            save_last_from_cur();
+        if (s_test.view == DP_TEST_RUNNING || pwrw_test_esp_is_active()) {
+            pwrw_test_esp_finish_early();
+            s_test.backend_finishing = true;
+            sync_test_backend_to_ui(true);
         }
-        s_test.view = DP_TEST_REPORT;
         break;
     case ACT_TEST_AGAIN:
-        if (s_test.view == DP_TEST_REPORT) {
-            save_last_from_cur();
-        }
-        s_test.running = false;
+        s_test.viewing_last = false;
         s_test.view = DP_TEST_INTRO;
+        s_test.running = false;
+        s_test.backend_finishing = false;
         break;
     case ACT_TEST_FINISH_BACK:
+        s_test.viewing_last = false;
         s_test.running = false;
         desk_shell_navigate(DESK_PAGE_PWR);
         break;
@@ -2557,7 +2729,7 @@ void desk_pwr_render(void)
     if (!s_created) {
         return;
     }
-    tick_test_sim();
+    sync_test_backend_to_ui(true);
     const desk_page_t cur = desk_shell_current();
     const bool is_w2 = cur == DESK_PAGE_PWR || cur == DESK_PAGE_PWR_REVIEW ||
                        cur == DESK_PAGE_PWR_TEST || cur == DESK_PAGE_PWR_EXPORT;
@@ -2631,6 +2803,7 @@ void desk_pwr_create_pages(lv_obj_t *page_pwr, lv_obj_t *page_review,
     build_test(page_test);
     build_export(page_export);
     compute_preview_dir();
+    sync_test_backend_to_ui(false);
     s_created = true;
     desk_pwr_apply_theme();
 }
@@ -2653,11 +2826,10 @@ void desk_pwr_sim_reset_for_scene(void)
     sim_backend_set_power(93u, false);
     desk_shell_set_power(93u, false);
     pwrw_sim_bridge_set_export_live_outcome(PWRW_EXPORT_ST_DONE, "medical_events.json", "ESP_ERR_TIMEOUT");
+    pwrw_test_sim_reset();
     memset(&s_test, 0, sizeof(s_test));
     s_test.view = DP_TEST_INTRO;
     s_test.dur_min = 10u;
-    s_test.has_last_report = false;
-    copy_cap(s_test.last_slope_text, sizeof(s_test.last_slope_text), "-1.10 mV/min");
     s_rev_has_ov = false;
     s_exp_from_settings = false;
     s_exp_stage = DP_EXP_CONFIRM;
@@ -2669,6 +2841,7 @@ void desk_pwr_sim_reset_for_scene(void)
     s_prev_cur = (desk_page_t)0xFFu;
     s_mark_scroll_y = 0u;
     compute_preview_dir();
+    sync_test_backend_to_ui(false);
 }
 
 static void set_pwr_vbus_fields(pwrw_bridge_snapshot_t *e, bool vbus, bool charging, uint8_t pct,
@@ -2728,47 +2901,69 @@ static void fill_home_default_recent(pwrw_bridge_snapshot_t *e)
     copy_cap(e->recent[2].type_label, sizeof(e->recent[2].type_label), "USB 复位 · 点按查看原因");
 }
 
-static void fill_default_test_fields(dp_test_fields_t *f)
+static uint8_t reason_enum_from_str(const char *s)
 {
-    memset(f, 0, sizeof(*f));
-    f->remain_s = 444u;
-    f->elapsed_s = 156u;
-    f->eff_off_s = 95u;
-    f->vbat_now_mv = 4064u;
-    f->steady_start_mv = 4075u;
-    f->vbat_end_mv = 4064u;
-    f->pct_start = 93;
-    f->pct_end = 93;
-    f->lit_s = 0u;
-    f->total_s = 600u;
-    f->status = PWRW_TEST_STATUS_DONE;
-    f->stopped = false;
-    copy_cap(f->csv_name, sizeof(f->csv_name), "PL_W2T_0012.CSV");
+    if (s == NULL) return PWRW_TEST_REASON_DURATION;
+    if (strcmp(s, "med") == 0) return PWRW_TEST_REASON_MED;
+    if (strcmp(s, "usb") == 0) return PWRW_TEST_REASON_USB;
+    if (strcmp(s, "rec") == 0) return PWRW_TEST_REASON_REC;
+    if (strcmp(s, "low") == 0) return PWRW_TEST_REASON_LOW;
+    if (strcmp(s, "fw") == 0) return PWRW_TEST_REASON_FW;
+    if (strcmp(s, "metro") == 0) return PWRW_TEST_REASON_METRO;
+    if (strcmp(s, "sd_io") == 0) return PWRW_TEST_REASON_SD_IO;
+    return PWRW_TEST_REASON_DURATION;
+}
+
+static void seed_standard_last_report(pwrw_test_esp_status_t *ts)
+{
+    pwrw_test_sim_make_slot(&ts->last, "PL_W2T_0011.CSV", 600u, 600u, 600u, 0u,
+                            4075u, 4064u, 93, 93, -1.10, true,
+                            PWRW_TEST_STATUS_DONE, PWRW_TEST_REASON_DURATION);
+    ts->has_last_report = true;
+    (void)pwrw_test_format_slope_text(&ts->last.report, ts->last_slope_text,
+                                      sizeof(ts->last_slope_text));
 }
 
 static void enter_test_scene(uint32_t elapsed_s, uint32_t eff_off_s, uint32_t lit_s,
                              uint32_t remain_s, uint16_t steady_mv, uint16_t end_mv,
                              uint8_t status, bool stopped, const char *reason)
 {
-    dp_test_fields_t *f = &s_test.cur;
-    fill_default_test_fields(f);
-    f->elapsed_s = elapsed_s;
-    f->eff_off_s = eff_off_s;
-    f->lit_s = lit_s;
-    f->remain_s = remain_s;
-    f->steady_start_mv = steady_mv;
-    f->vbat_end_mv = end_mv;
-    f->vbat_now_mv = end_mv;
-    f->status = status;
-    f->stopped = stopped;
-    copy_cap(f->end_reason, sizeof(f->end_reason), reason != NULL ? reason : "");
-    s_test.view = (elapsed_s > 0u && !stopped && status == PWRW_TEST_STATUS_DONE && remain_s > 0u)
-                      ? DP_TEST_RUNNING : DP_TEST_REPORT;
-    if (elapsed_s == 156u && remain_s == 444u && status == PWRW_TEST_STATUS_DONE && !stopped) {
-        s_test.view = DP_TEST_RUNNING;
+    (void)stopped;
+    pwrw_test_esp_status_t *ts = pwrw_test_sim_edit();
+    const bool is_running = (remain_s > 0u && status == PWRW_TEST_STATUS_DONE);
+    ts->dur_min = 10u;
+    ts->total_s = 600u;
+    ts->vbat_now_mv = end_mv > 0u ? end_mv : 4064u;
+    ts->pct_now = 93u;
+    if (is_running) {
+        ts->stage = PWRW_TEST_STAGE_RUNNING;
+        ts->running = true;
+        ts->finishing = false;
+        ts->remain_s = remain_s;
+        ts->elapsed_s = elapsed_s;
+        ts->eff_off_s = eff_off_s;
+        ts->lit_s = lit_s;
+        pwrw_test_sim_set_frozen(true);
+    } else {
+        const double slope = eff_off_s > 0u
+                                 ? ((double)end_mv - (double)steady_mv) / ((double)eff_off_s / 60.0)
+                                 : 0.0;
+        const bool has_slope = eff_off_s >= PWRW_TEST_MIN_SLOPE_EFF_S && steady_mv > 0u && end_mv > 0u;
+        const uint8_t r_enum = reason_enum_from_str(reason);
+        pwrw_test_report_slot_t slot;
+        pwrw_test_sim_make_slot(&slot, "PL_W2T_0012.CSV", 600u, elapsed_s, eff_off_s, lit_s,
+                                steady_mv, end_mv, 93, 93, slope, has_slope, status, r_enum);
+        ts->cur = slot;
+        ts->stage = PWRW_TEST_STAGE_REPORT;
+        ts->running = false;
+        ts->finishing = false;
+        ts->remain_s = 0u;
+        ts->eff_off_s = eff_off_s;
+        ts->lit_s = lit_s;
+        ts->elapsed_s = elapsed_s;
+        pwrw_test_sim_set_frozen(true);
     }
-    s_test.running = (s_test.view == DP_TEST_RUNNING);
-    s_test.sim_frozen = true;
+    pwrw_test_sim_commit();
 }
 
 static bool card_scene_scroll_to_pwr(void)
@@ -2799,9 +2994,6 @@ bool desk_pwr_sim_apply_scene(const char *name)
     }
     desk_pwr_sim_reset_for_scene();
     pwrw_bridge_snapshot_t *e = pwrw_sim_bridge_edit();
-    fill_default_test_fields(&s_test.cur);
-    s_test.dur_min = 10u;
-
     if (strcmp(name, "pwr-widgets") == 0 || strcmp(name, "pwr-widgets-charging") == 0 ||
         strcmp(name, "pwr-widgets-usb-full") == 0 || strcmp(name, "pwr-widgets-low") == 0 ||
         strcmp(name, "pwr-widgets-incident") == 0) {
@@ -2922,40 +3114,51 @@ bool desk_pwr_sim_apply_scene(const char *name)
     }
 
     if (strncmp(name, "pwr-test-", 9) == 0) {
-        fill_default_test_fields(&s_test.cur);
-        s_test.dur_min = 10u;
-        s_test.has_last_report = false;
-        copy_cap(s_test.last_slope_text, sizeof(s_test.last_slope_text), "-1.10 mV/min");
-        s_test.view = DP_TEST_INTRO;
-        s_test.running = false;
-        s_test.sim_frozen = true;
+        pwrw_test_esp_status_t *ts = pwrw_test_sim_edit();
+        ts->stage = PWRW_TEST_STAGE_IDLE;
+        ts->running = false;
+        ts->finishing = false;
+        ts->has_last_report = false;
+        ts->last_incomplete = false;
+        ts->dur_min = 10u;
+        ts->total_s = 600u;
+        ts->elapsed_s = 0u;
+        ts->remain_s = 0u;
+        ts->eff_off_s = 0u;
+        ts->lit_s = 0u;
 
+        int desired_view = DP_TEST_INTRO;
         if (strcmp(name, "pwr-test-intro") == 0) {
-            s_test.has_last_report = true;
+            seed_standard_last_report(ts);
         } else if (strcmp(name, "pwr-test-need-unplug") == 0) {
             set_pwr_vbus_fields(e, true, false, 93u, 4064u, 4971u, 8100u);
         } else if (strcmp(name, "pwr-test-rec-block") == 0) {
             e->rec_busy = true;
         } else if (strcmp(name, "pwr-test-running") == 0) {
             enter_test_scene(156u, 95u, 0u, 444u, 4075u, 4064u, PWRW_TEST_STATUS_DONE, false, "");
+            desired_view = DP_TEST_RUNNING;
         } else if (strcmp(name, "pwr-test-done") == 0) {
             enter_test_scene(600u, 600u, 0u, 0u, 4075u, 4064u, PWRW_TEST_STATUS_DONE, false, "");
+            desired_view = DP_TEST_REPORT;
         } else if (strcmp(name, "pwr-test-done-lit") == 0) {
             enter_test_scene(600u, 480u, 120u, 0u, 4072u, 4064u, PWRW_TEST_STATUS_DONE, false, "");
+            desired_view = DP_TEST_REPORT;
         } else if (strcmp(name, "pwr-test-stop-med") == 0) {
             enter_test_scene(380u, 372u, 8u, 0u, 4070u, 4065u, PWRW_TEST_STATUS_ABORTED, true, "med");
+            desired_view = DP_TEST_REPORT;
         } else if (strcmp(name, "pwr-test-stop-usb") == 0) {
             enter_test_scene(365u, 360u, 5u, 0u, 4070u, 4064u, PWRW_TEST_STATUS_ABORTED, true, "usb");
+            desired_view = DP_TEST_REPORT;
         } else {
             return false;
         }
-        if (strcmp(name, "pwr-test-rec-block") == 0) {
-            s_test.view = DP_TEST_INTRO;
-            s_test.running = false;
-        }
+        pwrw_test_sim_commit();
         pwrw_sim_bridge_sync_derived();
         refresh_cards_now();
         desk_shell_navigate(DESK_PAGE_PWR_TEST);
+        sync_test_backend_to_ui(false);
+        s_test.view = desired_view;
+        s_test.viewing_last = false;
         s_prev_cur = DESK_PAGE_PWR_TEST;
         s_home_scroll_cmd = 0u;
         if (s_tu.hb.body != NULL) {
@@ -3086,29 +3289,36 @@ bool desk_pwr_sim_btn_disabled(uint8_t op)
 
 void desk_pwr_sim_set_test_running(bool running, uint32_t remain_s)
 {
-    s_test.running = running;
-    s_test.sim_frozen = true;
-    s_test.view = running ? DP_TEST_RUNNING : DP_TEST_INTRO;
-    s_test.dur_min = 10u;
-    fill_default_test_fields(&s_test.cur);
-    s_test.cur.total_s = 600u;
-    s_test.cur.remain_s = remain_s > 600u ? 600u : remain_s;
-    s_test.cur.elapsed_s = 600u - s_test.cur.remain_s;
-    s_test.cur.eff_off_s = s_test.cur.elapsed_s > 60u ? s_test.cur.elapsed_s - 60u : 0u;
-    refresh_cards_now();
-    if (desk_shell_current() == DESK_PAGE_PWR_TEST) {
-        desk_pwr_render();
+    pwrw_test_esp_status_t *ts = pwrw_test_sim_edit();
+    if (running) {
+        ts->stage = PWRW_TEST_STAGE_RUNNING;
+        ts->running = true;
+        ts->finishing = false;
+        ts->dur_min = 10u;
+        ts->total_s = 600u;
+        ts->remain_s = remain_s > 600u ? 600u : remain_s;
+        ts->elapsed_s = 600u - ts->remain_s;
+        ts->eff_off_s = ts->elapsed_s > 60u ? ts->elapsed_s - 60u : 0u;
+        ts->vbat_now_mv = 4064u;
+        pwrw_test_sim_set_frozen(true);
+    } else {
+        ts->stage = PWRW_TEST_STAGE_IDLE;
+        ts->running = false;
+        ts->finishing = false;
     }
+    pwrw_test_sim_commit();
+    sync_test_backend_to_ui(false);
+    refresh_cards_now();
 }
 
 void desk_pwr_sim_set_test_view_report(uint32_t elapsed_s, uint32_t eff_off_s, uint32_t lit_s,
                                        bool stopped, const char *end_reason)
 {
-    enter_test_scene(elapsed_s, eff_off_s, lit_s, 0u, s_test.cur.steady_start_mv > 0u ? s_test.cur.steady_start_mv : 4075u,
-                     s_test.cur.vbat_now_mv > 0u ? s_test.cur.vbat_now_mv : 4064u,
-                     stopped ? PWRW_TEST_STATUS_ABORTED : PWRW_TEST_STATUS_DONE, stopped, end_reason);
-    save_last_from_cur();
-    s_test.running = false;
+    enter_test_scene(elapsed_s, eff_off_s, lit_s, 0u, 4075u,
+                     eff_off_s > 0u ? (uint16_t)(4075u - eff_off_s / 600u) : 4064u,
+                     stopped ? PWRW_TEST_STATUS_ABORTED : PWRW_TEST_STATUS_DONE,
+                     stopped, end_reason);
+    sync_test_backend_to_ui(false);
     s_test.view = DP_TEST_REPORT;
     if (desk_shell_current() == DESK_PAGE_PWR_TEST) {
         desk_pwr_render();
@@ -3117,10 +3327,13 @@ void desk_pwr_sim_set_test_view_report(uint32_t elapsed_s, uint32_t eff_off_s, u
 
 void desk_pwr_sim_set_last_report(const char *slope_text)
 {
-    s_test.has_last_report = true;
-    if (slope_text != NULL) {
-        copy_cap(s_test.last_slope_text, sizeof(s_test.last_slope_text), slope_text);
+    pwrw_test_esp_status_t *ts = pwrw_test_sim_edit();
+    seed_standard_last_report(ts);
+    if (slope_text != NULL && strcmp(slope_text, "-1.10 mV/min") != 0) {
+        copy_cap(ts->last_slope_text, sizeof(ts->last_slope_text), slope_text);
     }
+    pwrw_test_sim_commit();
+    sync_test_backend_to_ui(false);
 }
 
 void desk_pwr_sim_act(uint8_t act, int32_t arg)
@@ -3145,6 +3358,7 @@ void desk_pwr_sim_act(uint8_t act, int32_t arg)
         break;
     case 106:
         desk_pwr_sim_set_test_running(arg > 0, arg > 0 ? (uint32_t)arg : 0u);
+        desk_pwr_render();
         return;
     case 107:
         pwrw_sim_bridge_set_review_scenario(PWRW_REVIEW_LOSS, arg != 0, 4140u, 93u, "今天 08:42");
@@ -3182,6 +3396,14 @@ void desk_pwr_sim_act(uint8_t act, int32_t arg)
         if (desk_widgets_sim_list_obj() != NULL) {
             lv_obj_scroll_to_y(desk_widgets_sim_list_obj(), arg, LV_ANIM_OFF);
             lv_obj_update_layout(desk_widgets_sim_list_obj());
+        }
+        return;
+    case 115:
+        pwrw_test_sim_edit()->last_incomplete = (arg != 0);
+        pwrw_test_sim_commit();
+        sync_test_backend_to_ui(false);
+        if (desk_shell_current() == DESK_PAGE_PWR_TEST) {
+            desk_pwr_render();
         }
         return;
     default:
@@ -3290,6 +3512,12 @@ bool desk_pwr_sim_eval_token(const char *tok)
     }
     if (token_eq_val(tok, "w2-test-dur", &val)) {
         return s_test.dur_min == (uint8_t)strtol(val, NULL, 10);
+    }
+    if (token_eq_val(tok, "w2-test-incomplete", &val)) {
+        return s_test.last_incomplete == (strcmp(val, "1") == 0);
+    }
+    if (strcmp(tok, "w2-test-start-fit") == 0) {
+        return obj_fits_body(s_tu.start_btn->obj, s_tu.hb.body);
     }
     if (strcmp(tok, "w2-test-last-visible") == 0) {
         return s_tu.last_row != NULL && !chain_hidden_self(s_tu.last_row->obj);

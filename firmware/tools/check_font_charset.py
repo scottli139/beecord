@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Beecord 手表 UI 字体子集覆盖检查（M5.3 防再发机制）。
+"""Beecord UI 字体子集覆盖检查（M5.3 防再发机制）。
 
-扫描 main/ui/*.c 字符串字面量中的全部非 ASCII 字符（CJK + 全角标点 +
-符号箭头），与 font_gen/charset.txt 词表比对；另检查 num56/num64 生成物
-覆盖数字、冒号与未对时占位符连字符。缺字即报错退出（CI/test_host
-`make fontcheck` 可跑）。新增 UI 文案后忘补字符集会在构建期被拦下
-（回写 DESIGN_SYSTEM.md 规则 14）。
+扫描 main/ui/*.c、main/ui/desktop/*.c 以及 W2 上屏模型/桥文件
+（sys/pwrw_{model,review,test,test_esp,bridge_esp}.c）字符串字面量中的
+全部非 ASCII 字符（CJK + 全角标点 + 符号箭头），与 font_gen/charset.txt
+词表比对；另检查 num56/num64 生成物覆盖数字、冒号与未对时占位符连字符。
+缺字即报错退出（CI/test_host `make fontcheck` 可跑）。新增 UI 文案后忘补
+字符集会在构建期被拦下（DESIGN_SYSTEM.md 规则 14）。
 用法: python3 check_font_charset.py
 """
 import re
@@ -45,7 +46,7 @@ def ui_chars():
     # W2 上屏模型/桥文案在纯逻辑与桥适配模块生成（card sub/desc、复盘 view、列表类型标签），
     # 同样上屏故一并扫描，防止漏收词表出豆腐块；这些文件中的串口日志串为非 ASCII 时多收无害。
     sys_dir = UI_DIR.parent / "sys"
-    sources += [sys_dir / name for name in ("pwrw_model.c", "pwrw_review.c", "pwrw_test.c", "pwrw_bridge_esp.c")]
+    sources += [sys_dir / name for name in ("pwrw_model.c", "pwrw_review.c", "pwrw_test.c", "pwrw_bridge_esp.c", "pwrw_test_esp.c")]
     for f in sources:
         text = f.read_text(encoding="utf-8")
         found = set()

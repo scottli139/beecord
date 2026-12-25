@@ -1522,6 +1522,31 @@ void med_service_get_status(med_service_status_t *out)
     svc_unlock();
 }
 
+#ifdef BEECORD_HAS_PWR_WIDGET
+void med_service_diag_copy_rem_prompts(med_diag_rem_prompts_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    svc_lock();
+    if (!s_svc.inited) {
+        svc_unlock();
+        return;
+    }
+    const uint8_t n = med_store_rem_count(&s_store);
+    out->count = n <= MED_STORE_REM_MAX ? n : (uint8_t)MED_STORE_REM_MAX;
+    for (uint8_t i = 0; i < out->count; ++i) {
+        const med_rem_entry_t *re = med_store_rem_at(&s_store, i);
+        if (re != NULL) {
+            memcpy(out->items[i].slot_id, re->slot_id, MED_ID_BYTES);
+            out->items[i].prompt_count = re->prompt_count;
+        }
+    }
+    svc_unlock();
+}
+#endif
+
 void med_service_diag_copy_snapshot(med_service_diag_snapshot_t *out)
 {
     if (out == NULL) {

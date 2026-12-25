@@ -1,7 +1,7 @@
 # W2 电源与诊断小组件专项：整合产品与技术实施方案（包 1+2+3＋全量诊断导出）
 
 - **跟踪 issue**：<https://github.com/scottli139/beecord/issues/35>（公开仓 `enhancement` 跟踪单）
-- **文档状态**：**Gate 0 原型与 §11 八项决策已于 2026-12-25 全部按 A 拍板锁定；用户已于 2026-12-25 明确下达「先提交、记录 GitHub issue、然后启动」开发指令，分阶段开发已启动（当前 Phase 0：纯逻辑与宿主测试，零 UI／零行为变化，未进生产、未发版）**。
+- **文档状态**：**Gate 0 原型与 §11 八项决策已于 2026-12-25 全部按 A 拍板锁定；用户下达「先提交、记录 GitHub issue、然后启动」并逐 Phase 授权后，Phase 0～Phase 3 固件与仿真实现已全部完成并纳入 0.6.2 固件专用更新（仅 2.16；Studio 0.5.10／协议不变）**。各阶段门禁与实机 L4 记录见 [`TESTING.md`](TESTING.md) §2.38～§2.41，构建、OTA 与发布记录见 [`APP_UPDATE_RELEASE.md`](APP_UPDATE_RELEASE.md)。
 - **适用范围**：仅 **2.16 桌面摆件／桌面录音终端**（480×480，AXP2101 电源管理，固件默认暖瓷、可选石墨主题）。**2.06 手表不含此功能、不显示入口**。
 - **方案范围**：把之前讨论的包 1（三态供电解释＋电池使用计时＋异常关机复盘）、包 2（包 1＋电源健康哨兵）与包 3（待机耗电自测体检）作为一个完整的 **W2 电源与诊断小组件**统一设计；并按用户补充要求，把「导出到 TF 卡」扩展为面向全机问题反馈的**全量日志与诊断数据导出**（在「设置」与「电源详情」双入口提供）。
 - **关联文档**：
@@ -601,7 +601,9 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
   6. **导出与录音抢占实测**：开始全量导出后立刻按实体录音键开录 → 录音正常启动、提示音完整、OGG 文件 CRC16/时长/可解码验证无损，导出目录无 `manifest.json`（或按取消清理）且 UI 显示因开录终止，随后停录重新导出成功；导出中熄屏→后台完成→保持熄屏；OTA 中/同步传输中/格式化中/无卡/低电空间不足门禁逐项拒启。
   7. **低电保护链路无回退**：W2 上线后复测现有 `<15%` H1 橙条与提示条、`<10%` 自动保存停录保护、长按关机 2.5s 警告与取消、节拍器与录音互斥回归（确认小组件新增第 3 位电源卡后既有三卡 flows 中节拍器/汉诺塔位置假设同步更新，W5 既有 flows 里按固定卡槽下标找汉诺塔第 3 张的测试断言必须同步改为按卡片 target/标识定位或更新为第 4 张——**这是改卡数最容易踩的既有测试回归点，实施时全仓 grep 小组件卡槽下标断言统一核对**）。
   8. **长稳与功耗无退化**：W2 版本熄屏待机与开 PSRAM 日志环长稳运行（参考 W5 10 分钟长稳扩展至 ≥30 分钟含多次亮屏/切页/体检查看）TWDT 0、零非预期重启、`power` 任务与 `lvgl_worker` 无锁车队；电源样本 `readErrs` 无异常增长、DCDC `drift=0`；熄屏纯电池段 VBAT/VSYS 曲线与 `0.6.1` 基线对比无可见抬升（记录同电量区间斜率对照）；日志环开关开/关的 CPU 占用与空闲任务运行时间对比无异常。
-- 测试与文档闭环：新增 `TESTING.md` 章节如实记录通过项与未做物理/主观项；`WIDGETS_AMOLED_2_16.md`／`ux-desktop-2.16.md`／`DESIGN_SYSTEM.md` 状态从「原型评审稿」更新为实际交付状态；只有用户明确指令才 commit/push，CI 全绿后按发布流程另行评审版本（本方案不自行触发发版或微雪页面更新）。
+- **Phase 3 实施交付要点（2026-12-25）**：新增 `sys/pwrw_test_esp.{c,h}`（`power_poll_task` 1 Hz 单写者状态机、原子请求标志、`suppress_med=false`、FAT ≥4 MB 实测 gate、双向导出互斥、`pwrw_diag_worker_post` 共享 worker 收尾与 sidecar `.tmp`+rename+回读校验、报告扫描与孤儿 CSV 提示，宿主专用 `reset_for_test` 不进目标 ELF）；`pwrw_test` 补 sidecar 严格扁平解析／canonical 斜率量化／文件名严格匹配与斜率文本格式化；`desk_pwr.c` 删除目标端 Phase 2 toast 占位并统一接真实体检后端（sim 经 `sim/pwrw_test_sim.*` 适配同名接口），报告用 canonical OLS 与徽标，`ABORTED`／`EARLY` 完整横幅映射，主页折叠线 `margin_top` 微调；串口补 `pwrw test ...`／`pwrw restart` 与 `ui page pwr-*`／`ui set 7` 调试入口；补 3 个 CJK 字后 `fontcheck` 614 字通过，新增纯 Python 独立 OLS 复核工具 `tools/check_pwrw_test_csv.py`。离线门禁（宿主 48 套件 clang/gcc-16/恢复 clang、ASan+UBSan 目标套件、desk sim 207 flows、watch 10 flows、ASan sim flows、双板串行目标构建与 `nm`/`size`）与 2.16 实机灰度结果详见 `TESTING.md` §2.41。
+- 测试与文档闭环：新增 `TESTING.md` 章节如实记录通过项与未做物理/主观项；`WIDGETS_AMOLED_2_16.md`／`ux-desktop-2.16.md`／`DESIGN_SYSTEM.md` 状态从「原型评审稿」更新为实际交付状态；用户已明确授权 Phase 3 全部完成后 push 并继续 `0.6.2` 固件专用发布（微雪页面仅保存草稿做强校验，提交审核须用户另行明确授权）。
+- **Phase 3 实机 L4 与长稳补充结论（2026-12-25，全部在 commit/push 前实测，详见 `TESTING.md` §2.41）**：USB 综合物理批（35 项）、5 分钟自然完成与亮屏剔除（15 项）、提前结束与取消删除（15 项）、插 USB／录音键自停（20 项）、用药提醒不静默（临时时段 BLE 设置＋`ble off` 纯电池下 `reason=med` 准时自停、`medmute=0`、横幅实拍、整片 NVS `verify_flash` 字节级回滚）、正常长按关机再开机（13 项，`reset=1`、`kind=normal expectedOff=1`、区间 NVS 恢复日志齐）以及 **32 分 40 s 纯电池长稳＋20 分钟体检**（16 项全 PASS）均完成并恢复官方 `0.6.1/644` 核验。长稳零自发重启、零 TWDT、`readErrs` 增量 0、`drift/fixFail/resyncFail` 全 0，`power/lvgl/diag_worker` HWM `2,800/8,324/4,916 B`，命令往返 `191.6～243.0 ms` 无锁车队，与 `0.6.1` 基线同 `VBAT` 区间（`4114～4149 mV`）斜率与同 `VSYS−VBAT` 差值（偏移差仅 `+0.23 mV`）对照无抬升。未做破坏性／低电物理放电／`loss` 带电拔电池／`ota_busy`（`0.6.1` 发送端无 W2 命令）等物理注入子项由宿主真值表与 sim 场景覆盖；`rail_fix_fail` 无注入 CLI 但 `b3` 实机遇既有 PMIC 上电 I²C 间歇异常时健康卡真实进入红色 `需检查`（两图已读图）；PLAN 项 8「日志环开/关 CPU 占用」因未编译 `GENERATE_RUN_TIME_STATS` 且无日志环运行时开关，改用日志速率（`12.48 行/min`、环 `dropped=0`）、延迟与曲线指标佐证而不报虚假 CPU%；提醒铃声主观听感未单独评分（浮层存在与自停、`medmute=0` 均已确认）。
 
 ---
 
@@ -643,4 +645,4 @@ CSV 列已足够：`t_ms, up_ms, st1, st2, vbat_mv, vbus_mv, vsys_mv, reg34, scr
   2. `flow_settings_entry_and_back`：从 `pwr-settings-entry` 点击「诊断与导出」设置行 → 进导出确认页（`pwrExportFrom="settings"`） → 返回键文案为 `< 设置` 且点击后回 `settings` 页。
   3. `flow_incident_card_review_ack`：从 `pwr-widgets-incident` 点击琥珀复盘卡 → 直接进 `pwr-review`（loss） → 点「知道了」 → 回 `pwr` 且未读标记 `reviewUnread` 清为 `false`。
 4. `flow_a7_last_report_entry`（第 7 项 A 拍板后补）：从体检报告点「再测一次」回 intro → 出现 `上次体检报告` 行且 `hasLastReport=true` → 点击该行 → 正确进入 `pwr-test` 报告视图（`view='done'`）回看结果。
-- **固件实施进度对照（2026-12-25）**：§11 八项决策已全部按 A 拍板锁定，用户已下达启动开发指令；Phase 0 纯逻辑与宿主测试已完成并本地提交（未 push）；Phase 1（`pwrw_*` 纯逻辑扩展、`pslog` 参数化、PSRAM 日志环、`pwrw_bridge_esp`、常驻 `diag_worker` 全量导出与串口灰度命令）已完成本地实现、宿主测试、双板构建与 2.16 实机串口灰度（详见 [`TESTING.md`](TESTING.md) §2.38、§2.39，Phase 1 已本地提交、未 push）。**仍未做**：`desk_pwr` UI、`st-power` 贴纸位图、`charset.txt` 补字、固件 `sim` 同名场景与 `--ptr` flows、体检后台状态机与 L4 中断矩阵、实机窗口截图对比、远端 CI（未 push 未触发）。
+- **固件实施进度对照（2026-12-25 完结更新）**：§11 八项决策全部按 A 锁定并落地；Phase 0（纯逻辑与宿主测试，`TESTING.md` §2.38）、Phase 1（快照桥、PSRAM 日志环、`pwrw_bridge_esp`、常驻 `diag_worker` 全量导出与串口灰度，§2.39）、Phase 2（`st-power` 贴纸、`desk_pwr` 四页与双入口导出 UI、四卡生产列表、`charset.txt` 补字、`sim` 32 个同名场景与 flows、双主题 MAE 对照，§2.40）与 Phase 3（体检后台状态机与 sidecar／OLS／回看、双向互斥、调试 CLI、离线全门禁与实机 L4 矩阵，§2.41）均已实现；CI、本地与线上 BLE OTA、7 项资产与生产渠道切换等发版证据见 [`APP_UPDATE_RELEASE.md`](APP_UPDATE_RELEASE.md) 与 [`releases/v0.6.2.md`](releases/v0.6.2.md)。
