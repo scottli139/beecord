@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.5] - 2026-12-26
+
+### Fixed
+
+- Restore reliable 2.16 bottom dock button taps (`touch.c`, `touch_hold.h`, `desk_task.c`): `board_touch_new` now sets `int_gpio_num = GPIO_NUM_NC` so `esp_lvgl_adapter` 0.6.4 runs in pure-polling mode (`with_irq=false`) and invokes `custom_touch_read` on every 16 ms LVGL indev timer tick instead of gating reads behind a binary IRQ semaphore. With IRQ gating, the GPIO ISR only released `touch_sem` (merging multiple touch reports) and `esp_lv_adapter_request_wake_from_isr` only flags auto-sleep without waking `lvgl_worker`, while non-IRQ ticks re-reported cached coordinates/state; real touch sessions on 0.6.4 recorded `maxStep=233` px jumps and `revF=8` reversals over 73 presses (`samples=828`), and merged presses landed on scrollable containers so LVGL 9.6 skipped `LV_EVENT_CLICKED` when `indev->pointer.scroll_obj != NULL` (dock buttons act on `LV_EVENT_CLICKED`). With `GPIO_NUM_NC` the adapter creates no `touch_sem` and reads every tick (~50 Hz measured). The redundant 20 ms `touch_hold_poll_timer_cb` (`esp_lv_adapter_touch_notify_interrupt` nudge) is removed.
+- Shorten the `touch_hold` failure-hold budget from 120 ms to 32 ms (`TOUCH_HOLD_FAIL_BUDGET_MS`): CST9220 `data[6] != 0xAB` (`ESP_ERR_INVALID_RESPONSE`, report/ACK not ready) also occurs in the brief window before the release report is written, and 120 ms of coordinate hold stretched releases and merged fast consecutive taps into one long press. Valid `count=0` reads still release immediately; failure hold bridges only short gaps without inventing motion.
+- Cut idle model-pump render storms on 2.16 secondary pages (`desk_home.c`, `desk_list.c`, `desk_sync.c`, `desk_settings.c`, `desk_shell.c`): LVGL 9.6 `lv_label_set_text` always frees/reallocates the label buffer and invalidates layout, and style setters invalidate locally without equality checks. Add value-equality guards for label text, text/bg colors, visibility, `LV_STATE_DISABLED`, bar value and page-head meta text so unchanged labels/styles are not rewritten on each 100 ms model pump.
+- Avoid full 16-page theme restyle on every page switch (`desk_shell.c`): `desk_shell_navigate` now runs `desk_theme_sync_page()`, signature-cached `nav_update()` (per-item style signature `on_flag | (theme << 1)` plus existing icon guards) and `page_apply_theme_for(page)` for the target page only (all four power pages map to `desk_pwr_apply_theme()`), followed by `render_secondary_now`. Full theme changes still call `desk_shell_refresh_theme()` across all pages and overlays; `desk_shell_create` calls `desk_shell_refresh_theme()` once after `nav_create` so `s_screen`/`s_container` backgrounds (`D_BG`) and all initial page theme styles are applied before the first targeted navigation.
+
+### Changed
+
+- Increment device firmware to 0.6.5 / build 648 for both boards. 2.06 is rebuilt at the shared version with unchanged watch features and zero `touch_hold` / `pwrw_` / desktop power symbols; Beecord Studio remains 0.5.10 / build 18, Appcast and BuzzLink frame/medication protocols are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.6.5]: https://github.com/scottli139/beecord/releases/tag/v0.6.5
+
 ## [0.6.4] - 2026-12-25
 
 ### Fixed
