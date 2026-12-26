@@ -135,6 +135,13 @@ static void set_text(lv_obj_t *l, const char *s)
     }
 }
 
+static void set_text_color_if(lv_obj_t *l, lv_color_t c)
+{
+    if (l != NULL && !lv_color_eq(lv_obj_get_style_text_color(l, 0), c)) {
+        lv_obj_set_style_text_color(l, c, 0);
+    }
+}
+
 static void update_canvas_icon(lv_obj_t *canvas, desk_icon_t icon, uint16_t size,
                                lv_color_t color, home_icon_cache_t *cache)
 {
@@ -942,7 +949,7 @@ void desk_home_render(const device_snapshot_t *snapshot)
                                             snapshot->storage_total
                                       : 0u;
         snprintf(buf, sizeof(buf), "%" PRIu64 "%% 可用", free_pct);
-        lv_obj_set_style_text_color(s_storage_value, D_TEXT, 0);
+        set_text_color_if(s_storage_value, D_TEXT);
         free_pct_u8 = free_pct > 100u ? 100u : (uint8_t)free_pct;
     } else {
         const char *text = "需检查";
@@ -950,7 +957,7 @@ void desk_home_render(const device_snapshot_t *snapshot)
             text = "无存储卡";
         }
         snprintf(buf, sizeof(buf), "%s", text);
-        lv_obj_set_style_text_color(s_storage_value, D_DANGER_TEXT, 0);
+        set_text_color_if(s_storage_value, D_DANGER_TEXT);
     }
     set_text(s_storage_value, buf);
     if (s_storage_fill_pct != free_pct_u8) {
@@ -962,10 +969,10 @@ void desk_home_render(const device_snapshot_t *snapshot)
     if (snapshot->storage_state == DEVICE_STORAGE_MOUNTED) {
         snprintf(buf, sizeof(buf), "%u 条", (unsigned)snapshot->pending_count);
         set_text(s_pending_value, buf);
-        lv_obj_set_style_text_color(s_pending_value, D_TEXT, 0);
+        set_text_color_if(s_pending_value, D_TEXT);
     } else {
         set_text(s_pending_value, "--");
-        lv_obj_set_style_text_color(s_pending_value, D_DANGER_TEXT, 0);
+        set_text_color_if(s_pending_value, D_DANGER_TEXT);
     }
 
     // 统计卡右上徽章（存储：info/sd 或 amber/alert；待同步：pending==0 绿勾，>0 amber 同步，未挂载 info 同步）

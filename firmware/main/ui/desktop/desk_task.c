@@ -66,7 +66,6 @@ static esp_lcd_touch_handle_t s_tp;
 static lv_indev_t *s_indev;
 
 static touch_hold_t s_touch_hold;
-static lv_timer_t *s_touch_poll_timer;
 
 typedef struct {
     uint32_t samples;
@@ -176,15 +175,6 @@ static esp_err_t desk_touch_custom_read(esp_lcd_touch_handle_t tp,
     return ESP_OK;
 }
 
-static void touch_hold_poll_timer_cb(lv_timer_t *timer)
-{
-    (void)timer;
-    if (s_indev != NULL && touch_hold_is_pressed(&s_touch_hold)) {
-        (void)esp_lv_adapter_touch_notify_interrupt(s_indev);
-    }
-}
-
-
 static void ui_refr_perf_cb(lv_event_t *e)
 {
     const lv_event_code_t code = lv_event_get_code(e);
@@ -261,9 +251,6 @@ static esp_err_t touch_try_init_once(void)
         lv_timer_t *rt = lv_indev_get_read_timer(s_indev);
         if (rt != NULL) {
             lv_timer_set_period(rt, 16u);
-        }
-        if (s_touch_poll_timer == NULL) {
-            s_touch_poll_timer = lv_timer_create(touch_hold_poll_timer_cb, 20u, NULL);
         }
         screen_pwr_set_indev(s_indev);
         board_display_unlock();

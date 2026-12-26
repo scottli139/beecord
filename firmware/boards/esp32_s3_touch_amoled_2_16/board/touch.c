@@ -21,7 +21,9 @@ esp_err_t board_touch_new(esp_lcd_touch_handle_t *out_touch,
         .x_max = BOARD_LCD_H_RES,
         .y_max = BOARD_LCD_V_RES,
         .rst_gpio_num = BOARD_TOUCH_RST_GPIO,
-        .int_gpio_num = BOARD_TOUCH_INT_GPIO,
+        // 触摸由 LVGL indev 定时器 16ms 连续轮询：不配置 INT 中断脚，避免 esp_lvgl_adapter 进入 IRQ
+        // 二值信号量门控（ISR 不唤醒 LVGL worker、信号量合并多次报告导致短点丢失与松手滞后）；INT 不承担唤醒。
+        .int_gpio_num = GPIO_NUM_NC,
         .levels = {.reset = 0, .interrupt = 0},
         .flags = {
             .swap_xy = BOARD_TOUCH_SWAP_XY,

@@ -1463,6 +1463,14 @@ int main(int argc, char **argv)
     sim_scene_apply(scene);
 #ifdef BEECORD_HAS_MED
     if (theme_cycles > 0u) {
+        // 先推进模型泵把场景提交的快照同步进各页视图（含隐藏页按 hash 变化重建），
+        // 再量对象基线，避免把场景后的首次数据重建误计为换肤引起的对象数变化。
+        for (uint32_t k = 0; k < 4u; k++) {
+            s_virtual_tick += 50u;
+            board_display_lock(0);
+            lv_timer_handler();
+            board_display_unlock();
+        }
         const uint32_t objects_before = object_tree_count_all();
         const desk_theme_id_t other = initial_theme == DESK_THEME_PORCELAIN
                                           ? DESK_THEME_GRAPHITE

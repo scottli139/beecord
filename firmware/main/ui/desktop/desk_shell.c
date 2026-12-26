@@ -2,6 +2,7 @@
 #include "desk_shell.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "desk_appearance.h"
 #ifdef BEECORD_HAS_HANOI
@@ -49,6 +50,7 @@ static lv_obj_t *s_nav_items[5]; // 桌面/录音/小组件/同步/设置
 static lv_obj_t *s_nav_icons[5];
 static lv_obj_t *s_nav_labels[5];
 static uint8_t s_nav_icon_on[5] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static uint8_t s_nav_style_sig[5] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 static uint8_t s_nav_icon_theme = 0xFFu;
 static desk_page_t s_current = DESK_PAGE_HOME;
 static uint8_t s_power_pct = 0xFFu;
@@ -109,14 +111,21 @@ static void nav_update(void)
     for (uint8_t i = 0; i < DESK_NAV_COUNT; i++) {
         const bool on = s_nav_defs[i].page == active;
         lv_obj_t *item = s_nav_items[i];
-        lv_obj_set_style_bg_color(item, on ? D_NAV_ACTIVE : D_NAV_BG, 0);
-        lv_obj_set_style_bg_opa(item, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        const lv_color_t color = on ? D_ACCENT : D_TEXT2;
-        if (s_nav_labels[i] != NULL) {
-            ui_theme_apply_text(s_nav_labels[i],
-                                desk_theme_is_modern() ? FONT_CALLOUT : FONT_CAPTION, color);
+        if (item == NULL) {
+            continue;
         }
         const uint8_t on_flag = on ? 1u : 0u;
+        const lv_color_t color = on ? D_ACCENT : D_TEXT2;
+        const uint8_t sig = (uint8_t)(on_flag | (uint8_t)(theme << 1));
+        if (s_nav_style_sig[i] != sig) {
+            s_nav_style_sig[i] = sig;
+            lv_obj_set_style_bg_color(item, on ? D_NAV_ACTIVE : D_NAV_BG, 0);
+            lv_obj_set_style_bg_opa(item, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+            if (s_nav_labels[i] != NULL) {
+                ui_theme_apply_text(s_nav_labels[i],
+                                    desk_theme_is_modern() ? FONT_CALLOUT : FONT_CAPTION, color);
+            }
+        }
         if (s_nav_icons[i] == NULL || s_nav_icon_on[i] != on_flag ||
             s_nav_icon_theme != theme) {
             if (s_nav_icons[i] == NULL) {
@@ -241,6 +250,7 @@ void desk_shell_create(lv_obj_t *screen)
 #endif
 
     nav_create(screen); // 导航最后创建，z 序在页面之上
+    desk_shell_refresh_theme(); // 启动时一次性全量补齐各页初始主题样式（含页脚字体/边距）
     desk_shell_navigate(DESK_PAGE_HOME);
 }
 
@@ -288,6 +298,35 @@ void desk_shell_refresh_theme(void)
     lv_obj_invalidate(s_screen);
 }
 
+static void page_apply_theme_for(desk_page_t page)
+{
+    switch (page) {
+    case DESK_PAGE_HOME: desk_home_apply_theme(); break;
+    case DESK_PAGE_LIST: desk_list_apply_theme(); break;
+    case DESK_PAGE_WIDGETS: desk_widgets_apply_theme(); break;
+    case DESK_PAGE_MED: desk_med_apply_theme(); break;
+    case DESK_PAGE_SYNC: desk_sync_apply_theme(); break;
+    case DESK_PAGE_SETTINGS: desk_settings_apply_theme(); break;
+    case DESK_PAGE_ABOUT: desk_about_apply_theme(); break;
+    case DESK_PAGE_APPEARANCE: desk_appearance_apply_theme(); break;
+#ifdef BEECORD_HAS_HANOI
+    case DESK_PAGE_HANOI: desk_hanoi_apply_theme(); break;
+#endif
+#ifdef BEECORD_HAS_METRONOME
+    case DESK_PAGE_METRONOME: desk_metronome_apply_theme(); break;
+#endif
+#ifdef BEECORD_HAS_PWR_WIDGET
+    case DESK_PAGE_PWR:
+    case DESK_PAGE_PWR_REVIEW:
+    case DESK_PAGE_PWR_TEST:
+    case DESK_PAGE_PWR_EXPORT:
+        desk_pwr_apply_theme();
+        break;
+#endif
+    default: break;
+    }
+}
+
 static void render_secondary_now(desk_page_t page, const device_snapshot_t *snapshot);
 
 void desk_shell_navigate(desk_page_t page)
@@ -305,7 +344,11 @@ void desk_shell_navigate(desk_page_t page)
     for (uint8_t i = 0; i < (uint8_t)DESK_PAGE_COUNT; i++) {
         lv_obj_set_hidden(s_pages[i], i != (uint8_t)page);
     }
-    desk_shell_refresh_theme();
+    // 切页只对目标页应用主题/重建视图并刷新导航高亮，避免对全部隐藏页与全局浮层
+    // 做无差别样式重设引发整树 layout dirty 和大帧阻塞触摸采样；换肤仍走全量刷新。
+    desk_theme_sync_page();
+    nav_update();
+    page_apply_theme_for(page);
 
     render_secondary_now(page, desk_shell_device_snapshot());
 }
@@ -474,7 +517,9 @@ void desk_page_head_set_meta(lv_obj_t *meta, const device_snapshot_t *snapshot)
         snprintf(buf, sizeof(buf), "%u%% · BLE %s", (unsigned)desk_shell_power_pct(),
                  desk_ble_is_on(snapshot) ? "开启" : "关闭");
     }
-    lv_label_set_text(meta, buf);
+    if (meta != NULL && strcmp(lv_label_get_text(meta), buf) != 0) {
+        lv_label_set_text(meta, buf);
+    }
 }
 
 #ifndef ESP_PLATFORM

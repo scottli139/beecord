@@ -188,53 +188,64 @@ void desk_settings_apply_theme(void)
     desk_settings_render(desk_shell_device_snapshot());
 }
 
+static void set_label_text_if(lv_obj_t *l, const char *s)
+{
+    if (l == NULL || s == NULL) {
+        return;
+    }
+    const char *cur = lv_label_get_text(l);
+    if (cur == NULL || strcmp(cur, s) != 0) {
+        lv_label_set_text(l, s);
+    }
+}
+
 void desk_settings_render(const device_snapshot_t *snapshot)
 {
     desk_page_head_set_meta(s_head_meta, snapshot);
     char buf[48];
     snprintf(buf, sizeof(buf), "%s ›", desk_theme_label(desk_theme_current()));
-    lv_label_set_text(s_values[ROW_APPEARANCE], buf);
+    set_label_text_if(s_values[ROW_APPEARANCE], buf);
     if (snapshot->screen_off_s == 0u) {
-        lv_label_set_text(s_values[ROW_SCREEN_OFF], "永不 ›");
+        set_label_text_if(s_values[ROW_SCREEN_OFF], "永不 ›");
     } else {
         snprintf(buf, sizeof(buf), "%u 秒 ›", (unsigned)snapshot->screen_off_s);
-        lv_label_set_text(s_values[ROW_SCREEN_OFF], buf);
+        set_label_text_if(s_values[ROW_SCREEN_OFF], buf);
     }
-    lv_label_set_text(s_values[ROW_QUALITY],
+    set_label_text_if(s_values[ROW_QUALITY],
                       snapshot->rec_quality == 0u ? "标准 44kbps ›" : "省空间 24kbps ›");
-    lv_label_set_text(s_values[ROW_BEEP], snapshot->beep_enabled ? "开 ›" : "关 ›");
+    set_label_text_if(s_values[ROW_BEEP], snapshot->beep_enabled ? "开 ›" : "关 ›");
     if (s_values[ROW_AUTO_ROTATE] != NULL) {
-        lv_label_set_text(s_values[ROW_AUTO_ROTATE],
+        set_label_text_if(s_values[ROW_AUTO_ROTATE],
                           settings_get_u8(SETTINGS_AUTO_ROTATE) != 0u ? "开 ›" : "关 ›");
     }
-    lv_label_set_text(s_values[ROW_BLE_MODE],
+    set_label_text_if(s_values[ROW_BLE_MODE],
                       snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND ? "按需 ›" : "常开 ›");
 
     const bool busy = buzz_recorder_state() != BUZZ_REC_STATE_IDLE ||
                       snapshot->transfer_state != DEVICE_TRANSFER_IDLE;
     if (snapshot->storage_state != DEVICE_STORAGE_MOUNTED) {
-        lv_label_set_text(s_values[ROW_FORMAT], "无可用存储卡 ›");
+        set_label_text_if(s_values[ROW_FORMAT], "无可用存储卡 ›");
     } else if (busy) {
-        lv_label_set_text(s_values[ROW_FORMAT], "任务完成后可操作 ›");
+        set_label_text_if(s_values[ROW_FORMAT], "任务完成后可操作 ›");
     } else {
-        lv_label_set_text(s_values[ROW_FORMAT], "全部数据将清除 ›");
+        set_label_text_if(s_values[ROW_FORMAT], "全部数据将清除 ›");
     }
 
     if (snapshot->time_set_valid) {
         snprintf(buf, sizeof(buf), "自动 · %02u-%02u %02u:%02u",
                  (unsigned)snapshot->time_month, (unsigned)snapshot->time_day,
                  (unsigned)snapshot->time_hour, (unsigned)snapshot->time_minute);
-        lv_label_set_text(s_values[ROW_TIME_STATUS], buf);
+        set_label_text_if(s_values[ROW_TIME_STATUS], buf);
     } else {
-        lv_label_set_text(s_values[ROW_TIME_STATUS], "本次启动未对时");
+        set_label_text_if(s_values[ROW_TIME_STATUS], "本次启动未对时");
     }
     snprintf(buf, sizeof(buf), "Beecord · %s ›", BOARD_MODEL_SHORT);
 #ifdef BEECORD_HAS_PWR_WIDGET
     if (s_values[ROW_DIAG_EXPORT] != NULL) {
-        lv_label_set_text(s_values[ROW_DIAG_EXPORT], "日志与故障数据 ›");
+        set_label_text_if(s_values[ROW_DIAG_EXPORT], "日志与故障数据 ›");
     }
 #endif
-    lv_label_set_text(s_values[ROW_ABOUT], buf);
+    set_label_text_if(s_values[ROW_ABOUT], buf);
 }
 
 void desk_settings_debug_click(uint16_t index)

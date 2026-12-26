@@ -1,5 +1,6 @@
 // 触摸样本保持与容错纯状态机：仅在 read_data 成功时采用新点数/坐标；
-// 按压期间的瞬时读失败保持上次坐标与 PRESSED（不注入假位移、不假松手），超预算才干净释放。
+// 按压期间的瞬时读失败做短预算原位保持（桥接 CST9220 松手报告发布窗口的 ACK 未就绪抖动，
+// 不注入假位移），超预算即干净释放，避免长保持把松手拖慢或把下一次点按并入前一次按压。
 #pragma once
 
 #include <stdbool.h>
@@ -9,7 +10,7 @@
 extern "C" {
 #endif
 
-#define TOUCH_HOLD_FAIL_BUDGET_MS 120u
+#define TOUCH_HOLD_FAIL_BUDGET_MS 32u
 
 typedef struct {
     bool pressed;

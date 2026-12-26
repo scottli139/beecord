@@ -291,11 +291,43 @@ void desk_sync_apply_theme(void)
     desk_sync_render(desk_shell_device_snapshot());
 }
 
+static void set_label_text_if(lv_obj_t *l, const char *s)
+{
+    if (l == NULL || s == NULL) {
+        return;
+    }
+    const char *cur = lv_label_get_text(l);
+    if (cur == NULL || strcmp(cur, s) != 0) {
+        lv_label_set_text(l, s);
+    }
+}
+
+static void set_text_color_if(lv_obj_t *l, lv_color_t c)
+{
+    if (l != NULL && !lv_color_eq(lv_obj_get_style_text_color(l, 0), c)) {
+        lv_obj_set_style_text_color(l, c, 0);
+    }
+}
+
+static void set_bg_color_if(lv_obj_t *o, lv_color_t c)
+{
+    if (o != NULL && !lv_color_eq(lv_obj_get_style_bg_color(o, 0), c)) {
+        lv_obj_set_style_bg_color(o, c, 0);
+    }
+}
+
+static void set_hidden_if(lv_obj_t *o, bool hidden)
+{
+    if (o != NULL && lv_obj_is_hidden(o) != hidden) {
+        lv_obj_set_hidden(o, hidden);
+    }
+}
+
 void desk_sync_render(const device_snapshot_t *snapshot)
 {
     desk_page_head_set_meta(s_head_meta, snapshot);
     const bool on_demand = snapshot->ble_mode == BUZZ_BLE_MODE_ON_DEMAND;
-    lv_label_set_text(s_state_pill, on_demand ? "按需" : "常开");
+    set_label_text_if(s_state_pill, on_demand ? "按需" : "常开");
 
     const bool transfer_active = snapshot->transfer_state != DEVICE_TRANSFER_IDLE;
     const bool waiting = snapshot->transfer_state == DEVICE_TRANSFER_WAIT_END;
@@ -362,38 +394,40 @@ void desk_sync_render(const device_snapshot_t *snapshot)
         button_off_style = true;
         break;
     }
-    lv_label_set_text(s_state_label, state);
-    lv_label_set_text(s_description, desc);
-    lv_label_set_text(s_toggle_label, button);
-    lv_obj_set_style_bg_color(s_toggle_btn,
-                              button_off_style ? D_CARD2 : D_SYNC_ACTION, 0);
+    set_label_text_if(s_state_label, state);
+    set_label_text_if(s_description, desc);
+    set_label_text_if(s_toggle_label, button);
+    set_bg_color_if(s_toggle_btn,
+                    button_off_style ? D_CARD2 : D_SYNC_ACTION);
     const lv_color_t button_text = button_disabled ? D_TEXT2
                                    : button_off_style ? D_TEXT : D_ON_DANGER;
-    lv_obj_set_style_text_color(s_toggle_label, button_text, 0);
-    if (button_disabled) {
-        lv_obj_add_state(s_toggle_btn, LV_STATE_DISABLED);
-    } else {
-        lv_obj_clear_state(s_toggle_btn, LV_STATE_DISABLED);
+    set_text_color_if(s_toggle_label, button_text);
+    if (lv_obj_has_state(s_toggle_btn, LV_STATE_DISABLED) != button_disabled) {
+        if (button_disabled) {
+            lv_obj_add_state(s_toggle_btn, LV_STATE_DISABLED);
+        } else {
+            lv_obj_clear_state(s_toggle_btn, LV_STATE_DISABLED);
+        }
     }
 
     // 小卡
     if (snapshot->storage_state == DEVICE_STORAGE_MOUNTED) {
         snprintf(buf, sizeof(buf), "%u 条", (unsigned)snapshot->pending_count);
-        lv_label_set_text(s_pending_value, buf);
+        set_label_text_if(s_pending_value, buf);
     } else {
-        lv_label_set_text(s_pending_value, "--");
+        set_label_text_if(s_pending_value, "--");
     }
     if (snapshot->time_set_valid) {
         snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)snapshot->time_hour,
                  (unsigned)snapshot->time_minute);
-        lv_label_set_text(s_time_value, buf);
+        set_label_text_if(s_time_value, buf);
     } else {
-        lv_label_set_text(s_time_value, "本次未对时");
+        set_label_text_if(s_time_value, "本次未对时");
     }
 
     // 传输卡：进度只表达设备可证实的当前文件入队比例（§4.4）
-    lv_obj_set_hidden(s_transfer_active, !transfer_active);
-    lv_obj_set_hidden(s_transfer_idle, transfer_active);
+    set_hidden_if(s_transfer_active, !transfer_active);
+    set_hidden_if(s_transfer_idle, transfer_active);
     if (transfer_active) {
         int32_t progress = 0;
         if (snapshot->total_chunks > 0u) {
@@ -402,13 +436,15 @@ void desk_sync_render(const device_snapshot_t *snapshot)
         } else if (waiting) {
             progress = 100;
         }
-        lv_label_set_text(s_transfer_head,
+        set_label_text_if(s_transfer_head,
                           waiting ? "等待 Mac 完成确认" : "当前文件发送进度");
         snprintf(buf, sizeof(buf), "%" PRId32 "%%", progress);
-        lv_label_set_text(s_transfer_pct, buf);
+        set_label_text_if(s_transfer_pct, buf);
         snprintf(buf, sizeof(buf), "%s · 等待 Mac 校验并确认", snapshot->transfer_id);
-        lv_label_set_text(s_transfer_file, buf);
-        lv_bar_set_value(s_transfer_bar, progress, LV_ANIM_OFF);
+        set_label_text_if(s_transfer_file, buf);
+        if (lv_bar_get_value(s_transfer_bar) != progress) {
+            lv_bar_set_value(s_transfer_bar, progress, LV_ANIM_OFF);
+        }
     }
 }
 

@@ -369,7 +369,9 @@ void desk_list_render(const device_snapshot_t *snapshot)
     } else {
         buf[0] = '\0';
     }
-    lv_label_set_text(s_title_sub, buf);
+    if (s_title_sub != NULL && strcmp(lv_label_get_text(s_title_sub), buf) != 0) {
+        lv_label_set_text(s_title_sub, buf);
+    }
 
     const uint32_t signature = list_signature(snapshot);
     if (signature == s_list_signature && snapshot->storage_state == s_list_storage) {
