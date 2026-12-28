@@ -8,8 +8,50 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: studio-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # Lightweight pre-check without environment or secrets. Firmware-only tags
+  # share the v* namespace; skipping them here avoids spurious approval prompts
+  # on the production signing environment (and avoids cancelled runs on tags).
+  gate:
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Check whether tag belongs to a Studio release
+        id: check
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$(xcodebuild -project apps/mac/BeecordStudio.xcodeproj -target BeecordStudio -configuration Release -showBuildSettings | awk '$1 == "MARKETING_VERSION" { print $3; exit }')"
+          test -n "$APP_VERSION"
+          if [[ "$VERSION" != "$APP_VERSION" ]]; then
+            echo "::notice::Tag ${GITHUB_REF_NAME} (${VERSION}) does not match Beecord Studio MARKETING_VERSION (${APP_VERSION}); skipping Studio release (expected for firmware-only tags)."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          RELEASE_NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          if [[ ! -f "$RELEASE_NOTES" ]]; then
+            echo "::error::Missing Studio release notes file: ${RELEASE_NOTES}"
+            exit 1
+          fi
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
+
   build-sign-notarize:
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     environment: studio-app-update-production
