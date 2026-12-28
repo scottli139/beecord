@@ -62,6 +62,8 @@ static bool s_review_ready;
 static uint32_t s_review_seq;
 static uint32_t s_last_next_seq_seen;
 static uint32_t s_last_review_try_s;
+static bool s_cache_rtc_valid;
+static int64_t s_cache_rtc_epoch_s = -1;
 static pwrw_review_result_t s_review_res_base;
 static uint32_t s_recent_cache_count;
 
@@ -202,6 +204,8 @@ static void refresh_review_cache(uint32_t now_s, int64_t now_rtc_epoch, bool now
                                                   &next_seq, NULL, NULL);
     s_last_next_seq_seen = next_seq;
     s_last_review_try_s = now_s;
+    s_cache_rtc_valid = now_rtc_valid;
+    s_cache_rtc_epoch_s = now_rtc_epoch;
     if (n == 0u) {
         return;
     }
@@ -358,8 +362,18 @@ void pwrw_bridge_tick_1hz(void)
     maybe_persist_kv(now_ms, dur_s);
 
     const uint32_t next_seq_now = diag_history_next_seq();
-    if (!s_review_ready || next_seq_now != s_last_next_seq_seen ||
-        (now_s < 60u && (uint32_t)(now_s - s_last_review_try_s) >= 5u)) {
+    const pwrw_review_refresh_input_t rin = {
+        .review_ready = s_review_ready,
+        .next_seq = next_seq_now,
+        .last_next_seq = s_last_next_seq_seen,
+        .now_s = now_s,
+        .last_try_s = s_last_review_try_s,
+        .now_rtc_valid = now_rtc_valid,
+        .now_rtc_epoch_s = now_rtc_epoch,
+        .cached_rtc_valid = s_cache_rtc_valid,
+        .cached_rtc_epoch_s = s_cache_rtc_epoch_s,
+    };
+    if (pwrw_review_cache_refresh_due(&rin)) {
         refresh_review_cache(now_s, now_rtc_epoch, now_rtc_valid);
     }
 

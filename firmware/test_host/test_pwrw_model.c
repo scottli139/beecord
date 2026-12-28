@@ -352,6 +352,103 @@ static void test_boot_time_label_local_days(void)
     CHECK_EQ_INT(buf[0], '\0');
 }
 
+static void test_review_cache_refresh_due_cross_day(void)
+{
+    const int64_t day0 = 20812LL * 86400LL; // 2026-12-25 00:00:00 本地 epoch
+    const pwrw_review_refresh_input_t base = {
+        .review_ready = true,
+        .next_seq = 12u,
+        .last_next_seq = 12u,
+        .now_s = 120u,
+        .last_try_s = 115u,
+        .now_rtc_valid = true,
+        .now_rtc_epoch_s = day0 + 20 * 3600,
+        .cached_rtc_valid = true,
+        .cached_rtc_epoch_s = day0 + 20 * 3600,
+    };
+    CHECK(!pwrw_review_cache_refresh_due(NULL));
+
+    pwrw_review_refresh_input_t in = base;
+    CHECK(!pwrw_review_cache_refresh_due(&in));
+
+    // 原有触发条件保持不变：未就绪、next_seq 变化、开机 60s 内每 5s 兜底重试。
+    in = base;
+    in.review_ready = false;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+    in = base;
+    in.next_seq = 13u;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+    in = base;
+    in.now_s = 10u;
+    in.last_try_s = 5u;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+    in.now_s = 9u;
+    CHECK(!pwrw_review_cache_refresh_due(&in));
+    in.now_s = 60u;
+    in.last_try_s = 55u;
+    CHECK(!pwrw_review_cache_refresh_due(&in));
+
+    // 回归场景：连续运行跨天（uptime 已远超 60s、无新重启），必须触发刷新重算 time_label。
+    // Day0 20:00 开机并缓存「今天 20:00」；跨到 Day1 00:00（只差 1 秒跨日界）即触发。
+    in = base;
+    in.now_s = 3600u * 5u;
+    in.last_try_s = in.now_s - 1u;
+    in.cached_rtc_epoch_s = day0 + 23 * 3600 + 23 * 60;
+    in.now_rtc_epoch_s = day0 + 86400; // 次日 00:00:00
+    CHECK(pwrw_review_cache_refresh_due(&in));
+
+    // 完整串联：Day0 22:10 开机缓存「今天 22:10」，设备不重启运行到 Day1、Day2。
+    const int64_t boot_ep = day0 + 22 * 3600 + 10 * 60;
+    char label[32];
+    pwrw_format_boot_time_label(boot_ep, true, 12u, boot_ep, true, label, sizeof(label));
+    CHECK(strcmp(label, "今天 22:10") == 0);
+    pwrw_review_refresh_input_t day1 = base;
+    day1.now_s = 26u * 3600u; // 连续运行 26 小时
+    day1.last_try_s = day1.now_s - 1u;
+    day1.cached_rtc_epoch_s = boot_ep;
+    day1.now_rtc_epoch_s = day0 + 86400 + 10 * 60; // Day1 00:10
+    CHECK(pwrw_review_cache_refresh_due(&day1));
+    if (pwrw_review_cache_refresh_due(&day1)) {
+        pwrw_format_boot_time_label(boot_ep, true, 12u, day1.now_rtc_epoch_s, day1.now_rtc_valid,
+                                    label, sizeof(label));
+    }
+    CHECK(strcmp(label, "昨天 22:10") == 0);
+
+    // 模拟刷新后缓存基准推进到 Day1 00:10；继续运行到 Day2 应再次触发并显示 MM-DD。
+    day1.cached_rtc_epoch_s = day1.now_rtc_epoch_s;
+    day1.last_try_s = day1.now_s;
+    day1.now_s += 24u * 3600u; // Day2 00:10
+    day1.now_rtc_epoch_s += 86400;
+    CHECK(pwrw_review_cache_refresh_due(&day1));
+    pwrw_format_boot_time_label(boot_ep, true, 12u, day1.now_rtc_epoch_s, day1.now_rtc_valid,
+                                label, sizeof(label));
+    CHECK(strcmp(label, "12-25 22:10") == 0);
+
+    // RTC 有效标志翻转（对时恢复 / 失效）即使同日也触发；RTC 无效时不按日期误触发。
+    in = base;
+    in.cached_rtc_valid = false;
+    in.cached_rtc_epoch_s = -1;
+    in.now_rtc_valid = true;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+    in = base;
+    in.now_rtc_valid = false;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+    in = base;
+    in.now_rtc_valid = false;
+    in.cached_rtc_valid = false;
+    in.now_rtc_epoch_s = -1;
+    in.cached_rtc_epoch_s = -1;
+    CHECK(!pwrw_review_cache_refresh_due(&in));
+
+    // 同日 BLE 对时只调时分（未跨天）且有效标志不变：无需重算「今天/昨天」标签。
+    in = base;
+    in.now_rtc_epoch_s = base.cached_rtc_epoch_s + 3600;
+    CHECK(!pwrw_review_cache_refresh_due(&in));
+    // 对时跨天后跳（往前拨到前一天）同样触发。
+    in.now_rtc_epoch_s = base.cached_rtc_epoch_s - 86400;
+    CHECK(pwrw_review_cache_refresh_due(&in));
+}
+
 static void test_supply_kv_roundtrip_and_crc_reject(void)
 {
     pwrw_supply_kv_t kv = {.vbus_present = true, .total_s = 7321u, .start_rtc_epoch_s = 1798190400LL};
@@ -392,6 +489,7 @@ int main(void)
     RUN_TEST(test_supply_timer_edges_persist_restore_wrap);
     RUN_TEST(test_health_four_grades_and_noise_immunity);
     RUN_TEST(test_boot_time_label_local_days);
+    RUN_TEST(test_review_cache_refresh_due_cross_day);
     RUN_TEST(test_supply_kv_roundtrip_and_crc_reject);
     return test_report();
 }

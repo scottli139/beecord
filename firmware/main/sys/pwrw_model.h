@@ -133,6 +133,23 @@ size_t pwrw_format_boot_time_label(int64_t boot_rtc_epoch_s, bool rtc_valid, uin
                                    int64_t now_rtc_epoch_s, bool now_rtc_valid,
                                    char *out, size_t cap);
 
+typedef struct {
+    bool review_ready;          // 复盘缓存是否已就绪
+    uint32_t next_seq;          // 当前 boot 历史 next_seq
+    uint32_t last_next_seq;     // 上次刷新缓存时的 next_seq
+    uint32_t now_s;             // 当前 uptime 秒
+    uint32_t last_try_s;        // 上次尝试刷新缓存的 uptime 秒
+    bool now_rtc_valid;         // 当前 RTC 快照有效
+    int64_t now_rtc_epoch_s;    // 当前本地 epoch 秒（now_rtc_valid=false 时不参与日期比较）
+    bool cached_rtc_valid;      // 上次刷新缓存时的 RTC 有效标志
+    int64_t cached_rtc_epoch_s; // 上次刷新缓存时的本地 epoch 秒
+} pwrw_review_refresh_input_t;
+
+// 复盘与最近开关机缓存刷新判定（避免每秒持锁拷贝历史，同时保证 time_label 相对日期词不过期）：
+// 未就绪、next_seq 变化、开机 <60s 内每 5s 重试、RTC 有效标志变化、或本地日期（epoch/86400）
+// 相对上次刷新发生变化（跨午夜或 RTC/对时跨天跳变）时返回 true；空参返回 false。
+bool pwrw_review_cache_refresh_due(const pwrw_review_refresh_input_t *in);
+
 #define PWRW_SUPPLY_KV_SIZE 20u
 
 typedef struct {

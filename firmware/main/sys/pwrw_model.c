@@ -312,6 +312,31 @@ size_t pwrw_format_boot_time_label(int64_t boot_rtc_epoch_s, bool rtc_valid, uin
     return (size_t)n;
 }
 
+bool pwrw_review_cache_refresh_due(const pwrw_review_refresh_input_t *in)
+{
+    if (in == NULL) {
+        return false;
+    }
+    if (!in->review_ready || in->next_seq != in->last_next_seq) {
+        return true;
+    }
+    if (in->now_s < 60u && (uint32_t)(in->now_s - in->last_try_s) >= 5u) {
+        return true;
+    }
+    if (in->now_rtc_valid != in->cached_rtc_valid) {
+        return true;
+    }
+    if (in->now_rtc_valid) {
+        if (in->cached_rtc_epoch_s < 0 || in->now_rtc_epoch_s < 0) {
+            return true;
+        }
+        if (in->now_rtc_epoch_s / 86400 != in->cached_rtc_epoch_s / 86400) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static uint16_t crc16_ccitt_false(const uint8_t *data, size_t len)
 {
     uint16_t crc = 0xFFFFu;
