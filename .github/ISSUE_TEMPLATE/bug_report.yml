@@ -54,6 +54,7 @@ body:
         - Firmware (ESP32-S3)
         - Beecord Studio (macOS app)
         - BuzzLinkSim (virtual device)
+        - BuzzLink protocol
         - SDK (Python / Swift)
         - Docs
         - Other
@@ -87,9 +88,10 @@ body:
         - BuzzLinkSim — BLE (second Mac / iPhone / iPad)
         - Waveshare ESP32-S3-Touch-AMOLED-2.06 board
         - Waveshare ESP32-S3-Touch-AMOLED-2.16 board (desktop terminal)
+        - Not device-related / N/A (Studio, SDK, or Docs only)
         - Other
     validations:
-      required: true
+      required: false
   - type: input
     id: ios_version
     attributes:

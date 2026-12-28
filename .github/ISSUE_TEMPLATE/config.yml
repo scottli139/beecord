@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and usage help (Discussions Q&A)
+    url: https://github.com/scottli139/beecord/discussions/categories/q-a
+    about: Ask setup, flashing, pairing, or usage questions in Discussions instead of a bug/feature form (English or 中文 welcome).
   - name: Report a security vulnerability
     url: https://github.com/scottli139/beecord/security/advisories/new
     about: Please report vulnerabilities privately through GitHub Security Advisories instead of opening a public issue.

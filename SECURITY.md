@@ -8,7 +8,7 @@ not receive backports.
 
 | Version | Supported |
 |---|---|
-| Latest tagged release (currently 0.5.x) | ✅ |
+| Latest tagged releases (firmware and Studio) | ✅ |
 | `main` branch | ✅ |
 | Older releases / commits / local builds | ❌ |
 

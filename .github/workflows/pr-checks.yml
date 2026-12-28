@@ -1,0 +1,107 @@
+name: pr-checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dco:
+    name: dco
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check Signed-off-by on non-merge commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+          base_ref = os.environ["BASE_REF"]
+
+          rev_list = subprocess.check_output(
+              ["git", "rev-list", "--no-merges", "--reverse", f"{base}..{head}"],
+              text=True,
+          ).split()
+
+          if not rev_list:
+              print("No non-merge commits in PR range; DCO check passed.")
+              sys.exit(0)
+
+          bad = []
+          for sha in rev_list:
+              author_name = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%an", sha], text=True
+              ).strip()
+              author_email = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%ae", sha], text=True
+              ).strip().lower()
+              subject = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%s", sha], text=True
+              ).strip()
+              trailer_values = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%(trailers:key=Signed-off-by,valueonly)", sha],
+                  text=True,
+              ).splitlines()
+              signed_emails = []
+              for line in trailer_values:
+                  if "<" in line and ">" in line:
+                      email = line.rsplit("<", 1)[1].split(">", 1)[0].strip().lower()
+                      signed_emails.append(email)
+              if author_email not in signed_emails:
+                  bad.append((sha[:10], author_name, author_email, subject))
+
+          if bad:
+              print("DCO check failed: missing matching Signed-off-by on these commits:\n")
+              for short_sha, name, email, subject in bad:
+                  print(f"  {short_sha}  {name} <{email}>  {subject}")
+              print(
+                  "\nEvery non-merge commit needs a 'Signed-off-by: Name <email>' trailer "
+                  "matching its author (use `git commit -s`)."
+              )
+              print("\nTo add missing sign-offs to existing commits and push to your fork:")
+              print(f"  git rebase --signoff {base_ref}")
+              print("  git push --force-with-lease origin HEAD")
+              sys.exit(1)
+
+          print(f"DCO check passed for {len(rev_list)} non-merge commit(s).")
+          PY
+
+  repo-check:
+    name: repo-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace errors against base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --check "${BASE_SHA}...${HEAD_SHA}"
+
+      - name: Run product copy gate and tests
+        env:
+          PYTHONDONTWRITEBYTECODE: 1
+        run: |
+          python3 tools/check_product_copy.py
+          python3 -m unittest discover -s tools -p 'test_product_copy.py' -v

@@ -311,7 +311,7 @@ See [TESTING.md](docs/TESTING.md) for environment-dependent live tests, simulato
 
 Code, documentation, design, and issue reports are welcome. You do not need the watch board: start with BuzzLinkSim and the host test suites. Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request, follow the change-specific checks above, and sign off each commit with `git commit -s` to certify the DCO.
 
-Please do not submit real recordings, personal data, API keys, or proprietary material. Synthetic fixtures are sufficient for protocol and audio tests.
+Please do not submit real recordings, personal data, API keys, or proprietary material. Synthetic fixtures are sufficient for protocol and audio tests. Questions and setup help are welcome in [GitHub Discussions → Q&A](https://github.com/scottli139/beecord/discussions/categories/q-a) (English or 中文).
 
 ## License and acknowledgments
 

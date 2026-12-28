@@ -6,21 +6,19 @@
 
 ## Test evidence
 
-All three gates passed locally (see [docs/TESTING.md](../docs/TESTING.md)):
+<!-- Paste output tails for the gates required for your change scope (TESTING.md §2:
+https://github.com/scottli139/beecord/blob/main/docs/TESTING.md).
+For documentation/image-only changes, note the link checks and `git diff --check` instead of running product suites — never claim tests passed if they were not run. -->
 
-```bash
-cd apps/mac/Packages/BuzzLink && swift test
-cd apps/mac && xcodebuild test -scheme BeecordStudio -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
-cd firmware/test_host && make test
+```text
+Commands run and result tail (or N/A with reason):
 ```
-
-<!-- Paste the tail of each command's output, or note which gates are not applicable and why. -->
 
 ## Checklist
 
-- [ ] All applicable test gates pass (output above)
+- [ ] Applicable test gates pass (evidence above, or N/A reason given)
 - [ ] Protocol/design docs updated if behavior changed (`docs/BUZZLINK.md`, design docs)
-- [ ] Every commit includes `Signed-off-by` (`git commit -s` — DCO, see [CONTRIBUTING.md](../CONTRIBUTING.md))
+- [ ] Every non-merge commit has a matching `Signed-off-by` trailer (`git commit -s` — DCO; fix existing commits with `git rebase --signoff upstream/main` then `git push --force-with-lease`; see [CONTRIBUTING.md](https://github.com/scottli139/beecord/blob/main/CONTRIBUTING.md))
 - [ ] No secrets, API keys, personal data, or real recordings included (synthetic samples only)
 - [ ] No third-party trademarks, proprietary protocol constants, or binary material without rights
 - [ ] New/changed logic has tests; protocol-layer changes include test vectors (TESTING.md §3/§6)
