@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.6] - 2026-12-28
+
+### Fixed
+
+- Refresh cached relative boot time labels on the 2.16 power page when the calendar day or RTC validity changes (`pwrw_model.h/.c`, `pwrw_bridge_esp.c`): `time_label` strings such as `今天 HH:MM` / `昨天 HH:MM` were formatted once inside `refresh_review_cache()` and only refreshed while `!s_review_ready`, on boot history `next_seq` changes, or during 5 s retries within the first 60 s after boot. A device left running across midnight without a new boot (for example after short-press PWR screen-off rather than a full power cycle) therefore kept showing `今天 HH:MM` the next day for boots that actually happened yesterday or earlier. Add pure gate `pwrw_review_cache_refresh_due` (`pwrw_review_refresh_input_t`) that keeps the original three conditions and also triggers a single cache refresh when RTC validity flips or the local calendar day (`epoch / 86400`) differs from the last refresh (midnight crossing or RTC/time-sync day jumps in either direction); same-day time-of-day adjustments do not trigger. Track `s_cache_rtc_valid` / `s_cache_rtc_epoch_s` in the ESP snapshot bridge and evaluate the gate in `pwrw_bridge_tick_1hz` (1 Hz from `power_poll_task`, still running while LVGL is paused at screen-off) without adding per-second `diag_lock` history copies. The 100 ms UI model pump updates visible labels via its `strcmp` guard, and the review detail `time_label` and serial `pwrw` snapshot read the same refreshed cache.
+
+### Changed
+
+- Increment device firmware to 0.6.6 / build 649 for both boards. 2.06 is rebuilt at the shared version with unchanged watch features and zero `pwrw_` / desktop power symbols; Beecord Studio remains 0.5.10 / build 18, Appcast and BuzzLink frame/medication protocols are unchanged, and release builds keep `BEECORD_UI_INJECT` and `BEECORD_DIAG_TEST_COMMANDS` off.
+
+[0.6.6]: https://github.com/scottli139/beecord/releases/tag/v0.6.6
+
 ## [0.6.5] - 2026-12-26
 
 ### Fixed
