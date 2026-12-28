@@ -45,78 +45,106 @@ public enum AudioExporter {
         let asset = AVURLAsset(url: m4aURL)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard let track = tracks.first else { throw ExportError.sourceUnreadable }
-        let sampleRate = try await track.load(.nominalFrameRate)
-        let channels = try await track.load(.formatDescriptions).first
-            .map { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame ?? 1 } ?? 1
-        let trackInfo = (track: track, sampleRate: Double(sampleRate), channels: channels)
 
-        // 以 m4a 名义采样率输出 Int16（WAV 惯例；>48k 原样保留）
-        let outRate = Int(trackInfo.sampleRate)
-        let outChannels = Int(trackInfo.channels)
+        // 音频采样率/声道数必须取自 ASBD：AVAssetTrack.nominalFrameRate 对 AAC 是每秒帧数（如 46.875），
+        // 误作采样率会把 AVSampleRateKey 传成 46 Hz 并让 AVAssetReaderTrackOutput 抛 NSInvalidArgumentException。
+        let formatDescriptions = try await track.load(.formatDescriptions)
+        guard let formatDescription = formatDescriptions.first,
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)?.pointee else {
+            throw ExportError.decodeFailed("缺少音频格式描述")
+        }
+        let outRate = Int(asbd.mSampleRate.rounded())
+        let outChannels = Int(asbd.mChannelsPerFrame)
+        // AVAssetReaderTrackOutput 要求采样率在 8000...192000 Hz，越界会在 init 抛 ObjC 异常而非 Swift Error
+        guard asbd.mSampleRate.isFinite, outRate >= 8_000, outRate <= 192_000,
+              outChannels >= 1, outChannels <= 32 else {
+            throw ExportError.decodeFailed("音频参数超出 WAV 导出范围：\(asbd.mSampleRate) Hz, \(outChannels) 声道")
+        }
         let bytesPerFrame = 2 * outChannels
 
         let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: trackInfo.track, outputSettings: [
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: outRate,
             AVNumberOfChannelsKey: outChannels,
             AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
         ])
         reader.add(output)
         guard reader.startReading() else {
             throw ExportError.decodeFailed(reader.error?.localizedDescription ?? "startReading 失败")
         }
 
-        var pcm = Data()
-        while let sampleBuffer = autoreleasepool(invoking: { output.copyNextSampleBuffer() }) {
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
-            let length = CMBlockBufferGetDataLength(blockBuffer)
-            var chunk = Data(count: length)
-            chunk.withUnsafeMutableBytes { raw in
-                if let base = raw.baseAddress {
-                    CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: length, destination: base)
-                }
+        func makeHeader(dataBytes: UInt32) -> Data {
+            var header = Data()
+            func appendLE32(_ value: UInt32) {
+                header.append(UInt8(value & 0xFF)); header.append(UInt8((value >> 8) & 0xFF))
+                header.append(UInt8((value >> 16) & 0xFF)); header.append(UInt8((value >> 24) & 0xFF))
             }
-            pcm.append(chunk)
-        }
-        if reader.status == .failed {
-            throw ExportError.decodeFailed(reader.error?.localizedDescription ?? "读取中断")
+            func appendLE16(_ value: UInt16) {
+                header.append(UInt8(value & 0xFF)); header.append(UInt8((value >> 8) & 0xFF))
+            }
+            header.append(contentsOf: "RIFF".utf8)
+            appendLE32(36 + dataBytes)
+            header.append(contentsOf: "WAVE".utf8)
+            header.append(contentsOf: "fmt ".utf8)
+            appendLE32(16)
+            appendLE16(1)
+            appendLE16(UInt16(outChannels))
+            appendLE32(UInt32(outRate))
+            appendLE32(UInt32(outRate * bytesPerFrame))
+            appendLE16(UInt16(bytesPerFrame))
+            appendLE16(16)
+            header.append(contentsOf: "data".utf8)
+            appendLE32(dataBytes)
+            return header
         }
 
-        // RIFF/WAVE 头
-        var header = Data()
-        func appendLE32(_ value: UInt32) {
-            header.append(UInt8(value & 0xFF)); header.append(UInt8((value >> 8) & 0xFF))
-            header.append(UInt8((value >> 16) & 0xFF)); header.append(UInt8((value >> 24) & 0xFF))
+        // 先流式写同目录临时文件，成功后再替换 destination；失败不破坏已有导出文件，也不在大数组上反复拼接。
+        let tempURL = destination.deletingLastPathComponent()
+            .appendingPathComponent(".audio-export-\(UUID().uuidString).tmp")
+        FileManager.default.createFile(atPath: tempURL.path, contents: nil)
+        var tempHandle: FileHandle? = try FileHandle(forWritingTo: tempURL)
+        var handleClosed = false
+        defer {
+            if !handleClosed { try? tempHandle?.close() }
+            try? FileManager.default.removeItem(at: tempURL)
         }
-        func appendLE16(_ value: UInt16) {
-            header.append(UInt8(value & 0xFF)); header.append(UInt8((value >> 8) & 0xFF))
-        }
-        let byteRate = UInt32(outRate * bytesPerFrame)
-        let blockAlign = UInt16(bytesPerFrame)
-        let dataSize = UInt32(pcm.count)
-        header.append(contentsOf: "RIFF".utf8)
-        appendLE32(36 + dataSize)
-        header.append(contentsOf: "WAVE".utf8)
-        header.append(contentsOf: "fmt ".utf8)
-        appendLE32(16)              // fmt 块长
-        appendLE16(1)               // PCM
-        appendLE16(UInt16(outChannels))
-        appendLE32(UInt32(outRate))
-        appendLE32(byteRate)
-        appendLE16(blockAlign)
-        appendLE16(16)              // 位深
-        header.append(contentsOf: "data".utf8)
-        appendLE32(dataSize)
 
         do {
-            var fileData = header
-            fileData.append(pcm)
+            guard let handle = tempHandle else { throw ExportError.writeFailed("无法创建临时导出文件") }
+            try handle.write(contentsOf: makeHeader(dataBytes: 0))
+            var pcmBytes: UInt64 = 0
+            while let sampleBuffer = autoreleasepool(invoking: { output.copyNextSampleBuffer() }) {
+                guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
+                let length = CMBlockBufferGetDataLength(blockBuffer)
+                var chunk = Data(count: length)
+                chunk.withUnsafeMutableBytes { raw in
+                    if let base = raw.baseAddress {
+                        CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: length, destination: base)
+                    }
+                }
+                try handle.write(contentsOf: chunk)
+                pcmBytes += UInt64(length)
+            }
+            if reader.status == .failed {
+                throw ExportError.decodeFailed(reader.error?.localizedDescription ?? "读取中断")
+            }
+            guard pcmBytes <= UInt64(UInt32.max - 36) else {
+                throw ExportError.writeFailed("音频时长超出 WAV 单块 4GB 上限")
+            }
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: makeHeader(dataBytes: UInt32(pcmBytes)))
+            try handle.close()
+            handleClosed = true
+
             if FileManager.default.fileExists(atPath: destination.path) {
                 try FileManager.default.removeItem(at: destination)
             }
-            try fileData.write(to: destination, options: .atomic)
+            try FileManager.default.moveItem(at: tempURL, to: destination)
+        } catch let error as ExportError {
+            throw error
         } catch {
             throw ExportError.writeFailed(error.localizedDescription)
         }
