@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.13] - 2026-12-28
+
+### Fixed
+
+- Fix Beecord Studio crash with no output file when exporting WAV (`AudioExporter.swift`): `writeWAV` passed `track.load(.nominalFrameRate)` as `AVSampleRateKey`, which for AAC audio is the compressed frame rate per second (`46.875` for 48 kHz AAC) rather than the sample rate (`48000`). The resulting `Int(46.875) = 46` Hz value is outside the `AVAssetReaderTrackOutput` valid range (`8000...192000` Hz), so `-[AVAssetReaderTrackOutput initWithTrack:outputSettings:]` threw an uncaught `NSInvalidArgumentException` (Objective-C exception cannot be caught by Swift `try/catch`) and terminated the app (`SIGABRT`) before any file was written. Read both `mSampleRate` and `mChannelsPerFrame` from `CMAudioFormatDescriptionGetStreamBasicDescription` (the format description stream description) instead, and pre-validate the sample rate against `8000...192000` Hz and channel count against `1...32` so invalid values throw `ExportError.decodeFailed` instead of reaching `AVAssetReaderTrackOutput`.
+- Make WAV export resilient and bounded in memory (`AudioExporter.swift`): stream decoded 16-bit little-endian PCM chunks (explicit `AVLinearPCMIsBigEndianKey: false`) into a same-directory temporary file with a placeholder RIFF header, then seek back to fill in the final 44-byte header only after decoding completes without `reader.status == .failed`, close the handle once, and move the finished file over `destination`. Failures clean up the temporary file and no longer delete or partially overwrite an existing export at the destination; avoids accumulating the full PCM buffer plus a second copy in RAM for long recordings.
+- Add `AudioExporterTests` (`BuzzLinkAudioTests`) covering WAV export from `Transcoder`-produced AAC `.m4a` fixtures (`sample-05s.ogg`), RIFF/WAV header field consistency and duration match against the source asset, overwriting an existing destination on success, corrupted-source failure throwing a Swift `Error` without crashing and preserving the existing destination, missing-source `sourceUnreadable` preservation, and `m4a`/`ogg` copy and unsupported-format branches.
+
+### Changed
+
+- Bump Beecord Studio to 0.5.13 / build 19 (`MARKETING_VERSION` 0.5.10 → 0.5.13, `CURRENT_PROJECT_VERSION` 18 → 19). Studio jumps from 0.5.10 to 0.5.13 because tags `v0.5.11` and `v0.5.12` were already used by firmware releases sharing the `v*` tag namespace. Device firmware remains 0.6.6 / build 649 (`channels/stable.json*` and `firmware-manifest.json` unchanged), BuzzLink protocol unchanged.
+
+[0.5.13]: https://github.com/scottli139/beecord/releases/tag/v0.5.13
+
 ## [0.6.6] - 2026-12-28
 
 ### Fixed
