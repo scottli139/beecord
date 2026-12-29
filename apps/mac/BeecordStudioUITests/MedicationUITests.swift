@@ -869,9 +869,18 @@ final class MedicationUITests: XCTestCase {
         // 开发者模式 → 控制台
         openSettingsViaMenu()
         XCTAssertTrue(waitForExistence("settings.developerModeToggle", timeout: 10), "设置窗口打开")
-        clickDeveloperModeToggleUntilOn(element("settings.developerModeToggle"))
+        let devToggle = element("settings.developerModeToggle")
+        clickDeveloperModeToggleUntilOn(devToggle)
+        let valueBeforeClose = String(describing: devToggle.value)
         closeSettingsWindow()
-        XCTAssertTrue(waitForExistence("sidebar.navItem.console", timeout: 10), "开发者模式后控制台入口出现")
+        let consoleShown = waitForExistence("sidebar.navItem.console", timeout: 10)
+        let winsDesc = app.windows.allElementsBoundByIndex.map {
+            "\($0.title)|id=\($0.identifier)|\($0.frame)"
+        }.joined(separator: "; ")
+        let sideDesc = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sidebar.navItem."))
+            .allElementsBoundByIndex.map(\.identifier).joined(separator: ",")
+        print("MED_DEVMODE_DIAG consoleShown=\(consoleShown) beforeCloseValue=\(valueBeforeClose) wins=[\(winsDesc)] sidebar=[\(sideDesc)]")
+        XCTAssertTrue(consoleShown, "开发者模式后控制台入口出现；关窗前开关值=\(valueBeforeClose)；窗口=[\(winsDesc)]；侧栏=[\(sideDesc)]")
         element("sidebar.navItem.console").click()
         XCTAssertTrue(waitForExistence("console.logTable", timeout: 10), "控制台页出现")
 
