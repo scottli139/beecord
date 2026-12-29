@@ -191,6 +191,23 @@ final class ConsoleUITests: XCTestCase {
         }
     }
 
+    private func clickDeveloperModeToggleUntilOn(_ toggle: XCUIElement) {
+        func isOn() -> Bool {
+            guard toggle.exists, let value = toggle.value else { return false }
+            if let b = value as? Bool { return b }
+            if let number = value as? NSNumber { return number.boolValue }
+            if let text = value as? String { return text == "1" || text.lowercased() == "true" }
+            return false
+        }
+        for _ in 0..<3 where !isOn() {
+            if toggle.exists { toggle.click() }
+            let deadline = Date().addingTimeInterval(2)
+            while Date() < deadline, !isOn() {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+    }
+
     /// 开启开发者模式（门控）并切到控制台页；等设备连接（发送门控解除）
     private func openConsoleConnected() throws {
         try startServerOrSkip()
@@ -199,7 +216,7 @@ final class ConsoleUITests: XCTestCase {
         // 菜单/关窗/切页均走 AX——键盘注入在本机失效，见 openSettingsViaMenu 注记）
         openSettingsViaMenu()
         XCTAssertTrue(waitForExistence("settings.developerModeToggle", timeout: 10), "设置窗口打开")
-        element("settings.developerModeToggle").click()
+        clickDeveloperModeToggleUntilOn(element("settings.developerModeToggle"))
         closeSettingsWindow()
         XCTAssertTrue(waitForExistence("sidebar.navItem.console", timeout: 10), "开发者模式后门控开启")
         element("sidebar.navItem.console").click()

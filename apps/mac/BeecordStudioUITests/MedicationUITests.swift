@@ -413,6 +413,24 @@ final class MedicationUITests: XCTestCase {
         }
     }
 
+    private func clickDeveloperModeToggleUntilOn(_ toggle: XCUIElement) {
+        func isOn() -> Bool {
+            guard toggle.exists, let value = toggle.value else { return false }
+            if let b = value as? Bool { return b }
+            if let number = value as? NSNumber { return number.boolValue }
+            if let text = value as? String { return text == "1" || text.lowercased() == "true" }
+            return false
+        }
+        for _ in 0..<3 where !isOn() {
+            if toggle.exists { toggle.click() }
+            let deadline = Date().addingTimeInterval(2)
+            while Date() < deadline, !isOn() {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+    }
+
+
     // MARK: - 存储 JSON 断言辅助
 
     private func readStoreJSON() -> [String: Any]? {
@@ -851,7 +869,7 @@ final class MedicationUITests: XCTestCase {
         // 开发者模式 → 控制台
         openSettingsViaMenu()
         XCTAssertTrue(waitForExistence("settings.developerModeToggle", timeout: 10), "设置窗口打开")
-        element("settings.developerModeToggle").click()
+        clickDeveloperModeToggleUntilOn(element("settings.developerModeToggle"))
         closeSettingsWindow()
         XCTAssertTrue(waitForExistence("sidebar.navItem.console", timeout: 10), "开发者模式后控制台入口出现")
         element("sidebar.navItem.console").click()
