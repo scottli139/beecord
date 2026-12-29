@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import BuzzLinkCore
 import BuzzLinkSimCore
 import XCTest
@@ -813,6 +814,241 @@ final class DeviceSyncUITests: XCTestCase {
         XCTAssertTrue(markdown.contains("- 转写模型：Markdown-Test-Model（v1）\n"))
         XCTAssertTrue(markdown.contains("[00:00:00] 第一段 Markdown UI 测试。"))
         XCTAssertTrue(markdown.contains("[00:00:04] Second segment."))
+    }
+
+    /// 沙盒导出回归：必须启用 App Sandbox（带 entitlements 签名）运行才有效。
+    /// 种子库放在 runner 容器 tmp（被测 App 具备只读权限且 m4a 已就绪、不回写库目录），
+    /// 文件名框只填 UUID 唯一纯文件名，由面板在默认目录保存——默认目录在 App 容器外，
+    /// 只能靠真实 NSSavePanel 的 Powerbox 授权写目标文件本身（与保存到 ~/Downloads 一致）。
+    /// 路径经剪贴板 Cmd+V 粘贴而非 typeText，避免输入法 Unicode 注入权限弹窗。
+    /// 防回归点：临时文件若建在目标目录会因沙盒拒绝创建而报
+    /// `The file “.audio-export-…tmp” doesn’t exist.`（Code=4）。
+    func testAudioExportViaSavePanel() throws {
+        let id = "REC_20260103_074500"
+        let root = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            .appendingPathComponent("tmp/uitest-audio-seed-\(UUID().uuidString)", isDirectory: true)
+        let recordDir = root.appendingPathComponent("Library/\(id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: recordDir, withIntermediateDirectories: true)
+        let m4aURL = recordDir.appendingPathComponent("audio.m4a")
+        try makeSeedM4A(at: m4aURL)
+        let oggData = SyntheticOgg.silence(durationSeconds: 2)
+        try oggData.write(to: recordDir.appendingPathComponent("audio.ogg"))
+        let meta: [String: Any] = [
+            "schemaVersion": 3,
+            "id": id,
+            "title": "导出沙盒测试录音",
+            "source": [
+                "fileID": id, "deviceName": "Beecord", "deviceModel": "Beecord", "fwVersion": "0.0.0"
+            ],
+            "durationMs": 2000,
+            "sizeBytes": oggData.count,
+            "crc16": 0,
+            "format": "ogg-opus",
+            "sampleRate": 16000,
+            "channels": 1,
+            "recordedAt": "2026-01-03T07:45:00Z",
+            "importedAt": "2026-01-03T07:45:10Z",
+            "audio": ["ogg": "audio.ogg", "m4a": "audio.m4a"],
+            "transcribe": ["status": "none"],
+            "summary": ["status": "none"]
+        ]
+        try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys])
+            .write(to: recordDir.appendingPathComponent("meta.json"))
+        state.libraryRoot = root
+
+        let launched = XCUIApplication()
+        launched.launchArguments = ["-resetSettings", "-autoSyncOff", "-libraryRoot", root.path, "-uiTestWindow"]
+        launched.launch()
+        launched.activate()
+        app = launched
+        ensureSidebarVisible()
+        element("sidebar.navItem.library").click()
+        XCTAssertTrue(waitForExistence("library.recordingTable.row.\(id)", timeout: 30), "本地种子录音出现在库列表")
+        showLibraryRecording(id: id)
+        XCTAssertTrue(waitForExistence("library.exportButton", timeout: 10), "导出按钮出现")
+
+        let runToken = UUID().uuidString
+        let newName = "beecord-uitest-\(runToken)-new.wav"
+        let overwriteName = "beecord-uitest-\(runToken)-overwrite.wav"
+        let m4aName = "beecord-uitest-\(runToken)-copy.m4a"
+        defer {
+            app.terminate()
+        }
+
+        let (newURL, newToasts, newError) = performExport(menuItemID: "library.exportMenuItem.wav", fileName: newName, minBytes: 44)
+        XCTAssertNil(newError, "WAV 导出失败：\(newError ?? "")；toasts=\(newToasts)")
+        guard let wavURL = newURL, newError == nil else { return }
+        let wavData = try XCTUnwrap(try? Data(contentsOf: wavURL), "读取导出的 WAV")
+        XCTAssertEqual(String(data: wavData.prefix(4), encoding: .ascii), "RIFF")
+        XCTAssertEqual(String(data: wavData.subdata(in: 8..<12), encoding: .ascii), "WAVE")
+        let sampleRate = UInt32(wavData[24]) | (UInt32(wavData[25]) << 8)
+            | (UInt32(wavData[26]) << 16) | (UInt32(wavData[27]) << 24)
+        XCTAssertEqual(sampleRate, 16000, "WAV 采样率取 ASBD 16 kHz")
+        XCTAssertTrue(newToasts.contains("已导出"), "WAV 导出成功 toast 出现过；实际 toasts=\(newToasts)")
+
+        let (seedOverwriteURL, _, seedErr) = performExport(
+            menuItemID: "library.exportMenuItem.wav", fileName: overwriteName, minBytes: 44
+        )
+        XCTAssertNil(seedErr, "覆盖前首次导出失败：\(seedErr ?? "")")
+        guard let overwriteURL = seedOverwriteURL else { return }
+        let firstInode = (try? FileManager.default.attributesOfItem(atPath: overwriteURL.path))?[.systemFileNumber] as? NSNumber
+
+        exportViaSavePanel(menuItemID: "library.exportMenuItem.wav", fileName: overwriteName, expectReplace: true)
+        let overwriteDeadline = Date().addingTimeInterval(15)
+        var replaced = false
+        var overwriteToasts: [String] = []
+        while Date() < overwriteDeadline {
+            for t in [exportToastText()] where t != "none" && !overwriteToasts.contains(t) {
+                overwriteToasts.append(t)
+            }
+            let currentInode = (try? FileManager.default.attributesOfItem(atPath: overwriteURL.path))?[.systemFileNumber] as? NSNumber
+            let size = ((try? Data(contentsOf: overwriteURL)) ?? Data()).count
+            if let currentInode, currentInode != firstInode, size > 44, overwriteToasts.contains("已导出") {
+                replaced = true
+                break
+            }
+            if overwriteToasts.contains(where: { $0.contains("导出失败") }) { break }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertTrue(replaced, "同名 WAV 经替换确认后覆盖原文件；toasts=\(overwriteToasts)")
+
+        let (m4aCopyURL, m4aToasts, m4aErr) = performExport(menuItemID: "library.exportMenuItem.m4a", fileName: m4aName, minBytes: 1)
+        XCTAssertNil(m4aErr, "m4a 导出失败：\(m4aErr ?? "")；toasts=\(m4aToasts)")
+        guard let copiedM4AURL = m4aCopyURL, m4aErr == nil else { return }
+        let copiedM4A = try XCTUnwrap(try? Data(contentsOf: copiedM4AURL), "读取导出的 m4a")
+        let seedM4A = try XCTUnwrap(try? Data(contentsOf: m4aURL), "读取源 m4a")
+        XCTAssertEqual(copiedM4A, seedM4A, "m4a 直拷内容一致")
+        XCTAssertTrue(m4aToasts.contains("已导出"), "m4a 成功 toast 出现过")
+    }
+
+    private func makeSeedM4A(at url: URL) throws {
+        let sampleRate: Double = 16_000
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 32_000
+        ]
+        let format = try XCTUnwrap(
+            AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)
+        )
+        let frames = AVAudioFrameCount(sampleRate * 2)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        if let channel = buffer.floatChannelData?[0] {
+            for index in 0..<Int(frames) {
+                channel[index] = Float(sin(Double(index) * 2 * Double.pi * 440 / sampleRate)) * 0.3
+            }
+        }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            try file.write(from: buffer)
+        }
+    }
+
+    private func exportCandidateDirectories() -> [URL] {
+        let realHome: URL = {
+            if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+                return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+            }
+            return FileManager.default.homeDirectoryForCurrentUser
+        }()
+        let appContainer = realHome.appendingPathComponent(
+            "Library/Containers/com.beeuc.beecord.studio/Data", isDirectory: true
+        )
+        return [
+            realHome.appendingPathComponent("Downloads", isDirectory: true),
+            realHome.appendingPathComponent("Documents", isDirectory: true),
+            realHome.appendingPathComponent("Desktop", isDirectory: true),
+            appContainer.appendingPathComponent("Downloads", isDirectory: true),
+            appContainer.appendingPathComponent("Documents", isDirectory: true),
+            URL(fileURLWithPath: "/tmp", isDirectory: true),
+            URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+        ]
+    }
+
+    private func findExportedFile(named fileName: String, minBytes: Int) -> URL? {
+        for dir in exportCandidateDirectories() {
+            let candidate = dir.appendingPathComponent(fileName)
+            if ((try? Data(contentsOf: candidate))?.count ?? 0) >= minBytes {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private func performExport(
+        menuItemID: String, fileName: String, minBytes: Int
+    ) -> (url: URL?, toasts: [String], error: String?) {
+        exportViaSavePanel(menuItemID: menuItemID, fileName: fileName, expectReplace: false)
+        var seenToasts: [String] = []
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline {
+            let toast = exportToastText()
+            if toast != "none", !seenToasts.contains(toast) { seenToasts.append(toast) }
+            if let url = findExportedFile(named: fileName, minBytes: minBytes) {
+                Thread.sleep(forTimeInterval: 0.2)
+                let t2 = exportToastText()
+                if t2 != "none", !seenToasts.contains(t2) { seenToasts.append(t2) }
+                return (url, seenToasts, nil)
+            }
+            if let failure = seenToasts.first(where: { $0.contains("导出失败") }) {
+                return (nil, seenToasts, failure)
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return (nil, seenToasts, "导出超时且未找到目标文件；toasts=\(seenToasts)")
+    }
+
+    private func exportViaSavePanel(menuItemID: String, fileName: String, expectReplace: Bool) {
+        element("library.exportButton").click()
+        let item = app.menuItems[menuItemID]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "导出菜单项 \(menuItemID) 出现")
+        item.click()
+
+        let panelDeadline = Date().addingTimeInterval(10)
+        while Date() < panelDeadline, app.dialogs.count == 0, app.sheets.count == 0 {
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        let panel = app.dialogs.count > 0 ? app.dialogs.firstMatch : app.sheets.firstMatch
+        XCTAssertTrue(panel.exists, "导出弹出 NSSavePanel")
+
+        let nameField = panel.textFields.matching(identifier: "saveAsNameTextField").firstMatch
+        let field = nameField.exists ? nameField : panel.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "保存面板文件名输入框存在")
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(fileName, forType: .string)
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(
+            (field.value as? String ?? "").contains((fileName as NSString).deletingPathExtension),
+            "文件名框已设置目标文件名"
+        )
+        field.typeKey(.return, modifierFlags: [])
+
+        if expectReplace {
+            let replaceButton = app.buttons.matching(
+                NSPredicate(format: "title IN {'Replace', '替换'}")
+            ).firstMatch
+            if replaceButton.waitForExistence(timeout: 4) {
+                replaceButton.click()
+            }
+        }
+
+        let panelClosed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: nameField
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [panelClosed], timeout: 15), .completed, "保存面板关闭；提示=\(exportToastText())")
+    }
+
+    private func exportToastText() -> String {
+        let toastText = app.staticTexts.matching(identifier: "common.toast").firstMatch
+        guard toastText.exists else { return "none" }
+        let value = (toastText.value as? String) ?? toastText.label
+        return value.isEmpty ? "none" : value
     }
 
     func testPlayPauseSeekAndSpeed() throws {

@@ -156,6 +156,44 @@ final class AudioExporterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: destURL), sentinel)
     }
 
+    func testExportCreatesNoSiblingTempFilesAndCleansContainerTemp() async throws {
+        let sourceDir = try await makeTranscodedSourceDir()
+        let destDir = workDir.appendingPathComponent("dest-only", isDirectory: true)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        let tmpRoot = FileManager.default.temporaryDirectory
+        let beforeTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tmpRoot.path)) ?? [])
+            .filter { $0.hasPrefix("audio-export-") }
+
+        try await AudioExporter.export(
+            sourceDirectory: sourceDir, format: "wav", destination: destDir.appendingPathComponent("a.wav")
+        )
+        try await AudioExporter.export(
+            sourceDirectory: sourceDir, format: "m4a", destination: destDir.appendingPathComponent("a.m4a")
+        )
+
+        let destEntries = try FileManager.default.contentsOfDirectory(atPath: destDir.path).sorted()
+        XCTAssertEqual(destEntries, ["a.m4a", "a.wav"], "目标目录只出现最终导出文件，无临时文件旁路写入")
+        let afterTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tmpRoot.path)) ?? [])
+            .filter { $0.hasPrefix("audio-export-") }
+        XCTAssertEqual(afterTemp, beforeTemp, "temporaryDirectory 中的临时导出子目录均已清理")
+    }
+
+    func testM4AMissingSourcePreservesExistingDestination() async throws {
+        let emptyDir = workDir.appendingPathComponent("no-m4a-src", isDirectory: true)
+        try FileManager.default.createDirectory(at: emptyDir, withIntermediateDirectories: true)
+        let destURL = workDir.appendingPathComponent("keep.m4a")
+        let sentinel = Data("KEEP-M4A".utf8)
+        try sentinel.write(to: destURL)
+
+        do {
+            try await AudioExporter.export(sourceDirectory: emptyDir, format: "m4a", destination: destURL)
+            XCTFail("缺失 m4a 源应抛错")
+        } catch let error as AudioExporter.ExportError {
+            if case .sourceUnreadable = error {} else { XCTFail("预期 sourceUnreadable，实际 \(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: destURL), sentinel)
+    }
+
     func testM4AAndOGGCopyAndUnknownFormatRejected() async throws {
         let sourceDir = try await makeTranscodedSourceDir()
         for format in ["m4a", "ogg"] {

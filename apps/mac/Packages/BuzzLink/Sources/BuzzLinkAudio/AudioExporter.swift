@@ -22,20 +22,56 @@ public enum AudioExporter {
     /// - Parameters:
     ///   - format: "m4a"（直拷）/ "ogg"（原件直拷）/ "wav"（解码重封装）
     public static func export(sourceDirectory: URL, format: String, destination: URL) async throws {
+        let accessingScope = destination.startAccessingSecurityScopedResource()
+        defer {
+            if accessingScope { destination.stopAccessingSecurityScopedResource() }
+        }
         switch format {
         case "m4a", "ogg":
             let source = sourceDirectory.appendingPathComponent("audio.\(format)")
             guard FileManager.default.fileExists(atPath: source.path) else { throw ExportError.sourceUnreadable }
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
+            let tempDirectory = try makeTempDirectory()
+            defer { try? FileManager.default.removeItem(at: tempDirectory) }
+            do {
+                let tempURL = tempDirectory.appendingPathComponent("audio.\(format)")
+                try FileManager.default.copyItem(at: source, to: tempURL)
+                try commitTempFile(at: tempURL, to: destination)
+            } catch let error as ExportError {
+                throw error
+            } catch {
+                throw ExportError.writeFailed(error.localizedDescription)
             }
-            try FileManager.default.copyItem(at: source, to: destination)
         case "wav":
             let source = sourceDirectory.appendingPathComponent("audio.m4a")
             guard FileManager.default.fileExists(atPath: source.path) else { throw ExportError.sourceUnreadable }
             try await writeWAV(m4aURL: source, destination: destination)
         default:
             throw ExportError.writeFailed("不支持的格式：\(format)")
+        }
+    }
+
+    // MARK: - 私有：临时文件与沙盒落盘
+
+    // NSSavePanel 的 user-selected 沙盒只授权目标文件本身，不授权目标所在目录；
+    // 临时文件必须放在 App 容器 temporaryDirectory，写完再提交到目标路径。
+    private static func makeTempDirectory() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("audio-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func commitTempFile(at tempURL: URL, to destination: URL) throws {
+        guard FileManager.default.fileExists(atPath: destination.path) else {
+            try FileManager.default.moveItem(at: tempURL, to: destination)
+            return
+        }
+        do {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: tempURL)
+        } catch {
+            // 目标与 temporaryDirectory 跨卷（如外接卷上的下载目录）时 replaceItemAt 不可用，回退移动
+            try FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: tempURL, to: destination)
         }
     }
 
@@ -101,19 +137,19 @@ public enum AudioExporter {
             return header
         }
 
-        // 先流式写同目录临时文件，成功后再替换 destination；失败不破坏已有导出文件，也不在大数组上反复拼接。
-        let tempURL = destination.deletingLastPathComponent()
-            .appendingPathComponent(".audio-export-\(UUID().uuidString).tmp")
-        FileManager.default.createFile(atPath: tempURL.path, contents: nil)
-        var tempHandle: FileHandle? = try FileHandle(forWritingTo: tempURL)
-        var handleClosed = false
-        defer {
-            if !handleClosed { try? tempHandle?.close() }
-            try? FileManager.default.removeItem(at: tempURL)
-        }
+        // 先流式写容器临时目录内的临时文件，成功后再提交 destination；失败不破坏已有导出文件，也不在大数组上反复拼接。
+        let tempDirectory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
+        let tempURL = tempDirectory.appendingPathComponent("output.wav")
 
         do {
-            guard let handle = tempHandle else { throw ExportError.writeFailed("无法创建临时导出文件") }
+            guard FileManager.default.createFile(atPath: tempURL.path, contents: nil) else {
+                throw ExportError.writeFailed("无法创建临时导出文件")
+            }
+            let handle = try FileHandle(forWritingTo: tempURL)
+            var handleClosed = false
+            defer { if !handleClosed { try? handle.close() } }
+
             try handle.write(contentsOf: makeHeader(dataBytes: 0))
             var pcmBytes: UInt64 = 0
             while let sampleBuffer = autoreleasepool(invoking: { output.copyNextSampleBuffer() }) {
@@ -139,10 +175,7 @@ public enum AudioExporter {
             try handle.close()
             handleClosed = true
 
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
-            }
-            try FileManager.default.moveItem(at: tempURL, to: destination)
+            try commitTempFile(at: tempURL, to: destination)
         } catch let error as ExportError {
             throw error
         } catch {
