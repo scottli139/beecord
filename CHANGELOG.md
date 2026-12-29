@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0] - 2026-12-29
+
+### Fixed
+
+- Fix WAV export failing inside App Sandbox with `The file “.audio-export-…” doesn’t exist.` (`AudioExporter.swift`): Studio 0.5.13 wrote its streaming temporary file into `destination.deletingLastPathComponent()` (`.audio-export-<UUID>.tmp`) before moving it over `destination`. Under `com.apple.security.files.user-selected.read-write`, `NSSavePanel` grants write access to the selected file itself, not write access to its containing directory, so `FileManager.createFile` for a sibling temporary file was denied (and its return value was unchecked), and `FileHandle(forWritingTo:)` then threw `NSFileNoSuchFileError` outside the inner `do/catch` block. Keep all temporary export files inside a per-export subdirectory of the app container's `FileManager.default.temporaryDirectory` (removed in `defer`), check `createFile` success, and commit only after decoding/writing and RIFF header finalization succeed, with `destination.startAccessingSecurityScopedResource()` / `stopAccessingSecurityScopedResource()` pairing.
+- Fix cross-volume overwrite failure when committing temporary exports (`AudioExporter.swift`): `replaceItemAt` can fail when `destination` is on a different filesystem from the temporary directory (for example when `~/Downloads` is a symlink to an external volume). `commitTempFile` uses `moveItem` for new files and `replaceItemAt` for existing files, falling back to `removeItem` + `moveItem` when replacement fails; both WAV export and `m4a`/`ogg` direct-copy exports now share this non-destructive commit path.
+
+### Added
+
+- Add `AudioExporterTests` coverage for zero sibling temporary files in the destination directory, container temp directory cleanup, and missing-source `m4a` failure preserving an existing destination.
+- Add `DeviceSyncUITests.testAudioExportViaSavePanel` and a dedicated parallel `sandbox-export-test` CI job in `mac-test.yml` (`CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=""`, with an explicit `codesign` `com.apple.security.app-sandbox` entitlement check on the built app) that drives a real `NSSavePanel` through Powerbox to export WAV (new file and overwrite confirmation) and `m4a`, verifying RIFF/WAVE header, ASBD sample rate and byte-identical copy. Existing `mac-test` runs with `CODE_SIGNING_ALLOWED=NO`, which builds an unsigned entitlements-free linker-signed app where App Sandbox is not enabled and cannot catch sandbox-only file permission bugs.
+
+### Changed
+
+- Move Beecord Studio to the `0.6` version line (`0.6.0` / build `20`; `MARKETING_VERSION` 0.5.13 → 0.6.0, `CURRENT_PROJECT_VERSION` 19 → 20, keeping Studio's own monotonic build counter for Sparkle). Device firmware remains 0.6.6 / build 649 (`channels/stable.json*` and `firmware-manifest.json` unchanged), BuzzLink protocol unchanged.
+
+[0.6.0]: https://github.com/scottli139/beecord/releases/tag/v0.6.0
+
 ## [0.5.13] - 2026-12-28
 
 ### Fixed
